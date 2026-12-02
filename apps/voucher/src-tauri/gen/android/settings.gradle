@@ -1,0 +1,5 @@
+include ':app'
+// The Galaxy Watch app (wear/) and what it shares with the phone app (watchlink/).
+include ':watchlink', ':wear'
+
+apply from: 'tauri.settings.gradle'

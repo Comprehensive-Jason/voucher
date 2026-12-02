@@ -1,0 +1,551 @@
+package io.github.comprehensivejason.voucher
+
+import android.app.admin.DevicePolicyManager
+import android.app.usage.UsageEvents
+import android.app.usage.UsageStatsManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+/** What one pass of the Enforcer decided, for the notification, tile, and widgets. */
+data class Decision(
+    val status: JSONObject?,
+    val unlockEndsAt: Long?,
+    val curfew: Boolean,
+    val released: Boolean,
+    val day: String,
+    val curfewEnd: String,
+) {
+    val bank: Int get() = status?.optInt("bank") ?: 0
+    val bankLimit: Int get() = status?.optJSONObject("settings")?.optInt("bank_limit") ?: 0
+    val unlockMinutes: Int get() = status?.optJSONObject("settings")?.optInt("unlock_minutes") ?: 10
+    val earned: Int get() = status?.optJSONObject("today")?.optInt("earned") ?: 0
+    val goal: Int get() = status?.optJSONObject("today")?.optInt("goal") ?: 0
+    val streak: Int get() = status?.optJSONObject("today")?.optInt("streak") ?: 0
+    val unlocked: Boolean get() = released || (unlockEndsAt != null && !curfew)
+}
+
+/**
+ * One pass of the rules on this device. Distractions are blocked unless a
+ * genuine Unlock is running outside Curfew: this works out what to block, and
+ * the Accessibility service blocks it (ADR 0012). The Ledger's last answer is
+ * kept, so losing the network never unblocks anything: a cached Unlock still
+ * runs out on time, and Curfew is worked out from [TrustedClock].
+ */
+object Enforcer {
+    private const val TAG = "VoucherEnforcer"
+
+    fun admin(ctx: Context) = ComponentName(ctx, VoucherAdminReceiver::class.java)
+    fun dpm(ctx: Context): DevicePolicyManager = ctx.getSystemService(DevicePolicyManager::class.java)
+    fun isOwner(ctx: Context) = dpm(ctx).isDeviceOwnerApp(ctx.packageName)
+
+    @Synchronized
+    fun tick(ctx: Context): Decision {
+        val connection = Store.connection(ctx)
+        val fresh = connection?.let { runCatching { LedgerClient.get(it, "/status") }.getOrNull() }
+        fresh?.let { Store.saveStatus(ctx, it) }
+        val status = fresh ?: Store.lastStatus(ctx)
+        val now = TrustedClock.nowSeconds(ctx)
+        val settings = status?.optJSONObject("settings")
+        val zone = runCatching { ZoneId.of(settings?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
+        val start = time(settings?.optString("curfew_start"), "22:00")
+        val end = time(settings?.optString("curfew_end"), "06:00")
+        val local = Instant.ofEpochSecond(now).atZone(zone)
+        val curfew = inWindow(local.toLocalTime(), start, end)
+        val day = (if (local.toLocalTime() < end) local.toLocalDate().minusDays(1) else local.toLocalDate()).toString()
+        val wire = status?.optJSONObject("unlock")?.optString("wire")
+        val unlockEndsAt = if (connection != null && !wire.isNullOrEmpty()) LedgerClient.verifyUnlock(wire, connection.key, now) else null
+        val released = settings?.optJSONArray("released_devices")?.let { arr ->
+            (0 until arr.length()).any { arr.getString(it) == Store.deviceId(ctx) }
+        } ?: false
+        val decision = Decision(status, unlockEndsAt, curfew, released, day, end.toString())
+
+        // Device Owner is no longer used (ADR 0012); a device set up with it is let go once.
+        if (isOwner(ctx)) leaveDeviceOwner(ctx)
+        if (released) letGo(ctx) else block(ctx, decision)
+        if (connection != null && status != null && fresh != null) {
+            report(ctx, connection, status, zone, end, day)
+            reportUsage(ctx, connection, status, zone, end, day)
+            reportSleep(ctx, connection, day)
+            Calendars.report(ctx, connection, status, zone, end, day)
+            SamsungGoals.report(ctx, connection)
+            // Silences between check-ins show in the Log as Gaps, so a device whose
+            // blocking was switched off stops checking in.
+            if (released || Permissions.blocking(ctx)) runCatching { LedgerClient.post(connection, "/check-in?device=${android.net.Uri.encode(Store.deviceId(ctx))}") }
+        }
+        Moments.check(ctx, decision)
+        Questions.check(ctx, decision)
+        Verdicts.check(ctx, decision)
+        Surfaces.refresh(ctx, decision)
+        return decision
+    }
+
+    private fun time(text: String?, fallback: String): LocalTime =
+        runCatching { LocalTime.parse(text!!.take(5)) }.getOrElse { LocalTime.parse(fallback) }
+
+    /** Curfew usually crosses midnight, so it is "after the start or before the end". */
+    private fun inWindow(t: LocalTime, start: LocalTime, end: LocalTime) =
+        if (start <= end) t >= start && t < end else t >= start || t < end
+
+    private fun strings(arr: JSONArray?): List<String> = arr?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+
+    /**
+     * The installed packages the blocklists cover. "category:game" stands for
+     * every app Android marks as a game.
+     */
+    fun blockedPackages(ctx: Context, status: JSONObject?): Set<String> {
+        val entries = strings(status?.optJSONObject("blocked")?.optJSONArray("apps"))
+        val out = entries.filter { !it.startsWith("category:") && installed(ctx, it) }.toMutableSet()
+        if ("category:game" in entries) {
+            val pm = ctx.packageManager
+            pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+                .filter { it.category == android.content.pm.ApplicationInfo.CATEGORY_GAME }
+                .forEach { out.add(it.packageName) }
+        }
+        out.remove(ctx.packageName)
+        return out
+    }
+
+    private fun installed(ctx: Context, pkg: String) =
+        runCatching { ctx.packageManager.getApplicationInfo(pkg, 0); true }.getOrDefault(false)
+
+    /**
+     * Hands the Accessibility service what to block now: the apps and sites
+     * the blocklists cover, outside an Unlock, and whether to guard Voucher's
+     * own settings pages (once Setup is done, until the device is released).
+     */
+    private fun block(ctx: Context, d: Decision) {
+        val block = !d.unlocked
+        val sites = strings(d.status?.optJSONObject("blocked")?.optJSONArray("sites")).filterNot { it.startsWith("list:") }
+        Store.setBlockedApps(ctx, if (block) blockedPackages(ctx, d.status) else emptySet())
+        Store.setEnforcedSites(ctx, if (block) sites.toSet() else emptySet())
+        Store.setGuarded(ctx, d.status?.optBoolean("setup_complete") == true)
+        VoucherAccessibilityService.recheck()
+    }
+
+    /** This device was released: block nothing, stop guarding, and stop being a device admin, so Voucher can be uninstalled. */
+    private fun letGo(ctx: Context) {
+        Store.setBlockedApps(ctx, emptySet())
+        Store.setEnforcedSites(ctx, emptySet())
+        Store.setGuarded(ctx, false)
+        Store.setArmed(ctx, false)
+        val admin = admin(ctx)
+        if (dpm(ctx).isAdminActive(admin)) runCatching { dpm(ctx).removeActiveAdmin(admin) }
+    }
+
+    /**
+     * Lifts what Device Owner left behind and gives it up: suspensions outlive
+     * the admin that set them, so they go first.
+     */
+    private fun leaveDeviceOwner(ctx: Context) {
+        val dpm = dpm(ctx)
+        val admin = admin(ctx)
+        val suspended = Store.suspended(ctx)
+        if (suspended.isNotEmpty()) runCatching { dpm.setPackagesSuspended(admin, suspended.toTypedArray(), false) }
+        Store.setSuspended(ctx, emptySet())
+        for (browser in BROWSERS) runCatching { dpm.setApplicationRestrictions(admin, browser, Bundle()) }
+        runCatching { dpm.setUserControlDisabledPackages(admin, emptyList()) }
+        runCatching { dpm.setShortSupportMessage(admin, null) }
+        Log.i(TAG, "leaving Device Owner")
+        runCatching { dpm.clearDeviceOwnerApp(ctx.packageName) }
+    }
+
+    /**
+     * Sends Workout zone minutes, Steps, and each Focused time source's minutes
+     * so far this Day (its apps' and its sites' together), when they have grown.
+     */
+    private fun report(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
+        val sources = status.optJSONObject("settings")?.optJSONObject("sources") ?: return
+        val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
+        val workout = sources.optJSONObject("workout")
+        if (workout != null && workout.optBoolean("on")) {
+            val maxHeartRate = workout.optInt("max_heart_rate").takeIf { it > 0 } ?: DEFAULT_MAX_HEART_RATE
+            Health.since(ctx, java.time.Instant.ofEpochMilli(dayStart), maxHeartRate)?.let { w ->
+                if (w.zoneMinutes > Store.reported(ctx, "workout", day)) {
+                    val body = JSONObject().put("source", "workout").put("day", day).put("minutes", w.zoneMinutes)
+                        .put("device", Store.deviceId(ctx))
+                    w.title?.let { body.put("title", it) }
+                    if (runCatching { LedgerClient.post(c, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, "workout", day, w.zoneMinutes)
+                }
+            }
+        }
+        // Steps walked this Day, as a running total like zone minutes.
+        val steps = sources.optJSONObject("steps")
+        if (steps != null && steps.optBoolean("on")) {
+            Health.stepsSince(ctx, java.time.Instant.ofEpochMilli(dayStart))?.toInt()?.let { n ->
+                if (n > Store.reported(ctx, "steps", day)) {
+                    val body = JSONObject().put("source", "steps").put("day", day).put("minutes", n)
+                        .put("device", Store.deviceId(ctx))
+                    if (runCatching { LedgerClient.post(c, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, "steps", day, n)
+                }
+            }
+        }
+        val wanted = mutableMapOf<String, List<String>>()
+        for (id in sources.keys()) {
+            val s = sources.getJSONObject(id)
+            if (s.optString("kind") == "focus" && s.optBoolean("on")) wanted[id] = strings(s.optJSONArray("packages"))
+        }
+        if (wanted.isEmpty()) return
+        val minutes = foregroundMinutes(ctx, wanted.values.flatten().filterNot { it.startsWith(Sites.PREFIX) }.toSet(), dayStart) ?: return
+        val sites = siteMillis(ctx, focusPackages(status), dayStart)
+        for ((id, packages) in wanted) {
+            val total = packages.sumOf { minutes[it] ?: 0 } + ((sites[id] ?: 0L) / 60_000).toInt()
+            if (total <= Store.reported(ctx, id, day)) continue
+            val body = JSONObject().put("source", id).put("day", day).put("minutes", total)
+                .put("device", Store.deviceId(ctx))
+            if (runCatching { LedgerClient.post(c, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, id, day, total)
+        }
+    }
+
+    /**
+     * Sends Health Connect's sleep sessions: the last three days when they
+     * change, and once a Day half a year back (as far as Health Connect
+     * allows), so sessions edited or synced late still arrive.
+     */
+    private fun reportSleep(ctx: Context, c: Connection, day: String) {
+        val flag = "sleep_backfill_$day"
+        val backfill = !Store.flag(ctx, flag)
+        val since = Instant.now().minus(java.time.Duration.ofDays(if (backfill) 183 else 3))
+        val nights = Health.sleepSince(ctx, since) ?: return
+        val sessions = JSONArray()
+        for (n in nights) {
+            val s = JSONObject().put("start", n.start.toString()).put("end", n.end.toString())
+                .put("asleep", n.asleep).put("stages", n.stages)
+            n.origin?.let { s.put("origin", it) }
+            sessions.put(s)
+        }
+        val text = sessions.toString()
+        if (!backfill && text == Store.sent(ctx, "sleep")) return
+        val body = JSONObject().put("device", Store.deviceId(ctx)).put("since", since.toString()).put("sessions", sessions)
+        if (runCatching { LedgerClient.post(c, "/sleep", body) }.getOrNull() == 200) {
+            if (backfill) Store.setFlag(ctx, flag)
+            Store.setSent(ctx, "sleep", text)
+        }
+    }
+
+    /**
+     * Minutes each package spent in the foreground with the screen on since
+     * `fromMillis`. Null without usage access.
+     */
+    fun foregroundMinutes(ctx: Context, packages: Set<String>, fromMillis: Long): Map<String, Int>? {
+        val millis = mutableMapOf<String, Long>()
+        foregroundSpans(ctx, packages, fromMillis) { pkg, start, end -> millis[pkg] = (millis[pkg] ?: 0) + (end - start) } ?: return null
+        return millis.mapValues { (it.value / 60_000).toInt() }
+    }
+
+    /**
+     * As foregroundMinutes, split into clock hours: per package, 24 numbers,
+     * midnight first, each at most 60. Null without usage access.
+     */
+    fun foregroundByHour(ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long, zone: ZoneId): Map<String, IntArray>? {
+        val millis = mutableMapOf<String, LongArray>()
+        foregroundSpans(ctx, packages, fromMillis, toMillis) { pkg, start, end ->
+            addByHour(millis.getOrPut(pkg) { LongArray(24) }, start, end, zone)
+        } ?: return null
+        return millis.mapValues { (_, ms) -> hourMinutes(ms) }
+    }
+
+    /** Adds [start, end) to `hours`, milliseconds per clock hour, midnight first. */
+    private fun addByHour(hours: LongArray, start: Long, end: Long, zone: ZoneId) {
+        var at = start
+        while (at < end) {
+            val local = Instant.ofEpochMilli(at).atZone(zone)
+            val nextHour = local.truncatedTo(java.time.temporal.ChronoUnit.HOURS).plusHours(1).toInstant().toEpochMilli()
+            val until = minOf(end, nextHour)
+            hours[local.hour] += until - at
+            at = until
+        }
+    }
+
+    private fun hourMinutes(ms: LongArray) = IntArray(24) { minOf(60, Math.round(ms[it] / 60_000.0).toInt()) }
+
+    /**
+     * Calls `span` for each stretch one of `packages` spent in the foreground
+     * with the screen on since `fromMillis`. Null without usage access.
+     */
+    private fun foregroundSpans(
+        ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, Long, Long) -> Unit,
+    ): Unit? {
+        if (!Permissions.usageAccess(ctx)) return null
+        val usm = ctx.getSystemService(UsageStatsManager::class.java)
+        val events = usm.queryEvents(fromMillis, toMillis)
+        var current: String? = null
+        var since = 0L
+        fun close(at: Long) {
+            current?.let { if (at > since) span(it, since, at) }
+            current = null
+        }
+        val e = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            when (e.eventType) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    close(e.timeStamp)
+                    if (e.packageName in packages) { current = e.packageName; since = e.timeStamp }
+                }
+                UsageEvents.Event.ACTIVITY_PAUSED -> if (e.packageName == current) close(e.timeStamp)
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> close(e.timeStamp)
+            }
+        }
+        close(minOf(toMillis, System.currentTimeMillis()))
+        return Unit
+    }
+
+    /**
+     * Calls `span` for each stretch a browser spent in the foreground with the
+     * screen on, showing one host, since `fromMillis`: its foreground spans cut
+     * at the host changes the accessibility service logged. Nothing without
+     * usage access, or if the service never logged a site.
+     */
+    private fun siteSpans(
+        ctx: Context, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, String, Long, Long) -> Unit,
+    ) {
+        val marks = Store.siteMarks(ctx)
+        if (marks.isEmpty()) return
+        foregroundSpans(ctx, marks.keys, fromMillis, toMillis) { browser, start, end ->
+            Sites.split(marks.getValue(browser), start, end) { host, a, b -> span(browser, host, a, b) }
+        }
+    }
+
+    /** The focus sources' `site:` members, as domain to source id. */
+    private fun focusSites(focus: Map<String, String>): Map<String, String> =
+        focus.mapNotNull { (member, id) -> Sites.domain(member)?.let { it to id } }.toMap()
+
+    /** Milliseconds on each focus source's sites since `from`, by source id. */
+    private fun siteMillis(ctx: Context, focus: Map<String, String>, from: Long): Map<String, Long> {
+        val sites = focusSites(focus)
+        if (sites.isEmpty()) return emptyMap()
+        val out = mutableMapOf<String, Long>()
+        siteSpans(ctx, from) { browser, host, a, b ->
+            val id = Sites.match(host, sites.keys)?.let { sites.getValue(it) } ?: return@siteSpans
+            // A browser that is itself a member of the source already counts this time.
+            if (focus[browser] != id) out[id] = (out[id] ?: 0L) + (b - a)
+        }
+        return out
+    }
+
+    /**
+     * Minutes on blocked sites between `from` and `to`, per blocked domain
+     * (the blocklist's entry, so m.youtube.com counts as youtube.com) and
+     * clock hour, as foregroundByHour gives apps.
+     */
+    private fun siteHours(ctx: Context, status: JSONObject, from: Long, to: Long, zone: ZoneId): Map<String, IntArray> {
+        val blocked = strings(status.optJSONObject("blocked")?.optJSONArray("sites")).filterNot { it.startsWith("list:") }
+        if (blocked.isEmpty()) return emptyMap()
+        val millis = mutableMapOf<String, LongArray>()
+        siteSpans(ctx, from, to) { _, host, a, b ->
+            val domain = Sites.match(host, blocked) ?: return@siteSpans
+            addByHour(millis.getOrPut(domain) { LongArray(24) }, a, b, zone)
+        }
+        return millis.mapValues { (_, ms) -> hourMinutes(ms) }.filterValues { h -> h.any { it > 0 } }
+    }
+
+    /**
+     * Sends this Day's Distraction minutes per app and clock hour, for Trends,
+     * when they have changed; once the Day turns, yesterday's last minutes too.
+     * Apps are named by their label, as "In Distractions today" shows them, and
+     * blocked sites by their domain.
+     */
+    private fun reportUsage(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
+        val packages = blockedPackages(ctx, status)
+        val focus = focusPackages(status)
+        val yesterday = LocalDate.parse(day).minusDays(1).toString()
+        for (d in listOf(yesterday, day)) {
+            if (d == yesterday && Store.flag(ctx, "usage_final_$d")) continue
+            // Each Day runs from Curfew's end to the next; yesterday's report stops where it did.
+            val from = LocalDate.parse(d).atTime(end).atZone(zone).toInstant().toEpochMilli()
+            val to = LocalDate.parse(d).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
+            val hours = (if (packages.isEmpty()) emptyMap() else foregroundByHour(ctx, packages, from, to, zone)) ?: return
+            val pm = ctx.packageManager
+            val apps = JSONObject()
+            val lists = JSONObject()
+            for ((pkg, h) in hours.toSortedMap()) {
+                if (h.all { it == 0 }) continue
+                val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+                apps.put(label, JSONArray(h.toList()))
+                blocklistOf(ctx, status, pkg)?.let { lists.put(label, it) }
+            }
+            // Blocked sites, by domain; the browser itself is no Distraction, so nothing is taken from it.
+            for ((domain, h) in siteHours(ctx, status, from, to, zone).toSortedMap()) {
+                apps.put(domain, JSONArray(h.toList()))
+                siteBlocklistOf(status, domain)?.let { lists.put(domain, it) }
+            }
+            val found = focusStretches(ctx, focus, from, to)
+            val stretches = JSONArray(found.map { it.minutes })
+            // The same stretches with their starts and sources; an older Ledger ignores these and keeps the lengths.
+            val timed = JSONArray()
+            for (s in found) timed.put(JSONObject().put("start", Instant.ofEpochMilli(s.start).toString()).put("minutes", s.minutes).put("source", s.source))
+            // When Distraction apps and sites were in use, for what came before each focus stretch.
+            val spans = JSONArray()
+            for ((a, b) in distractionSpans(ctx, status, packages, from, to)) spans.put(JSONArray().put(Instant.ofEpochMilli(a).toString()).put(Instant.ofEpochMilli(b).toString()))
+            val opens = Store.attempts(ctx, d).values.sum()
+            val walked = Store.closedWithoutTearing(ctx, d)
+            val body = JSONObject().put("device", Store.deviceId(ctx)).put("day", d).put("apps", apps).put("lists", lists)
+                .put("stretches", stretches).put("timed_stretches", timed).put("distraction_spans", spans).put("opens", opens).put("walked", walked)
+            // Spans and starts change only when the minutes or stretches above do (or within a minute of it), so they don't count here.
+            val text = "$apps|$stretches|$opens|$walked"
+            if (d == day && text == Store.usageSent(ctx, d)) continue
+            if (runCatching { LedgerClient.post(c, "/usage", body) }.getOrNull() == 200) {
+                if (d == yesterday) Store.setFlag(ctx, "usage_final_$d") else Store.setUsageSent(ctx, d, text)
+            }
+        }
+    }
+
+    /** Each switched-on Focused time source's members (packages and `site:` domains), by member. */
+    private fun focusPackages(status: JSONObject): Map<String, String> {
+        val sources = status.optJSONObject("settings")?.optJSONObject("sources") ?: return emptyMap()
+        val out = mutableMapOf<String, String>()
+        for (id in sources.keys()) {
+            val s = sources.getJSONObject(id)
+            if (s.optString("kind") == "focus" && s.optBoolean("on")) strings(s.optJSONArray("packages")).forEach { out[it] = id }
+        }
+        return out
+    }
+
+    /** One focus stretch: its source's id, when it started (epoch milliseconds), and its whole minutes. */
+    private data class FocusStretch(val source: String, val start: Long, val minutes: Int)
+
+    /**
+     * When Distraction apps (`packages`) and blocked sites were in front with
+     * the screen on between `from` and `to`, as [start, end] in epoch
+     * milliseconds, oldest first: the same spans the minutes per hour are
+     * added up from, with overlaps and gaps under a minute joined. Empty
+     * without usage access.
+     */
+    private fun distractionSpans(ctx: Context, status: JSONObject, packages: Set<String>, from: Long, to: Long): List<Pair<Long, Long>> {
+        val spans = mutableListOf<Pair<Long, Long>>()
+        if (packages.isNotEmpty()) foregroundSpans(ctx, packages, from, to) { _, a, b -> spans.add(a to b) }
+        val blocked = strings(status.optJSONObject("blocked")?.optJSONArray("sites")).filterNot { it.startsWith("list:") }
+        if (blocked.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b -> if (Sites.match(host, blocked) != null) spans.add(a to b) }
+        val out = mutableListOf<Pair<Long, Long>>()
+        for ((a, b) in spans.sortedBy { it.first }) {
+            val last = out.lastOrNull()
+            if (last != null && a - last.second < 60_000) out[out.size - 1] = last.first to maxOf(last.second, b) else out.add(a to b)
+        }
+        return out
+    }
+
+    /**
+     * Unbroken stretches in focus apps and sites between `from` and `to`, in
+     * whole minutes, with when each started and its source. Switching between
+     * apps or sites of the same source, or leaving for under 2 minutes,
+     * doesn't break a stretch.
+     */
+    private fun focusStretches(ctx: Context, focus: Map<String, String>, from: Long, to: Long): List<FocusStretch> {
+        if (focus.isEmpty()) return emptyList()
+        val spans = mutableListOf<Triple<String, Long, Long>>()
+        val apps = focus.keys.filterNot { it.startsWith(Sites.PREFIX) }.toSet()
+        foregroundSpans(ctx, apps, from, to) { pkg, start, stop -> spans.add(Triple(focus.getValue(pkg), start, stop)) } ?: return emptyList()
+        val sites = focusSites(focus)
+        if (sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, start, stop ->
+            Sites.match(host, sites.keys)?.let { spans.add(Triple(sites.getValue(it), start, stop)) }
+        }
+        val out = mutableListOf<FocusStretch>()
+        var source: String? = null
+        var start = 0L
+        var stop = 0L
+        for ((s, a, b) in spans.sortedBy { it.second }) {
+            if (s == source && a - stop < 120_000) { stop = maxOf(stop, b); continue }
+            source?.let { out.add(FocusStretch(it, start, ((stop - start) / 60_000).toInt())) }
+            source = s; start = a; stop = b
+        }
+        source?.let { out.add(FocusStretch(it, start, ((stop - start) / 60_000).toInt())) }
+        return out.filter { it.minutes >= 1 }
+    }
+
+    /** The day's Distraction minutes (apps and blocked sites) and blocked opens, for Trends. */
+    fun usage(ctx: Context): JSONObject? {
+        val status = Store.lastStatus(ctx) ?: return null
+        val decision = tickless(ctx, status)
+        val apps = blockedPackages(ctx, status)
+        val zone = runCatching { ZoneId.of(status.optJSONObject("settings")?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
+        val end = time(status.optJSONObject("settings")?.optString("curfew_end"), "06:00")
+        val from = LocalDate.parse(decision).atTime(end).atZone(zone).toInstant().toEpochMilli()
+        // Without usage access the minutes are unknown, but opens are still counted.
+        val minutes = foregroundMinutes(ctx, apps, from) ?: emptyMap()
+        val pm = ctx.packageManager
+        val labelled = minutes.map { (pkg, m) ->
+            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) to m
+        } + siteHours(ctx, status, from, System.currentTimeMillis(), zone).map { (domain, h) -> domain to h.sum() }
+        val list = JSONArray()
+        labelled.filter { it.second > 0 }.sortedByDescending { it.second }.forEach { (label, m) ->
+            list.put(JSONObject().put("label", label).put("minutes", m))
+        }
+        val attempts = Store.attempts(ctx, decision)
+        val opened = JSONArray()
+        attempts.filterKeys { it != "unknown" }.entries.sortedByDescending { it.value }.forEach { (pkg, n) ->
+            // A blocked site counts as "site:youtube.com"; it shows as its domain.
+            val label = if (pkg.startsWith(Sites.PREFIX)) pkg.removePrefix(Sites.PREFIX)
+                else runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+            opened.put(JSONObject().put("label", label).put("count", n))
+        }
+        return JSONObject()
+            .put("measured", Permissions.usageAccess(ctx))
+            .put("attempts", opened)
+            .put("apps", list)
+            .put("blockedOpens", attempts.values.sum())
+            .put("closedWithoutTearing", Store.closedWithoutTearing(ctx, decision))
+    }
+
+    /** The switched-on blocklist (its id) that blocks `pkg`: the one naming
+     *  it, or, for a game, one that blocks every game. Null if neither. */
+    private fun blocklistOf(ctx: Context, status: JSONObject, pkg: String): String? {
+        val lists = status.optJSONObject("settings")?.optJSONObject("blocklists") ?: return null
+        val on = lists.keys().asSequence().filter { lists.optJSONObject(it)?.optBoolean("on") == true }.toList()
+        fun names(id: String, entry: String): Boolean {
+            val apps = lists.optJSONObject(id)?.optJSONArray("apps") ?: return false
+            return (0 until apps.length()).any { apps.optJSONObject(it)?.optString("package") == entry }
+        }
+        on.firstOrNull { names(it, pkg) }?.let { return it }
+        val game = runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).category == android.content.pm.ApplicationInfo.CATEGORY_GAME }.getOrDefault(false)
+        return if (game) on.firstOrNull { names(it, "category:game") } else null
+    }
+
+    /** The switched-on blocklist (its id) that blocks the site `domain`: the
+     *  one naming it, or, for a maintained list's domain, one naming a list. */
+    private fun siteBlocklistOf(status: JSONObject, domain: String): String? {
+        val lists = status.optJSONObject("settings")?.optJSONObject("blocklists") ?: return null
+        val on = lists.keys().asSequence().filter { lists.optJSONObject(it)?.optBoolean("on") == true }.toList()
+        fun sites(id: String): List<String> {
+            val sites = lists.optJSONObject(id)?.optJSONArray("sites") ?: return emptyList()
+            return (0 until sites.length()).mapNotNull { sites.optJSONObject(it)?.takeIf { s -> s.optBoolean("on", true) }?.optString("site") }
+        }
+        on.firstOrNull { domain in sites(it) }?.let { return it }
+        // The status names a maintained list's domains but not which list each came from.
+        return on.firstOrNull { id -> sites(id).any { it.startsWith("list:") } }
+    }
+
+    /** Today's Day from a cached status, without contacting the Ledger. */
+    fun tickless(ctx: Context, status: JSONObject?): String {
+        val settings = status?.optJSONObject("settings")
+        val zone = runCatching { ZoneId.of(settings?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
+        val end = time(settings?.optString("curfew_end"), "06:00")
+        val local = Instant.now().atZone(zone)
+        return (if (local.toLocalTime() < end) local.toLocalDate().minusDays(1) else local.toLocalDate()).toString()
+    }
+
+    /** Asks the Ledger to Redeem `count` Vouchers, then applies the result at once. */
+    fun tear(ctx: Context, count: Int = 1): Boolean {
+        val c = Store.connection(ctx) ?: return false
+        val code = runCatching { LedgerClient.post(c, "/redeem?count=$count") }.getOrNull()
+        tick(ctx)
+        return code == 200
+    }
+
+    /** Used until the Workout source carries your own maximum heart rate. */
+    private const val DEFAULT_MAX_HEART_RATE = 195
+
+    /** Chromium browsers that read a managed URLBlocklist, every release channel. */
+    private val BROWSERS = listOf(
+        "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary", "org.chromium.chrome",
+        "com.brave.browser", "com.brave.browser_beta", "com.brave.browser_nightly",
+    )
+}

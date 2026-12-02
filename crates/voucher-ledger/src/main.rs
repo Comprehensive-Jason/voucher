@@ -1,0 +1,1556 @@
+//! The Ledger server. Runs on a home server, reachable only over Tailscale.
+//!
+//! Two threads share one Ledger behind a lock: one answers HTTP requests from
+//! Enforcers and the CLI, the other checks Todoist and ClickUp every few
+//! minutes. The state is saved to disk after every change.
+//!
+//! Configuration comes from environment variables (see `Config::from_env`).
+//! API tokens are read from files that only their owner can read; they are
+//! never logged.
+
+use std::{
+    collections::BTreeMap,
+    env, fs,
+    path::{Path, PathBuf},
+    sync::{Arc, Mutex},
+    thread,
+    time::Duration,
+};
+
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use ed25519_dalek::SigningKey;
+use jiff::{Timestamp, civil::time, tz::TimeZone};
+use serde::Serialize;
+use tiny_http::{Header, Method, Request, Response, Server};
+use voucher_ledger::{
+    Change, DEFAULT_DAILY_GOAL, DaySummary, ExternalRefusal, GoalRefusal, Ledger, NewExternalGoal,
+    NewGoal, Owner, Scheduled, Settings, SourceKind,
+    access::Access,
+    clickup, default_blocklists, default_sources,
+    faults::{Fault, Faults},
+    todoist,
+};
+
+struct Config {
+    /// Required on every request but `GET /key`, when set.
+    access_code: Option<String>,
+    /// A second, narrower code: reads, goals, and the Daily goal only
+    /// (`voucher_ledger::access::Access::Coach`). None unless one is set.
+    coach_code: Option<String>,
+    data_dir: PathBuf,
+    listen: String,
+    poll_minutes: u64,
+    todoist_token_file: PathBuf,
+    todoist_excluded_projects: Vec<String>,
+    clickup_token_file: PathBuf,
+    clickup_team_id: Option<String>,
+    clickup_user_id: Option<u64>,
+    /// `POST /test/complete` and `/test/credit`, for test Ledgers only.
+    test_tasks: bool,
+}
+
+impl Config {
+    fn from_env() -> Config {
+        let var = |name: &str| env::var(name).ok().filter(|v| !v.is_empty());
+        let data_dir: PathBuf = var("VOUCHER_DATA_DIR").unwrap_or("data".into()).into();
+        // Tokens live in the data folder unless set elsewhere, so the app's
+        // Reconnect can save one without any server configuration.
+        let token_file = |name: &str, default: &str| {
+            var(name).map_or_else(|| data_dir.join(default), PathBuf::from)
+        };
+        Config {
+            access_code: None,
+            coach_code: None,
+            todoist_token_file: token_file("VOUCHER_TODOIST_TOKEN_FILE", "todoist.token"),
+            clickup_token_file: token_file("VOUCHER_CLICKUP_TOKEN_FILE", "clickup.token"),
+            data_dir,
+            listen: var("VOUCHER_LISTEN").unwrap_or("127.0.0.1:8787".into()),
+            poll_minutes: var("VOUCHER_POLL_MINUTES")
+                .map_or(5, |m| m.parse().expect("VOUCHER_POLL_MINUTES")),
+            todoist_excluded_projects: var("VOUCHER_TODOIST_EXCLUDED_PROJECTS")
+                .map(|list| list.split(',').map(|p| p.trim().to_string()).collect())
+                .unwrap_or_default(),
+            clickup_team_id: var("VOUCHER_CLICKUP_TEAM_ID"),
+            clickup_user_id: var("VOUCHER_CLICKUP_USER_ID")
+                .map(|id| id.parse().expect("VOUCHER_CLICKUP_USER_ID")),
+            test_tasks: var("VOUCHER_TEST_TASKS").as_deref() == Some("1"),
+        }
+    }
+}
+
+/// A new Ledger's time zone: VOUCHER_TIME_ZONE, else TZ (as containers set
+/// it), else the machine's own, else UTC. Days and Curfew run on it.
+fn first_run_time_zone() -> TimeZone {
+    ["VOUCHER_TIME_ZONE", "TZ"]
+        .iter()
+        .filter_map(|name| env::var(name).ok())
+        .find_map(|zone| TimeZone::get(zone.trim()).ok())
+        .unwrap_or_else(|| TimeZone::try_system().unwrap_or(TimeZone::UTC))
+}
+
+/// The starting settings for a brand-new Ledger. After the first run they
+/// live in the saved state and change only through `POST /change`.
+fn first_run_settings() -> Settings {
+    Settings {
+        time_zone: first_run_time_zone(),
+        bank_limit: 12,
+        unlock_minutes: 10,
+        curfew_start: time(22, 0, 0, 0),
+        curfew_end: time(6, 0, 0, 0),
+        morning_boundary: time(6, 0, 0, 0),
+        daily_goal: DEFAULT_DAILY_GOAL,
+        sources: default_sources(),
+        blocklists: default_blocklists(),
+        released_devices: Default::default(),
+    }
+}
+
+fn main() {
+    let mut config = Config::from_env();
+    fs::create_dir_all(&config.data_dir).expect("create the data directory");
+    config.access_code = load_or_create_access_code(&config.data_dir);
+    config.coach_code = load_coach_code(&config.data_dir, config.access_code.as_deref());
+    let key = load_or_create_key(&config.data_dir);
+    let state_path = config.data_dir.join("state.json");
+    let ledger = match fs::read_to_string(&state_path) {
+        Ok(saved) => Ledger::load(&saved, key).expect("state.json is readable"),
+        Err(_) => Ledger::new(first_run_settings(), key, Timestamp::now()),
+    };
+    let ledger = Arc::new(Mutex::new(ledger));
+    save(&ledger.lock().unwrap(), &state_path);
+
+    let config = Arc::new(config);
+    let (poll_config, poll_ledger, poll_state_path) =
+        (Arc::clone(&config), Arc::clone(&ledger), state_path.clone());
+    thread::spawn(move || poll_forever(&poll_config, &poll_ledger, &poll_state_path));
+    thread::spawn(refresh_lists_forever);
+
+    let server = Server::http(&config.listen).expect("bind the listen address");
+    eprintln!("voucher-ledger listening on {}", config.listen);
+    for request in server.incoming_requests() {
+        handle(request, &ledger, &state_path, &config);
+    }
+}
+
+/// Domains of each maintained list (`list:invidious`), refreshed daily.
+static LISTS: Mutex<BTreeMap<String, Vec<String>>> = Mutex::new(BTreeMap::new());
+
+fn refresh_lists_forever() {
+    loop {
+        let fetch = |url: &str| -> Result<String, Box<dyn std::error::Error>> {
+            Ok(ureq::get(url).call()?.body_mut().read_to_string()?)
+        };
+        match fetch("https://api.invidious.io/instances.json?sort_by=type,users")
+            .and_then(|json| Ok(voucher_ledger::instances::invidious(&json)?))
+        {
+            Ok(domains) if !domains.is_empty() => {
+                LISTS.lock().unwrap().insert("invidious".into(), domains);
+            }
+            Ok(_) => eprintln!("invidious list came back empty; keeping the last one"),
+            Err(error) => eprintln!("invidious list: {error}"),
+        }
+        match fetch(
+            "https://raw.githubusercontent.com/TeamPiped/documentation/main/content/docs/public-instances/index.md",
+        ) {
+            Ok(markdown) => {
+                LISTS
+                    .lock()
+                    .unwrap()
+                    .insert("piped".into(), voucher_ledger::instances::piped(&markdown));
+            }
+            Err(error) => eprintln!("piped list: {error}"),
+        }
+        thread::sleep(Duration::from_secs(24 * 60 * 60));
+    }
+}
+
+/// The last thing that went wrong with each polled source, cleared when a
+/// poll succeeds. Shown in the app as "sign-in expired" and the like.
+static SOURCE_ERRORS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+/// Test-only fault switches (`/test/fault`), off until a test Ledger turns
+/// one on; they reset when the Ledger restarts.
+static FAULTS: Mutex<Faults> = Mutex::new(Faults::new());
+
+fn note_poll(source: &str, result: &Result<(), String>) {
+    let mut errors = SOURCE_ERRORS.lock().unwrap();
+    match result {
+        Ok(()) => errors.remove(source),
+        Err(problem) => errors.insert(source.to_string(), problem.clone()),
+    };
+}
+
+/// A short, user-facing name for a polling failure.
+fn describe_poll_error(error: &(dyn std::error::Error + 'static)) -> String {
+    match error.downcast_ref::<ureq::Error>() {
+        Some(ureq::Error::StatusCode(401 | 403)) => "sign-in expired".into(),
+        Some(ureq::Error::StatusCode(code)) => format!("the service answered {code}"),
+        Some(_) => "can't reach the service".into(),
+        None if error.is::<NotConnected>() => "not connected".into(),
+        None => "unexpected reply".into(),
+    }
+}
+
+/// The access code: from VOUCHER_ACCESS_CODE, or the data folder's
+/// access.code. A brand-new Ledger creates one; a Ledger set up before codes
+/// existed keeps running without one until a code is put there.
+fn load_or_create_access_code(data_dir: &Path) -> Option<String> {
+    if let Some(code) = env::var("VOUCHER_ACCESS_CODE")
+        .ok()
+        .filter(|c| !c.trim().is_empty())
+    {
+        return Some(code.trim().to_string());
+    }
+    let file = data_dir.join("access.code");
+    if let Ok(code) = fs::read_to_string(&file) {
+        return Some(code.trim().to_string()).filter(|c| !c.is_empty());
+    }
+    if data_dir.join("state.json").exists() {
+        eprintln!(
+            "warning: no access code; anyone who can reach this Ledger can use it. Put one in {}",
+            file.display()
+        );
+        return None;
+    }
+    let code = voucher_ledger::access::new_code();
+    fs::write(&file, format!("{code}\n")).expect("write access.code");
+    restrict_to_owner(&file);
+    eprintln!(
+        "created access code {code} (also in {}); enter it when connecting a device",
+        file.display()
+    );
+    Some(code)
+}
+
+/// The coach code: from VOUCHER_COACH_CODE, or the data folder's
+/// access.coach.code. There is none unless asked for: an empty
+/// access.coach.code asks, and the Ledger fills it with a fresh code. One
+/// the same as the access code is ignored, since it would grant everything.
+fn load_coach_code(data_dir: &Path, access_code: Option<&str>) -> Option<String> {
+    let file = data_dir.join("access.coach.code");
+    let code = match env::var("VOUCHER_COACH_CODE")
+        .ok()
+        .filter(|c| !c.trim().is_empty())
+    {
+        Some(code) => code.trim().to_string(),
+        None => {
+            let saved = fs::read_to_string(&file).ok()?;
+            let saved = saved.trim().to_string();
+            if saved.is_empty() {
+                let code = voucher_ledger::access::new_code();
+                fs::write(&file, format!("{code}\n")).expect("write access.coach.code");
+                restrict_to_owner(&file);
+                eprintln!(
+                    "created coach code {code} in {}: it reads, and sets goals and the Daily goal, nothing else",
+                    file.display()
+                );
+                code
+            } else {
+                saved
+            }
+        }
+    };
+    if access_code.is_none() {
+        eprintln!(
+            "warning: a coach code without an access code limits nothing; every request is allowed"
+        );
+        return None;
+    }
+    if Some(code.as_str()) == access_code {
+        eprintln!("warning: the coach code is the access code, so it is ignored");
+        return None;
+    }
+    Some(code)
+}
+
+fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, config: &Config) {
+    let now = Timestamp::now();
+    let header = request
+        .headers()
+        .iter()
+        .find(|h| h.field.equiv("Authorization"))
+        .map(|h| h.value.as_str().to_string());
+    let access = if request.url() == "/key" {
+        Some(Access::Full)
+    } else {
+        voucher_ledger::access::access(
+            config.access_code.as_deref(),
+            config.coach_code.as_deref(),
+            header.as_deref(),
+        )
+    };
+    let Some(access) = access else {
+        let reply = Response::from_string(json(&Message {
+            message: "access code missing or wrong",
+        }))
+        .with_status_code(401)
+        .with_header(Header::from_bytes("Content-Type", "application/json").unwrap());
+        let _ = request.respond(reply);
+        return;
+    };
+    let url = request.url().to_string();
+    let (path, query) = url.split_once('?').unwrap_or((&url, ""));
+    // The coach code: refused here unless it's a read or a goal; a `/change`
+    // is checked once its body is read, below.
+    let method = request.method().as_str().to_string();
+    if access == Access::Coach
+        && path != "/change"
+        && !voucher_ledger::access::coach_allows(&method, path, false)
+    {
+        let _ = request.respond(coach_refused());
+        return;
+    }
+    let forced = FAULTS
+        .lock()
+        .unwrap()
+        .reply(request.method().as_str(), path);
+    if let Some((status, body)) = forced {
+        let reply = Response::from_string(body)
+            .with_status_code(status)
+            .with_header(Header::from_bytes("Content-Type", "application/json").unwrap());
+        let _ = request.respond(reply);
+        return;
+    }
+    let mut ledger = ledger.lock().unwrap();
+    let mut content_type = "application/json";
+    let (status, body) = match (request.method(), path) {
+        (Method::Get, "/status") => (200, status_json(&mut ledger, now)),
+        (Method::Get, "/unlock") => match ledger.current_unlock(now) {
+            Some(unlock) => (200, json(unlock)),
+            None => (
+                404,
+                json(&Message {
+                    message: "no Unlock is running",
+                }),
+            ),
+        },
+        // `?count=3` tears three Vouchers at once; no count means one.
+        (Method::Post, "/redeem") => match number(query, "count").unwrap_or(Some(1)) {
+            Some(count) => match ledger.redeem_many(count, now) {
+                Ok(redeemed) => (200, json(&redeemed)),
+                Err(refusal) => (409, json(&refusal)),
+            },
+            None => (
+                400,
+                json(&Message {
+                    message: "count is not a number",
+                }),
+            ),
+        },
+        // One Day's totals and log, by its date: `?date=2026-10-06`.
+        (Method::Get, "/day") => match param(query, "date").and_then(|d| d.parse().ok()) {
+            Some(day) => (200, json(&ledger.day(day, now))),
+            None => (
+                400,
+                json(&Message {
+                    message: "date is missing or not YYYY-MM-DD",
+                }),
+            ),
+        },
+        // The last `?days=` Days' totals (default 84, twelve weeks), oldest first.
+        (Method::Get, "/history") => match number(query, "days").unwrap_or(Some(84)) {
+            Some(days) => (200, json(&ledger.history(days.min(400), now))),
+            None => (
+                400,
+                json(&Message {
+                    message: "days is not a number",
+                }),
+            ),
+        },
+        (Method::Post, "/cancel") => match number(query, "index") {
+            Some(Some(index)) if ledger.cancel_pending(index as usize, now) => {
+                (200, status_json(&mut ledger, now))
+            }
+            _ => (
+                404,
+                json(&Message {
+                    message: "no pending change at that index",
+                }),
+            ),
+        },
+        // Ends the grace period after setup early. Only ever stricter.
+        (Method::Post, "/grace/end") => {
+            ledger.end_grace();
+            (200, status_json(&mut ledger, now))
+        }
+        // A device's Distraction minutes for a Day, per app and clock hour.
+        (Method::Post, "/usage") => {
+            let mut body = String::new();
+            let parsed = request
+                .as_reader()
+                .read_to_string(&mut body)
+                .ok()
+                .and_then(|_| serde_json::from_str::<UsageReport>(&body).ok());
+            let parsed = parsed.map(|u| {
+                // Focus stretches and blocked opens ride along with the
+                // minutes. A device that measures no Distraction (the
+                // Windows tray) leaves `apps` out and sends only its stretches.
+                let extras = u.stretches.is_some() || u.opens.is_some();
+                let opens = u.opens.map(|o| (o, u.walked.unwrap_or(0)));
+                let kept = match u.apps {
+                    Some(apps) => {
+                        ledger.report_usage_in_lists(&u.device, u.day, apps, u.lists, now)
+                    }
+                    None => extras || u.timed_stretches.is_some(),
+                };
+                let kept = kept
+                    && (!extras
+                        || ledger.report_focus_and_opens(
+                            &u.device,
+                            u.day,
+                            u.stretches,
+                            opens,
+                            now,
+                        ));
+                let kept = kept
+                    && u.timed_stretches.is_none_or(|list| {
+                        ledger.report_timed_stretches(&u.device, u.day, list, now)
+                    });
+                kept && u.distraction_spans.is_none_or(|spans| {
+                    ledger.report_distraction_spans(&u.device, u.day, spans, now)
+                })
+            });
+            match parsed {
+                Some(true) => (200, json(&Message { message: "kept" })),
+                Some(false) => (
+                    400,
+                    json(&Message {
+                        message: "only today and yesterday, at most 24 hours of at most 60 minutes",
+                    }),
+                ),
+                None => (
+                    400,
+                    json(&Message {
+                        message: "body is not a usage report",
+                    }),
+                ),
+            }
+        }
+        // The phone's running total of minutes for a Workout or Focus source.
+        (Method::Post, "/report") => {
+            let mut body = String::new();
+            let parsed = request
+                .as_reader()
+                .read_to_string(&mut body)
+                .ok()
+                .and_then(|_| serde_json::from_str::<Report>(&body).ok());
+            match parsed {
+                Some(r) => (
+                    200,
+                    json(&ledger.report_from(
+                        r.device.as_deref().unwrap_or(""),
+                        &r.source,
+                        r.day,
+                        r.minutes,
+                        r.title.as_deref(),
+                        now,
+                    )),
+                ),
+                None => (
+                    400,
+                    json(&Message {
+                        message: "body is not a report",
+                    }),
+                ),
+            }
+        }
+        // A new API token for a task source, from the app's Reconnect button.
+        (Method::Post, "/token") => {
+            let mut body = String::new();
+            let parsed = request
+                .as_reader()
+                .read_to_string(&mut body)
+                .ok()
+                .and_then(|_| serde_json::from_str::<NewToken>(&body).ok());
+            let file = parsed.as_ref().and_then(|t| match t.source.as_str() {
+                "todoist" => Some(&config.todoist_token_file),
+                "clickup" => Some(&config.clickup_token_file),
+                _ => None,
+            });
+            match (parsed, file) {
+                (Some(new), Some(file)) if !new.token.trim().is_empty() => {
+                    if let Some(folder) = file.parent() {
+                        fs::create_dir_all(folder).expect("create the token folder");
+                    }
+                    fs::write(file, new.token.trim()).expect("write the token file");
+                    restrict_to_owner(file);
+                    SOURCE_ERRORS.lock().unwrap().remove(&new.source);
+                    (
+                        200,
+                        json(&Message {
+                            message: "saved; it is used from the next check",
+                        }),
+                    )
+                }
+                _ => (
+                    400,
+                    json(&Message {
+                        message: "body must name todoist or clickup and carry a token",
+                    }),
+                ),
+            }
+        }
+        // First-run setup: changes apply at once until `finish` closes setup.
+        (Method::Post, "/setup") => {
+            let mut body = String::new();
+            let parsed = request
+                .as_reader()
+                .read_to_string(&mut body)
+                .ok()
+                .and_then(|_| serde_json::from_str::<Setup>(&body).ok());
+            match parsed.map(|s| ledger.setup(s.changes, s.finish, now)) {
+                Some(true) => (200, status_json(&mut ledger, now)),
+                Some(false) => (
+                    409,
+                    json(&Message {
+                        message: "setup is finished; changes now go through /change",
+                    }),
+                ),
+                None => (
+                    400,
+                    json(&Message {
+                        message: "body is not a setup",
+                    }),
+                ),
+            }
+        }
+        // An Enforcer saying it is running: `?device=`. Silences become Gaps.
+        (Method::Post, "/check-in") => match param(query, "device") {
+            Some(device) if !device.is_empty() => {
+                ledger.check_in(device, now);
+                (200, json(&Message { message: "seen" }))
+            }
+            _ => (
+                400,
+                json(&Message {
+                    message: "device is missing",
+                }),
+            ),
+        },
+        // Dated notes on the timeline, oldest first.
+        (Method::Get, "/markers") => (200, json(&ledger.markers())),
+        // A hand-written Marker: {"text": …, "at"?: timestamp}.
+        (Method::Post, "/marker") => match read_json::<NewMarker>(&mut request) {
+            Some(m) => match ledger.add_marker(&m.text, m.at, now) {
+                Some(marker) => (200, json(&marker)),
+                None => (
+                    400,
+                    json(&Message {
+                        message: "a Marker needs 1 to 200 characters and a moment not in the future",
+                    }),
+                ),
+            },
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not a Marker",
+                }),
+            ),
+        },
+        // Removes a hand-written Marker: `?at=<timestamp>`.
+        (Method::Post, "/marker/remove") => {
+            match param(query, "at").and_then(|a| a.replace("%3A", ":").parse().ok()) {
+                Some(at) if ledger.remove_marker(at) => (200, json(&ledger.markers())),
+                _ => (
+                    404,
+                    json(&Message {
+                        message: "no hand-written Marker at that moment",
+                    }),
+                ),
+            }
+        }
+        // The Curfew question: {"day": "2026-10-09", "verdict": "yes" | "mostly" | "no" | null}.
+        (Method::Post, "/verdict") => match read_json::<NewVerdict>(&mut request) {
+            Some(v) if ledger.set_verdict(v.day, v.verdict, now) => {
+                (200, json(&Message { message: "kept" }))
+            }
+            _ => (
+                400,
+                json(&Message {
+                    message: "needs a day from the last week and yes, mostly, no, or null",
+                }),
+            ),
+        },
+        // "How was your energy today?": {"day": "2026-10-09", "energy": 1 to 5 | null}.
+        // Deprecated 2026-10-11: the app no longer asks, but older apps may
+        // still send answers, so it keeps taking them.
+        (Method::Post, "/energy") => match read_json::<NewEnergy>(&mut request) {
+            Some(e) if ledger.set_energy(e.day, e.energy, now) => {
+                (200, json(&Message { message: "kept" }))
+            }
+            _ => (
+                400,
+                json(&Message {
+                    message: "needs a day from the last week and 1 to 5, or null",
+                }),
+            ),
+        },
+        // A device's Health Connect sleep sessions that ended at or after
+        // `since`: {"device", "since", "sessions": [{start, end, asleep, stages, origin}]}.
+        (Method::Post, "/sleep") => match read_json::<SleepReport>(&mut request) {
+            Some(r) if ledger.report_sleep(&r.device, r.since, r.sessions.clone(), now) => {
+                (200, json(&Message { message: "kept" }))
+            }
+            Some(_) => (
+                400,
+                json(&Message {
+                    message: "a session must end after it starts, last at most a day, and not sleep longer than it lasts",
+                }),
+            ),
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not a sleep report",
+                }),
+            ),
+        },
+        // Which calendars count, and the device that reports them.
+        (Method::Get, "/calendars") => (200, json(ledger.calendars())),
+        // A choice of calendars made on a device, which then reports them:
+        // {"device", "calendars": [{account, name, color?}]}.
+        (Method::Post, "/calendars") => match read_json::<NewCalendars>(&mut request) {
+            Some(c) if ledger.choose_calendars(&c.device, c.calendars.clone()) => {
+                (200, json(ledger.calendars()))
+            }
+            _ => (
+                400,
+                json(&Message {
+                    message: "needs a device and calendars with names",
+                }),
+            ),
+        },
+        // The reporting device's timed events for some Days, times only:
+        // {"device", "from": "2026-04-11", "to": "2026-10-11", "events": [[start, end], …]}.
+        (Method::Post, "/calendar") => match read_json::<CalendarReport>(&mut request) {
+            Some(r) => match ledger.report_calendar(&r.device, r.from, r.to, &r.events, now) {
+                Ok(days) => (200, json(&serde_json::json!({ "days": days }))),
+                Err(refusal) => (409, json(&refusal)),
+            },
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not a calendar report",
+                }),
+            ),
+        },
+        // Why the Unlock just now happened: {"reason": "bored"}.
+        (Method::Post, "/reason") => match read_json::<NewReason>(&mut request) {
+            Some(r) if ledger.add_reason(&r.reason, now) => {
+                (200, json(&Message { message: "kept" }))
+            }
+            _ => (
+                400,
+                json(&Message {
+                    message: "a reason is 1 to 40 characters",
+                }),
+            ),
+        },
+        // Every Day as CSV, one row each.
+        (Method::Get, "/export/days.csv") => {
+            content_type = "text/csv; charset=utf-8";
+            (200, ledger.days_csv(now))
+        }
+        // Every Day and Marker, and the settings, as JSON.
+        (Method::Get, "/export.json") => (200, json(&ledger.export_json(now))),
+        // The public key, for a device connecting for the first time.
+        (Method::Get, "/key") => (200, json(&ledger.public_key())),
+        (Method::Post, "/change") => {
+            let mut body = String::new();
+            let parsed = request
+                .as_reader()
+                .read_to_string(&mut body)
+                .ok()
+                .and_then(|_| serde_json::from_str::<Change>(&body).ok());
+            match parsed {
+                Some(change)
+                    if access == Access::Coach
+                        && !voucher_ledger::access::coach_allows(
+                            "POST",
+                            "/change",
+                            matches!(change, Change::DailyGoal(_)),
+                        ) =>
+                {
+                    drop(ledger);
+                    let _ = request.respond(coach_refused());
+                    return;
+                }
+                Some(change) => (200, json(&ledger.request(change, now))),
+                None => (
+                    400,
+                    json(&Message {
+                        message: "body is not a Change",
+                    }),
+                ),
+            }
+        }
+        // Every goal, the Daily goal first, each with its owner (see
+        // voucher_ledger::goals).
+        (Method::Get, "/goals") => (200, json(&ledger.goals(now))),
+        // Adds a goal, or edits one with its id: {"id"?, "measure",
+        // "direction", "target", "period"}. The Daily goal changes through
+        // /change instead, and an outside app's goals only in that app.
+        // Answers every goal.
+        (Method::Post, "/goal") => match read_json::<NewGoal>(&mut request) {
+            Some(goal) => {
+                let owner = goal
+                    .id
+                    .as_deref()
+                    .and_then(|id| ledger.owner_of(id))
+                    .or_else(|| ledger.measure_owner(&goal.measure));
+                match ledger.save_goal(goal, now) {
+                    Ok(_) => (200, json(&ledger.goals(now))),
+                    Err(refusal) => (409, json(&GoalRefused::new(refusal, owner))),
+                }
+            }
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not a goal",
+                }),
+            ),
+        },
+        // Removes a goal: {"id"}. Answers every goal left.
+        (Method::Post, "/goal/remove") => match read_json::<FindingId>(&mut request) {
+            Some(g) => {
+                let owner = ledger.owner_of(&g.id);
+                match ledger.remove_goal(&g.id) {
+                    Ok(()) => (200, json(&ledger.goals(now))),
+                    Err(GoalRefusal::Unknown) => {
+                        (404, json(&GoalRefused::new(GoalRefusal::Unknown, None)))
+                    }
+                    Err(refusal) => (409, json(&GoalRefused::new(refusal, owner))),
+                }
+            }
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not a goal's id",
+                }),
+            ),
+        },
+        // An outside app's goals, from the one device that reports them:
+        // {"device", "source": "samsung_health", "goals": [{"kind", "target"}],
+        // "claim"?}. Replaces what was kept; read-only everywhere else.
+        // Answers every goal.
+        (Method::Post, "/goals/external") => match read_json::<ExternalReport>(&mut request) {
+            Some(r) => {
+                match ledger.report_external_goals(&r.device, r.source, &r.goals, r.claim, now) {
+                    Ok(()) => (200, json(&ledger.goals(now))),
+                    Err(refusal) => (409, json(&ExternalRefused::new(refusal, &ledger, r.source))),
+                }
+            }
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not a report of an outside app's goals",
+                }),
+            ),
+        },
+        // Insights: the findings dismissed from the card, and every Experiment.
+        (Method::Get, "/insights") => (
+            200,
+            json(&serde_json::json!({
+                "dismissed": ledger.dismissed(),
+                "experiments": ledger.experiments(),
+            })),
+        ),
+        // Hides a finding until it changes a lot: {"id", "kind", "value"}.
+        (Method::Post, "/insights/dismiss") => match read_json::<NewDismissal>(&mut request) {
+            Some(d) if ledger.dismiss(&d.id, &d.kind, d.value, now) => {
+                (200, json(ledger.dismissed()))
+            }
+            _ => (
+                400,
+                json(&Message {
+                    message: "a dismissal needs an id, a kind, and a finite value",
+                }),
+            ),
+        },
+        // Shows a dismissed finding again: {"id"}.
+        (Method::Post, "/insights/undismiss") => match read_json::<FindingId>(&mut request) {
+            Some(d) if ledger.undismiss(&d.id) => (200, json(ledger.dismissed())),
+            _ => (
+                404,
+                json(&Message {
+                    message: "no finding dismissed by that id",
+                }),
+            ),
+        },
+        // Starts an Experiment: {"change", "text", "measure", "finding"}. The
+        // change applies as any rule change does, and its Marker carries the text.
+        (Method::Post, "/experiment") => match read_json::<NewExperiment>(&mut request) {
+            Some(e) => {
+                match ledger.start_experiment(e.change, &e.text, &e.measure, &e.finding, now) {
+                    Ok(experiment) => (200, json(&experiment)),
+                    Err(refusal) => (409, json(&Refused { refused: refusal })),
+                }
+            }
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not an Experiment",
+                }),
+            ),
+        },
+        // An Experiment's verdict, from an app, once its verdict Day has come:
+        // {"id", "title", "text", "outcome", "back"}.
+        (Method::Post, "/experiment/verdict") => {
+            match read_json::<ExperimentJudged>(&mut request) {
+                Some(v) => match ledger
+                    .judge_experiment(v.id, &v.title, &v.text, &v.outcome, &v.back, now)
+                {
+                    Ok(experiment) => (200, json(&experiment)),
+                    Err(refusal) => (409, json(&Refused { refused: refusal })),
+                },
+                None => (
+                    400,
+                    json(&Message {
+                        message: "body is not a verdict",
+                    }),
+                ),
+            }
+        }
+        // Keep it, Go back, or end early: {"id", "keep"}. Undoing is a rule
+        // change like any other, so undoing a Tightening waits for the morning.
+        (Method::Post, "/experiment/end") => match read_json::<EndExperiment>(&mut request) {
+            Some(e) => match ledger.end_experiment(e.id, e.keep, now) {
+                Ok((experiment, effect)) => (
+                    200,
+                    json(&serde_json::json!({ "experiment": experiment, "effect": effect })),
+                ),
+                Err(refusal) => (409, json(&Refused { refused: refusal })),
+            },
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not an Experiment's end",
+                }),
+            ),
+        },
+        // Off unless VOUCHER_TEST_TASKS=1: lets a test Ledger earn task
+        // Vouchers without Todoist or ClickUp. It grants nothing `/report`
+        // can't already, to anyone holding the access code.
+        // Also test-only: Vouchers straight into the Bank, with no earning
+        // behind them (no Log entry, no Day score), e.g. to try a Redemption
+        // in an hour that earned nothing.
+        // Test-only: restarts the grace period, as if setup had just finished.
+        (Method::Post, "/test/grace") if config.test_tasks => {
+            ledger.start_grace(now);
+            (200, status_json(&mut ledger, now))
+        }
+        // Test-only: turns one fault on or off, `?mode=garbled&on=1`, so the
+        // app's error notices can be checked on demand. GET lists those on.
+        (Method::Post, "/test/fault") if config.test_tasks => {
+            let fault = param(query, "mode").and_then(Fault::parse);
+            let on = match param(query, "on") {
+                Some("1") => Some(true),
+                Some("0") => Some(false),
+                _ => None,
+            };
+            match (fault, on) {
+                (Some(fault), Some(on)) => {
+                    let mut faults = FAULTS.lock().unwrap();
+                    faults.set(fault, on);
+                    (200, json(&faults.names()))
+                }
+                _ => (
+                    400,
+                    json(&Message {
+                        message: "needs mode=<fault> and on=1 or on=0",
+                    }),
+                ),
+            }
+        }
+        (Method::Get, "/test/fault") if config.test_tasks => {
+            (200, json(&FAULTS.lock().unwrap().names()))
+        }
+        (Method::Post, "/test/credit") if config.test_tasks => {
+            let count = query
+                .split('&')
+                .find_map(|p| p.strip_prefix("count="))
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(1);
+            (200, json(&ledger.credit(count, now)))
+        }
+        // Test-only: what a task manager shows of its time blocks now, as
+        // its poller would pass them on: {"source", "blocks": [{task, start,
+        // minutes}]}, every block from `from` to `until` (default: now to a
+        // day on).
+        (Method::Post, "/test/plan") if config.test_tasks => {
+            match read_json::<TestPlan>(&mut request) {
+                Some(p) => {
+                    let covers = (
+                        p.from.unwrap_or(now),
+                        p.until.unwrap_or_else(|| {
+                            now.saturating_add(jiff::SignedDuration::from_hours(24))
+                                .unwrap_or(now)
+                        }),
+                    );
+                    let changed = ledger.plan(&p.source, &p.blocks, covers, now);
+                    (200, json(&serde_json::json!({ "changed": changed })))
+                }
+                None => (
+                    400,
+                    json(&Message {
+                        message: "body is not a test plan",
+                    }),
+                ),
+            }
+        }
+        (Method::Post, "/test/complete") if config.test_tasks => {
+            let mut body = String::new();
+            let parsed = request
+                .as_reader()
+                .read_to_string(&mut body)
+                .ok()
+                .and_then(|_| serde_json::from_str::<TestTask>(&body).ok());
+            match parsed {
+                Some(t) => {
+                    let task = voucher_ledger::Completion {
+                        // A given id finishes that test task (and marks its
+                        // time block done); none makes a new one each time.
+                        task: format!(
+                            "{}:{}",
+                            t.source,
+                            t.id.unwrap_or_else(|| format!("test-{}", now.as_nanosecond()))
+                        ),
+                        title: t.title,
+                        at: now,
+                    };
+                    (200, json(&ledger.record(&[task], now)))
+                }
+                None => (
+                    400,
+                    json(&Message {
+                        message: "body is not a test task",
+                    }),
+                ),
+            }
+        }
+        _ => (
+            404,
+            json(&Message {
+                message: "unknown endpoint",
+            }),
+        ),
+    };
+    save(&ledger, state_path);
+    drop(ledger);
+    let content_type = Header::from_bytes("Content-Type", content_type).unwrap();
+    let response = Response::from_string(body)
+        .with_status_code(status)
+        .with_header(content_type);
+    let _ = request.respond(response);
+}
+
+/// Reads `name=<number>` from a query string: None if it is absent,
+/// Some(None) if it is there but not a number.
+fn number(query: &str, name: &str) -> Option<Option<u32>> {
+    param(query, name).map(|value| value.parse().ok())
+}
+
+/// Reads `name=<value>` from a query string.
+fn param<'a>(query: &'a str, name: &str) -> Option<&'a str> {
+    query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
+}
+
+#[derive(serde::Deserialize)]
+struct Setup {
+    #[serde(default)]
+    changes: Vec<Change>,
+    #[serde(default)]
+    finish: bool,
+}
+
+#[derive(serde::Deserialize)]
+struct NewToken {
+    source: String,
+    token: String,
+}
+
+#[derive(serde::Deserialize)]
+struct TestTask {
+    /// "todoist" or "clickup".
+    source: String,
+    title: String,
+    /// The task's id within its service; a new one each time if left out.
+    #[serde(default)]
+    id: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct TestPlan {
+    /// "todoist" or "clickup".
+    source: String,
+    #[serde(default)]
+    blocks: Vec<Scheduled>,
+    from: Option<Timestamp>,
+    until: Option<Timestamp>,
+}
+
+#[derive(serde::Deserialize)]
+struct UsageReport {
+    /// Which device measured this; each device's latest report stands.
+    device: String,
+    day: jiff::civil::Date,
+    /// Minutes per clock hour (midnight first), per app. Left out by a
+    /// device that measures no Distraction time.
+    #[serde(default)]
+    apps: Option<std::collections::BTreeMap<String, Vec<u32>>>,
+    /// The blocklist id each app is on, where the device knows it.
+    #[serde(default)]
+    lists: std::collections::BTreeMap<String, String>,
+    /// Each unbroken stretch in a focus app this Day, in minutes.
+    #[serde(default)]
+    stretches: Option<Vec<u32>>,
+    /// The same stretches, each with when it started and its source. Added
+    /// 2026-10-11; Enforcers send both, so an older Ledger still gets the
+    /// lengths (it ignores this field).
+    #[serde(default)]
+    timed_stretches: Option<Vec<voucher_ledger::Stretch>>,
+    /// When Distraction apps and sites were in use this Day, [from, to].
+    /// Added 2026-10-11, alongside the minutes per hour in `apps`.
+    #[serde(default)]
+    distraction_spans: Option<Vec<(jiff::Timestamp, jiff::Timestamp)>>,
+    /// Opens of a blocked app this Day, and how many ended without an Unlock.
+    #[serde(default)]
+    opens: Option<u32>,
+    #[serde(default)]
+    walked: Option<u32>,
+}
+
+#[derive(serde::Deserialize)]
+struct Report {
+    /// Which device measured this; each keeps its own running total.
+    #[serde(default)]
+    device: Option<String>,
+    source: String,
+    day: jiff::civil::Date,
+    minutes: u32,
+    #[serde(default)]
+    title: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct NewMarker {
+    text: String,
+    at: Option<Timestamp>,
+}
+
+#[derive(serde::Deserialize)]
+struct NewDismissal {
+    id: String,
+    kind: String,
+    value: f64,
+}
+
+#[derive(serde::Deserialize)]
+struct FindingId {
+    id: String,
+}
+
+#[derive(serde::Deserialize)]
+struct NewExperiment {
+    change: Change,
+    text: String,
+    measure: String,
+    #[serde(default)]
+    finding: String,
+}
+
+#[derive(serde::Deserialize)]
+struct ExperimentJudged {
+    id: u32,
+    title: String,
+    #[serde(default)]
+    text: String,
+    outcome: String,
+    #[serde(default)]
+    back: String,
+}
+
+#[derive(serde::Deserialize)]
+struct EndExperiment {
+    id: u32,
+    keep: bool,
+}
+
+/// A goal the Ledger turned down, why, and in words. `owner` names the
+/// outside app that sets it, for a goal that is read-only here.
+#[derive(Serialize)]
+struct GoalRefused {
+    refused: GoalRefusal,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    owner: Option<Owner>,
+    message: String,
+}
+
+impl GoalRefused {
+    fn new(refused: GoalRefusal, owner: Option<Owner>) -> Self {
+        let owner =
+            owner.filter(|_| matches!(refused, GoalRefusal::Owned | GoalRefusal::MeasureOwned));
+        GoalRefused {
+            refused,
+            owner,
+            message: refused.message(owner),
+        }
+    }
+}
+
+/// An outside app's goals, as the device that reports them sends them.
+#[derive(serde::Deserialize)]
+struct ExternalReport {
+    device: String,
+    source: Owner,
+    #[serde(default)]
+    goals: Vec<NewExternalGoal>,
+    /// Sent once when the device's switch is turned on: it takes over
+    /// reporting this app's goals from whichever device did.
+    #[serde(default)]
+    claim: bool,
+}
+
+/// A report of an outside app's goals the Ledger turned down, and why.
+#[derive(Serialize)]
+struct ExternalRefused {
+    refused: ExternalRefusal,
+    message: String,
+}
+
+impl ExternalRefused {
+    fn new(refused: ExternalRefusal, ledger: &Ledger, source: Owner) -> Self {
+        let message = match refused {
+            ExternalRefusal::NotReporter => format!(
+                "{} reports {}'s goals; send \"claim\": true to take over",
+                ledger.goal_reporters().get(&source).map_or("another device", String::as_str),
+                source.name()
+            ),
+            ExternalRefusal::NotExternal => "goals from \"user\" are set with POST /goal".into(),
+            ExternalRefusal::NoDevice => "needs the reporting device's name".into(),
+            ExternalRefusal::BadGoal => {
+                "each goal needs a known kind (bedtime, wake, steps, active_time, active_calories, or water), once, with a target in range".into()
+            }
+        };
+        ExternalRefused { refused, message }
+    }
+}
+
+/// What the coach code gets for anything outside its scope.
+fn coach_refused() -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_string(json(&Message {
+        message: "the coach code may only read, set goals, and change the Daily goal",
+    }))
+    .with_status_code(403)
+    .with_header(Header::from_bytes("Content-Type", "application/json").unwrap())
+}
+
+/// An Experiment request the Ledger turned down, and why.
+#[derive(Serialize)]
+struct Refused {
+    refused: voucher_ledger::ExperimentRefusal,
+}
+
+#[derive(serde::Deserialize)]
+struct NewVerdict {
+    day: jiff::civil::Date,
+    verdict: Option<voucher_ledger::Verdict>,
+}
+
+#[derive(serde::Deserialize)]
+struct NewReason {
+    reason: String,
+}
+
+/// Deprecated with `POST /energy`.
+#[derive(serde::Deserialize)]
+struct NewEnergy {
+    day: jiff::civil::Date,
+    energy: Option<u8>,
+}
+
+#[derive(serde::Deserialize)]
+struct SleepReport {
+    device: String,
+    since: Timestamp,
+    #[serde(default)]
+    sessions: Vec<voucher_ledger::SleepSession>,
+}
+
+#[derive(serde::Deserialize)]
+struct NewCalendars {
+    device: String,
+    #[serde(default)]
+    calendars: Vec<voucher_ledger::CalendarId>,
+}
+
+#[derive(serde::Deserialize)]
+struct CalendarReport {
+    device: String,
+    from: jiff::civil::Date,
+    to: jiff::civil::Date,
+    #[serde(default)]
+    events: Vec<(Timestamp, Timestamp)>,
+}
+
+/// A request's body as JSON, or None if it isn't `T`.
+fn read_json<T: serde::de::DeserializeOwned>(request: &mut Request) -> Option<T> {
+    let mut body = String::new();
+    request.as_reader().read_to_string(&mut body).ok()?;
+    serde_json::from_str(&body).ok()
+}
+
+#[derive(Serialize)]
+struct Message {
+    message: &'static str,
+}
+
+fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
+    #[derive(Serialize)]
+    struct Status<'a> {
+        bank: u32,
+        curfew_active: bool,
+        unlock: Option<voucher_ledger::Redeemed>,
+        settings: Settings,
+        pending: &'a [(Change, Timestamp)],
+        today: DaySummary,
+        source_errors: BTreeMap<String, String>,
+        /// What Enforcers block outside an Unlock.
+        blocked: voucher_ledger::Blocked,
+        setup_complete: bool,
+        /// When each Enforcer last checked in.
+        last_seen: BTreeMap<String, Timestamp>,
+        /// The first Day with any history, where Trends stops scrolling back.
+        first_day: jiff::civil::Date,
+        /// The oldest Day whose hour-by-hour log is still kept.
+        log_first_day: jiff::civil::Date,
+        /// Minutes a tear now could still add before Curfew starts.
+        room_before_curfew: u32,
+        /// While the grace period after setup runs, when it ends.
+        grace_until: Option<Timestamp>,
+        /// Which calendars count, and the device that reports them.
+        calendars: voucher_ledger::CalendarChoice,
+        /// The device that reports each outside app's goals (Samsung Health).
+        goal_reporters: BTreeMap<Owner, String>,
+        /// Experiments running or waiting for Keep it or Go back: the phone
+        /// raises one notification for each verdict that's in.
+        experiments: Vec<voucher_ledger::Experiment>,
+    }
+    let settings = ledger.settings(now).clone();
+    let unlock = ledger.current_unlock(now).cloned();
+    let bank = ledger.bank();
+    let curfew_active = ledger.curfew_active(now);
+    let today = ledger.today(now);
+    let mut blocked = ledger.blocked(now);
+    // Maintained lists stay named, and their current domains follow them.
+    let lists = LISTS.lock().unwrap();
+    let named: Vec<String> = blocked
+        .sites
+        .iter()
+        .filter_map(|s| s.strip_prefix("list:").map(String::from))
+        .collect();
+    for name in named {
+        blocked
+            .sites
+            .extend(lists.get(&name).into_iter().flatten().cloned());
+    }
+    drop(lists);
+    let setup_complete = ledger.setup_complete();
+    let last_seen = ledger.last_seen().clone();
+    let first_day = ledger.first_day(now);
+    let log_first_day = ledger.log_first_day(now);
+    let room_before_curfew = ledger.room_before_curfew(now);
+    let grace_until = ledger.grace_until(now);
+    let calendars = ledger.calendars().clone();
+    let goal_reporters = ledger.goal_reporters();
+    let experiments = ledger.open_experiments();
+    let task_services = settings
+        .sources
+        .values()
+        .filter(|s| s.kind == SourceKind::Tasks)
+        .flat_map(|s| s.packages.iter().cloned());
+    let source_errors = FAULTS
+        .lock()
+        .unwrap()
+        .source_errors(SOURCE_ERRORS.lock().unwrap().clone(), task_services);
+    json(&Status {
+        bank,
+        curfew_active,
+        unlock,
+        settings,
+        pending: ledger.pending(now),
+        today,
+        source_errors,
+        blocked,
+        setup_complete,
+        last_seen,
+        first_day,
+        log_first_day,
+        room_before_curfew,
+        grace_until,
+        calendars,
+        goal_reporters,
+        experiments,
+    })
+}
+
+fn json(value: &impl Serialize) -> String {
+    serde_json::to_string(value).expect("responses always serialize")
+}
+
+/// Writes the state to a temporary file, then renames it into place, so a
+/// crash mid-write can never leave a half-written state.json.
+fn save(ledger: &Ledger, path: &Path) {
+    let temporary = path.with_extension("json.tmp");
+    fs::write(&temporary, ledger.save()).expect("write state");
+    fs::rename(&temporary, path).expect("replace state.json");
+}
+
+/// Loads the signing key, or creates one on first run. The public half is
+/// written next to it for copying onto Enforcers.
+fn load_or_create_key(data_dir: &Path) -> SigningKey {
+    let key_path = data_dir.join("signing.key");
+    if let Ok(bytes) = fs::read(&key_path) {
+        let bytes: [u8; 32] = bytes.try_into().expect("signing.key is 32 bytes");
+        return SigningKey::from_bytes(&bytes);
+    }
+    let mut bytes = [0u8; 32];
+    getrandom::fill(&mut bytes).expect("the OS random number generator works");
+    fs::write(&key_path, bytes).expect("write signing.key");
+    restrict_to_owner(&key_path);
+    let key = SigningKey::from_bytes(&bytes);
+    let public = URL_SAFE_NO_PAD.encode(key.verifying_key().to_bytes());
+    fs::write(data_dir.join("public.key"), public + "\n").expect("write public.key");
+    eprintln!("created a new signing key in {}", key_path.display());
+    key
+}
+
+#[cfg(unix)]
+fn restrict_to_owner(path: &Path) {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600))
+        .expect("restrict a secret file to its owner");
+}
+
+#[cfg(not(unix))]
+fn restrict_to_owner(_path: &Path) {}
+
+fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
+    loop {
+        let now = Timestamp::now();
+        let zone = ledger.lock().unwrap().settings(now).time_zone.clone();
+        let mut completions = Vec::new();
+        let mut blocks = Vec::new();
+        for (source, polled) in [
+            ("todoist", poll_todoist(config, &zone, now)),
+            ("clickup", poll_clickup(config, now)),
+        ] {
+            let outcome = match polled {
+                Ok(found) => {
+                    completions.extend(found.completions);
+                    blocks.extend(found.blocks.map(|b| (source, b)));
+                    Ok(())
+                }
+                Err(error) => {
+                    eprintln!("{source}: {error}");
+                    Err(describe_poll_error(error.as_ref()))
+                }
+            };
+            note_poll(source, &outcome);
+        }
+        let mut ledger = ledger.lock().unwrap();
+        let mut changed = false;
+        // Completions first, so a block whose task was just done is marked
+        // done before its task drops out of the planned ones.
+        if !completions.is_empty() {
+            let credited = ledger.record(&completions, now);
+            if credited.kept + credited.forfeited > 0 {
+                eprintln!(
+                    "credited {} Vouchers, forfeited {}",
+                    credited.kept, credited.forfeited
+                );
+            }
+            changed = true;
+        }
+        for (source, (seen, covers)) in blocks {
+            changed |= ledger.plan(source, &seen, covers, now);
+        }
+        if changed {
+            save(&ledger, state_path);
+        }
+        drop(ledger);
+        thread::sleep(Duration::from_secs(config.poll_minutes * 60));
+    }
+}
+
+/// How far back each check looks. Matches the Ledger's two-day earning window.
+const LOOK_BACK: Duration = Duration::from_secs(3 * 24 * 60 * 60);
+
+/// What one check of a task manager found.
+struct Found {
+    completions: Vec<voucher_ledger::Completion>,
+    /// Its time blocks, and the span they are all of the blocks for (see
+    /// `Ledger::plan`). None from a service that doesn't read them yet
+    /// (ClickUp), or when reading them failed this time.
+    blocks: Option<Blocks>,
+}
+
+/// A service's time blocks, and the span they are all of its blocks for.
+type Blocks = (Vec<Scheduled>, (Timestamp, Timestamp));
+
+type Polled = Result<Found, Box<dyn std::error::Error>>;
+
+/// A source with no token saved yet.
+#[derive(Debug)]
+struct NotConnected;
+
+impl std::fmt::Display for NotConnected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("no token saved")
+    }
+}
+
+impl std::error::Error for NotConnected {}
+
+fn read_token(file: &Path) -> Result<String, Box<dyn std::error::Error>> {
+    match fs::read_to_string(file) {
+        Ok(token) if !token.trim().is_empty() => Ok(token.trim().to_string()),
+        _ => Err(Box::new(NotConnected)),
+    }
+}
+
+fn clickup_get(token: &str, path: &str) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
+    let body = ureq::get(format!("https://api.clickup.com/api/v2/{path}"))
+        .header("Authorization", token)
+        .call()?
+        .body_mut()
+        .read_to_string()?;
+    Ok(serde_json::from_str(&body)?)
+}
+
+fn poll_todoist(config: &Config, zone: &TimeZone, now: Timestamp) -> Polled {
+    let token = read_token(&config.todoist_token_file)?;
+    let since = now.checked_sub(LOOK_BACK)?.to_string();
+    let excluded: Vec<&str> = config
+        .todoist_excluded_projects
+        .iter()
+        .map(String::as_str)
+        .collect();
+    // Time blocks before completions: a recurring task done between the two
+    // requests then shows its finished block first, and its next one only
+    // on the next check, after the completion has marked the first done.
+    let blocks = match todoist_blocks(&token, &excluded, zone, now) {
+        Ok(found) => Some(found),
+        Err(error) => {
+            eprintln!("todoist time blocks: {error}");
+            None
+        }
+    };
+    let mut completions = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut request = ureq::get("https://api.todoist.com/api/v1/activities")
+            .header("Authorization", format!("Bearer {token}"))
+            .query("object_type", "item")
+            .query("event_type", "completed")
+            .query("date_from", &since)
+            .query("limit", "100");
+        if let Some(cursor) = &cursor {
+            request = request.query("cursor", cursor);
+        }
+        let page = request.call()?.body_mut().read_to_string()?;
+        completions.extend(todoist::completions(&page, &excluded)?);
+        cursor = serde_json::from_str::<serde_json::Value>(&page)?["next_cursor"]
+            .as_str()
+            .map(String::from);
+        if cursor.is_none() {
+            return Ok(Found {
+                completions,
+                blocks,
+            });
+        }
+    }
+}
+
+/// Todoist's time blocks today and tomorrow (its own "today | tomorrow"
+/// filter, by calendar date), and the span that covers: local midnight today
+/// to midnight after tomorrow.
+fn todoist_blocks(
+    token: &str,
+    excluded: &[&str],
+    zone: &TimeZone,
+    now: Timestamp,
+) -> Result<Blocks, Box<dyn std::error::Error>> {
+    let midnight = now.to_zoned(zone.clone()).start_of_day()?;
+    let covers = (
+        midnight.timestamp(),
+        midnight.checked_add(jiff::Span::new().days(2))?.timestamp(),
+    );
+    let mut blocks = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let mut request = ureq::get("https://api.todoist.com/api/v1/tasks/filter")
+            .header("Authorization", format!("Bearer {token}"))
+            .query("query", "today | tomorrow")
+            .query("limit", "200");
+        if let Some(cursor) = &cursor {
+            request = request.query("cursor", cursor);
+        }
+        let page = request.call()?.body_mut().read_to_string()?;
+        blocks.extend(todoist::scheduled(&page, excluded, zone)?);
+        cursor = serde_json::from_str::<serde_json::Value>(&page)?["next_cursor"]
+            .as_str()
+            .map(String::from);
+        if cursor.is_none() {
+            return Ok((blocks, covers));
+        }
+    }
+}
+
+fn poll_clickup(config: &Config, now: Timestamp) -> Polled {
+    let token = read_token(&config.clickup_token_file)?;
+    // Without configured IDs, use the token's own user and first workspace.
+    let user_id = match config.clickup_user_id {
+        Some(id) => id,
+        None => clickup_get(&token, "user")?["user"]["id"]
+            .as_u64()
+            .ok_or("no user id")?,
+    };
+    let team_id = match &config.clickup_team_id {
+        Some(id) => id.clone(),
+        None => clickup_get(&token, "team")?["teams"][0]["id"]
+            .as_str()
+            .ok_or("no workspace")?
+            .to_string(),
+    };
+    let since_ms = now.checked_sub(LOOK_BACK)?.as_millisecond().to_string();
+    let mut completions = Vec::new();
+    for page in 0.. {
+        let body = ureq::get(format!(
+            "https://api.clickup.com/api/v2/team/{team_id}/task"
+        ))
+        .header("Authorization", &token)
+        .query("include_closed", "true")
+        .query("subtasks", "true")
+        .query("assignees[]", user_id.to_string())
+        .query("date_done_gt", &since_ms)
+        .query("page", page.to_string())
+        .call()?
+        .body_mut()
+        .read_to_string()?;
+        completions.extend(clickup::completions(&body, user_id)?);
+        // ClickUp returns up to 100 tasks per page; a shorter page is the last.
+        let on_page = serde_json::from_str::<serde_json::Value>(&body)?["tasks"]
+            .as_array()
+            .map_or(0, Vec::len);
+        if on_page < 100 {
+            break;
+        }
+    }
+    // No time blocks from ClickUp yet: see clickup.rs.
+    Ok(Found {
+        completions,
+        blocks: None,
+    })
+}

@@ -1,0 +1,85 @@
+package io.github.comprehensivejason.voucher.wear
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.wear.compose.material3.Text
+import io.github.comprehensivejason.voucher.watch.Glance
+
+/** Just torn: "Why now?", with the phone's three answers. Swipe it away to skip. */
+@Composable
+fun Torn(g: Glance, onAnswer: (String) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
+        val grid = Grid(maxWidth.value)
+        EdgeRing(Ink.spend, Ink.spend, 1f)
+        Line(grid, 46) {
+            Text("Unlocked", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold)
+            Text("${g.unlockMinutes} min", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        }
+        Line(grid, 88) { Text("Why now?", color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold) }
+        Column(Modifier.offset(grid.d(82), grid.d(132)).width(grid.d(290)), verticalArrangement = Arrangement.spacedBy(grid.d(8))) {
+            Glance.REASONS.forEach { reason ->
+                Box(
+                    Modifier.fillMaxWidth().height(grid.d(80)).clip(CircleShape).background(Ink.raised)
+                        .clickable(role = Role.Button) { onAnswer(reason) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(reason, color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Medium)
+                }
+            }
+        }
+    }
+}
+
+/** The tear didn't go through: the phone or the Ledger didn't answer, or refused. */
+@Composable
+fun Failed(g: Glance?, onRetry: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
+        val grid = Grid(maxWidth.value)
+        if (g != null) EdgeRing(Ink.voucherLine, Ink.voucher, g.bank.toFloat() / g.limit)
+        Column(
+            Modifier.offset(grid.d(77), grid.d(96)).width(grid.d(300)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(grid.d(12)),
+        ) {
+            Canvas(Modifier.size(grid.d(44))) {
+                val s = size.width / 24f
+                drawCircle(Ink.worse, 9 * s, center, style = Stroke(2.2f * s))
+                drawLine(Ink.worse, Offset(12 * s, 7 * s), Offset(12 * s, 13 * s), 2.2f * s, StrokeCap.Round)
+                drawLine(Ink.worse, Offset(12 * s, 16.5f * s), Offset(12 * s, 17f * s), 2.2f * s, StrokeCap.Round)
+            }
+            Text("Didn't tear", color = Ink.ink, fontSize = grid.t(32), fontWeight = FontWeight.Bold)
+            Text("It didn't go through. The Voucher is still in the Bank.", color = Ink.muted, fontSize = grid.t(24),
+                fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+        }
+        Box(
+            Modifier.offset(grid.d(107), grid.d(300)).size(grid.d(240), grid.d(92)).clip(CircleShape).background(Ink.voucher)
+                .clickable(role = Role.Button) { onRetry() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("Try again", color = Ink.voucherOn, fontSize = grid.t(26), fontWeight = FontWeight.Bold)
+        }
+    }
+}

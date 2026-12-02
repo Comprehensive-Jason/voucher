@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Voucher</string>
+    <string name="main_activity_title">Voucher</string>
+    <string name="widget_description">Your Bank, the running Unlock, and progress toward the next Voucher</string>
+    <string name="accessibility_description">Voucher\'s app and site blocking. It sees which app is in front and which site Chrome or Brave shows (the site\'s name, never the full address), and sends you home from a paused app or site, and from Voucher\'s own settings pages until you release this device in Voucher.</string>
+    <string name="tile_label">Voucher</string>
+    <string name="wallpaper_label">Voucher</string>
+    <string name="wallpaper_description">Your Bank as a fill in the colours of what you earned today; dark at Curfew</string>
+</resources>

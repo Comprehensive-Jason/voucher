@@ -1,0 +1,241 @@
+package io.github.comprehensivejason.voucher
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+
+/**
+ * Voucher's blocking on Android (ADR 0012, in place of Device Owner).
+ *
+ * - **Apps:** when a blocked app comes to the front, it goes home and opens
+ *   Voucher's blocked screen for that app.
+ * - **Sites:** it reads the address bar of Chrome and Brave. A blocked site is
+ *   left (Back) and the blocked screen opens; any other change of host is
+ *   logged for site time (see Sites).
+ * - **Its own settings:** once Voucher has seen all four of its permissions
+ *   on (see [Store.armed]), Voucher's App info, its
+ *   Accessibility page, and its device admin page send you home with a note
+ *   that releasing the device waits for the Morning boundary (see [Guard]).
+ *
+ * The Enforcer decides what is blocked and calls [recheck] when that changes,
+ * so an app already open when an Unlock runs out is closed then too. Safe
+ * mode turns this service off with every other downloaded app, which is the
+ * way out if it ever misbehaves.
+ */
+class VoucherAccessibilityService : AccessibilityService() {
+    private val main = Handler(Looper.getMainLooper())
+    private var lastReadAt = 0L
+    private var readPending = false
+    private val readLater = Runnable { readPending = false; readAddressBar() }
+    /** The host last logged per browser, so only changes are written. */
+    private val shown = mutableMapOf<String, String?>()
+
+    /** When something was last sent home, so one opening isn't counted twice. */
+    private var lastBlocked: String? = null
+    private var lastBlockedAt = 0L
+    private var lastGuardAt = 0L
+    private var lastSettingsReadAt = 0L
+
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        instance = this
+        // What the browsers showed while this was off is unknown.
+        endSites()
+        checkFront()
+    }
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        instance = null
+        main.removeCallbacksAndMessages(null)
+        endSites()
+        return super.onUnbind(intent)
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        val type = event.eventType
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg in Store.blockedApps(this)) {
+            blockApp(pkg)
+            return
+        }
+        if (pkg in Sites.BROWSERS) browserChanged()
+        if (pkg in Guard.PACKAGES && Store.guarded(this)) settingsChanged(type)
+    }
+
+    /** Looks at whatever is in front now, as if it had just opened. */
+    private fun checkFront() {
+        val pkg = rootInActiveWindow?.packageName?.toString() ?: return
+        when {
+            pkg in Store.blockedApps(this) -> blockApp(pkg)
+            pkg in Sites.BROWSERS -> readAddressBar()
+            pkg in Guard.PACKAGES && Store.guarded(this) -> checkSettings()
+        }
+    }
+
+    /** Sends a blocked app home and opens Voucher's blocked screen for it. */
+    private fun blockApp(pkg: String) {
+        if (recentlyBlocked(pkg)) return
+        val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+        Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), pkg)
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        showBlocked("/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}")
+    }
+
+    /** Leaves a blocked site (Back keeps the browser usable) and opens the blocked screen for it. */
+    private fun leaveSite(browser: String, domain: String) {
+        if (recentlyBlocked(Sites.PREFIX + domain)) return
+        Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), Sites.PREFIX + domain)
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        showBlocked("/blocked?pkg=${Uri.encode(browser)}&label=${Uri.encode(domain)}")
+    }
+
+    private fun recentlyBlocked(what: String): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (what == lastBlocked && now - lastBlockedAt < 1500) return true
+        lastBlocked = what
+        lastBlockedAt = now
+        return false
+    }
+
+    /**
+     * Opens Voucher at [route], once the Home or Back just pressed has landed:
+     * Android carries those out a moment later, and opened at once, Voucher's
+     * screen ends up behind the home screen (seen on the emulator).
+     */
+    private fun showBlocked(route: String) {
+        Store.setPendingRoute(this, route)
+        main.postDelayed({
+            startActivity(Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra("route", route))
+        }, 400)
+    }
+
+    /**
+     * Settings changed. Its pages fill in over several events, so the window
+     * is read at most twice a second, with the last of a burst held back.
+     */
+    private fun settingsChanged(type: Int) {
+        if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        val wait = lastSettingsReadAt + 500 - SystemClock.uptimeMillis()
+        if (wait <= 0) return checkSettings()
+        main.removeCallbacks(settingsLater)
+        main.postDelayed(settingsLater, wait)
+    }
+    private val settingsLater = Runnable { checkSettings() }
+
+    /** If the page in front is one of Voucher's own settings pages, goes home and explains. */
+    private fun checkSettings() {
+        lastSettingsReadAt = SystemClock.uptimeMillis()
+        val root = rootInActiveWindow ?: return
+        if (root.packageName?.toString() !in Guard.PACKAGES) return
+        if (!Guard.isOwnPage(root.packageName.toString(), texts(root), Guard.words(this))) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastGuardAt < 1500) return
+        lastGuardAt = now
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        showBlocked("/locked")
+    }
+
+    /** The text on screen, from the first few hundred nodes so a long page costs little. */
+    private fun texts(root: AccessibilityNodeInfo): List<String> {
+        val out = mutableListOf<String>()
+        val queue = ArrayDeque(listOf(root))
+        var seen = 0
+        while (queue.isNotEmpty() && seen++ < 400) {
+            val node = queue.removeFirst()
+            node.text?.toString()?.takeIf { it.isNotBlank() }?.let(out::add)
+            node.contentDescription?.toString()?.takeIf { it.isNotBlank() }?.let(out::add)
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.addLast(it) }
+        }
+        return out
+    }
+
+    /**
+     * A browser's window changed. Content changes come many times a second
+     * while a page loads, so the address bar is read at most once a second,
+     * with one read held back for the end of a burst.
+     */
+    private fun browserChanged() {
+        val wait = lastReadAt + 1000 - SystemClock.uptimeMillis()
+        if (wait <= 0) return readAddressBar()
+        if (!readPending) {
+            readPending = true
+            main.postDelayed(readLater, wait)
+        }
+    }
+
+    /** Leaves a blocked site, or logs the host in the address bar of the browser in front. */
+    private fun readAddressBar() {
+        lastReadAt = SystemClock.uptimeMillis()
+        val root = rootInActiveWindow ?: return
+        val pkg = root.packageName?.toString() ?: return
+        if (pkg !in Sites.BROWSERS) return
+        // No bar, as in full-screen video: the page, and so the host, is unchanged.
+        val bar = addressBar(root, pkg) ?: return
+        // While it is being typed in, the bar shows the typing, not the page.
+        if (bar.isFocused) return
+        val host = if (bar.isShowingHintText) null else Sites.host(bar.text?.toString())
+        val blocked = host?.let { Sites.match(it, Store.enforcedSites(this)) }
+        if (blocked != null) {
+            // Time on a blocked page isn't time on the site.
+            log(pkg, null)
+            leaveSite(pkg, blocked)
+            return
+        }
+        log(pkg, host)
+    }
+
+    /**
+     * Chromium's address bar, which Brave keeps: `<pkg>:id/url_bar`. Failing
+     * that, a field named like an address bar near the top of the window,
+     * looked for among the first few hundred nodes so a long page costs little.
+     */
+    private fun addressBar(root: AccessibilityNodeInfo, pkg: String): AccessibilityNodeInfo? {
+        root.findAccessibilityNodeInfosByViewId("$pkg:id/url_bar").firstOrNull()?.let { return it }
+        val queue = ArrayDeque(listOf(root))
+        var seen = 0
+        while (queue.isNotEmpty() && seen++ < 300) {
+            val node = queue.removeFirst()
+            val id = node.viewIdResourceName?.substringAfter(":id/") ?: ""
+            if (ADDRESS_BAR_IDS.any { id.contains(it) } && node.text != null) return node
+            for (i in 0 until node.childCount) node.getChild(i)?.let { queue.addLast(it) }
+        }
+        return null
+    }
+
+    private fun log(pkg: String, host: String?) {
+        if (pkg in shown && shown[pkg] == host) return
+        shown[pkg] = host
+        Store.addSiteMark(this, pkg, System.currentTimeMillis(), host)
+    }
+
+    /** Closes every browser's site span, for when this service starts or stops. */
+    private fun endSites() {
+        val now = System.currentTimeMillis()
+        for (pkg in Sites.BROWSERS) {
+            Store.addSiteMark(this, pkg, now, null)
+            shown[pkg] = null
+        }
+    }
+
+    override fun onInterrupt() {}
+
+    companion object {
+        /** Parts of the view ids Chromium forks give their address bar. */
+        private val ADDRESS_BAR_IDS = listOf("url_bar", "location_bar", "omnibox")
+
+        @Volatile private var instance: VoucherAccessibilityService? = null
+
+        /** What is blocked changed (the Enforcer calls this): look at the app in front again. */
+        fun recheck() {
+            val service = instance ?: return
+            service.main.post { service.checkFront() }
+        }
+    }
+}

@@ -1,0 +1,97 @@
+<script lang="ts">
+  // Protection on this device: each part's state and how to turn it on, plus
+  // releasing the device, which waits for 06:00 like any Loosening.
+  import { shownByNotice } from "$core/health.svelte";
+  import { actionFailed } from "$core/toast.svelte";
+  import { onMount } from "svelte";
+  import { ledger } from "$core/api";
+  import { deviceId, fixProtection, onWindows, protection, protectionParts } from "$lib/device";
+  import PageHeader from "$lib/components/PageHeader.svelte";
+  import { hhmm, until } from "$lib/rules";
+  import type { Protection, Status } from "$core/types";
+
+  let guard = $state<Protection | null>(null);
+  let status = $state<Status | null>(null);
+  let device = $state("");
+  let error = $state<string | null>(null);
+
+  const PARTS = protectionParts();
+  const released = $derived(!!status?.settings.released_devices.includes(device));
+  const releasing = $derived(status?.pending.find(([c]) => (c as any).ReleaseDevice === device) ?? null);
+
+  async function load() {
+    try {
+      [guard, status, device] = await Promise.all([protection(), ledger<Status>("GET", "/status"), deviceId()]);
+      error = null;
+    } catch (e) { error = String(e); }
+  }
+  async function send(change: Record<string, unknown>) {
+    try { await ledger("POST", "/change", change); await load(); } catch (e) { actionFailed(e, "The Ledger turned this change down."); }
+  }
+
+  onMount(() => {
+    load();
+    const recheck = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", recheck);
+    return () => document.removeEventListener("visibilitychange", recheck);
+  });
+</script>
+
+<main>
+  <PageHeader title="Protection" back="/rules" backLabel="Back to Rules" />
+  {#if error && !shownByNotice(error)}<p class="error">{error}</p>{/if}
+
+  <div class="list">
+    {#each PARTS as p (p.part)}
+      <div class="li">
+        <span class="lt"><b>{p.name}</b><small>{p.what}</small></span>
+        {#if guard?.[p.part]}
+          <span class="ok">On</span>
+        {:else if p.part === "blocking" && onWindows}
+          <span class="warnsm">Reinstall Voucher as an administrator</span>
+        {:else}
+          <button class="btn small primary" onclick={() => fixProtection(p.part)}>Turn on</button>
+        {/if}
+      </div>
+    {/each}
+  </div>
+
+  {#if !onWindows}
+    <div class="card"><p>Until this device is released, Voucher's own settings pages (its App info, its Accessibility switch, and Uninstall protection) send you home. If Voucher ever stops working properly, restarting the phone in safe mode turns it off.</p></div>
+  {:else}
+    <div class="card"><p>On Windows an administrator can stop any service, the guard included. If you use this PC as an administrator, stopping the guard can't be prevented, only seen: it shows in the Log as a Gap. Using Windows from a standard account, with a separate administrator account, makes it hold.</p></div>
+  {/if}
+
+  {#if status}
+    <div class="cap">This device · <span class="mono">{device}</span></div>
+    <div class="card">
+      {#if released}
+        <p>Released: Voucher no longer blocks here. To remove it, open Settings, Apps, Voucher, and uninstall. To keep it instead:</p>
+        <button class="btn wide" onclick={() => send({ KeepDevice: device })}>Keep protecting this device</button>
+      {:else if releasing}
+        <p class="warn">Releases at {hhmm(status.settings.morning_boundary)}, {until(releasing[1])}. Until then everything stays as it is.</p>
+        <button class="btn wide" onclick={() => send({ KeepDevice: device })}>Cancel the release</button>
+      {:else}
+        <p>Releasing lets Voucher stop blocking here and stop guarding its settings, so it can be turned off and uninstalled. Like any Loosening, it waits for {hhmm(status.settings.morning_boundary)}.</p>
+        <button class="btn wide danger" onclick={() => send({ ReleaseDevice: device })}>Release this device at {hhmm(status.settings.morning_boundary)}</button>
+      {/if}
+    </div>
+  {/if}
+</main>
+
+
+<style>
+  main { padding: 0 20px 12px; display: flex; flex-direction: column; gap: 12px; }
+  .list { border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 0 14px; }
+  .li { display: flex; align-items: center; gap: 12px; min-height: 72px; border-top: 1px solid var(--divider); padding: 8px 0; }
+  .li:first-child { border-top: 0; }
+  .lt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .lt b { font-size: 15px; }
+  .lt small { font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .warnsm { font-size: 12px; color: var(--goal); max-width: 130px; text-align: right; }
+  .ok { font-size: 13px; font-weight: 700; color: var(--voucher); }
+  .card { border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
+  .card p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+  .card p.warn { color: var(--goal); }
+  .error { margin: 0; color: var(--danger-text); }
+</style>

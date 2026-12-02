@@ -1,0 +1,67 @@
+<script lang="ts">
+  // The notices that concern all of Rules: Protection off or partly on, a
+  // task service that needs a new token, the Loosenings waiting for the
+  // morning (one card, or a Review sheet for several), and the grace period
+  // after setup. `row` lays them side by side for the tablet's Rules header;
+  // otherwise they stack, as on the phone's Rules and at the foot of the
+  // tablet's Today column. All are the shared .notice card (theme.css).
+  import { onMount } from "svelte";
+  import { sheet } from "$core/sheet.svelte";
+  import { sameAnswer } from "$core/api";
+  import { fixProtection, missingProtection, protection, protectionNow } from "$lib/device";
+  import GraceBanner from "./GraceBanner.svelte";
+  import WaitingChanges from "./WaitingChanges.svelte";
+  import LedgerNotice from "$core/components/LedgerNotice.svelte";
+  import { LEDGER_NOTICE } from "../notices";
+  import TasksNotice from "./TasksNotice.svelte";
+  import type { Protection } from "$core/types";
+  import { reveal } from "$core/motion";
+  import { POLL_MS } from "../live.svelte";
+
+  let { row = false }: { row?: boolean } = $props();
+  /** Notices open out in a column, and fade in place in a row. */
+  const axis = $derived(row ? "x" as const : "y" as const);
+
+  // Starts from the last check, so the warning is in place before Rules slides up.
+  let guard = $state<Protection | null>(protectionNow());
+  const missing = $derived(missingProtection(guard));
+
+  onMount(() => {
+    const check = () => protection().then((g) => { if (!sameAnswer(g, guard)) guard = g; });
+    // Fresh answers once a page sliding in has landed ($core/sheet.svelte.ts).
+    const cancel = sheet.afterSlide(check);
+    // Today's column stays open for days, so look again on its poll.
+    const poll = setInterval(check, POLL_MS);
+    return () => { cancel(); clearInterval(poll); };
+  });
+</script>
+
+<!-- Most serious first: the Ledger can't be reached, Protection off, tasks
+     not counting, then the grace period (everything applies at once), then
+     Loosenings waiting for the morning. -->
+<div class="notices" class:row>
+  <LedgerNotice {...LEDGER_NOTICE} {axis} />
+  {#if missing}
+    <div class="notice {missing.level === 'off' ? 'danger' : 'goal'}" transition:reveal={{ axis }}>
+      <div class="ntext">
+        <!-- A broken shield first, so the eye catches on it before reading. -->
+        <span class="cap shieldline"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M12.5 6.5l-2 4.5h3l-2 5" /></svg>{missing.title}</span>
+        <span>{missing.text}</span>
+      </div>
+      <button class="btn small fix" onclick={() => missing && fixProtection(missing.part)}>{missing.action}</button>
+    </div>
+  {/if}
+  <TasksNotice {axis} />
+  <GraceBanner {axis} />
+  <WaitingChanges {axis} />
+</div>
+
+<style>
+  .notices { display: flex; flex-direction: column; gap: 10px; }
+  .shieldline { display: inline-flex; align-items: center; gap: 6px; }
+  .shieldline svg { flex: none; margin-block: -3px; }
+  .notices:not(:has(> *)) { display: none; }
+  /* The tablet header: side by side, each as wide as its share. */
+  .row { flex-direction: row; align-items: stretch; }
+  .row > :global(*) { flex: 1 1 0; min-width: 0; }
+</style>

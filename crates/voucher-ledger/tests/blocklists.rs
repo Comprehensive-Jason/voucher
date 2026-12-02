@@ -1,0 +1,309 @@
+use ed25519_dalek::SigningKey;
+use jiff::{Timestamp, civil::time, tz::TimeZone};
+use voucher_ledger::{
+    BlockedApp, BlockedSite, Blocklist, Change, Effect, Ledger, Settings, default_blocklists,
+    default_sources,
+};
+
+fn settings() -> Settings {
+    Settings {
+        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
+        bank_limit: 24,
+        unlock_minutes: 10,
+        curfew_start: time(22, 0, 0, 0),
+        curfew_end: time(6, 0, 0, 0),
+        morning_boundary: time(6, 0, 0, 0),
+        daily_goal: 16,
+        sources: default_sources(),
+        blocklists: default_blocklists(),
+        released_devices: Default::default(),
+    }
+}
+
+fn at(moment: &str) -> Timestamp {
+    moment.parse().unwrap()
+}
+
+const NOON: &str = "2026-10-07T12:00-07:00";
+const NEXT_MORNING: &str = "2026-10-08T06:00-07:00";
+
+fn fresh() -> Ledger {
+    Ledger::new(
+        settings(),
+        SigningKey::from_bytes(&[7; 32]),
+        at("2026-10-01T00:00-07:00"),
+    )
+}
+
+fn app(package: &str, on: bool) -> BlockedApp {
+    BlockedApp {
+        package: package.into(),
+        label: package.into(),
+        note: None,
+        on,
+        added: true,
+    }
+}
+
+fn blocks(ledger: &mut Ledger, moment: &str, what: &str) -> bool {
+    let blocked = ledger.blocked(at(moment));
+    blocked.apps.iter().chain(&blocked.sites).any(|b| b == what)
+}
+
+#[test]
+fn the_premade_lists_block_their_apps_and_sites_from_the_start() {
+    let mut ledger = fresh();
+
+    assert!(blocks(&mut ledger, NOON, "com.instagram.android"));
+    assert!(blocks(&mut ledger, NOON, "youtube.com"));
+    assert!(blocks(&mut ledger, NOON, "list:invidious"));
+}
+
+#[test]
+fn adding_an_app_blocks_it_now_and_switching_it_off_waits_for_morning() {
+    let mut ledger = fresh();
+    let add = Change::BlockApp {
+        list: "reddit".into(),
+        app: app("com.example.reader", true),
+    };
+
+    assert_eq!(ledger.request(add, at(NOON)), Effect::Now);
+    assert!(blocks(&mut ledger, NOON, "com.example.reader"));
+
+    let off = Change::BlockApp {
+        list: "reddit".into(),
+        app: app("com.example.reader", false),
+    };
+    assert!(matches!(ledger.request(off, at(NOON)), Effect::At(_)));
+    assert!(blocks(
+        &mut ledger,
+        "2026-10-07T23:00-07:00",
+        "com.example.reader"
+    ));
+    assert!(!blocks(&mut ledger, NEXT_MORNING, "com.example.reader"));
+}
+
+#[test]
+fn switching_a_blocklist_off_waits_and_switching_it_on_is_immediate() {
+    let mut ledger = fresh();
+
+    let off = ledger.request(
+        Change::BlocklistOn {
+            id: "instagram".into(),
+            on: false,
+        },
+        at(NOON),
+    );
+    assert!(matches!(off, Effect::At(_)));
+    assert!(blocks(&mut ledger, NOON, "instagram.com"));
+    assert!(!blocks(&mut ledger, NEXT_MORNING, "instagram.com"));
+
+    let on = ledger.request(
+        Change::BlocklistOn {
+            id: "instagram".into(),
+            on: true,
+        },
+        at(NEXT_MORNING),
+    );
+    assert_eq!(on, Effect::Now);
+    assert!(blocks(&mut ledger, NEXT_MORNING, "instagram.com"));
+}
+
+#[test]
+fn a_new_blocklist_and_a_rename_apply_now() {
+    let mut ledger = fresh();
+    let games = Blocklist {
+        name: "Games".into(),
+        color: "#7d8cff".into(),
+        premade: false,
+        on: true,
+        apps: vec![app("com.example.game", true)],
+        sites: vec![BlockedSite {
+            site: "example-games.com".into(),
+            note: None,
+            on: true,
+            added: true,
+        }],
+    };
+
+    assert_eq!(
+        ledger.request(
+            Change::NewBlocklist {
+                id: "puzzles".into(),
+                list: games
+            },
+            at(NOON)
+        ),
+        Effect::Now
+    );
+    assert_eq!(
+        ledger.request(
+            Change::RenameBlocklist {
+                id: "puzzles".into(),
+                name: "Play".into()
+            },
+            at(NOON)
+        ),
+        Effect::Now
+    );
+
+    assert!(blocks(&mut ledger, NOON, "example-games.com"));
+    assert_eq!(ledger.settings(at(NOON)).blocklists["puzzles"].name, "Play");
+}
+
+#[test]
+fn deleting_a_blocklist_waits_for_morning() {
+    let mut ledger = fresh();
+
+    let effect = ledger.request(Change::DeleteBlocklist("reddit".into()), at(NOON));
+
+    assert!(matches!(effect, Effect::At(_)));
+    assert!(blocks(&mut ledger, NOON, "reddit.com"));
+    assert!(!blocks(&mut ledger, NEXT_MORNING, "reddit.com"));
+}
+
+#[test]
+fn resetting_a_premade_list_that_only_restores_entries_applies_now() {
+    let mut ledger = fresh();
+    let off = Change::BlockSite {
+        list: "youtube".into(),
+        site: BlockedSite {
+            site: "youtu.be".into(),
+            note: None,
+            on: false,
+            added: false,
+        },
+    };
+    ledger.request(off, at("2026-10-06T12:00-07:00"));
+    assert!(!blocks(&mut ledger, NOON, "youtu.be"));
+
+    assert_eq!(
+        ledger.request(Change::ResetBlocklist("youtube".into()), at(NOON)),
+        Effect::Now
+    );
+    assert!(blocks(&mut ledger, NOON, "youtu.be"));
+}
+
+#[test]
+fn a_new_blocklist_never_replaces_an_existing_one() {
+    let mut ledger = fresh();
+    let empty = Blocklist {
+        name: "Games".into(),
+        color: "#7d8cff".into(),
+        premade: false,
+        on: true,
+        apps: vec![],
+        sites: vec![],
+    };
+
+    ledger.request(
+        Change::NewBlocklist {
+            id: "games".into(),
+            list: empty,
+        },
+        at(NOON),
+    );
+
+    assert!(blocks(&mut ledger, NOON, "category:game"));
+}
+
+#[test]
+fn games_and_browsers_without_site_blocking_are_premade_lists() {
+    let mut ledger = fresh();
+
+    assert!(blocks(&mut ledger, NOON, "category:game"));
+    assert!(blocks(&mut ledger, NOON, "com.sec.android.app.sbrowser"));
+    assert!(blocks(&mut ledger, NOON, "com.futo.platformplayer"));
+}
+
+#[test]
+fn a_lower_maximum_heart_rate_waits_for_morning_and_a_higher_one_applies_now() {
+    let mut ledger = fresh();
+
+    assert_eq!(
+        ledger.request(Change::MaxHeartRate(198), at(NOON)),
+        Effect::Now
+    );
+    assert!(matches!(
+        ledger.request(Change::MaxHeartRate(180), at(NOON)),
+        Effect::At(_)
+    ));
+    assert_eq!(
+        ledger.settings(at(NOON)).sources["workout"].max_heart_rate,
+        Some(198)
+    );
+    assert_eq!(
+        ledger.settings(at(NEXT_MORNING)).sources["workout"].max_heart_rate,
+        Some(180)
+    );
+}
+
+#[test]
+fn colours_change_at_once_and_only_take_hex_values() {
+    let mut ledger = fresh();
+    let now = at("2026-10-07T12:00-07:00");
+    ledger.setup(vec![], true, now);
+
+    ledger.request(
+        Change::SourceColor {
+            id: "obsidian".into(),
+            color: Some("#7fe6d2".into()),
+        },
+        now,
+    );
+    ledger.request(
+        Change::BlocklistColor {
+            id: "reddit".into(),
+            color: "#9cc2ff".into(),
+        },
+        now,
+    );
+    ledger.request(
+        Change::BlocklistColor {
+            id: "reddit".into(),
+            color: "red; drop".into(),
+        },
+        now,
+    );
+
+    let settings = ledger.settings(now);
+    assert_eq!(
+        settings.sources["obsidian"].color.as_deref(),
+        Some("#7fe6d2")
+    );
+    assert_eq!(settings.blocklists["reddit"].color, "#9cc2ff");
+    assert!(ledger.pending(now).is_empty());
+
+    ledger.request(
+        Change::SourceColor {
+            id: "obsidian".into(),
+            color: None,
+        },
+        now,
+    );
+    assert_eq!(ledger.settings(now).sources["obsidian"].color, None);
+}
+
+#[test]
+fn colours_saved_in_an_old_swatch_load_as_the_new_one() {
+    let ledger = fresh();
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    // Dusty violet, now Light orchid; the old Instagram default; the old
+    // Games default, Curfew's own indigo; and a colour no swatch ever had.
+    saved["settings"]["sources"]["obsidian"]["color"] = "#9890D0".into();
+    saved["settings"]["sources"]["anki"]["color"] = "#123456".into();
+    saved["settings"]["blocklists"]["instagram"]["color"] = "#e5609b".into();
+    saved["settings"]["blocklists"]["games"]["color"] = "#7d8cff".into();
+
+    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let settings = ledger.settings(at(NOON)).clone();
+    assert_eq!(
+        settings.sources["obsidian"].color.as_deref(),
+        Some("#f698fe")
+    );
+    assert_eq!(settings.sources["anki"].color.as_deref(), Some("#123456"));
+    assert_eq!(settings.blocklists["instagram"].color, "#e6688d");
+    assert_eq!(settings.blocklists["games"].color, "#d26ec1");
+    // A fresh Ledger's premade blocklists are on the palette already.
+    assert_eq!(default_blocklists()["browsers"].color, "#7dd9fb");
+}
