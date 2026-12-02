@@ -149,7 +149,7 @@
   {/if}
 
   {#if !daily && !info.productive}
-    <p class="why">Your health app (Samsung Health, Google Fit, Apple Health, or another) may have its own goal for this. Counterfoil doesn't read it, so set the same target here.</p>
+    <p class="why">Your health app may have its own goal for this. Counterfoil doesn't read it, so set the same target here.</p>
   {/if}
   {#if daily}
     <p class="why">A new Daily goal starts with the next Day, at 06:00. A lower one is a loosening, so it waits like every loosening; it shows in Voucher's Waiting changes and as a rule Marker.{#if goal?.pending} Waiting now: {goal.pending.target} from {when(goal.pending.at)}.{/if}</p>

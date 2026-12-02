@@ -1,6 +1,6 @@
 # A health app's goals are set again here, not read
 
-Sleep targets and step goals often live in a health app already: Samsung Health, Google Fit, Apple Health, or another. Voucher and Counterfoil don't read them. Someone who wants one counted sets a goal on the same measure in Counterfoil, and the goal sheet says so for every rest-and-health measure. This replaces ADR 0011, which read Samsung Health's goals on the phone and kept them on the Ledger read-only.
+Sleep targets and step goals often live in a health app already, such as Samsung Health or Google Fit. Voucher and Counterfoil don't read them. Someone who wants one counted sets a goal on the same measure in Counterfoil, and the goal sheet says so for every rest-and-health measure. This replaces ADR 0011, which read Samsung Health's goals on the phone and kept them on the Ledger read-only.
 
 ## Considered Options
 
