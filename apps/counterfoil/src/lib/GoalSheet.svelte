@@ -9,17 +9,16 @@
   // a lower one waits for 06:00 like every loosening, and it leaves a rule
   // Marker. Every other goal saves at once.
   //
-  // A measure an outside app already sets a goal on (Samsung Health's
-  // bedtime and wake-up) can't take a second one here: the sheet says where
-  // it's set instead. The Goals card never opens the sheet on an outside
-  // app's goal.
+  // A health app (Samsung Health, say) may keep a goal on the same thing,
+  // which nothing here reads, so a rest-and-health measure asks for the same
+  // target here (ADR 0013).
   import { untrack } from "svelte";
   import Sheet from "$core/components/Sheet.svelte";
   import StepField from "$core/components/StepField.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import Visual from "$core/insights/Visual.svelte";
   import { goalRuns, weeklyRates } from "$core/insights/goals";
-  import { evaluate, measureChoices, measureInfo, ownedOn, setElsewhereText, showValue, type Direction, type Goal, type MeasureInfo, type Named, type NewGoal, type Period } from "$core/goals";
+  import { evaluate, measureChoices, measureInfo, showValue, type Direction, type Goal, type MeasureInfo, type Named, type NewGoal, type Period } from "$core/goals";
   import { goals } from "$core/goals.svelte";
   import { styleOf } from "$core/sources";
   import { actionFailed } from "$core/toast.svelte";
@@ -70,10 +69,8 @@
   const draft = $derived<Goal>({ id: goal?.id ?? "draft", measure, direction, target, period, daily });
   const others = $derived(goals.list.filter((g) => g.id !== goal?.id));
   /** Why this draft can't be saved, if it can't. */
-  const outside = $derived(daily ? undefined : ownedOn(goals.list, measure));
   const problem = $derived(
-    outside ? setElsewhereText(outside)
-    : !daily && measure === "vouchers" && direction === "at_least" && period === "day" ? "That's the Daily goal: change it instead."
+    !daily && measure === "vouchers" && direction === "at_least" && period === "day" ? "That's the Daily goal: change it instead."
     : others.some((g) => !g.daily && g.measure === measure && g.direction === direction && g.period === period) ? "There's a goal like this already."
     : null,
   );
@@ -151,6 +148,9 @@
     </div>
   {/if}
 
+  {#if !daily && !info.productive}
+    <p class="why">Your health app (Samsung Health, Google Fit, Apple Health, or another) may have its own goal for this. Counterfoil doesn't read it, so set the same target here.</p>
+  {/if}
   {#if daily}
     <p class="why">A new Daily goal starts with the next Day, at 06:00. A lower one is a loosening, so it waits like every loosening; it shows in Voucher's Waiting changes and as a rule Marker.{#if goal?.pending} Waiting now: {goal.pending.target} from {when(goal.pending.at)}.{/if}</p>
   {:else if problem}

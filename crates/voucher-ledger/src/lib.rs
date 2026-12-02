@@ -27,10 +27,7 @@ use jiff::{
 use serde::{Deserialize, Serialize};
 use voucher_protocol::{Unlock, sign};
 
-pub use goals::{
-    Direction, ExternalGoal, ExternalGoals, ExternalRefusal, Goal, GoalRefusal, GoalView,
-    NewExternalGoal, NewGoal, Owner, Period,
-};
+pub use goals::{Direction, Goal, GoalRefusal, GoalView, NewGoal, Period};
 pub use insights::{Dismissal, Experiment, ExperimentRefusal, ExperimentStatus, ExperimentVerdict};
 pub use measures::{
     CalendarChoice, CalendarDay, CalendarId, CalendarRefusal, Sleep, SleepSession, SleepSource,
@@ -940,12 +937,10 @@ struct State {
     /// The last goal id given out, so none is ever reused.
     #[serde(default)]
     goal_ids: u32,
-    // Added 2026-10-19 for outside apps' goals (Samsung Health), empty when
-    // an older state.json loads; an older Ledger reading a newer file
-    // ignores it.
-    /// Each outside app's goals, read-only here, and the device that reports them.
-    #[serde(default)]
-    external_goals: BTreeMap<goals::Owner, goals::ExternalGoals>,
+    // `external_goals`, Samsung Health's goals as a phone reported them, was
+    // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
+    // it loads without it (serde skips unknown fields), and the next save
+    // drops it; an older Ledger reading a newer file finds it empty.
 }
 
 fn set_up_already() -> bool {
@@ -983,7 +978,6 @@ impl Ledger {
                 experiments: Vec::new(),
                 goals: Vec::new(),
                 goal_ids: 0,
-                external_goals: BTreeMap::new(),
             },
         }
     }
