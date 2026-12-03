@@ -24,7 +24,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "4 wk and 12 wk: the share of Days or weeks met, of those known, as {gold:gold bars}. Past ones are counted at today's target; the Daily goal is counted at each Day's own.",
       "Tap a row to change or remove its goal, or + to add one. Goals count Vouchers, a source's Vouchers or Days, focus minutes, the longest focus stretch, Distraction, Unlocks, time asleep, bedtime, or wake-up.",
       "Changing the Daily goal is a rule change: it starts with the next Day, a lower one waits for 06:00 like every loosening, and it leaves a {marker:rule Marker}. Other goals save at once and change nothing else.",
-      "Counterfoil doesn't read goals from your health app. If it has a sleep or step goal of its own, set the same target here so the two agree.",
+      "Counterfoil doesn't read goals from your health app. If it has a sleep target of its own, set the same bedtime, wake-up time, or time asleep here so the two agree.",
     ],
   },
   sleep: {

@@ -144,6 +144,5 @@
     .heads, .row { grid-template-columns: minmax(0, 1fr) 40px 50px 50px; }
     .heads span:nth-child(2) { display: none; }
     .strip { grid-column: 1 / -1; grid-row: 2; }
-    .untracked { grid-column: 2 / -1; }
   }
 </style>

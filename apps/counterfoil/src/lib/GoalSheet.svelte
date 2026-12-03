@@ -148,7 +148,7 @@
     </div>
   {/if}
 
-  {#if !daily && !info.productive}
+  {#if !daily && info.night}
     <p class="why">Your health app may have its own goal for this. Counterfoil doesn't read it, so set the same target here.</p>
   {/if}
   {#if daily}

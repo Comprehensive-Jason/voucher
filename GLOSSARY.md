@@ -25,7 +25,7 @@ The companion app that reads the Ledger and shows how Days went beside sleep, ca
 _Avoid_: viewer, dashboard app, observer
 
 **Reporter**:
-The one app that sends a given kind of data to the Ledger: Voucher's Android app for workouts, steps, sleep, calendars, focus, Distraction, and External goals; Counterfoil for mood. No kind has two.
+The one app that sends a given kind of data to the Ledger: Voucher's Android app for workouts, steps, sleep, calendars, focus, and Distraction; Counterfoil for mood. No kind has two.
 _Avoid_: source (that's an Activity source), uploader
 
 **Insight**:

@@ -1,6 +1,6 @@
 # A health app's goals are set again here, not read
 
-Sleep targets and step goals often live in a health app already, such as Samsung Health or Google Fit. Voucher and Counterfoil don't read them. Someone who wants one counted sets a goal on the same measure in Counterfoil, and the goal sheet says so for every rest-and-health measure. This replaces ADR 0011, which read Samsung Health's goals on the phone and kept them on the Ledger read-only.
+Sleep targets and step goals often live in a health app already, such as Samsung Health or Google Fit. Voucher and Counterfoil don't read them. Someone who wants a sleep target counted sets the same bedtime, wake-up, or time asleep goal in Counterfoil, and the goal sheet says so on those three measures. A step goal has no matching measure here, since steps count as Vouchers, so the note doesn't show for it. This replaces ADR 0011, which read Samsung Health's goals on the phone and kept them on the Ledger read-only.
 
 ## Considered Options
 
@@ -10,6 +10,6 @@ Sleep targets and step goals often live in a health app already, such as Samsung
 
 ## Consequences
 
-- Two values can drift: a goal changed in the health app isn't changed here. Sleep and step targets rarely change, and the note in the goal sheet asks for the same target in both places.
+- Two values can drift: a goal changed in the health app isn't changed here. Sleep targets rarely change, and the note in the goal sheet asks for the same target in both places.
 - The Ledger keeps only the user's own goals. `POST /goals/external`, `owner`, `tracked`, and `goal_reporters` are gone. A `state.json` that still has `external_goals` loads without it, and the next save drops it.
 - The Android app has no Samsung SDK hookup, no `src/samsung` or `src/nosamsung` source sets, and no Samsung Health goals switch, so every build, public or not, is the same app.
