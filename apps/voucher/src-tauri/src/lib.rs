@@ -113,9 +113,11 @@ async fn connect(app: tauri::AppHandle, url: String, code: Option<String>) -> Re
             .call("GET", "/status", None)
             .map_err(|e| if e.contains("access code") { "That access code isn't right.".to_string() } else { e })?;
         connection::save(&app, &connection::Connection { url: url.clone(), key: key.clone(), code: code.clone() })?;
-        // On Windows the guard service gets the same Ledger, once.
+        // On Windows the guard service gets the same Ledger, if an
+        // administrator approves. Without one, setup still finishes, and
+        // Protection offers to connect the guard again.
         #[cfg(desktop)]
-        desktop::connect_guard(&url, &key, code.as_deref());
+        let _ = desktop::connect_guard(&url, &key, code.as_deref());
         Ok(key.chars().take(8).collect())
     })
     .await
@@ -182,8 +184,6 @@ pub fn run() {
             // development build's built-in Ledger is written there too.
             if let Some(c) = connection::load(app.handle()) {
                 let _ = connection::save(app.handle(), &c);
-                #[cfg(desktop)]
-                desktop::connect_guard(&c.url, &c.key, c.code.as_deref());
             }
             #[cfg(desktop)]
             desktop::setup(app.handle())?;

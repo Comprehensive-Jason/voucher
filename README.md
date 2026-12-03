@@ -78,7 +78,7 @@ On a watch emulator with no phone paired, a debug build can use a test Ledger in
 ## Installing on Windows
 
 1. Run the installer from the [releases](https://github.com/Comprehensive-Jason/voucher/releases) as an administrator. It installs Voucher, registers the **Voucher guard** service, and starts Voucher in the tray whenever anyone signs in.
-2. Open Voucher from the tray and connect to your Ledger, as on Android. The guard takes the same connection once; after that only an administrator can change it.
+2. Open Voucher from the tray and connect to your Ledger, as on Android. Windows then asks for an administrator to connect the guard to the same Ledger ([ADR 0016](docs/adr/0016-only-an-administrator-connects-the-windows-guard.md)). If nobody approves, Protection shows **Connect the guard** to try again.
 3. For Focused time on the PC, run [ActivityWatch](https://activitywatch.net/downloads/). Voucher reads it locally every two minutes; Obsidian and Anki count by default.
 
 Updates come from Voucher itself, from 0.1.1 on: when a newer release is out, the tray pop-up offers **Update to** that version. The guard downloads it, checks its signature, and installs it, so no administrator's password is needed, even on a standard account. Voucher closes while it installs and opens again afterwards. Version 0.1.0 has no updater, so install 0.1.1 over it by hand once.

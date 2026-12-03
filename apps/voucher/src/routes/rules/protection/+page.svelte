@@ -47,6 +47,8 @@
         <span class="lt"><b>{p.name}</b><small>{p.what}</small></span>
         {#if guard?.[p.part]}
           <span class="ok">On</span>
+        {:else if p.part === "blocking" && onWindows && guard?.unconnected}
+          <button class="btn small primary" onclick={() => fixProtection(p.part)}>Connect</button>
         {:else if p.part === "blocking" && onWindows}
           <span class="warnsm">Reinstall Voucher as an administrator</span>
         {:else}

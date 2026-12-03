@@ -39,11 +39,91 @@ pub fn guard_state() -> Option<Value> {
     get_json(&format!("{GUARD}/state"))
 }
 
-/// Hands the Ledger connection to the guard; it accepts only the first one.
-pub fn connect_guard(url: &str, key: &str, code: Option<&str>) {
-    let _ = agent()
-        .post(format!("{GUARD}/connect"))
-        .send(json!({ "url": url, "key": key, "code": code }).to_string());
+/// Points the guard at the Ledger by running `voucher-guard connect` through
+/// Windows' administrator prompt, and waits for it. The guard's folder is open
+/// only to administrators, so a standard account can't change the guard's
+/// Ledger on its own. Elsewhere there is no service to connect; a guard run in
+/// a console is connected with the same command.
+#[cfg(windows)]
+pub fn connect_guard(url: &str, key: &str, code: Option<&str>) -> Result<(), String> {
+    use windows::{
+        Win32::{
+            Foundation::{CloseHandle, ERROR_CANCELLED},
+            System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
+            UI::{
+                Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
+                WindowsAndMessaging::SW_HIDE,
+            },
+        },
+        core::{HSTRING, PCWSTR, w},
+    };
+    let guard = std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .with_file_name("voucher-guard.exe");
+    let file = HSTRING::from(guard.as_path());
+    let params = HSTRING::from(
+        ["connect", url, key, code.unwrap_or("")]
+            .map(quote_argument)
+            .join(" "),
+    );
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS,
+        lpVerb: w!("runas"),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(params.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    unsafe { ShellExecuteExW(&mut info) }.map_err(|e| {
+        if e.code() == ERROR_CANCELLED.to_hresult() {
+            "An administrator didn't approve connecting the guard.".to_string()
+        } else {
+            format!("The guard couldn't be connected ({e}).")
+        }
+    })?;
+    let mut exit = 1;
+    unsafe {
+        WaitForSingleObject(info.hProcess, INFINITE);
+        let _ = GetExitCodeProcess(info.hProcess, &mut exit);
+        let _ = CloseHandle(info.hProcess);
+    }
+    match exit {
+        0 => Ok(()),
+        _ => Err("The guard didn't take the connection.".into()),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn connect_guard(_url: &str, _key: &str, _code: Option<&str>) -> Result<(), String> {
+    Ok(())
+}
+
+/// One argument as Windows splits a command line: quoted, with backslashes
+/// before a quote doubled and the quote escaped.
+#[cfg(windows)]
+fn quote_argument(argument: &str) -> String {
+    let mut quoted = String::from('"');
+    let mut backslashes = 0;
+    for c in argument.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                quoted.push_str(&"\\".repeat(backslashes * 2 + 1));
+                backslashes = 0;
+            }
+            _ => {
+                quoted.push_str(&"\\".repeat(backslashes));
+                backslashes = 0;
+            }
+        }
+        if c != '\\' {
+            quoted.push(c);
+        }
+    }
+    quoted.push_str(&"\\".repeat(backslashes * 2));
+    quoted.push('"');
+    quoted
 }
 
 fn install_update() -> Result<Value, String> {
@@ -501,6 +581,8 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             let guard = guard_state();
             json!({
                 "blocking": guard.as_ref().is_some_and(|g| g["connected"] == true),
+                // Running, but only an administrator can connect it.
+                "unconnected": guard.as_ref().is_some_and(|g| g["connected"] != true),
                 "admin": true,
                 "usageAccess": get_json(&format!("{ACTIVITYWATCH}/api/0/info")).is_some(),
                 "battery": true,
@@ -510,6 +592,16 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         "usage" => usage(app),
         "apps" => running_programs(),
         "pendingRoute" => Value::Null,
+        // The guard runs but has no Ledger: connect it, through the administrator prompt.
+        "openSettings"
+            if args["part"] == "blocking"
+                && guard_state().is_some_and(|g| g["connected"] != true) =>
+        {
+            if let Some(c) = crate::connection::load(app) {
+                thread::spawn(move || connect_guard(&c.url, &c.key, c.code.as_deref()));
+            }
+            Value::Null
+        }
         "openSettings" => {
             let target = match args["part"].as_str() {
                 Some("usageAccess") => "https://activitywatch.net/downloads/",
