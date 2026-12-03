@@ -81,7 +81,7 @@ On a watch emulator with no phone paired, a debug build can use a test Ledger in
 2. Open Voucher from the tray and connect to your Ledger, as on Android. The guard takes the same connection once; after that only an administrator can change it.
 3. For Focused time on the PC, run [ActivityWatch](https://activitywatch.net/downloads/). Voucher reads it locally every two minutes; Obsidian and Anki count by default.
 
-Updates come from Voucher itself, from 0.1.1 on: when a newer release is out, the tray pop-up offers **Update to** that version. Installing asks for an administrator, since it replaces the guard, and Voucher starts again afterwards. Version 0.1.0 has no updater, so install 0.1.1 over it by hand once.
+Updates come from Voucher itself, from 0.1.1 on: when a newer release is out, the tray pop-up offers **Update to** that version. The guard downloads it, checks its signature, and installs it, so no administrator's password is needed, even on a standard account. Voucher closes while it installs and opens again afterwards. Version 0.1.0 has no updater, so install 0.1.1 over it by hand once.
 
 The guard closes paused programs (Steam and other launchers, and anything in a game folder when "Every game" is on) and writes the site blocklist as browser policy for Chrome, Brave, Edge, and Firefox. Browsers that ignore policy, such as Opera and Vivaldi, are on the Other browsers list.
 

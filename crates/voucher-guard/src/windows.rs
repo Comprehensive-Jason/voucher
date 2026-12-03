@@ -1,12 +1,26 @@
 //! The Windows-only parts: running as a service, installing it, writing
-//! browser policy to the registry, and locking down the data folder.
+//! browser policy to the registry, locking down the data folder, and
+//! closing and starting the Voucher app in users' sessions around an update.
 
 use std::{
     ffi::OsString,
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
+    ptr::{null, null_mut},
     sync::{Arc, Mutex, OnceLock},
     time::Duration,
+};
+
+use sysinfo::{ProcessesToUpdate, System};
+use windows_sys::Win32::{
+    Foundation::{CloseHandle, HANDLE},
+    System::{
+        Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
+        RemoteDesktop::{ProcessIdToSessionId, WTSQueryUserToken},
+        Threading::{
+            CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, PROCESS_INFORMATION, STARTUPINFOW,
+        },
+    },
 };
 
 use windows_service::{
@@ -218,4 +232,113 @@ pub fn protect_data_dir(dir: &Path) {
             "*S-1-5-32-545:(OI)(CI)RX",
         ])
         .output();
+}
+
+/// The Voucher app, installed beside the guard.
+fn app_exe() -> PathBuf {
+    let exe = std::env::current_exe().expect("own path");
+    exe.with_file_name("Voucher.exe")
+}
+
+/// Running copies of the Voucher app: each one's process and session.
+fn app_processes(system: &mut System) -> Vec<(&sysinfo::Process, u32)> {
+    let app = app_exe().to_string_lossy().to_lowercase();
+    system.refresh_processes(ProcessesToUpdate::All, true);
+    system
+        .processes()
+        .values()
+        .filter(|p| {
+            p.exe()
+                .is_some_and(|exe| exe.to_string_lossy().to_lowercase() == app)
+        })
+        .filter_map(|p| {
+            let mut session = 0;
+            // SAFETY: a plain out-parameter call.
+            let ok = unsafe { ProcessIdToSessionId(p.pid().as_u32(), &mut session) } != 0;
+            ok.then_some((p, session))
+        })
+        .collect()
+}
+
+/// Closes the Voucher app everywhere, so an update can replace it; returns
+/// the sessions it was open in, to open it there again afterwards.
+pub fn close_app() -> Vec<u32> {
+    let mut system = System::new();
+    let mut sessions: Vec<u32> = app_processes(&mut system)
+        .into_iter()
+        .map(|(process, session)| {
+            process.kill();
+            session
+        })
+        .collect();
+    sessions.sort_unstable();
+    sessions.dedup();
+    sessions
+}
+
+/// Opens the Voucher app in its tray in each of these sessions that is
+/// still signed in and doesn't have it open, as the user signed in there.
+pub fn open_app(sessions: &[u32]) {
+    let mut system = System::new();
+    let open: Vec<u32> = app_processes(&mut system)
+        .into_iter()
+        .map(|(_, session)| session)
+        .collect();
+    for session in sessions.iter().filter(|s| !open.contains(s)) {
+        start_app_as_user(*session);
+    }
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Starts `Voucher.exe --tray` with the token of whoever is signed in to
+/// `session`, on their desktop and with their environment. Only SYSTEM may
+/// ask Windows for that token; with nobody signed in there, nothing starts.
+fn start_app_as_user(session: u32) -> bool {
+    let app = app_exe();
+    let mut command = wide(&format!("\"{}\" --tray", app.display()));
+    let folder = wide(&app.parent().expect("a folder").to_string_lossy());
+    let mut desktop = wide("winsta0\\default");
+    // SAFETY: every pointer passed lives until the calls return, and each
+    // handle and block Windows hands back is released once.
+    unsafe {
+        let mut token: HANDLE = null_mut();
+        if WTSQueryUserToken(session, &mut token) == 0 {
+            return false;
+        }
+        let mut environment = null_mut();
+        let have_environment = CreateEnvironmentBlock(&mut environment, token, 0) != 0;
+        let mut startup: STARTUPINFOW = std::mem::zeroed();
+        startup.cb = size_of::<STARTUPINFOW>() as u32;
+        startup.lpDesktop = desktop.as_mut_ptr();
+        let mut process: PROCESS_INFORMATION = std::mem::zeroed();
+        let started = CreateProcessAsUserW(
+            token,
+            null(),
+            command.as_mut_ptr(),
+            null(),
+            null(),
+            0,
+            CREATE_UNICODE_ENVIRONMENT,
+            if have_environment {
+                environment
+            } else {
+                null_mut()
+            },
+            folder.as_ptr(),
+            &startup,
+            &mut process,
+        ) != 0;
+        if have_environment {
+            DestroyEnvironmentBlock(environment);
+        }
+        if started {
+            CloseHandle(process.hProcess);
+            CloseHandle(process.hThread);
+        }
+        CloseHandle(token);
+        started
+    }
 }

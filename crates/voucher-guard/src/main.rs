@@ -6,12 +6,15 @@
 //! minute it checks in, so a stopped guard shows in the Log as a Gap.
 //!
 //! The Voucher app talks to it on 127.0.0.1:8790: `GET /state` (to show the
-//! blocked-program window) and `POST /connect` (setup, accepted only once,
-//! so nobody can later point the guard at a Ledger of their own).
+//! blocked-program window and any update), `POST /connect` (setup, accepted
+//! only once, so nobody can later point the guard at a Ledger of their own),
+//! and on Windows `POST /update` (installs the newer release; see `updates`).
 //!
 //! Usage: `voucher-guard run` in a console; `install` and `uninstall` as an
 //! administrator on Windows; Windows starts it as `voucher-guard service`.
 
+#[cfg(windows)]
+mod updates;
 #[cfg(windows)]
 mod windows;
 
@@ -77,6 +80,8 @@ struct State {
     /// The Ledger's current Day, and how many times each program was closed in it.
     day: String,
     closes: std::collections::BTreeMap<String, u32>,
+    /// A newer release's version, once the guard has found one.
+    update: Option<String>,
 }
 
 fn data_dir() -> PathBuf {
@@ -123,6 +128,8 @@ pub fn run(stop: Arc<Mutex<bool>>) {
     }));
     let api_state = Arc::clone(&state);
     thread::spawn(move || serve(api_state));
+    #[cfg(windows)]
+    updates::start(Arc::clone(&state));
 
     let mut system = System::new();
     let mut last_check_in = Instant::now() - Duration::from_secs(120);
@@ -223,6 +230,12 @@ fn serve(state: Arc<Mutex<State>>) {
         return;
     };
     for mut request in server.incoming_requests() {
+        // Downloading takes a while, so it answers on its own thread.
+        #[cfg(windows)]
+        if (request.method(), request.url()) == (&Method::Post, "/update") {
+            thread::spawn(move || updates::install(request));
+            continue;
+        }
         let (code, body) = match (request.method(), request.url()) {
             (Method::Get, "/state") => {
                 (200, serde_json::to_string(&*state.lock().unwrap()).unwrap())
@@ -246,13 +259,17 @@ fn serve(state: Arc<Mutex<State>>) {
             (Method::Post, "/connect") => (409, "\"already connected\"".into()),
             _ => (404, "\"unknown\"".into()),
         };
-        let header = Header::from_bytes("Content-Type", "application/json").unwrap();
-        let _ = request.respond(
-            Response::from_string(body)
-                .with_status_code(code)
-                .with_header(header),
-        );
+        respond(request, code, body);
     }
+}
+
+fn respond(request: tiny_http::Request, code: u16, body: String) {
+    let header = Header::from_bytes("Content-Type", "application/json").unwrap();
+    let _ = request.respond(
+        Response::from_string(body)
+            .with_status_code(code)
+            .with_header(header),
+    );
 }
 
 fn main() {

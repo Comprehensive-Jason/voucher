@@ -1,0 +1,143 @@
+//! Installing updates, on Windows. The guard runs as SYSTEM, so it can
+//! install an update without asking anyone for an administrator's password:
+//! a standard account gets updates too. That is also why it trusts nothing
+//! but the installer's signature (`voucher_guard::update`).
+//!
+//! It looks for a newer release when it starts and every six hours, and
+//! `GET /state` reports what it found; the app's tray pop-up offers it, and
+//! `POST /update` installs it. The installer is downloaded into the guard's
+//! own folder, which only SYSTEM and administrators can change, checked,
+//! and then run in update mode. That stops this guard (the installer's
+//! pre-install step), so before starting it the guard closes the Voucher app
+//! in every session and notes which ones; the new guard opens it there again.
+
+use std::{
+    fs,
+    os::windows::process::CommandExt,
+    path::{Path, PathBuf},
+    process::Command,
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    thread,
+    time::Duration,
+};
+
+use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
+use voucher_guard::update::{self, Offer};
+
+use crate::{State, data_dir, windows};
+
+const EVERY: Duration = Duration::from_secs(6 * 3600);
+/// Sessions the app was closed in for an update, for the next guard.
+const REOPEN: &str = "reopen.json";
+/// Detached from the guard, which the installer stops partway through.
+const DETACHED_PROCESS: u32 = 0x0000_0008;
+const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+static INSTALLING: AtomicBool = AtomicBool::new(false);
+
+/// HTTPS through Windows' own TLS and certificate store.
+fn agent(timeout: Duration) -> ureq::Agent {
+    let tls = TlsConfig::builder()
+        .provider(TlsProvider::NativeTls)
+        .root_certs(RootCerts::PlatformVerifier)
+        .build();
+    ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
+        .tls_config(tls)
+        .build()
+        .into()
+}
+
+/// The newer release, if the latest one is newer than this guard.
+fn check() -> Result<Option<Offer>, String> {
+    let text = agent(Duration::from_secs(30))
+        .get(update::FEED)
+        .call()
+        .and_then(|mut r| r.body_mut().read_to_string())
+        .map_err(|e| format!("couldn't reach the release ({e})"))?;
+    let latest =
+        serde_json::from_str(&text).map_err(|_| "the release's latest.json is unreadable")?;
+    Ok(update::offer(&latest, update::VERSION))
+}
+
+/// Opens the app again where an update closed it, then keeps `state`
+/// telling the app whether a newer release is out.
+pub fn start(state: Arc<Mutex<State>>) {
+    reopen_app();
+    thread::spawn(move || {
+        loop {
+            if let Ok(found) = check() {
+                state.lock().unwrap().update = found.map(|o| o.version);
+            }
+            thread::sleep(EVERY);
+        }
+    });
+}
+
+fn reopen_app() {
+    let marker = data_dir().join(REOPEN);
+    let Ok(text) = fs::read_to_string(&marker) else {
+        return;
+    };
+    let _ = fs::remove_file(&marker);
+    windows::open_app(&serde_json::from_str::<Vec<u32>>(&text).unwrap_or_default());
+}
+
+/// `POST /update`: downloads and checks the newer installer, answers, and
+/// then runs it. Any failure before the installer starts is the answer.
+pub fn install(request: tiny_http::Request) {
+    if INSTALLING.swap(true, Ordering::SeqCst) {
+        return crate::respond(request, 409, "\"already updating\"".into());
+    }
+    match download() {
+        Ok(installer) => {
+            crate::respond(request, 200, "\"updating\"".into());
+            run(&installer);
+        }
+        Err(e) => {
+            INSTALLING.store(false, Ordering::SeqCst);
+            crate::respond(request, 502, serde_json::to_string(&e).unwrap());
+        }
+    }
+}
+
+fn download() -> Result<PathBuf, String> {
+    let offer = check()?.ok_or("Voucher is up to date")?;
+    let installer = agent(Duration::from_secs(600))
+        .get(&offer.url)
+        .call()
+        .and_then(|mut r| r.body_mut().with_config().limit(500 << 20).read_to_vec())
+        .map_err(|e| format!("couldn't download the update ({e})"))?;
+    update::verify(&installer, &offer, update::KEY)?;
+    // A fresh folder each time, which also clears earlier updates' installers.
+    let folder = data_dir().join("updates");
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    // The version passed `offer`, so it's only digits and dots.
+    let path = folder.join(format!("Voucher_{}_x64-setup.exe", offer.version));
+    fs::write(&path, &installer).map_err(|e| format!("couldn't save the update ({e})"))?;
+    Ok(path)
+}
+
+/// Closes the app, then starts the installer on its own. If the installer
+/// ends while this guard still runs, it failed before replacing anything,
+/// so the app is opened again here instead.
+fn run(installer: &Path) {
+    let sessions = windows::close_app();
+    let _ = fs::write(
+        data_dir().join(REOPEN),
+        serde_json::to_string(&sessions).unwrap(),
+    );
+    let started = Command::new(installer)
+        .args(["/S", "/UPDATE"])
+        .creation_flags(DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP)
+        .spawn();
+    if let Ok(mut child) = started {
+        let _ = child.wait();
+    }
+    reopen_app();
+    INSTALLING.store(false, Ordering::SeqCst);
+}
