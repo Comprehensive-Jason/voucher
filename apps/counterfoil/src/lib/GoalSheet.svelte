@@ -9,9 +9,9 @@
   // a lower one waits for 06:00 like every loosening, and it leaves a rule
   // Marker. Every other goal saves at once.
   //
-  // A health app (Samsung Health, say) may keep a goal on the same thing,
-  // which nothing here reads, so a rest-and-health measure asks for the same
-  // target here (ADR 0013).
+  // A health app may keep a sleep target, which nothing here reads, so a
+  // sleep measure (bedtime, wake-up, or time asleep) asks for the same target
+  // here (ADR 0013).
   import { untrack } from "svelte";
   import Sheet from "$core/components/Sheet.svelte";
   import StepField from "$core/components/StepField.svelte";
