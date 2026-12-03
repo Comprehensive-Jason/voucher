@@ -82,6 +82,35 @@ fn ledger_request(c: &crate::connection::Connection, method: &str, path: &str, b
     serde_json::from_str(&text).ok()
 }
 
+/// Everything the app keeps on Windows is in one folder per user,
+/// `%LOCALAPPDATA%\Voucher` (`appDirectoriesOverride`): the Ledger
+/// connection, site times, and the window's WebView2 data. Version 0.1.0
+/// split it between two folders named after the app's identifier, in Local
+/// and Roaming; this moves what they hold into the new one, before the
+/// window opens. Anything already in the new folder wins.
+#[cfg(windows)]
+pub fn move_old_data() {
+    use std::{fs, path::PathBuf};
+    const OLD: &str = "io.github.comprehensivejason.voucher";
+    let (Some(local), Some(roaming)) = (std::env::var_os("LOCALAPPDATA"), std::env::var_os("APPDATA")) else {
+        return;
+    };
+    let new = PathBuf::from(&local).join("Voucher");
+    for old in [PathBuf::from(&local).join(OLD), PathBuf::from(&roaming).join(OLD)] {
+        let Ok(entries) = fs::read_dir(&old) else { continue };
+        let _ = fs::create_dir_all(&new);
+        for entry in entries.flatten() {
+            let target = new.join(entry.file_name());
+            if !target.exists() {
+                let _ = fs::rename(entry.path(), target);
+            }
+        }
+        // Only once empty, so nothing that failed to move is lost; the
+        // uninstaller removes any leftover.
+        let _ = fs::remove_dir(&old);
+    }
+}
+
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     // Closing the main window keeps Voucher running in the tray.
     if let Some(main) = app.get_webview_window("main") {

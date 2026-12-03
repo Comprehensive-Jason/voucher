@@ -173,6 +173,8 @@ fn device_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    desktop::move_old_data();
     tauri::Builder::default()
         .plugin(device_plugin())
         .setup(|app| {

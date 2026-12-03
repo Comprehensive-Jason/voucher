@@ -146,8 +146,9 @@ pub fn install() {
     println!("Voucher guard installed and started.");
 }
 
-/// Removes the service, clearing the policy it wrote.
-pub fn uninstall() {
+/// Removes the service, clearing the policy it wrote. With `purge`, also
+/// removes everything else Voucher kept on this PC (see `purge`).
+pub fn uninstall(purge: bool) {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .expect("run this as an administrator");
     if let Ok(service) = manager.open_service(
@@ -179,8 +180,134 @@ pub fn uninstall() {
         sites: vec![],
     }) {
         write_policy(&policy);
+        remove_empty_parents(policy.key);
+    }
+    if purge {
+        self::purge();
     }
     println!("Voucher guard removed.");
+}
+
+/// Writing a policy creates its parent keys too (`Policies\Google\Chrome`);
+/// once the policy is gone, removes each one left empty, up to `Policies`.
+fn remove_empty_parents(key: &str) {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut key = key;
+    while let Some((parent, _)) = key.rsplit_once('\\') {
+        if parent.eq_ignore_ascii_case("SOFTWARE\\Policies") {
+            break;
+        }
+        let empty = hklm
+            .open_subkey(parent)
+            .and_then(|k| k.query_info())
+            .is_ok_and(|info| info.sub_keys == 0 && info.values == 0);
+        if empty {
+            let _ = hklm.delete_subkey(parent);
+        }
+        key = parent;
+    }
+}
+
+/// The folders, below each user's profile, where Voucher keeps that user's
+/// data: the current one and 0.1.0's two.
+const USER_FOLDERS: &[&str] = &[
+    "AppData\\Local\\Voucher",
+    "AppData\\Local\\io.github.comprehensivejason.voucher",
+    "AppData\\Roaming\\io.github.comprehensivejason.voucher",
+];
+
+/// Removes everything Voucher kept: the guard's folder (the Ledger
+/// connection, the last status, downloaded updates), 0.1.0's copy of it in
+/// ProgramData, and every user's Voucher folder. Run on a real uninstall,
+/// not when an update or a reinstall replaces Voucher.
+fn purge() {
+    // The app holds its folder open (WebView2), so close it everywhere first.
+    if !close_app().is_empty() {
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    for profile in profiles() {
+        for folder in USER_FOLDERS {
+            remove_user_folder(&profile, folder);
+        }
+    }
+    let _ = std::fs::remove_dir_all(crate::data_dir());
+    let _ = std::fs::remove_dir_all(old_data_dir());
+}
+
+/// Every user profile on this PC, from the registry.
+fn profiles() -> Vec<PathBuf> {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let Ok(list) = hklm.open_subkey("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList")
+    else {
+        return vec![];
+    };
+    let drive = std::env::var("SystemDrive").unwrap_or("C:".into());
+    list.enum_keys()
+        .filter_map(Result::ok)
+        // Local and domain accounts; not SYSTEM or the service accounts.
+        .filter(|sid| sid.starts_with("S-1-5-21-"))
+        .filter_map(|sid| {
+            list.open_subkey(sid)
+                .ok()?
+                .get_value::<String, _>("ProfileImagePath")
+                .ok()
+        })
+        .map(|path| PathBuf::from(path.replace("%SystemDrive%", &drive)))
+        .collect()
+}
+
+/// Deletes one user's folder without following links. A user can replace
+/// any folder in their profile with a link to somewhere else, and this runs
+/// as an administrator, so deleting through one could delete anything:
+/// every folder on the way must be a real folder, and if the last one is a
+/// link, only the link is removed.
+fn remove_user_folder(profile: &Path, relative: &str) {
+    use std::os::windows::fs::MetadataExt;
+    const REPARSE_POINT: u32 = 0x400;
+    let parts: Vec<&str> = relative.split('\\').collect();
+    let mut path = profile.to_path_buf();
+    for (i, part) in parts.iter().enumerate() {
+        path.push(part);
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            return;
+        };
+        let link = meta.file_attributes() & REPARSE_POINT != 0;
+        if i + 1 < parts.len() && (link || !meta.is_dir()) {
+            return;
+        }
+        if i + 1 == parts.len() && link {
+            let _ = std::fs::remove_dir(&path).or_else(|_| std::fs::remove_file(&path));
+            return;
+        }
+    }
+    // WebView2's helpers can hold files for a moment after the app closes.
+    for _ in 0..10 {
+        if std::fs::remove_dir_all(&path).is_ok() || !path.exists() {
+            return;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// Where 0.1.0 kept the guard's folder.
+fn old_data_dir() -> PathBuf {
+    PathBuf::from(std::env::var("ProgramData").unwrap_or("C:\\ProgramData".into())).join("Voucher")
+}
+
+/// Copies 0.1.0's connection and last status from ProgramData into the
+/// guard's folder, then removes the old folder. Copied, not moved, so the
+/// files take the new folder's permissions.
+pub fn move_old_data(data: &Path) {
+    let old = old_data_dir();
+    if !old.exists() || old == data {
+        return;
+    }
+    for name in ["connection.json", "status.json"] {
+        if !data.join(name).exists() {
+            let _ = std::fs::copy(old.join(name), data.join(name));
+        }
+    }
+    let _ = std::fs::remove_dir_all(&old);
 }
 
 /// Writes or clears each policy key, only touching the registry when it differs.
@@ -219,8 +346,8 @@ fn write_policy(policy: &Policy) {
     }
 }
 
-/// Only SYSTEM and administrators may change the guard's folder; everyone
-/// else can read it (the app reads nothing from it, but it does no harm).
+/// Only SYSTEM and administrators may read or change the guard's folder:
+/// it holds the Ledger's access code, and the app reads nothing from it.
 pub fn protect_data_dir(dir: &Path) {
     let _ = Command::new("icacls")
         .arg(dir)
@@ -229,7 +356,6 @@ pub fn protect_data_dir(dir: &Path) {
             "/grant:r",
             "*S-1-5-18:(OI)(CI)F",
             "*S-1-5-32-544:(OI)(CI)F",
-            "*S-1-5-32-545:(OI)(CI)RX",
         ])
         .output();
 }
