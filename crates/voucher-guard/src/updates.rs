@@ -118,13 +118,10 @@ fn download() -> Result<PathBuf, String> {
         .and_then(|mut r| r.body_mut().with_config().limit(500 << 20).read_to_vec())
         .map_err(|e| format!("couldn't download the update ({e})"))?;
     update::verify(&installer, &offer, update::KEY)?;
-    // Beside the guard, in the install folder, which only administrators
-    // can change. Not the data folder: a standard user can create
-    // ProgramData\Voucher before Voucher is installed, and keep control of
-    // it. A fresh folder each time, which also clears earlier installers.
-    let folder = std::env::current_exe()
-        .map_err(|e| e.to_string())?
-        .with_file_name("updates");
+    // In the guard's folder, inside the install folder, so a real uninstall
+    // removes it with the rest. A fresh folder each time, which also clears
+    // earlier installers.
+    let folder = data_dir().join("updates");
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     // The version passed `offer`, so it's only digits and dots.
