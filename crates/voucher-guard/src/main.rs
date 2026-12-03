@@ -121,10 +121,7 @@ fn agent() -> ureq::Agent {
 pub fn run(stop: Arc<Mutex<bool>>) {
     fs::create_dir_all(data_dir()).ok();
     #[cfg(windows)]
-    {
-        windows::protect_data_dir(&data_dir());
-        windows::move_old_data(&data_dir());
-    }
+    windows::protect_data_dir(&data_dir());
     let state = Arc::new(Mutex::new(State {
         device: device_name(),
         ..State::default()

@@ -14,11 +14,16 @@ use std::{
 use sysinfo::{ProcessesToUpdate, System};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HANDLE},
+    Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, SE_DEBUG_NAME, SE_PRIVILEGE_ENABLED,
+        TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
+    },
     System::{
         Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
         RemoteDesktop::{ProcessIdToSessionId, WTSQueryUserToken},
         Threading::{
-            CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, PROCESS_INFORMATION, STARTUPINFOW,
+            CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken,
+            PROCESS_INFORMATION, STARTUPINFOW,
         },
     },
 };
@@ -142,6 +147,11 @@ pub fn install() {
         command: None,
         actions: Some(vec![restart.clone(), restart.clone(), restart]),
     });
+    // Before the guard starts, so it finds 0.1.0's connection in place.
+    let data = crate::data_dir();
+    let _ = std::fs::create_dir_all(&data);
+    protect_data_dir(&data);
+    move_old_data(&data);
     let _ = service.start::<&str>(&[]);
     println!("Voucher guard installed and started.");
 }
@@ -221,7 +231,10 @@ const USER_FOLDERS: &[&str] = &[
 /// ProgramData, and every user's Voucher folder. Run on a real uninstall,
 /// not when an update or a reinstall replaces Voucher.
 fn purge() {
-    // The app holds its folder open (WebView2), so close it everywhere first.
+    // The app holds its folder open (WebView2), so close it everywhere
+    // first, including other accounts' copies, which an administrator can
+    // only open with the debug privilege switched on.
+    enable_debug_privilege();
     if !close_app().is_empty() {
         std::thread::sleep(Duration::from_secs(3));
     }
@@ -244,8 +257,9 @@ fn profiles() -> Vec<PathBuf> {
     let drive = std::env::var("SystemDrive").unwrap_or("C:".into());
     list.enum_keys()
         .filter_map(Result::ok)
-        // Local and domain accounts; not SYSTEM or the service accounts.
-        .filter(|sid| sid.starts_with("S-1-5-21-"))
+        // Local, domain, and Microsoft Entra accounts; not SYSTEM or the
+        // service accounts.
+        .filter(|sid| sid.starts_with("S-1-5-21-") || sid.starts_with("S-1-12-1-"))
         .filter_map(|sid| {
             list.open_subkey(sid)
                 .ok()?
@@ -258,34 +272,79 @@ fn profiles() -> Vec<PathBuf> {
 
 /// Deletes one user's folder without following links. A user can replace
 /// any folder in their profile with a link to somewhere else, and this runs
-/// as an administrator, so deleting through one could delete anything:
-/// every folder on the way must be a real folder, and if the last one is a
-/// link, only the link is removed.
+/// as an administrator, so deleting through one could delete anything. The
+/// profile and each folder down to the one holding Voucher's must be real
+/// folders, and they are held open, unshared for deleting, so none can be
+/// renamed or swapped for a link until the delete is done. If Voucher's
+/// folder is itself a link, only the link is removed.
 fn remove_user_folder(profile: &Path, relative: &str) {
-    use std::os::windows::fs::MetadataExt;
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     const REPARSE_POINT: u32 = 0x400;
+    const READ_ATTRIBUTES: u32 = 0x80;
+    const SHARE_READ_AND_WRITE: u32 = 0x1 | 0x2;
+    const BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
     let parts: Vec<&str> = relative.split('\\').collect();
+    let (leaf, parents) = parts.split_last().expect("a folder");
+    let mut held = Vec::new();
     let mut path = profile.to_path_buf();
-    for (i, part) in parts.iter().enumerate() {
-        path.push(part);
-        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+    for part in std::iter::once(None).chain(parents.iter().map(Some)) {
+        if let Some(part) = part {
+            path.push(part);
+        }
+        let folder = std::fs::OpenOptions::new()
+            .access_mode(READ_ATTRIBUTES)
+            .share_mode(SHARE_READ_AND_WRITE)
+            .custom_flags(BACKUP_SEMANTICS | OPEN_REPARSE_POINT)
+            .open(&path);
+        let Ok(meta) = folder.as_ref().map(|f| f.metadata()) else {
             return;
         };
-        let link = meta.file_attributes() & REPARSE_POINT != 0;
-        if i + 1 < parts.len() && (link || !meta.is_dir()) {
-            return;
+        match meta {
+            Ok(meta) if meta.is_dir() && meta.file_attributes() & REPARSE_POINT == 0 => {}
+            _ => return,
         }
-        if i + 1 == parts.len() && link {
-            let _ = std::fs::remove_dir(&path).or_else(|_| std::fs::remove_file(&path));
-            return;
-        }
+        held.push(folder);
+    }
+    path.push(leaf);
+    let Ok(meta) = std::fs::symlink_metadata(&path) else {
+        return;
+    };
+    if meta.file_attributes() & REPARSE_POINT != 0 {
+        let _ = std::fs::remove_dir(&path).or_else(|_| std::fs::remove_file(&path));
+        return;
+    }
+    if !meta.is_dir() {
+        return;
     }
     // WebView2's helpers can hold files for a moment after the app closes.
+    // A link swapped in for the folder itself meanwhile is removed as a
+    // link: `remove_dir_all` never follows one.
     for _ in 0..10 {
         if std::fs::remove_dir_all(&path).is_ok() || !path.exists() {
-            return;
+            break;
         }
         std::thread::sleep(Duration::from_secs(1));
+    }
+    drop(held);
+}
+
+/// Switches on the debug privilege, which an elevated administrator holds
+/// but has off, so this process can see and close other accounts' programs.
+fn enable_debug_privilege() {
+    // SAFETY: plain calls on this process's own token, closed once.
+    unsafe {
+        let mut token: HANDLE = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) == 0 {
+            return;
+        }
+        let mut privileges: TOKEN_PRIVILEGES = std::mem::zeroed();
+        privileges.PrivilegeCount = 1;
+        privileges.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+        if LookupPrivilegeValueW(null(), SE_DEBUG_NAME, &mut privileges.Privileges[0].Luid) != 0 {
+            AdjustTokenPrivileges(token, 0, &privileges, 0, null_mut(), null_mut());
+        }
+        CloseHandle(token);
     }
 }
 
@@ -296,18 +355,34 @@ fn old_data_dir() -> PathBuf {
 
 /// Copies 0.1.0's connection and last status from ProgramData into the
 /// guard's folder, then removes the old folder. Copied, not moved, so the
-/// files take the new folder's permissions.
-pub fn move_old_data(data: &Path) {
+/// files take the new folder's permissions. Runs when the installer
+/// registers the guard, not at every start: once 0.1.0's folder is gone, a
+/// standard user can create one there. Only plain files are copied, and the
+/// old folder stays if any copy fails, so nothing is lost.
+fn move_old_data(data: &Path) {
+    use std::os::windows::fs::MetadataExt;
+    const REPARSE_POINT: u32 = 0x400;
+    let plain = |path: &Path, dir: bool| {
+        std::fs::symlink_metadata(path).is_ok_and(|m| {
+            m.file_attributes() & REPARSE_POINT == 0 && if dir { m.is_dir() } else { m.is_file() }
+        })
+    };
     let old = old_data_dir();
-    if !old.exists() || old == data {
+    if !plain(&old, true) || old == data {
         return;
     }
-    for name in ["connection.json", "status.json"] {
-        if !data.join(name).exists() {
-            let _ = std::fs::copy(old.join(name), data.join(name));
+    let mut copied = true;
+    if !data.join("connection.json").exists() {
+        for name in ["connection.json", "status.json"] {
+            let from = old.join(name);
+            if plain(&from, false) {
+                copied &= std::fs::copy(&from, data.join(name)).is_ok();
+            }
         }
     }
-    let _ = std::fs::remove_dir_all(&old);
+    if copied {
+        let _ = std::fs::remove_dir_all(&old);
+    }
 }
 
 /// Writes or clears each policy key, only touching the registry when it differs.
