@@ -14,11 +14,16 @@ use std::{
 use sysinfo::{ProcessesToUpdate, System};
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HANDLE},
+    Security::{
+        AdjustTokenPrivileges, LookupPrivilegeValueW, SE_DEBUG_NAME, SE_PRIVILEGE_ENABLED,
+        TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES,
+    },
     System::{
         Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
         RemoteDesktop::{ProcessIdToSessionId, WTSQueryUserToken},
         Threading::{
-            CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, PROCESS_INFORMATION, STARTUPINFOW,
+            CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken,
+            PROCESS_INFORMATION, STARTUPINFOW,
         },
     },
 };
@@ -142,12 +147,18 @@ pub fn install() {
         command: None,
         actions: Some(vec![restart.clone(), restart.clone(), restart]),
     });
+    // Before the guard starts, so it finds 0.1.0's connection in place.
+    let data = crate::data_dir();
+    let _ = std::fs::create_dir_all(&data);
+    protect_data_dir(&data);
+    move_old_data(&data);
     let _ = service.start::<&str>(&[]);
     println!("Voucher guard installed and started.");
 }
 
-/// Removes the service, clearing the policy it wrote.
-pub fn uninstall() {
+/// Removes the service, clearing the policy it wrote. With `purge`, also
+/// removes everything else Voucher kept on this PC (see `purge`).
+pub fn uninstall(purge: bool) {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .expect("run this as an administrator");
     if let Ok(service) = manager.open_service(
@@ -179,8 +190,201 @@ pub fn uninstall() {
         sites: vec![],
     }) {
         write_policy(&policy);
+        remove_empty_parents(policy.key);
+    }
+    if purge {
+        self::purge();
     }
     println!("Voucher guard removed.");
+}
+
+/// Writing a policy creates its parent keys too (`Policies\Google\Chrome`);
+/// once the policy is gone, removes each one left empty, up to `Policies`.
+fn remove_empty_parents(key: &str) {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let mut key = key;
+    while let Some((parent, _)) = key.rsplit_once('\\') {
+        if parent.eq_ignore_ascii_case("SOFTWARE\\Policies") {
+            break;
+        }
+        let empty = hklm
+            .open_subkey(parent)
+            .and_then(|k| k.query_info())
+            .is_ok_and(|info| info.sub_keys == 0 && info.values == 0);
+        if empty {
+            let _ = hklm.delete_subkey(parent);
+        }
+        key = parent;
+    }
+}
+
+/// The folders, below each user's profile, where Voucher keeps that user's
+/// data: the current one and 0.1.0's two.
+const USER_FOLDERS: &[&str] = &[
+    "AppData\\Local\\Voucher",
+    "AppData\\Local\\io.github.comprehensivejason.voucher",
+    "AppData\\Roaming\\io.github.comprehensivejason.voucher",
+];
+
+/// Removes everything Voucher kept: the guard's folder (the Ledger
+/// connection, the last status, downloaded updates), 0.1.0's copy of it in
+/// ProgramData, and every user's Voucher folder. Run on a real uninstall,
+/// not when an update or a reinstall replaces Voucher.
+fn purge() {
+    // The app holds its folder open (WebView2), so close it everywhere
+    // first, including other accounts' copies, which an administrator can
+    // only open with the debug privilege switched on.
+    enable_debug_privilege();
+    if !close_app().is_empty() {
+        std::thread::sleep(Duration::from_secs(3));
+    }
+    for profile in profiles() {
+        for folder in USER_FOLDERS {
+            remove_user_folder(&profile, folder);
+        }
+    }
+    let _ = std::fs::remove_dir_all(crate::data_dir());
+    let _ = std::fs::remove_dir_all(old_data_dir());
+}
+
+/// Every user profile on this PC, from the registry.
+fn profiles() -> Vec<PathBuf> {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let Ok(list) = hklm.open_subkey("SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList")
+    else {
+        return vec![];
+    };
+    let drive = std::env::var("SystemDrive").unwrap_or("C:".into());
+    list.enum_keys()
+        .filter_map(Result::ok)
+        // Local, domain, and Microsoft Entra accounts; not SYSTEM or the
+        // service accounts.
+        .filter(|sid| sid.starts_with("S-1-5-21-") || sid.starts_with("S-1-12-1-"))
+        .filter_map(|sid| {
+            list.open_subkey(sid)
+                .ok()?
+                .get_value::<String, _>("ProfileImagePath")
+                .ok()
+        })
+        .map(|path| PathBuf::from(path.replace("%SystemDrive%", &drive)))
+        .collect()
+}
+
+/// Deletes one user's folder without following links. A user can replace
+/// any folder in their profile with a link to somewhere else, and this runs
+/// as an administrator, so deleting through one could delete anything. The
+/// profile and each folder down to the one holding Voucher's must be real
+/// folders, and they are held open, unshared for deleting, so none can be
+/// renamed or swapped for a link until the delete is done. If Voucher's
+/// folder is itself a link, only the link is removed.
+fn remove_user_folder(profile: &Path, relative: &str) {
+    use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+    const REPARSE_POINT: u32 = 0x400;
+    // Listing, not just attributes: Windows only enforces a handle's
+    // sharing rules when it was opened for data access.
+    const LIST_AND_READ_ATTRIBUTES: u32 = 0x1 | 0x80;
+    const SHARE_READ_AND_WRITE: u32 = 0x1 | 0x2;
+    const BACKUP_SEMANTICS: u32 = 0x0200_0000;
+    const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    let parts: Vec<&str> = relative.split('\\').collect();
+    let (leaf, parents) = parts.split_last().expect("a folder");
+    let mut held = Vec::new();
+    let mut path = profile.to_path_buf();
+    for part in std::iter::once(None).chain(parents.iter().map(Some)) {
+        if let Some(part) = part {
+            path.push(part);
+        }
+        let folder = std::fs::OpenOptions::new()
+            .access_mode(LIST_AND_READ_ATTRIBUTES)
+            .share_mode(SHARE_READ_AND_WRITE)
+            .custom_flags(BACKUP_SEMANTICS | OPEN_REPARSE_POINT)
+            .open(&path);
+        let Ok(meta) = folder.as_ref().map(|f| f.metadata()) else {
+            return;
+        };
+        match meta {
+            Ok(meta) if meta.is_dir() && meta.file_attributes() & REPARSE_POINT == 0 => {}
+            _ => return,
+        }
+        held.push(folder);
+    }
+    path.push(leaf);
+    let Ok(meta) = std::fs::symlink_metadata(&path) else {
+        return;
+    };
+    if meta.file_attributes() & REPARSE_POINT != 0 {
+        let _ = std::fs::remove_dir(&path).or_else(|_| std::fs::remove_file(&path));
+        return;
+    }
+    if !meta.is_dir() {
+        return;
+    }
+    // WebView2's helpers can hold files for a moment after the app closes.
+    // A link swapped in for the folder itself meanwhile is removed as a
+    // link: `remove_dir_all` never follows one.
+    for _ in 0..10 {
+        if std::fs::remove_dir_all(&path).is_ok() || !path.exists() {
+            break;
+        }
+        std::thread::sleep(Duration::from_secs(1));
+    }
+    drop(held);
+}
+
+/// Switches on the debug privilege, which an elevated administrator holds
+/// but has off, so this process can see and close other accounts' programs.
+fn enable_debug_privilege() {
+    // SAFETY: plain calls on this process's own token, closed once.
+    unsafe {
+        let mut token: HANDLE = null_mut();
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_ADJUST_PRIVILEGES, &mut token) == 0 {
+            return;
+        }
+        let mut privileges: TOKEN_PRIVILEGES = std::mem::zeroed();
+        privileges.PrivilegeCount = 1;
+        privileges.Privileges[0].Attributes = SE_PRIVILEGE_ENABLED;
+        if LookupPrivilegeValueW(null(), SE_DEBUG_NAME, &mut privileges.Privileges[0].Luid) != 0 {
+            AdjustTokenPrivileges(token, 0, &privileges, 0, null_mut(), null_mut());
+        }
+        CloseHandle(token);
+    }
+}
+
+/// Where 0.1.0 kept the guard's folder.
+fn old_data_dir() -> PathBuf {
+    PathBuf::from(std::env::var("ProgramData").unwrap_or("C:\\ProgramData".into())).join("Voucher")
+}
+
+/// Copies 0.1.0's connection and last status from ProgramData into the
+/// guard's folder, then removes the old folder. Copied, not moved, so the
+/// files take the new folder's permissions. Runs when the installer
+/// registers the guard, not at every start: once 0.1.0's folder is gone, a
+/// standard user can create one there. Only plain files are copied, and the
+/// old folder stays if any copy fails, so nothing is lost.
+fn move_old_data(data: &Path) {
+    use std::os::windows::fs::MetadataExt;
+    const REPARSE_POINT: u32 = 0x400;
+    let plain = |path: &Path, dir: bool| {
+        std::fs::symlink_metadata(path).is_ok_and(|m| {
+            m.file_attributes() & REPARSE_POINT == 0 && if dir { m.is_dir() } else { m.is_file() }
+        })
+    };
+    let old = old_data_dir();
+    if !plain(&old, true) || old == data {
+        return;
+    }
+    let mut copied = true;
+    if !data.join("connection.json").exists() {
+        for name in ["connection.json", "status.json"] {
+            let from = old.join(name);
+            if plain(&from, false) {
+                copied &= std::fs::copy(&from, data.join(name)).is_ok();
+            }
+        }
+    }
+    if copied {
+        let _ = std::fs::remove_dir_all(&old);
+    }
 }
 
 /// Writes or clears each policy key, only touching the registry when it differs.
@@ -219,8 +423,8 @@ fn write_policy(policy: &Policy) {
     }
 }
 
-/// Only SYSTEM and administrators may change the guard's folder; everyone
-/// else can read it (the app reads nothing from it, but it does no harm).
+/// Only SYSTEM and administrators may read or change the guard's folder:
+/// it holds the Ledger's access code, and the app reads nothing from it.
 pub fn protect_data_dir(dir: &Path) {
     let _ = Command::new("icacls")
         .arg(dir)
@@ -229,7 +433,6 @@ pub fn protect_data_dir(dir: &Path) {
             "/grant:r",
             "*S-1-5-18:(OI)(CI)F",
             "*S-1-5-32-544:(OI)(CI)F",
-            "*S-1-5-32-545:(OI)(CI)RX",
         ])
         .output();
 }

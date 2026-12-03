@@ -24,6 +24,23 @@
 !macro NSIS_HOOK_PREUNINSTALL
   ; Stops the guard and clears the browser policy it wrote. While the guard
   ; is gone the Ledger sees no check-ins, so its absence shows as a Gap.
-  nsExec::ExecToLog '"$INSTDIR\voucher-guard.exe" uninstall'
+  ;
+  ; A real uninstall also removes everything Voucher kept: the guard's data
+  ; folder, every user's Voucher folder, and the installer's own registry key.
+  ; Windows (Settings, or running uninstall.exe) runs a copy of the
+  ; uninstaller from a temporary folder. The installer runs this one in place
+  ; instead, when someone reinstalling by hand picks "Uninstall before
+  ; installing"; then Voucher's data stays for the install that follows.
+  ${If} $UpdateMode <> 1
+  ${AndIf} $EXEPATH != "$INSTDIR\uninstall.exe"
+    nsExec::ExecToLog '"$INSTDIR\voucher-guard.exe" uninstall --purge'
+    DeleteRegKey HKLM "${MANUPRODUCTKEY}"
+    DeleteRegKey /ifempty HKLM "${MANUKEY}"
+    DeleteRegValue HKCU "${MANUPRODUCTKEY}" "Installer Language"
+    DeleteRegKey /ifempty HKCU "${MANUPRODUCTKEY}"
+    DeleteRegKey /ifempty HKCU "${MANUKEY}"
+  ${Else}
+    nsExec::ExecToLog '"$INSTDIR\voucher-guard.exe" uninstall'
+  ${EndIf}
   DeleteRegValue HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Voucher"
 !macroend

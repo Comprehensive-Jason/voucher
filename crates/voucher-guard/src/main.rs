@@ -10,7 +10,8 @@
 //! only once, so nobody can later point the guard at a Ledger of their own),
 //! and on Windows `POST /update` (installs the newer release; see `updates`).
 //!
-//! Usage: `voucher-guard run` in a console; `install` and `uninstall` as an
+//! Usage: `voucher-guard run` in a console; `install` and `uninstall` (with
+//! `--purge` to remove everything Voucher kept on the PC) as an
 //! administrator on Windows; Windows starts it as `voucher-guard service`.
 
 #[cfg(windows)]
@@ -84,13 +85,12 @@ struct State {
     update: Option<String>,
 }
 
+/// The guard's own folder: `data` beside it, inside Voucher's install
+/// folder on Windows, so everything machine-wide is in one place.
 fn data_dir() -> PathBuf {
     match env::var("VOUCHER_GUARD_DIR") {
         Ok(dir) => dir.into(),
-        Err(_) if cfg!(windows) => {
-            PathBuf::from(env::var("ProgramData").unwrap_or("C:\\ProgramData".into()))
-                .join("Voucher")
-        }
+        Err(_) if cfg!(windows) => env::current_exe().expect("own path").with_file_name("data"),
         Err(_) => "guard-data".into(),
     }
 }
@@ -281,7 +281,7 @@ fn main() {
         #[cfg(windows)]
         "install" => windows::install(),
         #[cfg(windows)]
-        "uninstall" => windows::uninstall(),
-        _ => eprintln!("usage: voucher-guard run | install | uninstall"),
+        "uninstall" => windows::uninstall(env::args().any(|a| a == "--purge")),
+        _ => eprintln!("usage: voucher-guard run | install | uninstall [--purge]"),
     }
 }

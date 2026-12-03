@@ -1,6 +1,9 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "mainBinaryName": "Voucher",
+  "app": {
+    "appDirectoriesOverride": "$LOCALDATA/Voucher"
+  },
   "bundle": {
     "targets": ["nsis"],
     "externalBin": ["binaries/voucher-guard"],

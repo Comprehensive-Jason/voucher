@@ -83,6 +83,8 @@ On a watch emulator with no phone paired, a debug build can use a test Ledger in
 
 Updates come from Voucher itself, from 0.1.1 on: when a newer release is out, the tray pop-up offers **Update to** that version. The guard downloads it, checks its signature, and installs it, so no administrator's password is needed, even on a standard account. Voucher closes while it installs and opens again afterwards. Version 0.1.0 has no updater, so install 0.1.1 over it by hand once.
 
+Voucher keeps everything in two folders. `C:\Program Files\Voucher` holds the programs and, in `data`, the guard's Ledger connection and downloaded updates, which only administrators can open. `%LOCALAPPDATA%\Voucher` holds each account's own data: its Ledger connection, site times, and the window's cache. Uninstalling from Settings removes both, for every account, along with the guard, the browser policy it wrote, and Voucher's registry entries ([ADR 0015](docs/adr/0015-windows-files-live-in-two-folders.md)). Reinstalling by hand with "Uninstall before installing" keeps the data.
+
 The guard closes paused programs (Steam and other launchers, and anything in a game folder when "Every game" is on) and writes the site blocklist as browser policy for Chrome, Brave, Edge, and Firefox. Browsers that ignore policy, such as Opera and Vivaldi, are on the Other browsers list.
 
 An administrator can stop any Windows service. If you use Windows as an administrator, stopping the guard can't be prevented, only seen: the Ledger logs it as a Gap. Using Windows from a standard account, with a separate administrator account for maintenance, makes the guard hold.

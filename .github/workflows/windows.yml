@@ -2,8 +2,9 @@
 # service bundled beside it. Runs on pushes and pull requests that touch the
 # app or the crates, and by hand; the installer is attached to the run as an
 # artifact. It installs the last release first and this build over it, the
-# way an update does, checks the guard end to end, and has the guard install
-# an update from a test release signed with a throwaway key.
+# way an update does, checks the guard end to end, has the guard install an
+# update from a test release signed with a throwaway key, and checks that
+# uninstalling leaves the PC as it was before Voucher.
 name: Windows installer
 
 on:
@@ -17,6 +18,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "Cargo.lock"
+      - "dev/windows-footprint.ps1"
       - ".github/workflows/windows.yml"
   pull_request:
     paths:
@@ -26,6 +28,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - "Cargo.lock"
+      - "dev/windows-footprint.ps1"
       - ".github/workflows/windows.yml"
 
 jobs:
@@ -61,18 +64,36 @@ jobs:
         working-directory: apps/voucher
         run: npx tauri build --bundles nsis
 
-      - name: Install the last release, as a PC being updated would have it
+      - name: Note what the PC holds before Voucher, with a second user
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
+          # The last release, fetched first: gh keeps a folder of its own in LocalAppData.
           gh release download --repo $env:GITHUB_REPOSITORY --pattern 'Voucher_*_x64-setup.exe' --dir last
+          # A second account with a profile, whose Voucher folder the uninstaller must also find.
+          $plain = "V0ucher-$(New-Guid)"
+          Set-Content (Join-Path $env:RUNNER_TEMP 'other.txt') $plain
+          $password = ConvertTo-SecureString $plain -AsPlainText -Force
+          New-LocalUser voucher-other -Password $password | Out-Null
+          $other = [pscredential]::new('voucher-other', $password)
+          Start-Process cmd -ArgumentList '/c', 'exit' -Credential $other -LoadUserProfile -Wait -WorkingDirectory C:\
+          if (-not (Test-Path C:\Users\voucher-other\AppData\Local)) { throw 'the second user has no profile' }
+          pwsh dev/windows-footprint.ps1 > (Join-Path $env:RUNNER_TEMP 'before.txt')
+          "$((Get-Content (Join-Path $env:RUNNER_TEMP 'before.txt')).Count) places noted"
+
+      - name: Install the last release, as a PC being updated would have it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
           $last = Get-ChildItem last/Voucher_*.exe | Select-Object -First 1
           "Installing $($last.Name)"
           Start-Process $last.FullName -ArgumentList '/S' -Wait
           Start-Sleep 5
           if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the last release''s guard is not running' }
+          # A connection, as 0.1.0 keeps it once set up, for the update to carry over.
+          Set-Content C:\ProgramData\Voucher\connection.json '{"url":"http://127.0.0.1:1","key":"from-0.1.0"}'
 
       - name: Update to this build, and check the guard end to end
         shell: pwsh
@@ -93,6 +114,15 @@ jobs:
           $installed = (Get-FileHash 'C:\Program Files\Voucher\voucher-guard.exe').Hash
           if ($installed -ne (Get-FileHash target/release/voucher-guard.exe).Hash) { throw 'the update left the old guard in place' }
           if (@(Get-Service VoucherGuard*).Count -ne 1) { throw 'the update registered a second guard' }
+          # The guard's folder moved from ProgramData into the install folder, and only SYSTEM and administrators can open it.
+          if (Test-Path C:\ProgramData\Voucher) { throw '0.1.0''s ProgramData folder is still there' }
+          $carried = Get-Content 'C:\Program Files\Voucher\data\connection.json' -Raw
+          if ($carried -notmatch 'from-0.1.0') { throw "0.1.0's connection was not carried over: $carried" }
+          # Back to unconnected, for the throwaway Ledger below.
+          Remove-Item 'C:\Program Files\Voucher\data\connection.json'
+          $access = (Get-Acl 'C:\Program Files\Voucher\data').Access | ForEach-Object { $_.IdentityReference.Value }
+          "The guard's folder is open to: $($access -join ', ')"
+          if ($access | Where-Object { $_ -notmatch 'SYSTEM|Administrators' }) { throw 'the guard''s folder is open to more than SYSTEM and administrators' }
 
           # A throwaway Ledger: fresh, so Steam is on its Games list and no Unlock is running.
           cargo build --release -p voucher-ledger
@@ -128,11 +158,23 @@ jobs:
           $installed = 'C:\Program Files\Voucher\voucher-guard.exe'
           $realGuard = (Get-FileHash $installed).Hash
 
-          # Voucher open in the tray, as it would be at sign-in.
+          # Voucher open in the tray, as it would be at sign-in, with a file in 0.1.0's Roaming folder to move.
+          $old = Join-Path $env:APPDATA 'io.github.comprehensivejason.voucher'
+          New-Item -ItemType Directory $old | Out-Null
+          Set-Content (Join-Path $old 'probe.txt') 'from 0.1.0'
+          $oldLocal = Join-Path $env:LOCALAPPDATA 'io.github.comprehensivejason.voucher'
+          New-Item -ItemType Directory $oldLocal | Out-Null
+          Set-Content (Join-Path $oldLocal 'probe-local.txt') 'from 0.1.0'
           Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray'
           Start-Sleep 10
           $before = Get-Process Voucher | Select-Object -First 1
           "Voucher is open in session $($before.SessionId) as process $($before.Id)"
+          $mine = Join-Path $env:LOCALAPPDATA 'Voucher'
+          Get-ChildItem $mine | Format-Table Name
+          if (-not (Test-Path "$mine\EBWebView")) { throw 'the window''s WebView2 data is not in LocalAppData\Voucher' }
+          if ((Get-Content "$mine\probe.txt") -ne 'from 0.1.0') { throw '0.1.0''s data was not moved into LocalAppData\Voucher' }
+          if ((Get-Content "$mine\probe-local.txt") -ne 'from 0.1.0') { throw '0.1.0''s Local data was not moved into LocalAppData\Voucher' }
+          if ((Test-Path $old) -or (Test-Path $oldLocal)) { throw '0.1.0''s folders are still there' }
 
           # A test release: this build, signed with a throwaway key and offered as 99.0.0.
           $key = Join-Path $env:RUNNER_TEMP 'update.key'
@@ -185,20 +227,69 @@ jobs:
           if ($owner.User -ne $env:USERNAME) { throw "Voucher opened as $($owner.Domain)\$($owner.User), not $env:USERNAME" }
           "Voucher open again as $($owner.User) in session $($after.SessionId): OK"
 
-      - name: Uninstall, then install fresh
+      - name: Reinstall keeping Voucher's data, then uninstall leaving nothing
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem target/release/bundle/nsis/Voucher_*.exe | Select-Object -First 1
+          function Wait-NoGuard {
+            # Windows removes a deleted service once the last handle to it closes.
+            foreach ($i in 1..30) { if (-not (Get-Service VoucherGuard -ErrorAction SilentlyContinue)) { return }; Start-Sleep 1 }
+            throw 'the guard service is still installed after 30 s'
+          }
 
-          # Uninstalling stops the guard and clears the policy it wrote.
+          # The uninstaller as the installer runs it for "Uninstall before installing":
+          # the guard and its policy go, Voucher's data stays.
           Start-Process 'C:\Program Files\Voucher\uninstall.exe' -ArgumentList '/S', '_?=C:\Program Files\Voucher' -Wait
-          # Windows removes a deleted service once the last handle to it closes,
-          # so allow it a little while rather than checking once.
-          $gone = $false
-          foreach ($i in 1..30) { if (-not (Get-Service VoucherGuard -ErrorAction SilentlyContinue)) { $gone = $true; break }; Start-Sleep 1 }
-          if (-not $gone) { throw 'the guard service is still installed after 30 s' }
+          Wait-NoGuard
           if (Test-Path 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist') { throw 'the Chrome blocklist was left behind' }
+          if (-not (Test-Path 'C:\Program Files\Voucher\data\connection.json')) { throw 'a reinstall lost the guard''s connection' }
+          if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'Voucher'))) { throw 'a reinstall lost the app''s data' }
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard is not running after the reinstall' }
+          if (-not (Invoke-RestMethod http://127.0.0.1:8790/state).connected) { throw 'the reinstalled guard lost its Ledger' }
+
+          # The second user's Voucher folder, and a link a user could plant in place of one,
+          # pointing at a folder the uninstaller must not empty.
+          New-Item -ItemType Directory C:\canary | Out-Null
+          Set-Content C:\canary\keep.txt 'keep'
+          $otherLocal = 'C:\Users\voucher-other\AppData\Local'
+          New-Item -ItemType Directory "$otherLocal\Voucher" | Out-Null
+          Set-Content "$otherLocal\Voucher\ledger.json" '{}'
+          New-Item -ItemType Junction "$otherLocal\io.github.comprehensivejason.voucher" -Target C:\canary | Out-Null
+
+          # Voucher open, so the uninstaller has to close it before deleting its
+          # folder. A copy for the other account is tried too, but it can't keep a
+          # tray icon on this account's desktop, so it may exit on its own.
+          $other = [pscredential]::new('voucher-other', (ConvertTo-SecureString (Get-Content (Join-Path $env:RUNNER_TEMP 'other.txt')) -AsPlainText -Force))
+          Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray'
+          Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray' -Credential $other -LoadUserProfile -WorkingDirectory C:\
+          Start-Sleep 15
+          $owners = Get-CimInstance Win32_Process -Filter "Name = 'Voucher.exe'" | Invoke-CimMethod -MethodName GetOwner | ForEach-Object User
+          "Voucher is open for: $($owners -join ', ')"
+          if ($owners -notcontains $env:USERNAME) { throw 'Voucher is not open' }
+
+          # A real uninstall, as Settings runs it: a copy from a temporary folder,
+          # so wait for it to finish, which removes its Apps entry last.
+          Start-Process 'C:\Program Files\Voucher\uninstall.exe' -ArgumentList '/S' -Wait
+          foreach ($i in 1..90) {
+            if (-not (Test-Path 'C:\Program Files\Voucher') -and -not (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Voucher')) { break }
+            Start-Sleep 1
+          }
+          Start-Sleep 3
+          Wait-NoGuard
+          if (Test-Path 'C:\Program Files\Voucher') { Get-ChildItem 'C:\Program Files\Voucher' -Recurse -Force; throw 'the install folder is still there' }
+          if (Get-Process Voucher -ErrorAction SilentlyContinue) { throw 'Voucher is still open' }
+          if (Test-Path "$otherLocal\Voucher") { throw 'the second user''s Voucher folder is still there' }
+          if (Test-Path "$otherLocal\io.github.comprehensivejason.voucher") { throw 'the planted link is still there' }
+          if ((Get-Content C:\canary\keep.txt) -ne 'keep') { throw 'the uninstaller deleted through a link' }
+          Remove-Item C:\canary -Recurse
+
+          pwsh dev/windows-footprint.ps1 > (Join-Path $env:RUNNER_TEMP 'after.txt')
+          $left = Compare-Object (Get-Content (Join-Path $env:RUNNER_TEMP 'before.txt')) (Get-Content (Join-Path $env:RUNNER_TEMP 'after.txt'))
+          if ($left) { $left | Format-Table -AutoSize -Wrap; throw 'uninstalling left the PC different from before Voucher' }
+          'Uninstall left nothing behind: OK'
 
           # A first install, as on a new PC: the guard is created, not updated.
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
