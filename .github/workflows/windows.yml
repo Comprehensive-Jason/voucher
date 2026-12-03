@@ -82,7 +82,13 @@ jobs:
           # first, so the installer must stop the running guard itself.
           Start-Process $setup.FullName -ArgumentList '/S', '/UPDATE' -Wait
           Start-Sleep 5
-          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard service is not running after the update' }
+          if ((Get-Service VoucherGuard).Status -ne 'Running') {
+            Get-Service VoucherGuard | Format-List *
+            sc.exe qc VoucherGuard
+            Get-Process voucher-guard -ErrorAction SilentlyContinue
+            Get-ChildItem 'C:\Program Files\Voucher' | Format-Table Name, Length, LastWriteTime
+            throw 'the guard service is not running after the update'
+          }
           $installed = (Get-FileHash 'C:\Program Files\Voucher\voucher-guard.exe').Hash
           if ($installed -ne (Get-FileHash target/release/voucher-guard.exe).Hash) { throw 'the update left the old guard in place' }
           if (@(Get-Service VoucherGuard*).Count -ne 1) { throw 'the update registered a second guard' }
