@@ -5,7 +5,7 @@ use std::{
     ffi::OsString,
     path::Path,
     process::Command,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
 };
 
@@ -16,7 +16,7 @@ use windows_service::{
         ServiceErrorControl, ServiceExitCode, ServiceFailureActions, ServiceFailureResetPeriod,
         ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
     },
-    service_control_handler::{self, ServiceControlHandlerResult},
+    service_control_handler::{self, ServiceControlHandlerResult, ServiceStatusHandle},
     service_dispatcher,
     service_manager::{ServiceManager, ServiceManagerAccess},
 };
@@ -34,12 +34,35 @@ pub fn service_main() {
     }
 }
 
+fn report(state: ServiceState, accept: ServiceControlAccept, wait_hint: Duration) -> ServiceStatus {
+    ServiceStatus {
+        service_type: ServiceType::OWN_PROCESS,
+        current_state: state,
+        controls_accepted: accept,
+        exit_code: ServiceExitCode::Win32(0),
+        checkpoint: 0,
+        wait_hint,
+        process_id: None,
+    }
+}
+
 fn service_entry(_arguments: Vec<OsString>) {
     let stop = Arc::new(Mutex::new(false));
     let stop_flag = Arc::clone(&stop);
+    let handle: Arc<OnceLock<ServiceStatusHandle>> = Arc::new(OnceLock::new());
+    let stopping = Arc::clone(&handle);
     let handler = move |control| match control {
         ServiceControl::Stop | ServiceControl::Shutdown => {
             *stop_flag.lock().unwrap() = true;
+            // Say so at once, so whoever asked (an update, `net stop`) waits
+            // for Stopped instead of taking the guard as still running.
+            if let Some(status) = stopping.get() {
+                let _ = status.set_service_status(report(
+                    ServiceState::StopPending,
+                    ServiceControlAccept::empty(),
+                    Duration::from_secs(15),
+                ));
+            }
             ServiceControlHandlerResult::NoError
         }
         ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
@@ -48,21 +71,18 @@ fn service_entry(_arguments: Vec<OsString>) {
     let Ok(status) = service_control_handler::register(NAME, handler) else {
         return;
     };
-    let report = |state, accept| ServiceStatus {
-        service_type: ServiceType::OWN_PROCESS,
-        current_state: state,
-        controls_accepted: accept,
-        exit_code: ServiceExitCode::Win32(0),
-        checkpoint: 0,
-        wait_hint: Duration::default(),
-        process_id: None,
-    };
+    let _ = handle.set(status);
     let _ = status.set_service_status(report(
         ServiceState::Running,
         ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
+        Duration::default(),
     ));
     crate::run(stop);
-    let _ = status.set_service_status(report(ServiceState::Stopped, ServiceControlAccept::empty()));
+    let _ = status.set_service_status(report(
+        ServiceState::Stopped,
+        ServiceControlAccept::empty(),
+        Duration::default(),
+    ));
 }
 
 /// Registers the service to start at boot and to restart if it dies. An
@@ -93,7 +113,9 @@ pub fn install() {
             service.change_config(&info).expect("update the service");
             service
         }
-        Err(_) => manager.create_service(&info, access).expect("create the service"),
+        Err(_) => manager
+            .create_service(&info, access)
+            .expect("create the service"),
     };
     let _ = service.set_description("Keeps Voucher's blocking in force: closes paused programs and writes browser policy unless an Unlock is running.");
     let restart = ServiceAction {

@@ -187,7 +187,13 @@ pub fn run(stop: Arc<Mutex<bool>>) {
                 s.ledger_seen = Some(now.as_second());
             }
         }
-        thread::sleep(Duration::from_secs(5));
+        // Five seconds, but a stop request ends the wait at once.
+        for _ in 0..20 {
+            if *stop.lock().unwrap() {
+                break;
+            }
+            thread::sleep(Duration::from_millis(250));
+        }
     }
 }
 

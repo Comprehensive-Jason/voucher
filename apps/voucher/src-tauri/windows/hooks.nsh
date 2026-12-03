@@ -4,10 +4,11 @@
 
 !macro NSIS_HOOK_PREINSTALL
   ; An update installs over a running guard, whose program is locked while it
-  ; runs. Stop it first (net stop waits until it has); the browser policy it
-  ; wrote stays in force meanwhile, and the step below starts it again. On a
-  ; first install there's nothing to stop.
-  nsExec::ExecToLog 'net stop VoucherGuard'
+  ; runs. Stop it first and wait until its process has exited: 0.1.0's guard
+  ; doesn't report that it's stopping, so `net stop` can return too early.
+  ; The browser policy it wrote stays in force meanwhile, and the step below
+  ; starts it again. On a first install there's nothing to stop.
+  nsExec::ExecToLog 'powershell -NoProfile -NonInteractive -Command "Stop-Service VoucherGuard -ErrorAction SilentlyContinue; Get-Process voucher-guard -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue"'
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
