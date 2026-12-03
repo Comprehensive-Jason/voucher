@@ -8,7 +8,9 @@
   ; doesn't report that it's stopping, so `net stop` can return too early.
   ; The browser policy it wrote stays in force meanwhile, and the step below
   ; starts it again. On a first install there's nothing to stop.
-  nsExec::ExecToLog 'powershell -NoProfile -NonInteractive -Command "Stop-Service VoucherGuard -ErrorAction SilentlyContinue; Get-Process voucher-guard -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue"'
+  ; PowerShell by its full path: a bare name would first find any
+  ; powershell.exe beside the installer, such as one planted in Downloads.
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Stop-Service VoucherGuard -ErrorAction SilentlyContinue; Get-Process voucher-guard -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue"'
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL

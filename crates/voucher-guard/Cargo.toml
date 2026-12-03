@@ -24,7 +24,7 @@ serde_json = "1.0.151"
 
 [target.'cfg(windows)'.dependencies]
 # HTTPS for updates from GitHub, through Windows' own TLS and certificates.
-ureq = { version = "3.4.2", default-features = false, features = ["native-tls-no-default"] }
+ureq = { version = "3.4.2", default-features = false, features = ["native-tls"] }
 windows-service = "0.8.1"
 # Starting Voucher in a signed-in user's session after an update.
 windows-sys = { version = "0.61.2", features = [

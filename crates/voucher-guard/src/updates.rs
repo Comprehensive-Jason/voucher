@@ -5,9 +5,9 @@
 //!
 //! It looks for a newer release when it starts and every six hours, and
 //! `GET /state` reports what it found; the app's tray pop-up offers it, and
-//! `POST /update` installs it. The installer is downloaded into the guard's
-//! own folder, which only SYSTEM and administrators can change, checked,
-//! and then run in update mode. That stops this guard (the installer's
+//! `POST /update` installs it. The installer is downloaded into the install
+//! folder, which only administrators can change, checked, and then run in
+//! update mode. That stops this guard (the installer's
 //! pre-install step), so before starting it the guard closes the Voucher app
 //! in every session and notes which ones; the new guard opens it there again.
 
@@ -30,6 +30,8 @@ use voucher_guard::update::{self, Offer};
 use crate::{State, data_dir, windows};
 
 const EVERY: Duration = Duration::from_secs(6 * 3600);
+/// After a failed check, such as at boot before the network is up.
+const RETRY: Duration = Duration::from_secs(5 * 60);
 /// Sessions the app was closed in for an update, for the next guard.
 const REOPEN: &str = "reopen.json";
 /// Detached from the guard, which the installer stops partway through.
@@ -69,10 +71,14 @@ pub fn start(state: Arc<Mutex<State>>) {
     reopen_app();
     thread::spawn(move || {
         loop {
-            if let Ok(found) = check() {
-                state.lock().unwrap().update = found.map(|o| o.version);
-            }
-            thread::sleep(EVERY);
+            let wait = match check() {
+                Ok(found) => {
+                    state.lock().unwrap().update = found.map(|o| o.version);
+                    EVERY
+                }
+                Err(_) => RETRY,
+            };
+            thread::sleep(wait);
         }
     });
 }
@@ -112,8 +118,13 @@ fn download() -> Result<PathBuf, String> {
         .and_then(|mut r| r.body_mut().with_config().limit(500 << 20).read_to_vec())
         .map_err(|e| format!("couldn't download the update ({e})"))?;
     update::verify(&installer, &offer, update::KEY)?;
-    // A fresh folder each time, which also clears earlier updates' installers.
-    let folder = data_dir().join("updates");
+    // Beside the guard, in the install folder, which only administrators
+    // can change. Not the data folder: a standard user can create
+    // ProgramData\Voucher before Voucher is installed, and keep control of
+    // it. A fresh folder each time, which also clears earlier installers.
+    let folder = std::env::current_exe()
+        .map_err(|e| e.to_string())?
+        .with_file_name("updates");
     let _ = fs::remove_dir_all(&folder);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     // The version passed `offer`, so it's only digits and dots.
@@ -140,4 +151,17 @@ fn run(installer: &Path) {
     }
     reopen_app();
     INSTALLING.store(false, Ordering::SeqCst);
+}
+
+#[cfg(test)]
+mod tests {
+    /// The guard reaches GitHub over HTTPS with Windows' own TLS; the
+    /// workflow's update test uses plain HTTP, so this covers the TLS wiring.
+    #[test]
+    fn reaches_github_over_https() {
+        let reply = super::agent(std::time::Duration::from_secs(30))
+            .get("https://github.com/")
+            .call();
+        assert!(reply.is_ok(), "{reply:?}");
+    }
 }
