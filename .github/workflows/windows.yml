@@ -259,15 +259,16 @@ jobs:
           Set-Content "$otherLocal\Voucher\ledger.json" '{}'
           New-Item -ItemType Junction "$otherLocal\io.github.comprehensivejason.voucher" -Target C:\canary | Out-Null
 
-          # Voucher open for both accounts, so the uninstaller has to close them,
-          # including the other account's, before deleting their folders.
+          # Voucher open, so the uninstaller has to close it before deleting its
+          # folder. A copy for the other account is tried too, but it can't keep a
+          # tray icon on this account's desktop, so it may exit on its own.
           $other = [pscredential]::new('voucher-other', (ConvertTo-SecureString (Get-Content (Join-Path $env:RUNNER_TEMP 'other.txt')) -AsPlainText -Force))
           Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray'
           Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray' -Credential $other -LoadUserProfile -WorkingDirectory C:\
           Start-Sleep 15
           $owners = Get-CimInstance Win32_Process -Filter "Name = 'Voucher.exe'" | Invoke-CimMethod -MethodName GetOwner | ForEach-Object User
           "Voucher is open for: $($owners -join ', ')"
-          if ($owners -notcontains 'voucher-other' -or $owners -notcontains $env:USERNAME) { throw 'Voucher is not open for both accounts' }
+          if ($owners -notcontains $env:USERNAME) { throw 'Voucher is not open' }
 
           # A real uninstall, as Settings runs it: a copy from a temporary folder,
           # so wait for it to finish, which removes its Apps entry last.
