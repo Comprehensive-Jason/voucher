@@ -93,6 +93,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let handle = app.clone();
     thread::spawn(move || report_focus_forever(handle));
     sites::start(app.path().app_data_dir().ok().map(|dir| dir.join("sites.json")));
+    #[cfg(windows)]
+    crate::update::start(app);
     Ok(())
 }
 
@@ -498,6 +500,11 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             show_main(app, args["route"].as_str());
             Value::Null
         }
+        // A newer version on the GitHub release, and installing it.
+        #[cfg(windows)]
+        "update" => crate::update::available(),
+        #[cfg(windows)]
+        "installUpdate" => return crate::update::install(app),
         "lastBlock" => LAST_BLOCK.lock().unwrap().clone().unwrap_or(Value::Null),
         "refresh" | "requestHealth" | "healthGranted" => json!(false),
         // Calendars are chosen and read on Android; the sheet shows the choice here.

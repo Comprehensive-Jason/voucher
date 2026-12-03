@@ -10,5 +10,17 @@
         "installerHooks": "./windows/hooks.nsh"
       }
     }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDdENThGOUUzNDY2ODQ4Q0QKUldUTlNHaEc0L2xZZlMxZ3FYS1NNc1Zodkh3QzhqMWh2Q2RRcWFRY0QrWEM5Q0pQVlczTXBWNWsK",
+      "endpoints": [
+        "https://github.com/Comprehensive-Jason/voucher/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

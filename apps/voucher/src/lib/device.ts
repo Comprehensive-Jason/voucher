@@ -195,6 +195,23 @@ export async function appIcon(pkg: string): Promise<string | null> {
   try { return await device<string>("appIcon", { pkg }); } catch { return null; }
 }
 
+/** Windows: a newer Voucher on the GitHub release, from the app's own
+ *  check. Android updates through Obtainium, so it never has one. A browser
+ *  shows one for `?update=0.1.1`, for screenshots. */
+export async function availableUpdate(): Promise<{ version: string } | null> {
+  if (!inTauri) {
+    const version = new URLSearchParams(location.search).get("update");
+    return version ? { version } : null;
+  }
+  try { return await device<{ version: string } | null>("update"); } catch { return null; }
+}
+
+/** Downloads the update and starts its installer, which asks for an
+ *  administrator and restarts Voucher. Rejects with the reason if it can't. */
+export async function installUpdate(): Promise<void> {
+  if (inTauri) await device("installUpdate");
+}
+
 /** Running on Windows, where the guard service and ActivityWatch replace Android's protection parts. */
 export const onWindows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
 

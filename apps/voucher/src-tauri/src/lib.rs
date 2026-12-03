@@ -14,6 +14,8 @@ mod ledger;
 mod sites;
 #[cfg(desktop)]
 mod stretches;
+#[cfg(windows)]
+mod update;
 
 use serde::Serialize;
 
@@ -173,8 +175,10 @@ fn device_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .plugin(device_plugin())
+    let builder = tauri::Builder::default().plugin(device_plugin());
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .setup(|app| {
             // The Android Enforcer reads the connection from the saved file, so a
             // development build's built-in Ledger is written there too.

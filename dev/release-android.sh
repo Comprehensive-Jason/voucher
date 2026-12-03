@@ -59,3 +59,6 @@ else
 fi
 echo "Attached to $tag, signed with $phone_cert:"
 ls -l "$out"
+
+# The Windows update's signature and latest.json, if Actions has attached the installer by now.
+"$root/dev/release-windows-update.sh" "$tag" || echo "Run dev/release-windows-update.sh $tag once the Windows installer is attached."

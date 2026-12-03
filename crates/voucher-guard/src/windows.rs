@@ -65,11 +65,15 @@ fn service_entry(_arguments: Vec<OsString>) {
     let _ = status.set_service_status(report(ServiceState::Stopped, ServiceControlAccept::empty()));
 }
 
-/// Registers the service to start at boot and to restart if it dies.
+/// Registers the service to start at boot and to restart if it dies. An
+/// update installs over a guard that's already registered, so that one is
+/// kept and pointed at the new program instead.
 pub fn install() {
-    let manager =
-        ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CREATE_SERVICE)
-            .expect("run this as an administrator");
+    let manager = ServiceManager::local_computer(
+        None::<&str>,
+        ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
+    )
+    .expect("run this as an administrator");
     let exe = std::env::current_exe().expect("own path");
     let info = ServiceInfo {
         name: NAME.into(),
@@ -83,9 +87,14 @@ pub fn install() {
         account_name: None, // LocalSystem
         account_password: None,
     };
-    let service = manager
-        .create_service(&info, ServiceAccess::CHANGE_CONFIG | ServiceAccess::START)
-        .expect("create the service");
+    let access = ServiceAccess::CHANGE_CONFIG | ServiceAccess::START;
+    let service = match manager.open_service(NAME, access) {
+        Ok(service) => {
+            service.change_config(&info).expect("update the service");
+            service
+        }
+        Err(_) => manager.create_service(&info, access).expect("create the service"),
+    };
     let _ = service.set_description("Keeps Voucher's blocking in force: closes paused programs and writes browser policy unless an Unlock is running.");
     let restart = ServiceAction {
         action_type: ServiceActionType::Restart,

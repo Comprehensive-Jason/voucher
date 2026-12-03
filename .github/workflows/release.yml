@@ -2,7 +2,8 @@
 # GitHub Release: the Ledger for Linux on x86-64 and ARM64, and the Windows
 # installer. Nothing runs until someone pushes such a tag. The phone and watch
 # APKs are built and attached on the machine that holds the signing key
-# (dev/release-android.sh); whichever side finishes first creates the release.
+# (dev/release-android.sh), which also signs the Windows update
+# (dev/release-windows-update.sh); whichever side finishes first creates the release.
 name: Release
 
 on:

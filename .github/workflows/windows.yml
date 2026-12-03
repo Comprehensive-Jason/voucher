@@ -1,12 +1,23 @@
 # Builds the Windows installer: the Voucher app with the voucher-guard
-# service bundled beside it. Runs on pushes that touch the app or the
-# crates, and by hand; the installer is attached to the run as an artifact.
+# service bundled beside it. Runs on pushes and pull requests that touch the
+# app or the crates, and by hand; the installer is attached to the run as an
+# artifact. It installs the last release first and this build over it, the
+# way the app's updater does, then checks the guard end to end.
 name: Windows installer
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - "apps/voucher/**"
+      - "packages/**"
+      - "crates/**"
+      - "package.json"
+      - "package-lock.json"
+      - "Cargo.lock"
+      - ".github/workflows/windows.yml"
+  pull_request:
     paths:
       - "apps/voucher/**"
       - "packages/**"
@@ -49,14 +60,32 @@ jobs:
         working-directory: apps/voucher
         run: npx tauri build --bundles nsis
 
-      - name: Install, and check the guard end to end
+      - name: Install the last release, as a PC being updated would have it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern 'Voucher_*_x64-setup.exe' --dir last
+          $last = Get-ChildItem last/Voucher_*.exe | Select-Object -First 1
+          "Installing $($last.Name)"
+          Start-Process $last.FullName -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the last release''s guard is not running' }
+
+      - name: Update to this build, and check the guard end to end
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem target/release/bundle/nsis/Voucher_*.exe | Select-Object -First 1
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          # What the updater runs, silent rather than passive: no uninstall
+          # first, so the installer must stop the running guard itself.
+          Start-Process $setup.FullName -ArgumentList '/S', '/UPDATE' -Wait
           Start-Sleep 5
-          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard service is not running' }
+          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard service is not running after the update' }
+          $installed = (Get-FileHash 'C:\Program Files\Voucher\voucher-guard.exe').Hash
+          if ($installed -ne (Get-FileHash target/release/voucher-guard.exe).Hash) { throw 'the update left the old guard in place' }
+          if (@(Get-Service VoucherGuard*).Count -ne 1) { throw 'the update registered a second guard' }
 
           # A throwaway Ledger: fresh, so Steam is on its Games list and no Unlock is running.
           cargo build --release -p voucher-ledger
@@ -92,6 +121,11 @@ jobs:
           foreach ($i in 1..30) { if (-not (Get-Service VoucherGuard -ErrorAction SilentlyContinue)) { $gone = $true; break }; Start-Sleep 1 }
           if (-not $gone) { throw 'the guard service is still installed after 30 s' }
           if (Test-Path 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist') { throw 'the Chrome blocklist was left behind' }
+
+          # A first install, as on a new PC: the guard is created, not updated.
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard is not running after a fresh install' }
           'Guard end to end: OK'
 
       - uses: actions/upload-artifact@v5

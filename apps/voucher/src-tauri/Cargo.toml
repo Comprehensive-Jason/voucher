@@ -30,6 +30,8 @@ ed25519-dalek = "3.0.0"
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 
 [target.'cfg(windows)'.dependencies]
+# Updates from the GitHub release, checked against Voucher's own signing key.
+tauri-plugin-updater = "2.14.1"
 # The window in front (blocked-site detection), Ctrl+W for "Close this tab",
 # and time on websites: the browser's program, idle time, and its address bar
 # read through UI Automation (COM).
