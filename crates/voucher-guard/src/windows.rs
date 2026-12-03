@@ -280,7 +280,9 @@ fn profiles() -> Vec<PathBuf> {
 fn remove_user_folder(profile: &Path, relative: &str) {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
     const REPARSE_POINT: u32 = 0x400;
-    const READ_ATTRIBUTES: u32 = 0x80;
+    // Listing, not just attributes: Windows only enforces a handle's
+    // sharing rules when it was opened for data access.
+    const LIST_AND_READ_ATTRIBUTES: u32 = 0x1 | 0x80;
     const SHARE_READ_AND_WRITE: u32 = 0x1 | 0x2;
     const BACKUP_SEMANTICS: u32 = 0x0200_0000;
     const OPEN_REPARSE_POINT: u32 = 0x0020_0000;
@@ -293,7 +295,7 @@ fn remove_user_folder(profile: &Path, relative: &str) {
             path.push(part);
         }
         let folder = std::fs::OpenOptions::new()
-            .access_mode(READ_ATTRIBUTES)
+            .access_mode(LIST_AND_READ_ATTRIBUTES)
             .share_mode(SHARE_READ_AND_WRITE)
             .custom_flags(BACKUP_SEMANTICS | OPEN_REPARSE_POINT)
             .open(&path);
