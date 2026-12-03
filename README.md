@@ -1,6 +1,6 @@
 # Voucher
 
-> Claude: written from 2026-10-05 as a starting point. The Ledger and the Android app work; Windows is not started.
+> Claude: written from 2026-10-05 as a starting point. The Ledger and the Android app work; the Windows app is built and tested in CI, but not yet on a real PC.
 
 ![Voucher: screen time you earn. Three phone screens: the Log, Today with a Voucher to tear, and a running Unlock.](docs/images/hero.png)
 
@@ -81,6 +81,8 @@ On a watch emulator with no phone paired, a debug build can use a test Ledger in
 2. Open Voucher from the tray and connect to your Ledger, as on Android. The guard takes the same connection once; after that only an administrator can change it.
 3. For Focused time on the PC, run [ActivityWatch](https://activitywatch.net/downloads/). Voucher reads it locally every two minutes; Obsidian and Anki count by default.
 
+Updates come from Voucher itself, from 0.1.1 on: when a newer release is out, the tray pop-up offers **Update to** that version. The guard downloads it, checks its signature, and installs it, so no administrator's password is needed, even on a standard account. Voucher closes while it installs and opens again afterwards. Version 0.1.0 has no updater, so install 0.1.1 over it by hand once.
+
 The guard closes paused programs (Steam and other launchers, and anything in a game folder when "Every game" is on) and writes the site blocklist as browser policy for Chrome, Brave, Edge, and Firefox. Browsers that ignore policy, such as Opera and Vivaldi, are on the Other browsers list.
 
 An administrator can stop any Windows service. If you use Windows as an administrator, stopping the guard can't be prevented, only seen: the Ledger logs it as a Gap. Using Windows from a standard account, with a separate administrator account for maintenance, makes the guard hold.
@@ -131,7 +133,7 @@ LEDGER_PROXY=http://<ledger-address>:8787 LEDGER_CODE=$(cat <ledger-data-dir>/ac
 
 ### Releasing
 
-Set the version in `apps/voucher/src-tauri/tauri.conf.json` (the watch app takes it from there too), merge, and push a tag such as `v0.1.0`. The Release workflow attaches the Ledger and the Windows installer. Then, on the machine that holds the Android signing key, check out the tag and run `dev/release-android.sh v0.1.0`, which builds the signed phone and watch APKs and attaches them to the same release.
+Set the version in `apps/voucher/src-tauri/tauri.conf.json` (the watch app takes it from there too), merge, and push a tag such as `v0.1.0`. The Release workflow attaches the Ledger and the Windows installer. Then, on the machine that holds the Android signing key, check out the tag and run `dev/release-android.sh v0.1.0`, which builds the signed phone and watch APKs and attaches them to the same release. It then runs `dev/release-windows-update.sh`, which signs the Windows installer with the update key (also kept only on that machine) and attaches `latest.json`, the file the Windows app checks; if the installer isn't attached yet, run that script again once it is. Without that signature, no PC will install the update.
 
 ## Running the Ledger
 

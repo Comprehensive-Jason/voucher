@@ -3,6 +3,8 @@
 //! Distractions are allowed right now; `is_distraction` says whether a
 //! running program is one; `policies` says what browser policy to write.
 
+pub mod update;
+
 use ed25519_dalek::VerifyingKey;
 use jiff::{Timestamp, civil::Time, tz::TimeZone};
 use serde::Serialize;

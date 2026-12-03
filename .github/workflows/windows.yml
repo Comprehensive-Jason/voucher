@@ -1,12 +1,24 @@
 # Builds the Windows installer: the Voucher app with the voucher-guard
-# service bundled beside it. Runs on pushes that touch the app or the
-# crates, and by hand; the installer is attached to the run as an artifact.
+# service bundled beside it. Runs on pushes and pull requests that touch the
+# app or the crates, and by hand; the installer is attached to the run as an
+# artifact. It installs the last release first and this build over it, the
+# way an update does, checks the guard end to end, and has the guard install
+# an update from a test release signed with a throwaway key.
 name: Windows installer
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
+    paths:
+      - "apps/voucher/**"
+      - "packages/**"
+      - "crates/**"
+      - "package.json"
+      - "package-lock.json"
+      - "Cargo.lock"
+      - ".github/workflows/windows.yml"
+  pull_request:
     paths:
       - "apps/voucher/**"
       - "packages/**"
@@ -49,14 +61,38 @@ jobs:
         working-directory: apps/voucher
         run: npx tauri build --bundles nsis
 
-      - name: Install, and check the guard end to end
+      - name: Install the last release, as a PC being updated would have it
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download --repo $env:GITHUB_REPOSITORY --pattern 'Voucher_*_x64-setup.exe' --dir last
+          $last = Get-ChildItem last/Voucher_*.exe | Select-Object -First 1
+          "Installing $($last.Name)"
+          Start-Process $last.FullName -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the last release''s guard is not running' }
+
+      - name: Update to this build, and check the guard end to end
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $setup = Get-ChildItem target/release/bundle/nsis/Voucher_*.exe | Select-Object -First 1
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          # What the updater runs, silent rather than passive: no uninstall
+          # first, so the installer must stop the running guard itself.
+          Start-Process $setup.FullName -ArgumentList '/S', '/UPDATE' -Wait
           Start-Sleep 5
-          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard service is not running' }
+          if ((Get-Service VoucherGuard).Status -ne 'Running') {
+            Get-Service VoucherGuard | Format-List *
+            sc.exe qc VoucherGuard
+            Get-Process voucher-guard -ErrorAction SilentlyContinue
+            Get-ChildItem 'C:\Program Files\Voucher' | Format-Table Name, Length, LastWriteTime
+            throw 'the guard service is not running after the update'
+          }
+          $installed = (Get-FileHash 'C:\Program Files\Voucher\voucher-guard.exe').Hash
+          if ($installed -ne (Get-FileHash target/release/voucher-guard.exe).Hash) { throw 'the update left the old guard in place' }
+          if (@(Get-Service VoucherGuard*).Count -ne 1) { throw 'the update registered a second guard' }
 
           # A throwaway Ledger: fresh, so Steam is on its Games list and no Unlock is running.
           cargo build --release -p voucher-ledger
@@ -84,6 +120,77 @@ jobs:
           $status = Invoke-RestMethod -Uri http://127.0.0.1:8788/status -Headers @{ Authorization = "Bearer $code" }
           if (-not $status.last_seen.$($env:COMPUTERNAME)) { throw 'the guard never checked in with the Ledger' }
 
+      - name: Have the guard install an update, and open Voucher again
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem target/release/bundle/nsis/Voucher_*.exe | Select-Object -First 1
+          $installed = 'C:\Program Files\Voucher\voucher-guard.exe'
+          $realGuard = (Get-FileHash $installed).Hash
+
+          # Voucher open in the tray, as it would be at sign-in.
+          Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray'
+          Start-Sleep 10
+          $before = Get-Process Voucher | Select-Object -First 1
+          "Voucher is open in session $($before.SessionId) as process $($before.Id)"
+
+          # A test release: this build, signed with a throwaway key and offered as 99.0.0.
+          $key = Join-Path $env:RUNNER_TEMP 'update.key'
+          Push-Location apps/voucher
+          npx tauri signer generate --ci -p ci -w $key
+          npx tauri signer sign --app-version 99.0.0 -f $key -p ci $setup.FullName
+          Pop-Location
+          $feed = Join-Path $env:RUNNER_TEMP 'feed'
+          New-Item -ItemType Directory $feed | Out-Null
+          Copy-Item $setup.FullName (Join-Path $feed 'setup.exe')
+          $signature = (Get-Content "$($setup.FullName).sig" -Raw).Trim()
+          @{ version = '99.0.0'; platforms = @{ 'windows-x86_64' = @{ url = 'http://127.0.0.1:8791/setup.exe'; signature = $signature } } } |
+            ConvertTo-Json -Depth 4 | Set-Content (Join-Path $feed 'latest.json')
+          Start-Process python -ArgumentList '-m', 'http.server', '8791', '--bind', '127.0.0.1', '--directory', $feed -WindowStyle Hidden
+
+          # A guard that trusts the throwaway key and reads that release, in place of the installed one.
+          $env:VOUCHER_UPDATE_FEED = 'http://127.0.0.1:8791/latest.json'
+          $env:VOUCHER_UPDATE_KEY = (Get-Content "$key.pub" -Raw).Trim()
+          cargo build --release -p voucher-guard
+          Remove-Item Env:VOUCHER_UPDATE_FEED, Env:VOUCHER_UPDATE_KEY
+          Stop-Service VoucherGuard
+          Get-Process voucher-guard -ErrorAction SilentlyContinue | Wait-Process -Timeout 30
+          Copy-Item target/release/voucher-guard.exe $installed -Force
+          Start-Service VoucherGuard
+
+          $offered = $null
+          foreach ($i in 1..30) {
+            $offered = (Invoke-RestMethod http://127.0.0.1:8790/state).update
+            if ($offered) { break }; Start-Sleep 1
+          }
+          if ($offered -ne '99.0.0') { throw "the guard offered '$offered', not 99.0.0" }
+          $answer = Invoke-RestMethod -Method Post http://127.0.0.1:8790/update -TimeoutSec 300
+          "The guard answered: $answer"
+
+          # The installer replaces the test guard with the build's own and opens Voucher again.
+          $after = $null
+          foreach ($i in 1..120) {
+            Start-Sleep 1
+            $after = Get-Process Voucher -ErrorAction SilentlyContinue | Where-Object Id -ne $before.Id | Select-Object -First 1
+            $guard = Get-Service VoucherGuard -ErrorAction SilentlyContinue
+            if ($after -and $guard.Status -eq 'Running' -and (Get-FileHash $installed).Hash -eq $realGuard) { break }
+          }
+          Get-Process Voucher, voucher-guard -ErrorAction SilentlyContinue | Format-Table Id, SessionId, ProcessName, StartTime
+          if ((Get-FileHash $installed).Hash -ne $realGuard) { throw 'the update did not replace the guard' }
+          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard is not running after the update' }
+          if (-not $after) { throw 'Voucher was not opened again after the update' }
+          if (Get-Process -Id $before.Id -ErrorAction SilentlyContinue) { throw 'the update left the old Voucher open' }
+          if ($after.SessionId -ne $before.SessionId) { throw "Voucher opened in session $($after.SessionId), not $($before.SessionId)" }
+          $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $($after.Id)" | Invoke-CimMethod -MethodName GetOwner
+          if ($owner.User -ne $env:USERNAME) { throw "Voucher opened as $($owner.Domain)\$($owner.User), not $env:USERNAME" }
+          "Voucher open again as $($owner.User) in session $($after.SessionId): OK"
+
+      - name: Uninstall, then install fresh
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem target/release/bundle/nsis/Voucher_*.exe | Select-Object -First 1
+
           # Uninstalling stops the guard and clears the policy it wrote.
           Start-Process 'C:\Program Files\Voucher\uninstall.exe' -ArgumentList '/S', '_?=C:\Program Files\Voucher' -Wait
           # Windows removes a deleted service once the last handle to it closes,
@@ -92,6 +199,11 @@ jobs:
           foreach ($i in 1..30) { if (-not (Get-Service VoucherGuard -ErrorAction SilentlyContinue)) { $gone = $true; break }; Start-Sleep 1 }
           if (-not $gone) { throw 'the guard service is still installed after 30 s' }
           if (Test-Path 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist') { throw 'the Chrome blocklist was left behind' }
+
+          # A first install, as on a new PC: the guard is created, not updated.
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          Start-Sleep 5
+          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard is not running after a fresh install' }
           'Guard end to end: OK'
 
       - uses: actions/upload-artifact@v5

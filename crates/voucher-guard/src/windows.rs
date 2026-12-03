@@ -1,12 +1,26 @@
 //! The Windows-only parts: running as a service, installing it, writing
-//! browser policy to the registry, and locking down the data folder.
+//! browser policy to the registry, locking down the data folder, and
+//! closing and starting the Voucher app in users' sessions around an update.
 
 use std::{
     ffi::OsString,
-    path::Path,
+    path::{Path, PathBuf},
     process::Command,
-    sync::{Arc, Mutex},
+    ptr::{null, null_mut},
+    sync::{Arc, Mutex, OnceLock},
     time::Duration,
+};
+
+use sysinfo::{ProcessesToUpdate, System};
+use windows_sys::Win32::{
+    Foundation::{CloseHandle, HANDLE},
+    System::{
+        Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
+        RemoteDesktop::{ProcessIdToSessionId, WTSQueryUserToken},
+        Threading::{
+            CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, PROCESS_INFORMATION, STARTUPINFOW,
+        },
+    },
 };
 
 use windows_service::{
@@ -16,7 +30,7 @@ use windows_service::{
         ServiceErrorControl, ServiceExitCode, ServiceFailureActions, ServiceFailureResetPeriod,
         ServiceInfo, ServiceStartType, ServiceState, ServiceStatus, ServiceType,
     },
-    service_control_handler::{self, ServiceControlHandlerResult},
+    service_control_handler::{self, ServiceControlHandlerResult, ServiceStatusHandle},
     service_dispatcher,
     service_manager::{ServiceManager, ServiceManagerAccess},
 };
@@ -34,12 +48,35 @@ pub fn service_main() {
     }
 }
 
+fn report(state: ServiceState, accept: ServiceControlAccept, wait_hint: Duration) -> ServiceStatus {
+    ServiceStatus {
+        service_type: ServiceType::OWN_PROCESS,
+        current_state: state,
+        controls_accepted: accept,
+        exit_code: ServiceExitCode::Win32(0),
+        checkpoint: 0,
+        wait_hint,
+        process_id: None,
+    }
+}
+
 fn service_entry(_arguments: Vec<OsString>) {
     let stop = Arc::new(Mutex::new(false));
     let stop_flag = Arc::clone(&stop);
+    let handle: Arc<OnceLock<ServiceStatusHandle>> = Arc::new(OnceLock::new());
+    let stopping = Arc::clone(&handle);
     let handler = move |control| match control {
         ServiceControl::Stop | ServiceControl::Shutdown => {
             *stop_flag.lock().unwrap() = true;
+            // Say so at once, so whoever asked (an update, `net stop`) waits
+            // for Stopped instead of taking the guard as still running.
+            if let Some(status) = stopping.get() {
+                let _ = status.set_service_status(report(
+                    ServiceState::StopPending,
+                    ServiceControlAccept::empty(),
+                    Duration::from_secs(15),
+                ));
+            }
             ServiceControlHandlerResult::NoError
         }
         ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
@@ -48,28 +85,29 @@ fn service_entry(_arguments: Vec<OsString>) {
     let Ok(status) = service_control_handler::register(NAME, handler) else {
         return;
     };
-    let report = |state, accept| ServiceStatus {
-        service_type: ServiceType::OWN_PROCESS,
-        current_state: state,
-        controls_accepted: accept,
-        exit_code: ServiceExitCode::Win32(0),
-        checkpoint: 0,
-        wait_hint: Duration::default(),
-        process_id: None,
-    };
+    let _ = handle.set(status);
     let _ = status.set_service_status(report(
         ServiceState::Running,
         ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
+        Duration::default(),
     ));
     crate::run(stop);
-    let _ = status.set_service_status(report(ServiceState::Stopped, ServiceControlAccept::empty()));
+    let _ = status.set_service_status(report(
+        ServiceState::Stopped,
+        ServiceControlAccept::empty(),
+        Duration::default(),
+    ));
 }
 
-/// Registers the service to start at boot and to restart if it dies.
+/// Registers the service to start at boot and to restart if it dies. An
+/// update installs over a guard that's already registered, so that one is
+/// kept and pointed at the new program instead.
 pub fn install() {
-    let manager =
-        ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CREATE_SERVICE)
-            .expect("run this as an administrator");
+    let manager = ServiceManager::local_computer(
+        None::<&str>,
+        ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
+    )
+    .expect("run this as an administrator");
     let exe = std::env::current_exe().expect("own path");
     let info = ServiceInfo {
         name: NAME.into(),
@@ -83,9 +121,16 @@ pub fn install() {
         account_name: None, // LocalSystem
         account_password: None,
     };
-    let service = manager
-        .create_service(&info, ServiceAccess::CHANGE_CONFIG | ServiceAccess::START)
-        .expect("create the service");
+    let access = ServiceAccess::CHANGE_CONFIG | ServiceAccess::START;
+    let service = match manager.open_service(NAME, access) {
+        Ok(service) => {
+            service.change_config(&info).expect("update the service");
+            service
+        }
+        Err(_) => manager
+            .create_service(&info, access)
+            .expect("create the service"),
+    };
     let _ = service.set_description("Keeps Voucher's blocking in force: closes paused programs and writes browser policy unless an Unlock is running.");
     let restart = ServiceAction {
         action_type: ServiceActionType::Restart,
@@ -187,4 +232,113 @@ pub fn protect_data_dir(dir: &Path) {
             "*S-1-5-32-545:(OI)(CI)RX",
         ])
         .output();
+}
+
+/// The Voucher app, installed beside the guard.
+fn app_exe() -> PathBuf {
+    let exe = std::env::current_exe().expect("own path");
+    exe.with_file_name("Voucher.exe")
+}
+
+/// Running copies of the Voucher app: each one's process and session.
+fn app_processes(system: &mut System) -> Vec<(&sysinfo::Process, u32)> {
+    let app = app_exe().to_string_lossy().to_lowercase();
+    system.refresh_processes(ProcessesToUpdate::All, true);
+    system
+        .processes()
+        .values()
+        .filter(|p| {
+            p.exe()
+                .is_some_and(|exe| exe.to_string_lossy().to_lowercase() == app)
+        })
+        .filter_map(|p| {
+            let mut session = 0;
+            // SAFETY: a plain out-parameter call.
+            let ok = unsafe { ProcessIdToSessionId(p.pid().as_u32(), &mut session) } != 0;
+            ok.then_some((p, session))
+        })
+        .collect()
+}
+
+/// Closes the Voucher app everywhere, so an update can replace it; returns
+/// the sessions it was open in, to open it there again afterwards.
+pub fn close_app() -> Vec<u32> {
+    let mut system = System::new();
+    let mut sessions: Vec<u32> = app_processes(&mut system)
+        .into_iter()
+        .map(|(process, session)| {
+            process.kill();
+            session
+        })
+        .collect();
+    sessions.sort_unstable();
+    sessions.dedup();
+    sessions
+}
+
+/// Opens the Voucher app in its tray in each of these sessions that is
+/// still signed in and doesn't have it open, as the user signed in there.
+pub fn open_app(sessions: &[u32]) {
+    let mut system = System::new();
+    let open: Vec<u32> = app_processes(&mut system)
+        .into_iter()
+        .map(|(_, session)| session)
+        .collect();
+    for session in sessions.iter().filter(|s| !open.contains(s)) {
+        start_app_as_user(*session);
+    }
+}
+
+fn wide(text: &str) -> Vec<u16> {
+    text.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// Starts `Voucher.exe --tray` with the token of whoever is signed in to
+/// `session`, on their desktop and with their environment. Only SYSTEM may
+/// ask Windows for that token; with nobody signed in there, nothing starts.
+fn start_app_as_user(session: u32) -> bool {
+    let app = app_exe();
+    let mut command = wide(&format!("\"{}\" --tray", app.display()));
+    let folder = wide(&app.parent().expect("a folder").to_string_lossy());
+    let mut desktop = wide("winsta0\\default");
+    // SAFETY: every pointer passed lives until the calls return, and each
+    // handle and block Windows hands back is released once.
+    unsafe {
+        let mut token: HANDLE = null_mut();
+        if WTSQueryUserToken(session, &mut token) == 0 {
+            return false;
+        }
+        let mut environment = null_mut();
+        let have_environment = CreateEnvironmentBlock(&mut environment, token, 0) != 0;
+        let mut startup: STARTUPINFOW = std::mem::zeroed();
+        startup.cb = size_of::<STARTUPINFOW>() as u32;
+        startup.lpDesktop = desktop.as_mut_ptr();
+        let mut process: PROCESS_INFORMATION = std::mem::zeroed();
+        let started = CreateProcessAsUserW(
+            token,
+            null(),
+            command.as_mut_ptr(),
+            null(),
+            null(),
+            0,
+            CREATE_UNICODE_ENVIRONMENT,
+            if have_environment {
+                environment
+            } else {
+                null_mut()
+            },
+            folder.as_ptr(),
+            &startup,
+            &mut process,
+        ) != 0;
+        if have_environment {
+            DestroyEnvironmentBlock(environment);
+        }
+        if started {
+            CloseHandle(process.hProcess);
+            CloseHandle(process.hThread);
+        }
+        CloseHandle(token);
+        started
+    }
 }

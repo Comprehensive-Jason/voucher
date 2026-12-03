@@ -2,8 +2,20 @@
 ; administrator, so it can register the guard service and start Voucher in
 ; the tray for everyone who signs in.
 
+!macro NSIS_HOOK_PREINSTALL
+  ; An update installs over a running guard, whose program is locked while it
+  ; runs. Stop it first and wait until its process has exited: 0.1.0's guard
+  ; doesn't report that it's stopping, so `net stop` can return too early.
+  ; The browser policy it wrote stays in force meanwhile, and the step below
+  ; starts it again. On a first install there's nothing to stop.
+  ; PowerShell by its full path: a bare name would first find any
+  ; powershell.exe beside the installer, such as one planted in Downloads.
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -Command "Stop-Service VoucherGuard -ErrorAction SilentlyContinue; Get-Process voucher-guard -ErrorAction SilentlyContinue | Wait-Process -Timeout 30 -ErrorAction SilentlyContinue"'
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
-  ; The guard: a service running as SYSTEM, started at boot, restarted if it dies.
+  ; The guard: a service running as SYSTEM, started at boot, restarted if it
+  ; dies. After an update this re-points the existing service and starts it.
   nsExec::ExecToLog '"$INSTDIR\voucher-guard.exe" install'
   ; Voucher in the tray at every sign-in.
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Voucher" '"$INSTDIR\Voucher.exe" --tray'

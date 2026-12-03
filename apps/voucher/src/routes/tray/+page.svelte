@@ -2,7 +2,7 @@
   // The Windows tray pop-up: the Bank, a Voucher to tear, where things stand,
   // and the sources closest to their next Voucher.
   import { onMount } from "svelte";
-  import { device } from "$lib/device";
+  import { availableUpdate, device, installUpdate } from "$lib/device";
   import { Live } from "$lib/live.svelte";
   import VoucherStack from "$lib/components/VoucherStack.svelte";
   import { styleOf } from "$core/sources";
@@ -10,6 +10,23 @@
 
   const live = new Live();
   onMount(() => live.start());
+
+  // A newer Voucher, offered here because the tray is what Windows users see.
+  let update = $state<{ version: string } | null>(null);
+  let updating = $state(false);
+  let updateError = $state("");
+  onMount(() => {
+    const look = async () => { update = await availableUpdate(); };
+    look();
+    const timer = setInterval(look, 10 * 60_000);
+    return () => clearInterval(timer);
+  });
+  async function runUpdate() {
+    updating = true;
+    updateError = "";
+    try { await installUpdate(); } catch (e) { updateError = String(e); }
+    updating = false;
+  }
 
   const d = $derived(live.data);
   const mode = $derived(live.mode);
@@ -72,7 +89,14 @@
     </div>
 
     <footer>
-      <button class="btn small" onclick={() => device("showMain")}>Open Voucher</button>
+      <div class="actions">
+        <button class="btn small" onclick={() => device("showMain")}>Open Voucher</button>
+        {#if update}
+          <button class="btn small" disabled={updating} title={updateError || null} onclick={runUpdate}>
+            {updating ? "Updating" : updateError ? "Try the update again" : `Update to ${update.version}`}
+          </button>
+        {/if}
+      </div>
       <button class="iconbtn small" aria-label="Rules" onclick={() => device("showMain", { route: "/rules" })}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
       </button>
@@ -103,6 +127,7 @@
   .src { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .srcline { display: flex; justify-content: space-between; font-size: 12px; }
   .left { color: var(--muted); }
+  .actions { display: flex; gap: 8px; }
   footer { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); padding-top: 10px; }
   .error { color: var(--goal); }
 </style>

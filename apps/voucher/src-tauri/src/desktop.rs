@@ -46,6 +46,25 @@ pub fn connect_guard(url: &str, key: &str, code: Option<&str>) {
         .send(json!({ "url": url, "key": key, "code": code }).to_string());
 }
 
+fn install_update() -> Result<Value, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(600)))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut reply = agent
+        .post(format!("{GUARD}/update"))
+        .send_empty()
+        .map_err(|_| "The guard isn't running, so it can't install the update.".to_string())?;
+    let body = reply.body_mut().read_to_string().unwrap_or_default();
+    match reply.status().as_u16() {
+        200 => Ok(Value::Null),
+        _ => Err(serde_json::from_str::<String>(&body)
+            .map(|reason| format!("The update didn't install: {reason}."))
+            .unwrap_or_else(|_| "The update didn't install.".into())),
+    }
+}
+
 /// A GET or POST to the Ledger, with its access code when it has one.
 fn ledger_request(c: &crate::connection::Connection, method: &str, path: &str, body: Option<Value>) -> Option<Value> {
     let url = format!("{}{path}", c.url);
@@ -498,6 +517,14 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             show_main(app, args["route"].as_str());
             Value::Null
         }
+        // A newer release the guard found, and having it install that. The
+        // guard downloads and checks it before answering, then closes this
+        // app to install it and opens it again afterwards.
+        "update" => match guard_state().and_then(|g| g["update"].as_str().map(String::from)) {
+            Some(version) => json!({ "version": version }),
+            None => Value::Null,
+        },
+        "installUpdate" => return install_update(),
         "lastBlock" => LAST_BLOCK.lock().unwrap().clone().unwrap_or(Value::Null),
         "refresh" | "requestHealth" | "healthGranted" => json!(false),
         // Calendars are chosen and read on Android; the sheet shows the choice here.
