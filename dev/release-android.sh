@@ -26,12 +26,7 @@ git fetch -q origin "refs/tags/$tag:refs/tags/$tag" || { echo "Push $tag to orig
 signing="${VOUCHER_SIGNING_PROPERTIES:-$HOME/.config/voucher/android-signing.properties}"
 [[ -f "$signing" ]] || { echo "No signing properties at $signing; a release must be signed." >&2; exit 1; }
 
-# Samsung's Health Data SDK may not be passed on, so a public build leaves it out.
 android="apps/voucher/src-tauri/gen/android"
-if compgen -G "$android/app/libs/samsung-health/*.aar" > /dev/null; then
-  echo "The Samsung Health SDK is in $android/app/libs/samsung-health/; its license forbids publishing it. Move it aside first." >&2
-  exit 1
-fi
 
 [[ -n "${JAVA_HOME:-}" ]] && export PATH="$JAVA_HOME/bin:$PATH"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"

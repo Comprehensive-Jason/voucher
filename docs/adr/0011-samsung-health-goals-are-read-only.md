@@ -1,5 +1,7 @@
 # Samsung Health's goals are read, never set, here
 
+Superseded by ADR 0013 (2026-12-02): a health app's goals aren't read; the user sets matching ones in Counterfoil.
+
 Sleep targets and step goals are already set in Samsung Health, and setting them again in Counterfoil means two values that drift. Samsung's Health Data SDK can read Samsung Health's goals (the sleep goal, step, active time, active calories, nutrition, and water intake goals) but not write them: every goal type is Aggregate only, read as the last value saved over a range of dates. Health Connect has no goal records at all. So Samsung Health stays where these goals are set, and the Ledger keeps a read-only copy that Counterfoil shows and counts.
 
 - **An owner on every goal.** `GET /goals` lists each goal with its owner: `user` for the Daily goal and every goal set in Voucher, Counterfoil, or through the coach code, or `samsung_health`. An outside app's goals have ids like `samsung_health:bedtime`. `POST /goal` and `/goal/remove` refuse them (`Owned`), and refuse a goal of the user's own on a measure an outside app already sets (`MeasureOwned`), each with a message naming the app.

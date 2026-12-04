@@ -76,7 +76,6 @@ object Enforcer {
             reportUsage(ctx, connection, status, zone, end, day)
             reportSleep(ctx, connection, day)
             Calendars.report(ctx, connection, status, zone, end, day)
-            SamsungGoals.report(ctx, connection)
             // Silences between check-ins show in the Log as Gaps, so a device whose
             // blocking was switched off stops checking in.
             if (released || Permissions.blocking(ctx)) runCatching { LedgerClient.post(connection, "/check-in?device=${android.net.Uri.encode(Store.deviceId(ctx))}") }

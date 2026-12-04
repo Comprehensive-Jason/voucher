@@ -26,15 +26,6 @@ val releaseSigning = Properties().apply {
     if (f.exists()) f.inputStream().use { load(it) }
 }
 
-// The Samsung Health Data SDK, for reading Samsung Health's goals. Samsung's
-// license doesn't allow passing it on, so the repository never holds it: put
-// the AAR you downloaded in app/libs/samsung-health/ (ignored by git) and the
-// build uses it with src/samsung; without it the build uses src/nosamsung's
-// stub, and the "Samsung Health goals" switch stays hidden (README, "Samsung
-// Health goals").
-val samsungHealthSdk = fileTree("libs/samsung-health") { include("*.aar") }
-val withSamsungHealth = !samsungHealthSdk.isEmpty
-
 android {
     compileSdk = 37
     namespace = "io.github.comprehensivejason.voucher"
@@ -91,7 +82,6 @@ android {
     buildFeatures {
         buildConfig = true
     }
-    sourceSets.getByName("main").java.srcDir(if (withSamsungHealth) "src/samsung/java" else "src/nosamsung/java")
 }
 
 kotlin {
@@ -118,8 +108,6 @@ dependencies {
     implementation(project(":watchlink"))
     // Sends the watch its Glance over Wear OS's phone-to-watch link (WatchLink.kt).
     implementation("com.google.android.gms:play-services-wearable:20.0.1")
-    // Samsung Health's goals, only when its SDK is in app/libs (see the top of this file).
-    if (withSamsungHealth) implementation(samsungHealthSdk)
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
