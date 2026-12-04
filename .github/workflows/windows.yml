@@ -98,6 +98,7 @@ jobs:
           Set-Content C:\ProgramData\Voucher\connection.json '{"url":"http://127.0.0.1:1","key":"from-0.1.0"}'
           # Owned by SYSTEM, as 0.1.0's guard left them; the guard copies nothing a standard account owns.
           icacls C:\ProgramData\Voucher /setowner '*S-1-5-18' /T /C | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "icacls couldn't hand 0.1.0's folder to SYSTEM (exit $LASTEXITCODE)" }
 
       - name: Update to this build, and check the guard end to end
         shell: pwsh

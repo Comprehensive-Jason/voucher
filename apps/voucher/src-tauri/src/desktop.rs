@@ -116,11 +116,14 @@ pub fn connect_guard(app: &AppHandle, url: &str, key: &str, code: Option<&str>) 
         return Err("The guard didn't take the connection.".into());
     }
     // The guard reads its connection on its next pass, every five seconds.
-    for _ in 0..16 {
-        if guard_state().is_some_and(|g| g["connected"] == true) {
-            return Ok(());
+    // Not running, it will read it when it starts.
+    let deadline = std::time::Instant::now() + Duration::from_secs(8);
+    while std::time::Instant::now() < deadline {
+        match guard_state() {
+            Some(g) if g["connected"] == true => break,
+            Some(_) => thread::sleep(Duration::from_millis(500)),
+            None => break,
         }
-        thread::sleep(Duration::from_millis(500));
     }
     Ok(())
 }
