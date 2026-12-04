@@ -92,7 +92,7 @@
       <div class="actions">
         <button class="btn small" onclick={() => device("showMain")}>Open Voucher</button>
         {#if update}
-          <button class="btn small" disabled={updating} title={updateError || null} onclick={runUpdate}>
+          <button class="btn small goal" disabled={updating} title={updateError || null} onclick={runUpdate}>
             {updating ? "Updating" : updateError ? "Try the update again" : `Update to ${update.version}`}
           </button>
         {/if}

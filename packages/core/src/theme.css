@@ -211,6 +211,7 @@ button { font: inherit; color: inherit; }
 .btn.primary { background: var(--voucher); border-color: transparent; color: var(--voucher-ink); }
 .btn.ghost { background: none; color: var(--muted); }
 .btn.danger { color: var(--danger-text); border-color: var(--danger-line); background: var(--danger-bg); }
+.btn.goal { color: var(--goal-text); border-color: var(--goal-line); background: var(--goal-bg); }
 .btn.small { height: 34px; padding: 0 12px; border-radius: 11px; font-size: 13px; }
 .btn.wide { width: 100%; }
 /* Icon-only buttons, in the same two sizes. */
