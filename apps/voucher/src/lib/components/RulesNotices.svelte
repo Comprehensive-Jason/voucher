@@ -8,6 +8,7 @@
   import { onMount } from "svelte";
   import { sheet } from "$core/sheet.svelte";
   import { sameAnswer } from "$core/api";
+  import { actionFailed } from "$core/toast.svelte";
   import { fixProtection, missingProtection, protection, protectionNow } from "$lib/device";
   import GraceBanner from "./GraceBanner.svelte";
   import WaitingChanges from "./WaitingChanges.svelte";
@@ -26,8 +27,18 @@
   let guard = $state<Protection | null>(protectionNow());
   const missing = $derived(missingProtection(guard));
 
+  const check = () => protection().then((g) => { if (!sameAnswer(g, guard)) guard = g; });
+  /** Turns the missing part on, then looks again: connecting the Windows guard
+   *  waits for the administrator prompt, so its answer is ready at once. */
+  let fixing = $state(false);
+  async function fix(part: keyof Protection) {
+    fixing = true;
+    try { await fixProtection(part); } catch (e) { actionFailed(e, "That didn't work."); }
+    await check();
+    fixing = false;
+  }
+
   onMount(() => {
-    const check = () => protection().then((g) => { if (!sameAnswer(g, guard)) guard = g; });
     // Fresh answers once a page sliding in has landed ($core/sheet.svelte.ts).
     const cancel = sheet.afterSlide(check);
     // Today's column stays open for days, so look again on its poll.
@@ -48,7 +59,7 @@
         <span class="cap shieldline"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M12.5 6.5l-2 4.5h3l-2 5" /></svg>{missing.title}</span>
         <span>{missing.text}</span>
       </div>
-      <button class="btn small fix" onclick={() => missing && fixProtection(missing.part)}>{missing.action}</button>
+      <button class="btn small fix" disabled={fixing} onclick={() => missing && fix(missing.part)}>{missing.action}</button>
     </div>
   {/if}
   <TasksNotice {axis} />

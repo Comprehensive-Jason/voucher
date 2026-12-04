@@ -25,6 +25,14 @@
       error = null;
     } catch (e) { error = String(e); }
   }
+  /** Windows: connects the guard through the administrator prompt, then looks again. */
+  let connecting = $state(false);
+  async function connectGuard() {
+    connecting = true;
+    try { await fixProtection("blocking"); } catch (e) { actionFailed(e, "The guard wasn't connected."); }
+    await load();
+    connecting = false;
+  }
   async function send(change: Record<string, unknown>) {
     try { await ledger("POST", "/change", change); await load(); } catch (e) { actionFailed(e, "The Ledger turned this change down."); }
   }
@@ -48,7 +56,7 @@
         {#if guard?.[p.part]}
           <span class="ok">On</span>
         {:else if p.part === "blocking" && onWindows && guard?.unconnected}
-          <button class="btn small primary" onclick={() => fixProtection(p.part)}>Connect</button>
+          <button class="btn small primary" disabled={connecting} onclick={connectGuard}>{connecting ? "Connecting" : "Connect"}</button>
         {:else if p.part === "blocking" && onWindows}
           <span class="warnsm">Reinstall Voucher as an administrator</span>
         {:else}

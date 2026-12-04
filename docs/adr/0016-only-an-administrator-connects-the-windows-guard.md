@@ -14,4 +14,5 @@ Now the guard takes a connection only from `voucher-guard connect <url> <key> [c
 - Connecting needs an administrator once per PC, and again only when the Ledger or its access code changes. Until then the guard blocks nothing, and Protection says so, with a **Connect the guard** button that shows the prompt again.
 - The app no longer hands its connection to the guard each time it starts; a guard connected by 0.1.1's first-come rule keeps its connection.
 - Because connecting replaces the old connection, a new access code can now reach the guard, which 0.1.1 refused once connected.
-- The Windows workflow checks that a standard account's `connect` is refused and that `POST /connect` is gone.
+- The two other ways a connection could reach the guard are closed too. On Windows the guard ignores `VOUCHER_GUARD_DIR`, which any account can set, so `connect` always writes into the guard's own folder. Carrying over 0.1.0's connection from ProgramData, where a standard account can create a folder, copies only from a folder and files that SYSTEM or administrators own.
+- The Windows workflow checks that a standard account's `connect` is refused by the folder's permissions and that `POST /connect` is gone.

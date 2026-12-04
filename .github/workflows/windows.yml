@@ -96,6 +96,8 @@ jobs:
           # Made here too when the last release is newer than 0.1.0 and has no such folder.
           New-Item -ItemType Directory -Force C:\ProgramData\Voucher | Out-Null
           Set-Content C:\ProgramData\Voucher\connection.json '{"url":"http://127.0.0.1:1","key":"from-0.1.0"}'
+          # Owned by SYSTEM, as 0.1.0's guard left them; the guard copies nothing a standard account owns.
+          icacls C:\ProgramData\Voucher /setowner '*S-1-5-18' /T /C | Out-Null
 
       - name: Update to this build, and check the guard end to end
         shell: pwsh
@@ -139,9 +141,13 @@ jobs:
           # longer takes a connection over HTTP, and a standard account's is refused.
           $guardExe = 'C:\Program Files\Voucher\voucher-guard.exe'
           $other = [pscredential]::new('voucher-other', (ConvertTo-SecureString (Get-Content (Join-Path $env:RUNNER_TEMP 'other.txt')) -AsPlainText -Force))
-          $refused = Start-Process $guardExe -ArgumentList 'connect', 'http://127.0.0.1:9', $key -Credential $other -Wait -PassThru -WorkingDirectory C:\
-          if ($refused.ExitCode -eq 0 -or (Test-Path 'C:\Program Files\Voucher\data\connection.json')) { throw 'a standard account connected the guard' }
-          "A standard account's connect was refused (exit $($refused.ExitCode)): OK"
+          $why = Join-Path $env:RUNNER_TEMP 'refused.txt'
+          $refused = Start-Process $guardExe -ArgumentList 'connect', 'http://127.0.0.1:9', $key -Credential $other -LoadUserProfile -Wait -PassThru -WorkingDirectory C:\ -RedirectStandardError $why
+          $reason = Get-Content $why -Raw
+          if (Test-Path 'C:\Program Files\Voucher\data\connection.json') { throw 'a standard account connected the guard' }
+          # Refused by the folder's permissions, not by anything going wrong first.
+          if ($refused.ExitCode -ne 1 -or $reason -notmatch 'only an administrator') { throw "unexpected refusal (exit $($refused.ExitCode)): $reason" }
+          "A standard account's connect was refused ($($reason.Trim())): OK"
           try { Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8790/connect -Body '{}'; throw 'the guard still takes a connection over HTTP' }
           catch { if ($_.Exception.Response.StatusCode.value__ -ne 404) { throw } }
           & $guardExe connect http://127.0.0.1:8788 $key $code

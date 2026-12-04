@@ -40,22 +40,30 @@ pub fn guard_state() -> Option<Value> {
 }
 
 /// Points the guard at the Ledger by running `voucher-guard connect` through
-/// Windows' administrator prompt, and waits for it. The guard's folder is open
-/// only to administrators, so a standard account can't change the guard's
-/// Ledger on its own. Elsewhere there is no service to connect; a guard run in
-/// a console is connected with the same command.
+/// Windows' administrator prompt, then waits until the guard reports it. The
+/// guard's folder is open only to administrators, so a standard account
+/// can't change the guard's Ledger on its own. Elsewhere there is no service
+/// to connect; a guard run in a console is connected with the same command.
 #[cfg(windows)]
-pub fn connect_guard(url: &str, key: &str, code: Option<&str>) -> Result<(), String> {
+pub fn connect_guard(app: &AppHandle, url: &str, key: &str, code: Option<&str>) -> Result<(), String> {
     use windows::{
         Win32::{
-            Foundation::{CloseHandle, ERROR_CANCELLED},
-            System::Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
+            Foundation::{CloseHandle, ERROR_CANCELLED, HWND},
+            System::{
+                Com::{COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize},
+                Threading::{GetExitCodeProcess, INFINITE, WaitForSingleObject},
+            },
             UI::{
-                Shell::{SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
+                Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW},
                 WindowsAndMessaging::SW_HIDE,
             },
         },
         core::{HSTRING, PCWSTR, w},
+    };
+    // One prompt at a time, however often Connect is pressed.
+    static CONNECTING: Mutex<()> = Mutex::new(());
+    let Ok(_one) = CONNECTING.try_lock() else {
+        return Err("Voucher is already waiting for an administrator.".into());
     };
     let guard = std::env::current_exe()
         .map_err(|e| e.to_string())?
@@ -66,36 +74,59 @@ pub fn connect_guard(url: &str, key: &str, code: Option<&str>) -> Result<(), Str
             .map(quote_argument)
             .join(" "),
     );
+    // The prompt opens in front of Voucher's window rather than behind it.
+    let owner = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| HWND(h.0 as _))
+        .unwrap_or_default();
     let mut info = SHELLEXECUTEINFOW {
         cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-        fMask: SEE_MASK_NOCLOSEPROCESS,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        hwnd: owner,
         lpVerb: w!("runas"),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
         nShow: SW_HIDE.0,
         ..Default::default()
     };
-    unsafe { ShellExecuteExW(&mut info) }.map_err(|e| {
+    // ShellExecuteEx wants COM on the calling thread, as on any background thread.
+    let com = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) }.is_ok();
+    let started = unsafe { ShellExecuteExW(&mut info) };
+    if com {
+        unsafe { CoUninitialize() };
+    }
+    started.map_err(|e| {
         if e.code() == ERROR_CANCELLED.to_hresult() {
             "An administrator didn't approve connecting the guard.".to_string()
         } else {
             format!("The guard couldn't be connected ({e}).")
         }
     })?;
+    if info.hProcess.is_invalid() {
+        return Err("The guard couldn't be connected.".into());
+    }
     let mut exit = 1;
     unsafe {
         WaitForSingleObject(info.hProcess, INFINITE);
         let _ = GetExitCodeProcess(info.hProcess, &mut exit);
         let _ = CloseHandle(info.hProcess);
     }
-    match exit {
-        0 => Ok(()),
-        _ => Err("The guard didn't take the connection.".into()),
+    if exit != 0 {
+        return Err("The guard didn't take the connection.".into());
     }
+    // The guard reads its connection on its next pass, every five seconds.
+    for _ in 0..16 {
+        if guard_state().is_some_and(|g| g["connected"] == true) {
+            return Ok(());
+        }
+        thread::sleep(Duration::from_millis(500));
+    }
+    Ok(())
 }
 
 #[cfg(not(windows))]
-pub fn connect_guard(_url: &str, _key: &str, _code: Option<&str>) -> Result<(), String> {
+pub fn connect_guard(_app: &AppHandle, _url: &str, _key: &str, _code: Option<&str>) -> Result<(), String> {
     Ok(())
 }
 
@@ -597,9 +628,8 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             if args["part"] == "blocking"
                 && guard_state().is_some_and(|g| g["connected"] != true) =>
         {
-            if let Some(c) = crate::connection::load(app) {
-                thread::spawn(move || connect_guard(&c.url, &c.key, c.code.as_deref()));
-            }
+            let c = crate::connection::load(app).ok_or("Connect Voucher to your Ledger first.")?;
+            connect_guard(app, &c.url, &c.key, c.code.as_deref())?;
             Value::Null
         }
         "openSettings" => {

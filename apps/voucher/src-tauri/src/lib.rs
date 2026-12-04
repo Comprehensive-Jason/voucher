@@ -117,7 +117,7 @@ async fn connect(app: tauri::AppHandle, url: String, code: Option<String>) -> Re
         // administrator approves. Without one, setup still finishes, and
         // Protection offers to connect the guard again.
         #[cfg(desktop)]
-        let _ = desktop::connect_guard(&url, &key, code.as_deref());
+        let _ = desktop::connect_guard(&app, &url, &key, code.as_deref());
         Ok(key.chars().take(8).collect())
     })
     .await

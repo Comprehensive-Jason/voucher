@@ -55,6 +55,16 @@
   async function doConnect() {
     busy = true;
     try { keyStart = await connect(url, code); await load(); } catch (e) { error = String(e); }
+    // On Windows connecting also asked an administrator to connect the guard.
+    await checkGuard();
+    busy = false;
+  }
+
+  /** Windows: asks an administrator again to connect the guard. */
+  async function connectGuard() {
+    busy = true;
+    try { await fixProtection("blocking"); error = null; } catch (e) { error = String(e); }
+    await checkGuard();
     busy = false;
   }
 
@@ -161,6 +171,8 @@
           <span class="lt"><b>{p.name}</b><small>{p.what}</small></span>
           {#if guard?.[p.part as keyof Protection]}
             <span class="ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10" /></svg>Granted</span>
+          {:else if p.part === "blocking" && onWindows && guard?.unconnected}
+            <button class="sm" disabled={busy} onclick={connectGuard}>{busy ? "Connecting" : "Connect"}</button>
           {:else if p.part === "blocking" && onWindows}
             <span class="hintsm">Reinstall Voucher as an administrator</span>
           {:else}

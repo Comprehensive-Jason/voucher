@@ -88,12 +88,14 @@ struct State {
 
 /// The guard's own folder: `data` beside it, inside Voucher's install
 /// folder on Windows, so everything machine-wide is in one place.
+/// Elsewhere, `VOUCHER_GUARD_DIR` or `guard-data`, for trying it out. Windows
+/// ignores the variable: any account can set one, and `connect` runs as an
+/// administrator.
 fn data_dir() -> PathBuf {
-    match env::var("VOUCHER_GUARD_DIR") {
-        Ok(dir) => dir.into(),
-        Err(_) if cfg!(windows) => env::current_exe().expect("own path").with_file_name("data"),
-        Err(_) => "guard-data".into(),
+    if cfg!(windows) {
+        return env::current_exe().expect("own path").with_file_name("data");
     }
+    env::var("VOUCHER_GUARD_DIR").map_or_else(|_| "guard-data".into(), PathBuf::from)
 }
 
 fn device_name() -> String {
@@ -262,13 +264,15 @@ fn respond(request: tiny_http::Request, code: u16, body: String) {
 /// standard account can't point the guard at a Ledger of its own. The app
 /// runs it through Windows' administrator prompt.
 fn connect(args: &[String]) -> Result<(), String> {
-    let [url, key, rest @ ..] = args else {
-        return Err("usage: voucher-guard connect <url> <key> [code]".into());
+    let (url, key, code) = match args {
+        [url, key] => (url, key, None),
+        [url, key, code] => (url, key, Some(code)),
+        _ => return Err("usage: voucher-guard connect <url> <key> [code]".into()),
     };
     let connection = Connection {
         url: url.trim().trim_end_matches('/').to_string(),
         key: key.trim().to_string(),
-        code: rest.first().map(|c| c.trim().to_string()).filter(|c| !c.is_empty()),
+        code: code.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()),
     };
     if !(connection.url.starts_with("http://") || connection.url.starts_with("https://")) {
         return Err(format!("{} isn't a Ledger address", connection.url));
@@ -285,7 +289,10 @@ fn connect(args: &[String]) -> Result<(), String> {
     fs::write(&file, &text)
         .or_else(|e| match e.kind() {
             std::io::ErrorKind::NotFound => {
-                fs::create_dir_all(data_dir()).and_then(|_| fs::write(&file, &text))
+                fs::create_dir_all(data_dir())?;
+                #[cfg(windows)]
+                windows::protect_data_dir(&data_dir());
+                fs::write(&file, &text)
             }
             _ => Err(e),
         })

@@ -43,4 +43,7 @@ windows = { version = "0.62.2", features = [
     "Win32_System_Variant",
     "Win32_System_Threading",
     "Win32_System_SystemInformation",
+    # Connecting the guard through the administrator prompt.
+    "Win32_UI_Shell",
+    "Win32_System_Registry",
 ] }
