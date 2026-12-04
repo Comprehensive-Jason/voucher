@@ -190,7 +190,7 @@
       </div>
       {/if}
     </div>
-    {#if guardError}<p class="error">{guardError}</p>{/if}
+    {#if guardError && !guard?.blocking}<p class="error">{guardError}</p>{/if}
     {#if !onWindows && guard && !guard.blocking}
       <p class="note">Is Voucher's switch greyed out under Accessibility? Android does that for apps installed from a file. Open <button class="link" onclick={openAppInfo}>Voucher's App info</button>, tap the ⋮ menu, then Allow restricted settings, and try again.</p>
     {/if}
