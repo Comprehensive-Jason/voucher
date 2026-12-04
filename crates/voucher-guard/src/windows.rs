@@ -355,12 +355,53 @@ fn old_data_dir() -> PathBuf {
     PathBuf::from(std::env::var("ProgramData").unwrap_or("C:\\ProgramData".into())).join("Voucher")
 }
 
+/// Whether SYSTEM or the Administrators group owns `path`. A file or folder
+/// an account makes is owned by that account; one made by an administrator
+/// is owned by Administrators.
+fn owned_by_administrators(path: &Path) -> bool {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::{
+        Foundation::{ERROR_SUCCESS, LocalFree},
+        Security::{
+            Authorization::{GetNamedSecurityInfoW, SE_FILE_OBJECT},
+            IsWellKnownSid, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+            WinBuiltinAdministratorsSid, WinLocalSystemSid,
+        },
+    };
+    let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
+    let mut owner: PSID = null_mut();
+    let mut descriptor: PSECURITY_DESCRIPTOR = null_mut();
+    let found = unsafe {
+        GetNamedSecurityInfoW(
+            wide.as_ptr(),
+            SE_FILE_OBJECT,
+            OWNER_SECURITY_INFORMATION,
+            &mut owner,
+            null_mut(),
+            null_mut(),
+            null_mut(),
+            &mut descriptor,
+        )
+    } == ERROR_SUCCESS;
+    let trusted = found
+        && !owner.is_null()
+        && unsafe {
+            IsWellKnownSid(owner, WinLocalSystemSid) != 0
+                || IsWellKnownSid(owner, WinBuiltinAdministratorsSid) != 0
+        };
+    if !descriptor.is_null() {
+        unsafe { LocalFree(descriptor) };
+    }
+    trusted
+}
+
 /// Copies 0.1.0's connection and last status from ProgramData into the
 /// guard's folder, then removes the old folder. Copied, not moved, so the
 /// files take the new folder's permissions. Runs when the installer
-/// registers the guard, not at every start: once 0.1.0's folder is gone, a
-/// standard user can create one there. Only plain files are copied, and the
-/// old folder stays if any copy fails, so nothing is lost.
+/// registers the guard, not at every start, and only from a folder and files
+/// SYSTEM or administrators own: a standard user can create a folder there.
+/// Only plain files are copied, and the old folder stays if any copy fails,
+/// so nothing is lost.
 fn move_old_data(data: &Path) {
     use std::os::windows::fs::MetadataExt;
     const REPARSE_POINT: u32 = 0x400;
@@ -370,14 +411,16 @@ fn move_old_data(data: &Path) {
         })
     };
     let old = old_data_dir();
-    if !plain(&old, true) || old == data {
+    // 0.1.0's guard, running as SYSTEM, made the folder. One a standard
+    // account made itself, to hand the guard a Ledger of its own, is ignored.
+    if !plain(&old, true) || old == data || !owned_by_administrators(&old) {
         return;
     }
     let mut copied = true;
     if !data.join("connection.json").exists() {
         for name in ["connection.json", "status.json"] {
             let from = old.join(name);
-            if plain(&from, false) {
+            if plain(&from, false) && owned_by_administrators(&from) {
                 copied &= std::fs::copy(&from, data.join(name)).is_ok();
             }
         }

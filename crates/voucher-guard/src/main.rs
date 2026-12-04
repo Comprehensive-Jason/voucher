@@ -6,13 +6,14 @@
 //! minute it checks in, so a stopped guard shows in the Log as a Gap.
 //!
 //! The Voucher app talks to it on 127.0.0.1:8790: `GET /state` (to show the
-//! blocked-program window and any update), `POST /connect` (setup, accepted
-//! only once, so nobody can later point the guard at a Ledger of their own),
-//! and on Windows `POST /update` (installs the newer release; see `updates`).
+//! blocked-program window and any update) and on Windows `POST /update`
+//! (installs the newer release; see `updates`).
 //!
-//! Usage: `voucher-guard run` in a console; `install` and `uninstall` (with
-//! `--purge` to remove everything Voucher kept on the PC) as an
-//! administrator on Windows; Windows starts it as `voucher-guard service`.
+//! Usage: `voucher-guard run` in a console; `connect <url> <key> [code]` to
+//! point it at a Ledger, which on Windows only an administrator can do (the
+//! app asks for one); `install` and `uninstall` (with `--purge` to remove
+//! everything Voucher kept on the PC) as an administrator on Windows; Windows
+//! starts it as `voucher-guard service`.
 
 #[cfg(windows)]
 mod updates;
@@ -87,12 +88,14 @@ struct State {
 
 /// The guard's own folder: `data` beside it, inside Voucher's install
 /// folder on Windows, so everything machine-wide is in one place.
+/// Elsewhere, `VOUCHER_GUARD_DIR` or `guard-data`, for trying it out. Windows
+/// ignores the variable: any account can set one, and `connect` runs as an
+/// administrator.
 fn data_dir() -> PathBuf {
-    match env::var("VOUCHER_GUARD_DIR") {
-        Ok(dir) => dir.into(),
-        Err(_) if cfg!(windows) => env::current_exe().expect("own path").with_file_name("data"),
-        Err(_) => "guard-data".into(),
+    if cfg!(windows) {
+        return env::current_exe().expect("own path").with_file_name("data");
     }
+    env::var("VOUCHER_GUARD_DIR").map_or_else(|_| "guard-data".into(), PathBuf::from)
 }
 
 fn device_name() -> String {
@@ -229,7 +232,7 @@ fn serve(state: Arc<Mutex<State>>) {
         eprintln!("voucher-guard: port 8790 is taken");
         return;
     };
-    for mut request in server.incoming_requests() {
+    for request in server.incoming_requests() {
         // Downloading takes a while, so it answers on its own thread.
         #[cfg(windows)]
         if (request.method(), request.url()) == (&Method::Post, "/update") {
@@ -240,23 +243,6 @@ fn serve(state: Arc<Mutex<State>>) {
             (Method::Get, "/state") => {
                 (200, serde_json::to_string(&*state.lock().unwrap()).unwrap())
             }
-            // Setup hands over the Ledger once; after that only an administrator can change it.
-            (Method::Post, "/connect") if load_connection().is_none() => {
-                let mut body = String::new();
-                let _ = request.as_reader().read_to_string(&mut body);
-                match serde_json::from_str::<Connection>(&body) {
-                    Ok(c) if verifying_key(&c).is_some() => {
-                        fs::write(
-                            data_dir().join("connection.json"),
-                            serde_json::to_string(&c).unwrap(),
-                        )
-                        .ok();
-                        (200, "\"connected\"".into())
-                    }
-                    _ => (400, "\"not a Ledger connection\"".into()),
-                }
-            }
-            (Method::Post, "/connect") => (409, "\"already connected\"".into()),
             _ => (404, "\"unknown\"".into()),
         };
         respond(request, code, body);
@@ -272,16 +258,63 @@ fn respond(request: tiny_http::Request, code: u16, body: String) {
     );
 }
 
+/// `voucher-guard connect <url> <key> [code]`: points the guard at a Ledger,
+/// replacing any earlier one. On Windows the guard's folder is open only to
+/// SYSTEM and administrators, so only an administrator can do this: a
+/// standard account can't point the guard at a Ledger of its own. The app
+/// runs it through Windows' administrator prompt.
+fn connect(args: &[String]) -> Result<(), String> {
+    let (url, key, code) = match args {
+        [url, key] => (url, key, None),
+        [url, key, code] => (url, key, Some(code)),
+        _ => return Err("usage: voucher-guard connect <url> <key> [code]".into()),
+    };
+    let connection = Connection {
+        url: url.trim().trim_end_matches('/').to_string(),
+        key: key.trim().to_string(),
+        code: code.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()),
+    };
+    if !(connection.url.starts_with("http://") || connection.url.starts_with("https://")) {
+        return Err(format!("{} isn't a Ledger address", connection.url));
+    }
+    if verifying_key(&connection).is_none() {
+        return Err("that isn't a Ledger's public key".into());
+    }
+    let denied = |e: std::io::Error| match e.kind() {
+        std::io::ErrorKind::PermissionDenied => "only an administrator can connect the guard".to_string(),
+        _ => e.to_string(),
+    };
+    let file = data_dir().join("connection.json");
+    let text = serde_json::to_string(&connection).unwrap();
+    fs::write(&file, &text)
+        .or_else(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => {
+                fs::create_dir_all(data_dir())?;
+                #[cfg(windows)]
+                windows::protect_data_dir(&data_dir());
+                fs::write(&file, &text)
+            }
+            _ => Err(e),
+        })
+        .map_err(denied)
+}
+
 fn main() {
     let command = env::args().nth(1).unwrap_or_default();
     match command.as_str() {
         "run" => run(Arc::new(Mutex::new(false))),
+        "connect" => {
+            if let Err(e) = connect(&env::args().skip(2).collect::<Vec<_>>()) {
+                eprintln!("voucher-guard: {e}");
+                std::process::exit(1);
+            }
+        }
         #[cfg(windows)]
         "service" => windows::service_main(),
         #[cfg(windows)]
         "install" => windows::install(),
         #[cfg(windows)]
         "uninstall" => windows::uninstall(env::args().any(|a| a == "--purge")),
-        _ => eprintln!("usage: voucher-guard run | install | uninstall [--purge]"),
+        _ => eprintln!("usage: voucher-guard run | connect <url> <key> [code] | install | uninstall [--purge]"),
     }
 }

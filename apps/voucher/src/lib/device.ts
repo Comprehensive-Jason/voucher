@@ -126,7 +126,8 @@ export async function protection(): Promise<Protection | null> {
 async function checkProtection(): Promise<Protection | null> {
   if (!inTauri) {
     const p = new URLSearchParams(location.search).get("protection");
-    return { blocking: p !== "off", admin: p !== "off", usageAccess: p !== "off", battery: p !== "off" && p !== "partial" };
+    return { blocking: p !== "off" && p !== "unconnected", admin: p !== "off", usageAccess: p !== "off", battery: p !== "off" && p !== "partial",
+      unconnected: p === "unconnected" };
   }
   try {
     return await device<Protection>("protection");
@@ -235,6 +236,9 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
 /** Which protection part is missing, most serious first, with what to say and do about it. */
 export function missingProtection(guard: Protection | null) {
   if (!guard) return null;
+  if (!guard.blocking && onWindows && guard.unconnected) return { level: "off", part: "blocking" as const, title: "Protection off",
+    text: "The Voucher guard isn't connected to your Ledger yet, so nothing is closed or blocked.",
+    action: "Connect the guard" };
   if (!guard.blocking) return { level: "off", part: "blocking" as const, title: "Protection off",
     text: onWindows ? "The Voucher guard isn't running, so nothing is closed or blocked." : "Voucher's Accessibility switch is off, so nothing is paused.",
     action: onWindows ? "See how to fix it" : "Turn blocking on" };

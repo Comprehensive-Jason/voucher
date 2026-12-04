@@ -303,6 +303,8 @@ export interface Protection {
   usageAccess: boolean;
   /** Battery optimization off, so Android doesn't stop Voucher in the background. */
   battery: boolean;
+  /** Windows: the guard runs but has no Ledger yet, and an administrator can connect it from here. */
+  unconnected?: boolean;
 }
 
 /** A pending change as the Ledger sends it: `[change, effective_at]`. */
