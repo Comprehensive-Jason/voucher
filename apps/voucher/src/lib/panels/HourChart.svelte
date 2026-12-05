@@ -37,6 +37,7 @@
   import ScrollCue from "$core/components/ScrollCue.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { ms, zoomFade } from "$core/motion";
+  import { wheelScroll } from "$core/wheel";
   import { selection } from "$core/selection.svelte";
   import { inCurfew } from "$core/curfew.svelte";
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
@@ -581,7 +582,7 @@
   {#key entrance}
   <div class="viewport" class:entering in:zoomFade={{ out: zoomedOut }}>
   {#if zoom === "day"}
-  <div class="days" bind:this={scroller} onscroll={onScroll} onscrollend={() => share(days[shown])}>
+  <div class="days" bind:this={scroller} use:wheelScroll={{ pages: true }} onscroll={onScroll} onscrollend={() => share(days[shown])}>
     {#each days as day, di (day)}
       {#if !near(di, shown)}
         <!-- Out of reach: an empty page of the same width, drawn when it nears. -->
@@ -636,7 +637,7 @@
     {/each}
   </div>
   {:else}
-    <div class="days" bind:this={periodScroller} onscroll={onPeriodScroll} onscrollend={sharePage}>
+    <div class="days" bind:this={periodScroller} use:wheelScroll={{ pages: true }} onscroll={onPeriodScroll} onscrollend={sharePage}>
       {#each pages as first, pi (first)}
         {#if !near(pi, page)}
           <div class="day period" aria-hidden="true"></div>

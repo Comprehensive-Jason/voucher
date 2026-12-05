@@ -10,6 +10,7 @@
   import { shownByNotice } from "$core/health.svelte";
   import { onMount, tick } from "svelte";
   import { ledger } from "$core/api";
+  import { wheelScroll } from "$core/wheel";
   import { deviceUsage } from "$lib/device";
   import Card from "$lib/Card.svelte";
   import CardTab from "$core/components/CardTab.svelte";
@@ -97,7 +98,7 @@
     <!-- The Ledger's notice says what's wrong in words; any other failure shows as it is. -->
     {#if shownByNotice(error)}<div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>{:else}<p class="error">{error}</p>{/if}
   {:else}
-    <div class="strip" role="group" aria-label="Charts" bind:this={strip} onscroll={onScroll} style="--rows: {ROWS}">
+    <div class="strip" role="group" aria-label="Charts" bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} style="--rows: {ROWS}">
       {#each columns as column, i (column.join())}
         <div class="page" role="group" aria-label="Page {i + 1} of {columns.length}">
           {#each column as id (id)}
