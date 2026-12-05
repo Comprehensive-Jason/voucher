@@ -45,7 +45,12 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
 
+      # Only main saves the cache, which takes about 3 minutes. Pull requests
+      # restore main's cache and never save their own, since GitHub keeps a
+      # pull request's cache to that pull request and no later run reads it.
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Test the Ledger, protocol, and guard
         run: cargo test -p voucher-protocol -p voucher-ledger -p voucher-guard
