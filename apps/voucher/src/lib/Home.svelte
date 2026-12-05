@@ -114,7 +114,13 @@
 {#if addingMarker}<MarkerSheet onclose={() => (addingMarker = false)} />{/if}
 
 <style>
-  main { flex: 1; padding: calc(24px + env(safe-area-inset-top)) 20px 12px; display: flex; flex-direction: column; gap: 18px; }
+  main { height: 100%; padding: calc(24px + env(safe-area-inset-top)) 20px 12px; display: flex; flex-direction: column; gap: 18px; }
+  /* On the phone too, only the list of sources scrolls, under its heading;
+     everything above it stays put. On a screen too short for even a few
+     rows, the list keeps its minimum and the page scrolls instead. */
+  main > :global(section.next) { flex: 1 1 0; min-height: 150px; }
+  main > :global(section.next .frame) { flex: 1; min-height: 0; }
+  main > :global(section.next .list) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; margin: 0 -16px; padding: 4px 16px; }
   /* In the dashboard's first column everything keeps its size, but the list
      of sources takes what's left and scrolls under its fixed heading when
      it's long. */

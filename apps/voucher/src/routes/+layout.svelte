@@ -111,6 +111,11 @@
     if (had === null) root.removeAttribute("tabindex"); else root.setAttribute("tabindex", had);
   }
   const keepHome = $derived(atHome || (wide.on && page.url.pathname.startsWith("/rules")));
+  /** Only the tablet's Rules is a sheet over Today. Read again as the sheet
+   *  leaves, by which time the phone is already back on Today (keepHome is
+   *  true there), so this must not follow keepHome or the phone's Rules
+   *  would slide down over Today. */
+  const overHome = $derived(wide.on && keepHome);
 </script>
 
 <div class="screen" class:wide={wide.on}>
@@ -123,7 +128,7 @@
        Rules covers it, so nothing under it can be tapped, and switching inert
        restyles every element on it, a long pause halfway through the slide. -->
   {#if keepHome}<div class="body home" class:under={!atHome} aria-hidden={!atHome}><Home /></div>{/if}
-  {#if !atHome}<div class="body" class:over={keepHome} in:sheetSlide={{ on: keepHome }} out:sheetSlide={{ on: keepHome, leaving: true }} onintroend={landed} onoutroend={() => sheet.end()}>{@render children()}</div>{/if}
+  {#if !atHome}<div class="body" class:over={keepHome} in:sheetSlide={{ on: overHome }} out:sheetSlide={{ on: overHome, leaving: true }} onintroend={landed} onoutroend={() => sheet.end()}>{@render children()}</div>{/if}
   {/if}
   <!-- Short messages at the spot when an action doesn't go through ($core/toast.svelte.ts). -->
   <Toast />
