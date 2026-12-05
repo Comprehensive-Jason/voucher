@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Everything on the phone's Today screen: header, Bank, Voucher stack, status
-  // card, and progress toward the next Voucher. On the tablet it is the first
-  // column, with no header row: the mark sits on the Bank's line, and Rules
-  // opens from the page bar's row (lib/Home.svelte).
-  import Header from "../components/Header.svelte";
+  // Everything on the phone's Today screen: Bank, Voucher stack, status card,
+  // and progress toward the next Voucher. The Voucher mark sits at the right
+  // of the Bank's line rather than on a header row of its own. On the tablet
+  // it is the first column, and Rules opens from the page bar's row
+  // (lib/Home.svelte).
   import BankMeter from "../components/BankMeter.svelte";
   import VoucherStack from "../components/VoucherStack.svelte";
   import StatusCard from "../components/StatusCard.svelte";
@@ -28,8 +28,7 @@
 {#if !wide}<LedgerNotice {...LEDGER_NOTICE} />{/if}
 {#if live.data}
   {@const data = live.data}
-  {#if !wide}<Header night={live.mode === "curfew"} />{/if}
-  <BankMeter brand={wide} mode={live.mode} bank={data.bank} limit={data.bankLimit} goalDone={data.goalDone} goalTarget={data.goalTarget} streakDays={data.streakDays} />
+  <BankMeter mode={live.mode} bank={data.bank} limit={data.bankLimit} goalDone={data.goalDone} goalTarget={data.goalTarget} streakDays={data.streakDays} />
   <VoucherStack mode={live.mode} bank={Math.max(0, data.bank - wins.held)} unlockMinutes={data.unlockMinutes} room={data.curfewRoomMinutes} curfewStart={data.curfewStart} ontear={live.tear} />
   <ReasonChips tornAt={live.tornAt} />
   {#if onmarker}
