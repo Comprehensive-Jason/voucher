@@ -35,6 +35,10 @@ use jiff::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// No keyboard or mouse input for this long (milliseconds) means away:
+/// ActivityWatch's default.
+pub const AWAY_AFTER_MS: i64 = 180_000;
+
 /// Browsers whose address bar is read, by lowercased file name.
 pub const BROWSERS: &[&str] = &["brave.exe", "chrome.exe", "msedge.exe", "firefox.exe"];
 
@@ -98,9 +102,11 @@ impl Presence {
         if !away {
             self.pending.extend(sample);
         }
-        // Input after a sample began shows the user was there for it.
+        // Input after a sample began shows the user was there for it, unless
+        // the input came so long after it (a PC waking from sleep) that the
+        // user was away in between.
         let known = self.pending.iter().take_while(|s| s.start() < last_input).count();
-        let present = self.pending.drain(..known).collect();
+        let present = self.pending.drain(..known).filter(|s| last_input - s.end < AWAY_AFTER_MS).collect();
         if away {
             self.pending.clear();
         }
@@ -400,11 +406,10 @@ mod sampler {
         core::{BOOL, BSTR, Interface, PWSTR},
     };
 
-    use super::{BROWSERS, Presence, SAMPLING, Sample, TALLY, host_of, record, save};
+    use super::{AWAY_AFTER_MS, BROWSERS, Presence, SAMPLING, Sample, TALLY, host_of, record, save};
 
     const SAMPLE_EVERY: Duration = Duration::from_secs(5);
-    /// No keyboard or mouse input for this long means away: ActivityWatch's default.
-    const AWAY_AFTER: Duration = Duration::from_secs(180);
+    const AWAY_AFTER: Duration = Duration::from_millis(AWAY_AFTER_MS as u64);
     const SAVE_EVERY: Duration = Duration::from_secs(60);
     /// Store apps' windows belong to this host; the app is a child window.
     const FRAME_HOST: &str = "applicationframehost.exe";
@@ -902,6 +907,15 @@ mod tests {
         assert!(presence.tick(99_000, true, None).is_empty());
         // Back later: only new time counts.
         assert_eq!(ends(&presence.tick(400_000, false, Some(sample(401, "code.exe")))), vec![401]);
+    }
+
+    #[test]
+    fn input_long_after_a_sample_does_not_confirm_it() {
+        let mut presence = Presence::default();
+        // Reading since 100 s, then the PC sleeps before 3 minutes pass.
+        assert!(presence.tick(100_000, false, Some(sample(105, "obsidian.exe"))).is_empty());
+        // The key that wakes it, an hour later: the user was away in between.
+        assert_eq!(ends(&presence.tick(3_700_000, false, Some(sample(3_702, "obsidian.exe")))), vec![3_702]);
     }
 
     #[test]

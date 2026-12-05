@@ -251,9 +251,10 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .build(app)?;
     let handle = app.clone();
     thread::spawn(move || watch_blocks(handle));
+    // The saved tally first, so the first report doesn't send an empty Day.
+    sites::start(app.path().app_data_dir().ok().map(|dir| dir.join("sites.json")));
     let handle = app.clone();
     thread::spawn(move || report_focus_forever(handle));
-    sites::start(app.path().app_data_dir().ok().map(|dir| dir.join("sites.json")));
     Ok(())
 }
 
