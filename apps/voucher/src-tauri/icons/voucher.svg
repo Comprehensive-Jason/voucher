@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0.5 -0.5 23 23">
+  <!-- The desktop app icon: the Voucher ticket alone, filling the square, on a clear background.
+       Same paths as the Android launcher's ic_launcher_foreground.xml.
+       Regenerate the icons from apps/voucher/src-tauri with: npx tauri icon icons/voucher.svg -o <temp dir>,
+       then copy back only the files tauri.conf.json and the bundle use (not android/ or ios/). -->
+  <path fill="#3DDC84" d="M3,8a2,2 0,0 0,0 4v4a2,2 0,0 0,2 2h14a2,2 0,0 0,2 -2v-4a2,2 0,0 0,0 -4V6a2,2 0,0 0,-2 -2H5a2,2 0,0 0,-2 2z"/>
+  <path fill="none" stroke="#07170D" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" d="M8.2,7.6l3.8,6.8 3.8,-6.8"/>
+</svg>
