@@ -28,6 +28,8 @@ ed25519-dalek = "3.0.0"
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 # Windows: listing running programs for blocklists.
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
+# Opening Voucher again shows the one already running instead of a second.
+tauri-plugin-single-instance = "2.5.5"
 
 [target.'cfg(windows)'.dependencies]
 # The window in front (blocked-site detection), Ctrl+W for "Close this tab",
