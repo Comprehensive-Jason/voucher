@@ -9,6 +9,8 @@
 mod connection;
 #[cfg(desktop)]
 mod desktop;
+#[cfg(desktop)]
+mod icons;
 mod ledger;
 #[cfg(desktop)]
 mod sites;
