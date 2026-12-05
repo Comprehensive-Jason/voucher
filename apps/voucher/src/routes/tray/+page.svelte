@@ -5,7 +5,7 @@
   import { availableUpdate, device, installUpdate } from "$lib/device";
   import { Live } from "$lib/live.svelte";
   import VoucherStack from "$lib/components/VoucherStack.svelte";
-  import { styleOf } from "$core/sources";
+  import { styleOf, unitOf } from "$core/sources";
   import StreakPill from "$lib/components/StreakPill.svelte";
 
   const live = new Live();
@@ -50,8 +50,8 @@
     return { label: "Locked", right: `Curfew at ${d.curfewStart}`, tone: "" };
   });
   const near = $derived.by(() => (d?.sources ?? [])
-    .filter((s) => s.on && s.kind !== "tasks")
-    .map((s) => ({ ...styleOf(s.id), fraction: s.progress / s.every, left: `${(s.every - s.progress).toLocaleString("en-US")} ${s.kind === "workout" ? "zone min" : s.kind === "steps" ? "steps" : "min"}` }))
+    .filter((s) => s.on)
+    .map((s) => ({ ...styleOf(s.id), fraction: s.progress / s.every, left: `${(s.every - s.progress).toLocaleString("en-US")} ${unitOf(s.kind)}` }))
     .sort((a, b) => b.fraction - a.fraction)
     .slice(0, 4));
 </script>

@@ -23,7 +23,7 @@ const DAILY_RULE = "The Daily goal (id \"daily\") changes only through the Ledge
 
 const MEASURES = [
   "vouchers (Vouchers earned)",
-  "source:<id> (that source's Vouchers; source:tasks counts finished Todoist and ClickUp tasks at 1 per task)",
+  "source:<id> (that source's Vouchers; source:tasks counts finished Todoist and ClickUp tasks by their planned minutes, 1 per 30 by default)",
   "source_days:<id> (Days the source earned, weekly only, at most 7)",
   "focus (focus minutes)",
   "longest (longest focus stretch, minutes)",

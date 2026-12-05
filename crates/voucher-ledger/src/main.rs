@@ -884,6 +884,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                         ),
                         title: t.title,
                         at: now,
+                        minutes: t.minutes,
                     };
                     (200, json(&ledger.record(&[task], now)))
                 }
@@ -946,6 +947,13 @@ struct TestTask {
     /// The task's id within its service; a new one each time if left out.
     #[serde(default)]
     id: Option<String>,
+    /// Its planned minutes; one Voucher's worth at the default rate if left out.
+    #[serde(default = "test_task_minutes")]
+    minutes: u32,
+}
+
+fn test_task_minutes() -> u32 {
+    voucher_ledger::TASK_MINUTES
 }
 
 #[derive(serde::Deserialize)]
@@ -1260,10 +1268,12 @@ fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
     loop {
         let now = Timestamp::now();
         let zone = ledger.lock().unwrap().settings(now).time_zone.clone();
+        let would_earn =
+            |task: &str, at: Timestamp| ledger.lock().unwrap().would_earn(task, at, now);
         let mut completions = Vec::new();
         let mut blocks = Vec::new();
         for (source, polled) in [
-            ("todoist", poll_todoist(config, &zone, now)),
+            ("todoist", poll_todoist(config, &zone, now, &would_earn)),
             ("clickup", poll_clickup(config, now)),
         ] {
             let outcome = match polled {
@@ -1349,7 +1359,15 @@ fn clickup_get(token: &str, path: &str) -> Result<serde_json::Value, Box<dyn std
     Ok(serde_json::from_str(&body)?)
 }
 
-fn poll_todoist(config: &Config, zone: &TimeZone, now: Timestamp) -> Polled {
+/// `would_earn` says which completions still need their planned minutes
+/// looked up (see `Ledger::would_earn`); the rest keep 0, which `record`
+/// passes over anyway.
+fn poll_todoist(
+    config: &Config,
+    zone: &TimeZone,
+    now: Timestamp,
+    would_earn: &dyn Fn(&str, Timestamp) -> bool,
+) -> Polled {
     let token = read_token(&config.todoist_token_file)?;
     let since = now.checked_sub(LOOK_BACK)?.to_string();
     let excluded: Vec<&str> = config
@@ -1385,11 +1403,46 @@ fn poll_todoist(config: &Config, zone: &TimeZone, now: Timestamp) -> Polled {
             .as_str()
             .map(String::from);
         if cursor.is_none() {
-            return Ok(Found {
-                completions,
-                blocks,
-            });
+            break;
         }
+    }
+    let completions = completions
+        .into_iter()
+        .filter_map(|mut completion| {
+            if !would_earn(&completion.task, completion.at) {
+                return Some(completion);
+            }
+            let id = completion.task.trim_start_matches("todoist:");
+            match todoist_minutes(&token, id) {
+                Ok(minutes) => {
+                    completion.minutes = minutes;
+                    Some(completion)
+                }
+                // Left out this time, so it counts on a later check rather
+                // than counting now with nothing planned.
+                Err(error) => {
+                    eprintln!("todoist planned minutes of {id}: {error}");
+                    None
+                }
+            }
+        })
+        .collect();
+    Ok(Found {
+        completions,
+        blocks,
+    })
+}
+
+/// The minutes one Todoist task was planned for (see `todoist::minutes`). A
+/// task deleted since it was done counts 0.
+fn todoist_minutes(token: &str, id: &str) -> Result<u32, Box<dyn std::error::Error>> {
+    let response = ureq::get(format!("https://api.todoist.com/api/v1/tasks/{id}"))
+        .header("Authorization", format!("Bearer {token}"))
+        .call();
+    match response {
+        Ok(mut response) => Ok(todoist::minutes(&response.body_mut().read_to_string()?)?),
+        Err(ureq::Error::StatusCode(404)) => Ok(0),
+        Err(error) => Err(error.into()),
     }
 }
 

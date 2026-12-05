@@ -1,6 +1,6 @@
 // Plain-language descriptions of the Ledger's settings changes.
 import type { Pending, Settings } from "$core/types";
-import { isSite, memberName, styleOf } from "$core/sources";
+import { isSite, memberName, styleOf, unitOf } from "$core/sources";
 
 /** "22:00:00" → minutes after midnight. */
 export const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -10,14 +10,9 @@ export const hhmm = (t: string) => t.slice(0, 5);
 
 /** A source as Rules names it ("Reading", "Tasks"), never its id. */
 const sourceName = (id: string) => styleOf(id).name;
-/** "45 min", "2 tasks", "15 zone min", "2,000 steps": a source's rate, with its unit. */
+/** "45 min", "30 planned min", "15 zone min", "2,000 steps": a source's rate, with its unit. */
 function rateOf(id: string, every: number, s: Settings): string {
-  switch (s.sources[id]?.kind) {
-    case "tasks": return every === 1 ? "task" : `${every} tasks`;
-    case "workout": return `${every} zone min`;
-    case "steps": return `${every.toLocaleString("en-US")} steps`;
-    default: return `${every} min`;
-  }
+  return `${every.toLocaleString("en-US")} ${unitOf(s.sources[id]?.kind ?? "focus")}`;
 }
 
 export function describe([change]: Pending, s: Settings): string {

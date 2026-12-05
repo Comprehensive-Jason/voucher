@@ -1,6 +1,9 @@
 //! Reads ClickUp's filtered team tasks (`GET /api/v2/team/{team_id}/task` with
 //! `include_closed=true`). Only tasks that are done and assigned to the user
-//! count, so a teammate finishing their own work earns nothing here.
+//! count, so a teammate finishing their own work earns nothing here. Each
+//! scores its `time_estimate` (milliseconds, as a number or a string; null or
+//! missing when none was set) in minutes, as a Todoist task scores its
+//! duration.
 //!
 //! Time blocks (see `planned`) are not read from ClickUp yet. A task has a
 //! `start_date` and a `time_estimate` (both milliseconds), but the filtered
@@ -29,6 +32,27 @@ struct Task {
     /// Unix milliseconds as a string, or null while the task is not done.
     date_done: Option<String>,
     assignees: Vec<Assignee>,
+    #[serde(default)]
+    time_estimate: Option<Estimate>,
+}
+
+/// A time estimate in milliseconds, which ClickUp sends as a number or a string.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Estimate {
+    Number(u64),
+    Text(String),
+}
+
+impl Estimate {
+    /// To the nearest minute; 0 when it can't be read.
+    fn minutes(&self) -> u32 {
+        let ms = match self {
+            Estimate::Number(ms) => *ms,
+            Estimate::Text(ms) => ms.trim().parse().unwrap_or(0),
+        };
+        u32::try_from((ms + 30_000) / 60_000).unwrap_or(u32::MAX)
+    }
 }
 
 #[derive(Deserialize)]
@@ -49,6 +73,7 @@ pub fn completions(page: &str, user_id: u64) -> Result<Vec<Completion>, serde_js
                 task: format!("clickup:{}", task.id),
                 title: task.name,
                 at: Timestamp::from_millisecond(done_ms).ok()?,
+                minutes: task.time_estimate.as_ref().map_or(0, Estimate::minutes),
             })
         })
         .collect())
