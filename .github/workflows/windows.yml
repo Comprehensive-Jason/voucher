@@ -64,6 +64,12 @@ jobs:
         working-directory: apps/voucher
         run: npx tauri build --bundles nsis
 
+      # The app's own tests (time in programs and on sites, focus stretches)
+      # build only on Windows. Same profile and features as the build above,
+      # so only the app itself compiles again.
+      - name: Test the app
+        run: cargo test --release -p voucher-app --lib --features tauri/custom-protocol
+
       - name: Note what the PC holds before Voucher, with a second user
         shell: pwsh
         env:
