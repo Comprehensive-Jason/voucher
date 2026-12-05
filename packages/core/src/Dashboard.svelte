@@ -12,6 +12,7 @@
   import { ROWS, useArrangement } from "./arrangement.svelte";
   import { fillSlots } from "./fit.svelte";
   import { EASE, ms } from "./motion";
+  import { wheelScroll } from "./wheel";
   import { wide } from "./wide.svelte";
   import CardTab from "./components/CardTab.svelte";
   import ZoomSwitch from "./components/ZoomSwitch.svelte";
@@ -330,7 +331,7 @@
     </div>
   </section>
   <div class="stripwrap">
-    <div class="strip" role="group" aria-label="Charts" class:arranging class:dragging={!!dragging} bind:this={strip} onscroll={onStripScroll}
+    <div class="strip" role="group" aria-label="Charts" class:arranging class:dragging={!!dragging} bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onStripScroll}
       onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}
       style="--rows: {ROWS}; --cols: {totalCols}">
       <!-- One invisible marker per column for the strip to stop on. -->

@@ -14,6 +14,7 @@
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { shiftDay, shortDate } from "$core/time";
   import { easeOut, ms } from "$core/motion";
+  import { wheelScroll } from "$core/wheel";
   import { fitsSlot } from "$core/fit.svelte";
   import { markerKeys, dayOfMoment, notes } from "$core/notes.svelte";
   /** In a tablet slot, the squares also fit the slot's height. */
@@ -159,7 +160,7 @@
           {/each}
         </div>
       {:else}
-        <div class="scroller" bind:this={scroller} onscroll={onScroll} transition:squish={{ year: false }}>
+        <div class="scroller" bind:this={scroller} use:wheelScroll onscroll={onScroll} transition:squish={{ year: false }}>
           <div class="heat">
             {#each weeks as week (week.days[0].day)}
               <span class="month">{week.month}</span>

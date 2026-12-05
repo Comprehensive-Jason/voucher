@@ -10,6 +10,7 @@
   // A Day with a Marker carries Activity's corner tick on each of its cells
   // (the Marker colour), the texts in their
   // tooltips, with a key under the grid while any is drawn.
+  import { wheelScroll } from "$core/wheel";
   import { untrack } from "svelte";
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
@@ -112,7 +113,7 @@
       <span class="dates"></span>
       {#each rows as r (r.id)}<span class="name" class:best={longest > 0 && r.run === longest}>{r.name}</span>{/each}
     </div>
-    <div class="scroll" bind:this={scroller}>
+    <div class="scroll" bind:this={scroller} use:wheelScroll>
       <div class="track" style="grid-template-columns: repeat({dates.length}, var(--cell))">
         {#each dates as day (day)}<span class="date" class:month={day.endsWith("-01")} class:on={day === chosen}>{#if label(day)}<b>{label(day)}</b>{/if}</span>{/each}
         {#each rows as r (r.id)}
