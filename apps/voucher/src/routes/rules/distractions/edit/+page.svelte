@@ -61,10 +61,12 @@
     if (list && name.trim() && name.trim() !== list.name) send({ RenameBlocklist: { id, name: name.trim() } });
   }
 
-  const addApp = (a: { package: string; label: string }) => {
+  const addApp = (a: { package: string; label: string }) => addApps([a]);
+  /** One change per app, in turn, so each reads the list the last one left. */
+  async function addApps(apps: { package: string; label: string }[]) {
     adding = null;
-    send({ BlockApp: { list: id, app: { package: a.package, label: a.label, note: null, on: true, added: true } } });
-  };
+    for (const a of apps) await send({ BlockApp: { list: id, app: { package: a.package, label: a.label, note: null, on: true, added: true } } });
+  }
   const addSite = (site: string) => {
     adding = null;
     send({ BlockSite: { list: id, site: { site, note: null, on: true, added: true } } });
@@ -128,7 +130,7 @@
   {/if}
 {/snippet}
 
-<AddEntrySheets mode={adding} onclose={() => (adding = null)} onapp={addApp} onsite={addSite} />
+<AddEntrySheets mode={adding} members={list?.apps.map((a) => a.package) ?? []} onclose={() => (adding = null)} onapps={addApps} onsite={addSite} />
 
 {#if coloring && list}
   <ColorSheet title="{list.name} color" current={list.color} onpick={(c) => { coloring = false; if (c) send({ BlocklistColor: { id, color: c } }); }} onclose={() => (coloring = false)} />

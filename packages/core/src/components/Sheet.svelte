@@ -4,12 +4,15 @@
   // others do, while the scrim fades. (Global transitions, so they play
   // however the sheet is opened or closed.) On a wide screen it stays 640 px
   // wide, centred. `tone` tints it: "goal" gold for the Daily goal's moments,
-  // "night" Curfew indigo for the Curfew question.
+  // "night" Curfew indigo for the Curfew question. `from="top"` drops it from
+  // the top instead, for a sheet with a search field: the on-screen keyboard
+  // covers the bottom of the screen, and a top sheet stays clear of it.
   import { fade, fly } from "svelte/transition";
   import { easeIn, easeOut, ms } from "../motion";
-  let { onclose, tone = "default", label, children }: {
+  let { onclose, tone = "default", from = "bottom", label, children }: {
     onclose: () => void;
     tone?: "default" | "goal" | "night";
+    from?: "bottom" | "top";
     /** The id of the sheet's heading, for screen readers. */
     label?: string;
     children: import("svelte").Snippet;
@@ -17,13 +20,14 @@
 </script>
 
 <div class="scrim" role="presentation" onclick={onclose} transition:fade|global={{ duration: ms("base") }}></div>
-<div class="sheet {tone}" role="dialog" aria-modal="true" aria-labelledby={label}
-  in:fly|global={{ y: "100%", opacity: 1, duration: ms("move"), easing: easeOut }}
-  out:fly|global={{ y: "100%", opacity: 1, duration: ms("move"), easing: easeIn }}>{@render children()}</div>
+<div class="sheet {tone} {from}" role="dialog" aria-modal="true" aria-labelledby={label}
+  in:fly|global={{ y: from === "top" ? "-100%" : "100%", opacity: 1, duration: ms("move"), easing: easeOut }}
+  out:fly|global={{ y: from === "top" ? "-100%" : "100%", opacity: 1, duration: ms("move"), easing: easeIn }}>{@render children()}</div>
 
 <style>
   .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 10; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-width: 640px; margin: 0 auto; max-height: 80vh; overflow-y: auto; border-radius: 24px 24px 0 0; background: var(--surface); border: 1px solid var(--line); border-bottom: 0; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
+  .sheet.top { top: 0; bottom: auto; border-radius: 0 0 24px 24px; border-bottom: 1px solid var(--line); border-top: 0; padding: calc(16px + env(safe-area-inset-top)) 20px 20px; }
   .sheet.goal { border-color: var(--goal-line); }
   .sheet.night { background: var(--night-bg); border-color: var(--night-voucher); }
   /* One heading size for every sheet. */

@@ -1,49 +1,83 @@
 <script lang="ts">
-  // The two "Add" sheets for a blocklist or source group: pick an installed
-  // app, or type a site. Source groups (`counting`) leave out "Every game",
-  // and show apps and sites another group already counts as not pickable.
+  // The two "Add" sheets for a blocklist or source group: pick installed apps,
+  // or type a site. Source groups (`counting`) leave out "Every game", and
+  // show apps and sites another group already counts as not pickable.
+  // The app sheet drops from the top, so the keyboard never covers the
+  // search or the list, and keeps one height while the search narrows. Taps
+  // only mark apps; nothing is added until the Add button, so a stray tap
+  // while scrolling adds nothing.
   import { launchableApps } from "$lib/device";
   import Sheet from "$core/components/Sheet.svelte";
+  import AppIcon from "./AppIcon.svelte";
   import { domainOf, isDomain } from "$core/blocklists";
 
-  let { mode, onapp, onsite, onclose, games = true, taken = {}, counting = false }: {
+  type App = { package: string; label: string; note?: string };
+  let { mode, onapps, onsite, onclose, games = true, members = [], taken = {}, counting = false }: {
     mode: "app" | "site" | null;
-    onapp: (app: { package: string; label: string }) => void;
+    onapps: (apps: { package: string; label: string }[]) => void;
     onsite?: (site: string) => void;
     onclose: () => void;
     games?: boolean;
+    /** Apps already in the list, shown checked and not pickable again. */
+    members?: string[];
     /** Apps and sites (`site:<domain>`) that can't be picked, with the name of what already has them. */
     taken?: Record<string, string>;
     /** Adding to a source group, which counts a site's time rather than blocking it. */
     counting?: boolean;
   } = $props();
 
-  let apps = $state<{ package: string; label: string }[]>([]);
+  let apps = $state<App[]>([]);
   let filter = $state("");
+  let picked = $state<App[]>([]);
   let site = $state("");
-  $effect(() => { if (mode === "app") launchableApps().then((a) => (apps = a)); });
-  const shown = $derived(apps.filter((a) => (a.label + a.package).toLowerCase().includes(filter.toLowerCase())));
+  $effect(() => {
+    if (mode !== "app") return;
+    filter = ""; picked = [];
+    launchableApps().then((a) => (apps = [...a].sort((x, y) => x.label.localeCompare(y.label))));
+  });
+  const all = $derived<App[]>(games ? [{ package: "category:game", label: "Every game", note: "Any app marked as a game" }, ...apps] : apps);
+  const shown = $derived(all.filter((a) => (a.label + a.package).toLowerCase().includes(filter.trim().toLowerCase())));
+  const isPicked = (p: string) => picked.some((a) => a.package === p);
+  const toggle = (a: App) => (picked = isPicked(a.package) ? picked.filter((x) => x.package !== a.package) : [...picked, a]);
+  const confirm = () => { if (picked.length) onapps(picked.map(({ package: p, label }) => ({ package: p, label }))); };
   const domain = $derived(domainOf(site));
   const owner = $derived(taken[`site:${domain}`]);
   const valid = $derived(isDomain(domain) && !owner);
 </script>
 
 {#if mode === "app"}
-  <Sheet {onclose}>
-    <h2>Add an app</h2>
-    <input placeholder="Search apps" bind:value={filter} />
-    {#if games}
-      <button class="pick" onclick={() => onapp({ package: "category:game", label: "Every game" })}>
-        <span>Every game</span><span class="pkg">Any app marked as a game, including ones installed later</span>
+  <Sheet {onclose} from="top" label="add-app-title">
+    <div class="head">
+      <h2 id="add-app-title">Add apps</h2>
+      <button class="btn primary" disabled={!picked.length} onclick={confirm}>
+        {picked.length === 1 ? `Add ${picked[0].label}` : picked.length ? `Add ${picked.length}` : "Add"}
       </button>
-    {/if}
-    {#each shown as a (a.package)}
-      <button class="pick" disabled={!!taken[a.package]} onclick={() => onapp(a)}>
-        <span>{a.label}</span><span class="mono pkg">{taken[a.package] ? `Already in ${taken[a.package]}` : a.package}</span>
-      </button>
-    {:else}
-      <p class="empty">No apps to show.</p>
-    {/each}
+    </div>
+    <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
+    <div class="list">
+      {#each shown as a (a.package)}
+        {@const member = members.includes(a.package)}
+        {@const owner = member ? undefined : taken[a.package]}
+        {@const on = member || isPicked(a.package)}
+        <button class="row pressdim" class:taken={!!owner} disabled={member || !!owner} aria-pressed={on}
+          aria-label={member ? `${a.label}, added` : owner ? `${a.label}, in ${owner}` : a.label} onclick={() => toggle(a)}>
+          {#if a.package === "category:game"}
+            <span class="games" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="6" /><path d="M7 10v4M5 12h4" /><circle cx="16" cy="11" r=".6" fill="currentColor" /><circle cx="18" cy="13" r=".6" fill="currentColor" /></svg></span>
+          {:else}
+            <AppIcon pkg={a.package} label={a.label} size={36} />
+          {/if}
+          <span class="text">
+            <span class="name">{a.label}</span>
+            <span class="sub" class:plain={!!owner || !!a.note || member}>{member ? "Already added" : owner ? `In ${owner}` : a.note ?? a.package}</span>
+          </span>
+          <span class="state" class:on>
+            {#if on}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
+          </span>
+        </button>
+      {:else}
+        <p class="empty">{apps.length ? "No app matches." : "No apps to show."}</p>
+      {/each}
+    </div>
   </Sheet>
 {:else if mode === "site"}
   <Sheet {onclose}>
@@ -56,10 +90,27 @@
 
 <style>
   h2 { margin: 0; font-size: 22px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .head h2 { flex: 1; min-width: 0; }
+  .head .btn { flex: none; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .body { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
   input { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); padding: 0 14px; font: 500 15px var(--font); }
   input.mono { font-family: var(--mono); }
-  .pick { min-height: 52px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 2px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--ink); text-align: left; }
-  .pick:disabled { opacity: .45; }
-  .pkg { font-size: 11px; color: var(--muted); }
+  .search { height: 52px; font-size: 16px; }
+  .search:focus { outline: none; border-color: var(--voucher); }
+  /* One height however many apps match, so the sheet doesn't jump as you type. */
+  .list { height: min(440px, 50vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; margin: 0 -4px; padding: 0 4px; }
+  .row { flex: none; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0; border: 0; border-top: 1px solid var(--divider); background: none; color: var(--ink); text-align: left; }
+  .row:first-child { border-top: 0; }
+  .row:disabled { cursor: default; opacity: .55; }
+  .row.taken { opacity: .45; }
+  .games { width: 36px; height: 36px; flex: none; border-radius: 22%; display: grid; place-items: center; background: var(--line); color: var(--ink); }
+  .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .name { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font: 500 11.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub.plain { font: 500 12px var(--font); }
+  .state { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; }
+  .state.on { border-color: var(--voucher); background: var(--voucher); color: var(--voucher-ink); }
+  .row:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 8px; }
+  .list .empty { margin: 8px 0; }
 </style>
