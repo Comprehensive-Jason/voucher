@@ -166,4 +166,21 @@ object Store {
         setPendingRoute(ctx, null)
         return route
     }
+
+    /** The stretches someone was at the phone (see [Presence]), oldest first, from the last two Days. */
+    fun presence(ctx: Context): List<Presence.Window> {
+        val arr = runCatching { JSONArray(prefs(ctx).getString("presence", "[]")) }.getOrNull() ?: return emptyList()
+        return (0 until arr.length()).map { i -> arr.getJSONArray(i).let { Presence.Window(it.getLong(0), it.getLong(1)) } }
+    }
+
+    fun setPresence(ctx: Context, windows: List<Presence.Window>) {
+        val cutoff = System.currentTimeMillis() - 50 * 3_600_000L
+        val arr = JSONArray(windows.filter { it.to >= cutoff }.map { JSONArray().put(it.from).put(it.to) })
+        prefs(ctx).edit().putString("presence", arr.toString()).apply()
+    }
+
+    /** When the accessibility service first noted inputs on this device, or null if it never has. */
+    fun presenceSince(ctx: Context): Long? = prefs(ctx).getLong("presence_since", -1).takeIf { it >= 0 }
+
+    fun setPresenceSince(ctx: Context, at: Long) = prefs(ctx).edit().putLong("presence_since", at).apply()
 }

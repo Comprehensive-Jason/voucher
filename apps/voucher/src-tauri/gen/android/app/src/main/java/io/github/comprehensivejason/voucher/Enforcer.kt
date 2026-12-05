@@ -33,6 +33,9 @@ data class Decision(
     val unlocked: Boolean get() = released || (unlockEndsAt != null && !curfew)
 }
 
+/** Cuts [start, end) into the parts that count, calling the last argument for each. */
+private typealias Clip = (Long, Long, (Long, Long) -> Unit) -> Unit
+
 /**
  * One pass of the rules on this device. Distractions are blocked unless a
  * genuine Unlock is running outside Curfew: this works out what to block, and
@@ -193,7 +196,7 @@ object Enforcer {
             if (s.optString("kind") == "focus" && s.optBoolean("on")) wanted[id] = strings(s.optJSONArray("packages"))
         }
         if (wanted.isEmpty()) return
-        val minutes = foregroundMinutes(ctx, wanted.values.flatten().filterNot { it.startsWith(Sites.PREFIX) }.toSet(), dayStart) ?: return
+        val minutes = foregroundMinutes(ctx, wanted.values.flatten().filterNot { it.startsWith(Sites.PREFIX) }.toSet(), dayStart, whilePresent(ctx)) ?: return
         val sites = siteMillis(ctx, focusPackages(status), dayStart)
         for ((id, packages) in wanted) {
             val total = packages.sumOf { minutes[it] ?: 0 } + ((sites[id] ?: 0L) / 60_000).toInt()
@@ -232,12 +235,24 @@ object Enforcer {
 
     /**
      * Minutes each package spent in the foreground with the screen on since
-     * `fromMillis`. Null without usage access.
+     * `fromMillis`, each span first cut by `clip` (all of it by default).
+     * Null without usage access.
      */
-    fun foregroundMinutes(ctx: Context, packages: Set<String>, fromMillis: Long): Map<String, Int>? {
+    fun foregroundMinutes(ctx: Context, packages: Set<String>, fromMillis: Long, clip: Clip = WHOLE): Map<String, Int>? {
         val millis = mutableMapOf<String, Long>()
-        foregroundSpans(ctx, packages, fromMillis) { pkg, start, end -> millis[pkg] = (millis[pkg] ?: 0) + (end - start) } ?: return null
+        foregroundSpans(ctx, packages, fromMillis) { pkg, start, end ->
+            clip(start, end) { a, b -> millis[pkg] = (millis[pkg] ?: 0) + (b - a) }
+        } ?: return null
         return millis.mapValues { (it.value / 60_000).toInt() }
+    }
+
+    private val WHOLE: Clip = { start, end, part -> if (end > start) part(start, end) }
+
+    /** Only the time someone was at the phone ([Presence]), for Focused time. */
+    private fun whilePresent(ctx: Context): Clip {
+        val windows = Store.presence(ctx)
+        val since = Store.presenceSince(ctx)
+        return { start, end, part -> Presence.clip(start, end, windows, since, part) }
     }
 
     /**
@@ -323,10 +338,11 @@ object Enforcer {
         val sites = focusSites(focus)
         if (sites.isEmpty()) return emptyMap()
         val out = mutableMapOf<String, Long>()
+        val clip = whilePresent(ctx)
         siteSpans(ctx, from) { browser, host, a, b ->
             val id = Sites.match(host, sites.keys)?.let { sites.getValue(it) } ?: return@siteSpans
             // A browser that is itself a member of the source already counts this time.
-            if (focus[browser] != id) out[id] = (out[id] ?: 0L) + (b - a)
+            if (focus[browser] != id) clip(a, b) { x, y -> out[id] = (out[id] ?: 0L) + (y - x) }
         }
         return out
     }
@@ -436,16 +452,20 @@ object Enforcer {
      * Unbroken stretches in focus apps and sites between `from` and `to`, in
      * whole minutes, with when each started and its source. Switching between
      * apps or sites of the same source, or leaving for under 2 minutes,
-     * doesn't break a stretch.
+     * doesn't break a stretch. Only time someone was at the phone counts
+     * ([Presence]): an app left open stops counting 3 minutes after the last
+     * tap, scroll, or keystroke.
      */
     private fun focusStretches(ctx: Context, focus: Map<String, String>, from: Long, to: Long): List<FocusStretch> {
         if (focus.isEmpty()) return emptyList()
         val spans = mutableListOf<Triple<String, Long, Long>>()
+        val clip = whilePresent(ctx)
+        fun add(source: String, start: Long, stop: Long) = clip(start, stop) { a, b -> spans.add(Triple(source, a, b)) }
         val apps = focus.keys.filterNot { it.startsWith(Sites.PREFIX) }.toSet()
-        foregroundSpans(ctx, apps, from, to) { pkg, start, stop -> spans.add(Triple(focus.getValue(pkg), start, stop)) } ?: return emptyList()
+        foregroundSpans(ctx, apps, from, to) { pkg, start, stop -> add(focus.getValue(pkg), start, stop) } ?: return emptyList()
         val sites = focusSites(focus)
         if (sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, start, stop ->
-            Sites.match(host, sites.keys)?.let { spans.add(Triple(sites.getValue(it), start, stop)) }
+            Sites.match(host, sites.keys)?.let { add(sites.getValue(it), start, stop) }
         }
         val out = mutableListOf<FocusStretch>()
         var source: String? = null

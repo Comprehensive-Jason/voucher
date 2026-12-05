@@ -23,8 +23,11 @@ import android.view.accessibility.AccessibilityNodeInfo
  *   that releasing the device waits for the Morning boundary (see [Guard]).
  *
  * The Enforcer decides what is blocked and calls [recheck] when that changes,
- * so an app already open when an Unlock runs out is closed then too. Safe
- * mode turns this service off with every other downloaded app, which is the
+ * so an app already open when an Unlock runs out is closed then too.
+ *
+ * It also notes every tap, scroll, and bit of typing, so Focused time stops
+ * counting when nobody is at the phone (see [Presence]). Safe mode turns
+ * this service off with every other downloaded app, which is the
  * way out if it ever misbehaves.
  */
 class VoucherAccessibilityService : AccessibilityService() {
@@ -41,9 +44,16 @@ class VoucherAccessibilityService : AccessibilityService() {
     private var lastGuardAt = 0L
     private var lastSettingsReadAt = 0L
 
+    /** The stretches someone was here, kept in memory and saved at most every 30 seconds. */
+    private var presence = emptyList<Presence.Window>()
+    private var savedPresenceTo = 0L
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
+        presence = Store.presence(this)
+        // From the first time on: time while this is off later counts only its first 3 minutes.
+        if (Store.presenceSince(this) == null) Store.setPresenceSince(this, System.currentTimeMillis())
         // What the browsers showed while this was off is unknown.
         endSites()
         checkFront()
@@ -52,6 +62,7 @@ class VoucherAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         instance = null
         main.removeCallbacksAndMessages(null)
+        Store.setPresence(this, presence)
         endSites()
         return super.onUnbind(intent)
     }
@@ -59,12 +70,25 @@ class VoucherAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
         val type = event.eventType
+        // Inputs only say someone is here; blocking and site time go on window and content changes, as before.
+        if (type in INPUTS) return noteInput()
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg in Store.blockedApps(this)) {
             blockApp(pkg)
             return
         }
         if (pkg in Sites.BROWSERS) browserChanged()
         if (pkg in Guard.PACKAGES && Store.guarded(this)) settingsChanged(type)
+    }
+
+    /** Someone touched or typed: they are here for at least the next 3 minutes. */
+    private fun noteInput() {
+        val before = presence
+        presence = Presence.add(presence, System.currentTimeMillis())
+        val last = presence.last()
+        if (presence.size != before.size || last.to - savedPresenceTo >= 30_000) {
+            Store.setPresence(this, presence)
+            savedPresenceTo = last.to
+        }
     }
 
     /** Looks at whatever is in front now, as if it had just opened. */
@@ -229,6 +253,16 @@ class VoucherAccessibilityService : AccessibilityService() {
     companion object {
         /** Parts of the view ids Chromium forks give their address bar. */
         private val ADDRESS_BAR_IDS = listOf("url_bar", "location_bar", "omnibox")
+
+        /**
+         * Events that only a person causes: a tap, a long press, a scroll, or
+         * typing. Window and content changes don't count, since apps make
+         * those by themselves (a timer ticking, a dialog opening).
+         */
+        private val INPUTS = setOf(
+            AccessibilityEvent.TYPE_VIEW_CLICKED, AccessibilityEvent.TYPE_VIEW_LONG_CLICKED,
+            AccessibilityEvent.TYPE_VIEW_SCROLLED, AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED,
+        )
 
         @Volatile private var instance: VoucherAccessibilityService? = null
 
