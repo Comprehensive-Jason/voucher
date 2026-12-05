@@ -528,6 +528,30 @@ fn report_stretches(connection: &crate::connection::Connection, status: &Value, 
     Some(())
 }
 
+/// How long the guard may go without hearing from the Ledger, while this
+/// app can reach it, before it counts as needing connecting again. It asks
+/// every few seconds.
+const GUARD_OUT_OF_TOUCH_SECS: i64 = 120;
+
+/// Whether the guard, which is running, needs connecting: it has no Ledger,
+/// or it hasn't heard from the Ledger for minutes while this app can. The
+/// second is what a new access code leaves when its administrator prompt
+/// was cancelled: the guard keeps the old code, which the Ledger refuses.
+fn guard_needs_connecting(app: &AppHandle, guard: &Value) -> bool {
+    if guard["connected"] != true {
+        return true;
+    }
+    let seen = guard["ledger_seen"].as_i64();
+    out_of_touch(seen, jiff::Timestamp::now().as_second())
+        && crate::connection::load(app).and_then(|c| ledger_request(&c, "GET", "/status", None)).is_some()
+}
+
+/// Whether a guard last hearing from the Ledger at `seen` (Unix seconds,
+/// None if never since it started) is out of touch at `now`.
+fn out_of_touch(seen: Option<i64>, now: i64) -> bool {
+    seen.is_none_or(|seen| now - seen > GUARD_OUT_OF_TOUCH_SECS)
+}
+
 pub fn device_id() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "windows".into())
 }
@@ -540,10 +564,11 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         // are Android's, so all three are always on here.
         "protection" => {
             let guard = guard_state();
+            let unconnected = guard.as_ref().is_some_and(|g| guard_needs_connecting(app, g));
             json!({
-                "blocking": guard.as_ref().is_some_and(|g| g["connected"] == true),
+                "blocking": guard.is_some() && !unconnected,
                 // Running, but only an administrator can connect it.
-                "unconnected": guard.as_ref().is_some_and(|g| g["connected"] != true),
+                "unconnected": unconnected,
                 "admin": true,
                 "usageAccess": true,
                 "battery": true,
@@ -553,10 +578,11 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         "usage" => usage(app),
         "apps" => running_programs(),
         "pendingRoute" => Value::Null,
-        // The guard runs but has no Ledger: connect it, through the administrator prompt.
+        // The guard runs but has no working Ledger connection: connect it,
+        // through the administrator prompt.
         "openSettings"
             if args["part"] == "blocking"
-                && guard_state().is_some_and(|g| g["connected"] != true) =>
+                && guard_state().is_some_and(|g| guard_needs_connecting(app, &g)) =>
         {
             let c = crate::connection::load(app).ok_or("Connect Voucher to your Ledger first.")?;
             connect_guard(app, &c.url, &c.key, c.code.as_deref())?;
@@ -682,4 +708,18 @@ fn running_programs() -> Value {
             .map(|n| json!({ "package": format!("win:{n}"), "label": n.trim_end_matches(".exe") }))
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::out_of_touch;
+
+    #[test]
+    fn a_guard_that_stopped_hearing_from_the_ledger_is_out_of_touch() {
+        assert!(!out_of_touch(Some(1_000), 1_005));
+        assert!(!out_of_touch(Some(1_000), 1_120));
+        assert!(out_of_touch(Some(1_000), 1_121));
+        // Never heard from it since starting.
+        assert!(out_of_touch(None, 1_000));
+    }
 }

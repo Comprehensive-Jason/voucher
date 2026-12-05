@@ -236,7 +236,7 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
 export function missingProtection(guard: Protection | null) {
   if (!guard) return null;
   if (!guard.blocking && onWindows && guard.unconnected) return { level: "off", part: "blocking" as const, title: "Protection off",
-    text: "The Voucher guard isn't connected to your Ledger yet, so nothing is closed or blocked.",
+    text: "The Voucher guard isn't connected to your Ledger, so blocking doesn't follow your Vouchers.",
     action: "Connect the guard" };
   if (!guard.blocking) return { level: "off", part: "blocking" as const, title: "Protection off",
     text: onWindows ? "The Voucher guard isn't running, so nothing is closed or blocked." : "Voucher's Accessibility switch is off, so nothing is paused.",
