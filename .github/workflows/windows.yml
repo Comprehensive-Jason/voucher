@@ -198,6 +198,16 @@ jobs:
           if (-not (Test-Path "$mine\EBWebView")) { throw 'the window''s WebView2 data is not in LocalAppData\Voucher' }
           if ((Get-Content "$mine\probe.txt") -ne 'from 0.1.0') { throw '0.1.0''s data was not moved into LocalAppData\Voucher' }
           if ((Get-Content "$mine\probe-local.txt") -ne 'from 0.1.0') { throw '0.1.0''s Local data was not moved into LocalAppData\Voucher' }
+
+          # Opening Voucher again shows the one in the tray instead of starting a second.
+          $hidden = (Get-Process -Id $before.Id).MainWindowHandle
+          Start-Process 'C:\Program Files\Voucher\Voucher.exe'
+          Start-Sleep 8
+          $running = @(Get-Process Voucher)
+          if ($running.Count -ne 1 -or $running[0].Id -ne $before.Id) { throw "opening Voucher again started another: $($running.Id -join ', ')" }
+          $shown = (Get-Process -Id $before.Id).MainWindowHandle
+          "Voucher's window handle in the tray: $hidden; after opening it again: $shown"
+          if ($shown -eq 0) { throw 'opening Voucher again did not show the one running' }
           if ((Test-Path $old) -or (Test-Path $oldLocal)) { throw '0.1.0''s folders are still there' }
 
           # A test release: this build, signed with a throwaway key and offered as 99.0.0.

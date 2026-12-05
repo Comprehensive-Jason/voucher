@@ -177,7 +177,17 @@ fn device_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 pub fn run() {
     #[cfg(windows)]
     desktop::move_old_data();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    // Opening Voucher while it runs (in the tray, say) shows that one instead
+    // of starting a second. Registered first, so a second one quits before
+    // it sets anything up. The sign-in start (`--tray`) stays in the tray.
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+        if !args.iter().any(|a| a == "--tray") {
+            desktop::show_main(app, None);
+        }
+    }));
+    builder
         .plugin(device_plugin())
         .setup(|app| {
             // The Android Enforcer reads the connection from the saved file, so a
