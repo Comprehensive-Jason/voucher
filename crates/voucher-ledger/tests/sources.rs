@@ -38,6 +38,14 @@ fn done(task: &str, moment: &str) -> Completion {
         task: task.into(),
         title: task.into(),
         at: at(moment),
+        minutes: 30,
+    }
+}
+
+fn planned(task: &str, moment: &str, minutes: u32) -> Completion {
+    Completion {
+        minutes,
+        ..done(task, moment)
     }
 }
 
@@ -55,7 +63,7 @@ fn change(ledger: &mut Ledger, source: &str, on: bool, every: u32, moment: &str)
 #[test]
 fn tasks_from_both_services_share_one_counter() {
     let mut ledger = fresh();
-    change(&mut ledger, "tasks", true, 2, "2026-10-07T07:00-07:00");
+    change(&mut ledger, "tasks", true, 60, "2026-10-07T07:00-07:00");
 
     ledger.record(
         &[done("todoist:a", "2026-10-07T08:00-07:00")],
@@ -70,10 +78,99 @@ fn tasks_from_both_services_share_one_counter() {
 }
 
 #[test]
+fn tasks_earn_by_planned_minutes_and_carry_the_rest_to_the_next() {
+    let mut ledger = fresh();
+    assert_eq!(
+        ledger.settings(at("2026-10-07T07:00-07:00")).sources["tasks"].every,
+        30
+    );
+
+    // 45 planned minutes: one Voucher, 15 carried over.
+    ledger.record(
+        &[planned("todoist:a", "2026-10-07T08:00-07:00", 45)],
+        at("2026-10-07T08:01-07:00"),
+    );
+    assert_eq!(ledger.bank(), 1);
+    // 15 more makes the next 30.
+    ledger.record(
+        &[planned("clickup:b", "2026-10-07T09:00-07:00", 15)],
+        at("2026-10-07T09:01-07:00"),
+    );
+    assert_eq!(ledger.bank(), 2);
+    // Nothing planned earns nothing, and done again the same Day it still
+    // counts only once, whatever it says the second time.
+    ledger.record(
+        &[planned("todoist:c", "2026-10-07T10:00-07:00", 0)],
+        at("2026-10-07T10:01-07:00"),
+    );
+    ledger.record(
+        &[planned("todoist:c", "2026-10-07T10:00-07:00", 120)],
+        at("2026-10-07T10:06-07:00"),
+    );
+    assert_eq!(ledger.bank(), 2);
+    // A heavy task pays for all of its planned time.
+    ledger.record(
+        &[planned("todoist:d", "2026-10-07T12:00-07:00", 90)],
+        at("2026-10-07T12:01-07:00"),
+    );
+    assert_eq!(ledger.bank(), 5);
+}
+
+#[test]
+fn would_earn_picks_out_the_completions_still_worth_looking_up() {
+    let mut ledger = fresh();
+    let now = at("2026-10-07T12:00-07:00");
+    let new = |l: &Ledger, task: &str, moment: &str| l.would_earn(task, at(moment), now);
+
+    assert!(new(&ledger, "todoist:a", "2026-10-07T08:00-07:00"));
+    ledger.record(&[planned("todoist:a", "2026-10-07T08:00-07:00", 30)], now);
+    assert!(!new(&ledger, "todoist:a", "2026-10-07T08:00-07:00"));
+    // The same recurring task done again the next Day is new again.
+    assert!(new(&ledger, "todoist:a", "2026-10-06T08:00-07:00"));
+    // Older than the earning window, or before the Ledger started.
+    assert!(!new(&ledger, "todoist:old", "2026-10-03T08:00-07:00"));
+    assert!(!new(&ledger, "todoist:early", "2026-09-30T23:00-07:00"));
+    // Not in a switched-on Tasks group.
+    assert!(!new(&ledger, "other:x", "2026-10-07T08:00-07:00"));
+    change(&mut ledger, "tasks", false, 30, "2026-10-07T11:00-07:00");
+    assert!(!new(&ledger, "todoist:b", "2026-10-07T08:00-07:00"));
+}
+
+#[test]
+fn a_ledger_saved_while_tasks_paid_per_task_converts_its_rate_to_minutes_once() {
+    let ledger = fresh();
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    saved.as_object_mut().unwrap().remove("task_minutes");
+    saved["settings"]["sources"]["tasks"]["every"] = serde_json::json!(2);
+    saved["settings"]["sources"]["obsidian"]["every"] = serde_json::json!(45);
+    saved["pending"] = serde_json::json!([[{ "Source": { "id": "tasks", "on": true, "every": 1 } }, "2026-10-08T13:00:00Z"]]);
+    saved["days"] = serde_json::json!({ "2026-10-07": { "earned": 3, "goal": 16, "progress": { "tasks": 1, "obsidian": 20 } } });
+
+    let key = || SigningKey::from_bytes(&[7; 32]);
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    let now = at("2026-10-07T10:00-07:00");
+
+    // One per 2 tasks becomes one per 60 planned minutes; other sources keep theirs.
+    assert_eq!(ledger.settings(now).sources["tasks"].every, 60);
+    assert_eq!(ledger.settings(now).sources["obsidian"].every, 45);
+    assert!(matches!(
+        &ledger.pending(now)[0].0,
+        Change::Source { id, every: 30, .. } if id == "tasks"
+    ));
+    // The task already counted today is worth 30 minutes toward the next.
+    ledger.record(&[planned("todoist:a", "2026-10-07T09:00-07:00", 30)], now);
+    assert_eq!(ledger.bank(), 1);
+
+    // Saved again and reloaded, it isn't converted a second time.
+    let mut again = Ledger::load(&ledger.save(), key()).unwrap();
+    assert_eq!(again.settings(now).sources["tasks"].every, 60);
+}
+
+#[test]
 fn a_switched_off_source_earns_nothing_and_never_back_pays() {
     let mut ledger = fresh();
     assert_eq!(
-        change(&mut ledger, "tasks", false, 1, "2026-10-07T07:00-07:00"),
+        change(&mut ledger, "tasks", false, 30, "2026-10-07T07:00-07:00"),
         Effect::Now
     );
 
@@ -81,7 +178,7 @@ fn a_switched_off_source_earns_nothing_and_never_back_pays() {
         &[done("clickup:a", "2026-10-07T08:00-07:00")],
         at("2026-10-07T08:01-07:00"),
     );
-    let effect = change(&mut ledger, "tasks", true, 1, "2026-10-07T09:00-07:00");
+    let effect = change(&mut ledger, "tasks", true, 30, "2026-10-07T09:00-07:00");
     ledger.record(
         &[done("clickup:a", "2026-10-07T08:00-07:00")],
         at("2026-10-08T06:30-07:00"),

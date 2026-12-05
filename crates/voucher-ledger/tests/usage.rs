@@ -161,6 +161,7 @@ fn the_history_has_each_days_goal_hours_and_first_tear() {
             task: "todoist:a".into(),
             title: "A".into(),
             at: at("2026-10-02T09:10-07:00"),
+            minutes: 30,
         }],
         at("2026-10-02T09:10-07:00"),
     );
@@ -169,6 +170,7 @@ fn the_history_has_each_days_goal_hours_and_first_tear() {
             task: "todoist:b".into(),
             title: "B".into(),
             at: at("2026-10-02T09:40-07:00"),
+            minutes: 30,
         }],
         at("2026-10-02T09:40-07:00"),
     );

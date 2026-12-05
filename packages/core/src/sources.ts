@@ -81,20 +81,27 @@ export function needsToken(problem: string | undefined): boolean {
   return problem === "sign-in expired" || problem === "not connected";
 }
 
-/** How far each kind of source's rate can go: tasks, minutes, or steps per Voucher. */
+/** How far each kind of source's rate can go: minutes or steps per Voucher. */
 export const RATE_RANGE: Record<SourceKind, { min: number; max: number; step: number }> = {
-  tasks: { min: 1, max: 5, step: 1 },
+  tasks: { min: 10, max: 120, step: 5 },
   workout: { min: 5, max: 30, step: 5 },
   focus: { min: 10, max: 120, step: 5 },
   steps: { min: 500, max: 10000, step: 500 },
 };
 
-/** "1 per 30 min", "1 per task", "1 per 2,000 steps". */
+/** What a kind of source counts toward a Voucher, short: finished tasks
+ *  count the minutes planned for them (their Todoist duration or ClickUp
+ *  time estimate), not the time they took. */
+export function unitOf(kind: SourceKind): string {
+  if (kind === "tasks") return "planned min";
+  if (kind === "workout") return "zone min";
+  if (kind === "steps") return "steps";
+  return "min";
+}
+
+/** "1 per 30 min", "1 per 30 planned min", "1 per 2,000 steps". */
 export function rateText(kind: SourceKind, every: number): string {
-  if (kind === "tasks") return every === 1 ? "1 per task" : `1 per ${every} tasks`;
-  if (kind === "steps") return `1 per ${every.toLocaleString("en-US")} steps`;
-  if (kind === "workout") return `1 per ${every} zone min`;
-  return `1 per ${every} min`;
+  return `1 per ${every.toLocaleString("en-US")} ${unitOf(kind)}`;
 }
 
 /** A source member that is a site rather than an app: `site:readwise.io`

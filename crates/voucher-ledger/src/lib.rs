@@ -245,8 +245,10 @@ pub struct Source {
     pub name: String,
     pub kind: SourceKind,
     pub on: bool,
-    /// One Voucher per this many tasks (Tasks) or minutes (Workout, Focus):
-    /// the Earning rate. Bigger is slower, so stricter.
+    /// One Voucher per this many minutes: planned minutes of finished tasks
+    /// (Tasks), zone minutes (Workout), or minutes on screen (Focus); or per
+    /// this many steps (Steps). The Earning rate. Bigger is slower, so
+    /// stricter.
     pub every: u32,
     /// The group's members. Focus: the Android packages, `win:` programs,
     /// and `site:` sites (`site:readwise.io`: a bare lowercase domain, which
@@ -273,7 +275,9 @@ pub struct Source {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
-    /// Finished tasks, polled from an API by the Ledger.
+    /// Finished tasks, polled from an API by the Ledger. Each scores the
+    /// minutes planned for it (its Todoist duration or ClickUp time
+    /// estimate), so a heavy task outearns a quick one.
     Tasks,
     /// Heart-rate zone minutes, reported by the phone from Health Connect.
     Workout,
@@ -302,7 +306,12 @@ pub fn default_sources() -> BTreeMap<String, Source> {
     BTreeMap::from([
         (
             "tasks".into(),
-            source("Tasks", SourceKind::Tasks, 1, &["todoist", "clickup"]),
+            source(
+                "Tasks",
+                SourceKind::Tasks,
+                TASK_MINUTES,
+                &["todoist", "clickup"],
+            ),
         ),
         (
             "workout".into(),
@@ -429,6 +438,48 @@ fn upgrade_sources(sources: &mut BTreeMap<String, Source>) {
 
 pub const DEFAULT_DAILY_GOAL: u32 = 16;
 
+/// What one task was worth before Tasks scored planned minutes (2026-12-05),
+/// and the planned minutes a Voucher takes on a new Ledger: half an hour, as
+/// for the Focus sources.
+pub const TASK_MINUTES: u32 = 30;
+
+/// Brings a Ledger saved while Tasks paid per task up to planned minutes:
+/// "one Voucher per N tasks" becomes "per N × 30 minutes", for its sources,
+/// any waiting rate change, and any part-way progress. Run once, on load.
+fn upgrade_tasks_to_minutes(state: &mut State) {
+    if state.task_minutes {
+        return;
+    }
+    let tasks: Vec<String> = state
+        .settings
+        .sources
+        .iter()
+        .filter(|(_, s)| s.kind == SourceKind::Tasks)
+        .map(|(id, _)| id.clone())
+        .collect();
+    let scale = |n: &mut u32| *n = n.saturating_mul(TASK_MINUTES);
+    for id in &tasks {
+        if let Some(source) = state.settings.sources.get_mut(id) {
+            scale(&mut source.every);
+        }
+        for score in state.days.values_mut() {
+            if let Some(progress) = score.progress.get_mut(id) {
+                scale(progress);
+            }
+        }
+    }
+    for (change, _) in &mut state.pending {
+        match change {
+            Change::Source { id, every, .. } if tasks.contains(id) => scale(every),
+            Change::AddSource { source, .. } if source.kind == SourceKind::Tasks => {
+                scale(&mut source.every)
+            }
+            _ => {}
+        }
+    }
+    state.task_minutes = true;
+}
+
 fn default_daily_goal() -> u32 {
     DEFAULT_DAILY_GOAL
 }
@@ -441,6 +492,10 @@ pub struct Completion {
     /// The task's name, for the log.
     pub title: String,
     pub at: Timestamp,
+    /// The minutes planned for it, as it stood when it was done: its Todoist
+    /// duration or ClickUp time estimate. 0 when it had none, so it earns
+    /// nothing (it still marks its time block done).
+    pub minutes: u32,
 }
 
 /// What happened to a batch of earned Vouchers.
@@ -937,6 +992,12 @@ struct State {
     /// The last goal id given out, so none is ever reused.
     #[serde(default)]
     goal_ids: u32,
+    /// Whether the Tasks rate is in planned minutes (since 2026-12-05) rather
+    /// than tasks. False in an older state.json, which `load` converts once.
+    /// An older Ledger reading a newer file ignores it and reads the minutes
+    /// as tasks, which only makes Tasks slower to pay.
+    #[serde(default)]
+    task_minutes: bool,
     // `external_goals`, Samsung Health's goals as a phone reported them, was
     // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
     // it loads without it (serde skips unknown fields), and the next save
@@ -978,6 +1039,7 @@ impl Ledger {
                 experiments: Vec::new(),
                 goals: Vec::new(),
                 goal_ids: 0,
+                task_minutes: true,
             },
         }
     }
@@ -1000,6 +1062,7 @@ impl Ledger {
                 }
             }
         }
+        upgrade_tasks_to_minutes(&mut state);
         Ok(Ledger { key, state })
     }
 
@@ -1050,11 +1113,29 @@ impl Ledger {
         }
     }
 
-    /// Counts finished tasks toward their sources, but each task counts at
-    /// most once per Day. Re-polling, or ticking a task off, on, and off
-    /// again, counts nothing extra; a recurring habit done again tomorrow
-    /// counts again. A source pays one Voucher per `every` tasks; a switched
-    /// off source counts nothing, and its tasks never count later.
+    /// Whether `record` could still pay for a task done at `at`: it falls in
+    /// the earning window, belongs to a switched-on source, and hasn't
+    /// counted on its Day yet. Lets a poll look up the planned minutes of
+    /// those completions only, each once.
+    pub fn would_earn(&self, task: &str, at: Timestamp, now: Timestamp) -> bool {
+        let settings = &self.state.settings;
+        let day = day_of(settings, at);
+        let oldest = days_before(day_of(settings, now), EARNING_WINDOW_DAYS);
+        let on = group_of(settings, task)
+            .and_then(|id| settings.sources.get(id))
+            .is_some_and(|s| s.on);
+        on && day >= oldest
+            && at >= self.state.started_at
+            && !self.state.earned.contains(&(task.to_string(), day))
+    }
+
+    /// Counts finished tasks' planned minutes toward their sources, but each
+    /// task counts at most once per Day. Re-polling, or ticking a task off,
+    /// on, and off again, counts nothing extra; a recurring habit done again
+    /// tomorrow counts again. A source pays one Voucher per `every` planned
+    /// minutes, carrying the rest toward the next; a task with none planned
+    /// earns nothing. A switched off source counts nothing, and its tasks
+    /// never count later.
     ///
     /// Only today and the two Days before count. Older Completions are
     /// ignored and forgotten, which keeps the memory of what has counted from
@@ -1080,7 +1161,7 @@ impl Ledger {
             if !counts || !self.state.earned.insert((completion.task.clone(), day)) {
                 continue;
             }
-            let paid = self.count(&source, day, 1, completion.at, now, |_| {
+            let paid = self.count(&source, day, completion.minutes, completion.at, now, |_| {
                 (completion.task.clone(), completion.title.clone())
             });
             credited.kept += paid.kept;
@@ -2278,7 +2359,7 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
         Change::Source { id, on: false, .. } => format!("{} off", source(id)),
         Change::Source { id, every, .. } => {
             let unit = match settings.sources.get(id).map(|s| s.kind) {
-                Some(SourceKind::Tasks) => "tasks",
+                Some(SourceKind::Tasks) => "planned min",
                 Some(SourceKind::Steps) => "steps",
                 _ => "min",
             };

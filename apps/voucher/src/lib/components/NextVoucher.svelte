@@ -1,8 +1,7 @@
 <script lang="ts">
   // "Toward the next Voucher": each switched-on source's progress, one row
-  // per source group, closest to its next Voucher first. At one Voucher per
-  // task there is nothing to fill, since each task earns at once, so Tasks
-  // shows a tally of today's task Vouchers instead and stays pinned on top.
+  // per source group, closest to its next Voucher first, with Tasks pinned on
+  // top. Tasks fill by the minutes planned for each finished task.
   //
   // Rows slide to their new places as progress changes; a row moving up is
   // raised onto a card until it lands, so you can see which one moved. When a
@@ -12,7 +11,7 @@
   // the bar empties to what's left over and the row slides to its new place.
   import { onDestroy, tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
-  import { styleOf } from "$core/sources";
+  import { styleOf, unitOf } from "$core/sources";
   import { WIN_HOLD_MS, wins } from "../celebrate.svelte";
   import { MOTION, easeOut } from "$core/motion";
   import Marker from "$core/components/Marker.svelte";
@@ -23,25 +22,20 @@
   /** `bank` tells a kept Voucher from one a full Bank lost. */
   let { sources, bank = 0 }: { sources: SourceProgress[]; bank?: number } = $props();
 
-  type Row = { key: string; name: string; color: string; detail: string; full: string; fraction: number; earned: number; tally?: number };
+  type Row = { key: string; name: string; color: string; detail: string; full: string; fraction: number; earned: number };
   const rows = $derived.by(() => {
     const on = sources.filter((s) => s.on);
+    const n = (v: number) => v.toLocaleString("en-US");
+    const row = (key: string, s: SourceProgress): Row => ({ key, ...styleOf(key), detail: `${n(s.progress)} / ${n(s.every)} ${unitOf(s.kind)}`,
+      full: `${n(s.every)} / ${n(s.every)} ${unitOf(s.kind)}`, fraction: s.progress / s.every, earned: s.earned });
+    // Normally one Tasks group; any others add to its row.
     const tasks = on.filter((s) => s.kind === "tasks");
     const out: Row[] = [];
     if (tasks.length) {
-      const earned = tasks.reduce((n, s) => n + s.earned, 0);
-      const every = Math.max(...tasks.map((s) => s.every));
-      const fraction = every === 1 ? 0 : Math.max(...tasks.map((s) => s.progress / s.every));
-      const rate = every === 1 ? "+1 each" : `1 per ${every}`;
-      out.push({ key: "tasks", ...styleOf("tasks"), detail: `${rate} · ${earned} today`, full: `${rate} · ${earned} today`, fraction, earned,
-        tally: every === 1 ? earned : undefined });
+      const closest = tasks.reduce((a, b) => (b.progress / b.every > a.progress / a.every ? b : a));
+      out.push({ ...row("tasks", closest), earned: tasks.reduce((sum, s) => sum + s.earned, 0) });
     }
-    for (const s of on.filter((s) => s.kind !== "tasks")) {
-      const unit = s.kind === "workout" ? "zone min" : s.kind === "steps" ? "steps" : "min";
-      const n = (v: number) => v.toLocaleString("en-US");
-      out.push({ key: s.id, ...styleOf(s.id), detail: `${n(s.progress)} / ${n(s.every)} ${unit}`, full: `${n(s.every)} / ${n(s.every)} ${unit}`,
-        fraction: s.progress / s.every, earned: s.earned });
-    }
+    for (const s of on.filter((s) => s.kind !== "tasks")) out.push(row(s.id, s));
     return out;
   });
   const byKey = $derived(Object.fromEntries(rows.map((r) => [r.key, r])));
@@ -86,8 +80,8 @@
     const keys = Object.keys(gained);
     await tick();
     reveal(keys);
-    // Let a bar finish filling before anything plays (a tally has no fill).
-    await wait(keys.some((k) => k !== "tasks") ? MOTION.move + 140 : MOTION.base);
+    // Let a bar finish filling before anything plays.
+    await wait(MOTION.move + 140);
     // The words, the Bank's count, and its green all start together and last
     // as long as each other.
     for (const k of keys) won[k] = true;
@@ -161,15 +155,9 @@
         <div class="src" class:lift={lifted[key]} class:won={won[key]} data-key={key} style="--c: {s.color}" animate:flip={{ duration: MOVE_MS, easing: easeOut }}>
           <span class="mk"><Marker kind="source" color={s.color} /><span class="ring"></span></span>
           <span class="name">{s.name}</span>
-          <span class="mono detail"><span class="cnt">{held && s.tally === undefined ? s.full : s.detail}</span><span class="plus" class:lostit={lost[key]}>{lost[key] ? "Bank full" : "+1 Voucher"}</span></span>
+          <span class="mono detail"><span class="cnt">{held ? s.full : s.detail}</span><span class="plus" class:lostit={lost[key]}>{lost[key] ? "Bank full" : "+1 Voucher"}</span></span>
           <span></span>
-          {#if s.tally !== undefined}
-            <div class="tally wide" aria-label="{s.tally} today">
-              {#each { length: s.tally } as _}<i style="background: {s.color}"></i>{/each}
-            </div>
-          {:else}
-            <div class="bar wide"><ProgressFill value={held ? 1 : s.fraction} laps={held ? frozen[key] : s.earned} color={s.color} /></div>
-          {/if}
+          <div class="bar wide"><ProgressFill value={held ? 1 : s.fraction} laps={held ? frozen[key] : s.earned} color={s.color} /></div>
         </div>
       {/each}
     </div>
@@ -199,16 +187,10 @@
   .ring { position: absolute; width: 12px; height: 12px; border-radius: 4px; border: 2px solid var(--c); opacity: 0; pointer-events: none; }
   .won .ring { animation: ring var(--t-emphasis) ease-out; }
   @keyframes ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(3.2); opacity: 0; } }
-  .won .mk :global(.marker), .won .bar :global(i), .won .tally i:last-child { animation: flash var(--t-emphasis) ease; }
+  .won .mk :global(.marker), .won .bar :global(i) { animation: flash var(--t-emphasis) ease; }
   @keyframes flash { 25% { filter: brightness(1.9) drop-shadow(0 0 6px var(--c)); } }
   .wide { grid-column: 2 / 4; }
   /* Visible, so the flash's glow isn't cut off at the track. */
   .bar { height: 6px; border-radius: 3px; background: var(--line); position: relative; overflow: visible; }
   .bar :global(i) { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
-  /* One segment per task Voucher, on the same 6 px track as the bars. Each
-     is 18 px until the track fills, then they narrow to fit, down to 3 px
-     (about 45 on a phone); past that the rest are clipped. */
-  .tally { height: 6px; border-radius: 3px; background: var(--line); display: flex; gap: 3px; overflow: hidden; }
-  .tally i { flex: 0 1 18px; min-width: 3px; border-radius: 3px; transform-origin: left; animation: grow var(--t-move) var(--ease-out) both; }
-  @keyframes grow { from { transform: scaleX(0); } }
 </style>

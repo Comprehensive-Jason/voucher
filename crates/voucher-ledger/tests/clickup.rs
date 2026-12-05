@@ -19,12 +19,21 @@ fn only_done_tasks_assigned_to_me_become_completions() {
                 task: "clickup:86b1done".into(),
                 title: "Draft the budget".into(),
                 at: at("2026-10-07T04:00:00Z"),
+                minutes: 90,
             },
             Completion {
                 task: "clickup:86b4both".into(),
                 title: "Return the library books".into(),
                 at: at("2026-10-07T06:00:00Z"),
+                minutes: 0,
             },
         ]
     );
+}
+
+#[test]
+fn a_time_estimate_sent_as_a_string_still_scores() {
+    let page = r#"{"tasks": [{"id": "s", "name": "S", "date_done": "1791345600000",
+        "time_estimate": "1800000", "assignees": [{"id": 111}]}]}"#;
+    assert_eq!(clickup::completions(page, ME).unwrap()[0].minutes, 30);
 }

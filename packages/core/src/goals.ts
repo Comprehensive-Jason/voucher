@@ -12,8 +12,8 @@
 // Every measure is one GET /history carries for each Day; a goal can't
 // count anything else:
 //   vouchers            Vouchers earned (`earned`)
-//   source:<id>         one source's Vouchers (`by_source`); for Tasks, a
-//                       finished task is a Voucher at a rate of 1
+//   source:<id>         one source's Vouchers (`by_source`); for Tasks, one
+//                       per 30 planned minutes of finished tasks by default
 //   source_days:<id>    Days the source earned at all, weekly only
 //   focus               focus minutes, every focus stretch added up (`stretches`)
 //   longest             the longest focus stretch, in minutes
