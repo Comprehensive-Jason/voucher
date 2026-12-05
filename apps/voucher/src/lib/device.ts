@@ -225,7 +225,7 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
     ];
   }
   return [
-    { part: "blocking", name: "App and site blocking", what: "Pauses your Distractions, and counts time on sites in Brave and Chrome. Turned on under Accessibility" },
+    { part: "blocking", name: "App and site blocking", what: "Pauses your Distractions, counts time on sites in Brave and Chrome, and stops Focused time when you put the phone down. Turned on under Accessibility" },
     { part: "admin", name: "Uninstall protection", what: "Stops Voucher being uninstalled until you release this device" },
     { part: "usageAccess", name: "Usage access", what: "Counts focused time in your apps" },
     { part: "battery", name: "Keep running", what: "Stops Android pausing Voucher to save battery" },

@@ -34,7 +34,7 @@ The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are in
 
 ## Installing on Android
 
-Voucher needs Android 13 or later and a Ledger reachable over Tailscale. It blocks through its Accessibility service, as Freedom does, and guards its own settings pages so it can't be switched off in a few taps ([ADR 0012](docs/adr/0012-android-blocks-through-accessibility-and-guards-its-own-settings.md)).
+Voucher needs Android 13 or later and a Ledger reachable over Tailscale. It blocks through its Accessibility service, as Freedom does, and guards its own settings pages so it can't be switched off in a few taps ([ADR 0012](docs/adr/0012-android-blocks-through-accessibility-and-guards-its-own-settings.md)). The same service notices taps, scrolls, and typing (never what), so a focus app left open stops earning 3 minutes after you put the phone down ([ADR 0018](docs/adr/0018-android-focused-time-stops-when-nobody-is-there.md)).
 
 1. Install `voucher-phone-<version>.apk` from the [releases](https://github.com/Comprehensive-Jason/voucher/releases) and open Voucher. Setup starts by itself. To get updates too, add this repository to [Obtainium](https://obtainium.imranr.dev/) with the APK filter `voucher-phone`.
 2. **Connect to your Ledger.** Enter its address (`http://<tailscale-ip>:8787`) and access code. Voucher fetches the Ledger's public key; check that its first characters match the start of the Ledger's `public.key`.
