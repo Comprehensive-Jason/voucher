@@ -37,9 +37,11 @@
 
 <div class="card {mode}">
   {#if mode === "running"}
+    <!-- Too long for one line beside the label on a phone, so how many were
+         torn sits up here and when it locks sits beside the timer. -->
     <div class="row"><span class="cap" style="color: var(--spend)">Unlocked</span>
-      <span class="mono small">{data.unlockVouchers ? `${data.unlockVouchers} ${data.unlockVouchers === 1 ? "Voucher" : "Vouchers"} torn · ` : ""}locks {data.unlockEndsAt ? hm(data.unlockEndsAt) : ""}</span></div>
-    <div class="mono timer">{mmss}</div>
+      <span class="mono small">{data.unlockVouchers ? `${data.unlockVouchers} ${data.unlockVouchers === 1 ? "Voucher" : "Vouchers"} torn` : ""}</span></div>
+    <div class="row timed"><span class="mono timer">{mmss}</span><span class="mono small">{data.unlockEndsAt ? `locks ${hm(data.unlockEndsAt)}` : ""}</span></div>
     <div class="bar"><i style="width: {runFraction * 100}%; background: var(--spend)"></i></div>
   {:else if mode === "curfew"}
     <div class="row"><span class="cap" style="color: var(--night-ink)">Curfew</span><span class="mono small">{data.curfewStart} to {data.curfewEnd}</span></div>
@@ -72,8 +74,11 @@
   .card.running { background: var(--spend-bg); border-color: var(--spend-line); }
   .card.curfew { background: var(--night-bg); border-color: var(--night-voucher); }
   .card.full { background: var(--goal-bg); border-color: var(--goal-line); }
-  .row { display: flex; justify-content: space-between; align-items: center; }
-  .small { font-size: 12px; color: var(--muted); }
+  .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .row.timed { align-items: baseline; }
+  .row > .cap { flex: none; }
+  /* Never wraps into the label: at worst it ends in an ellipsis. */
+  .small { font-size: 12px; color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .timer { font-size: 38px; font-weight: 700; line-height: 1; }
   .line { font-size: 15px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .line.big { font-size: 20px; font-weight: 700; }
