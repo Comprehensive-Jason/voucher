@@ -3,7 +3,7 @@
 //! a standard account gets updates too. That is also why it trusts nothing
 //! but the installer's signature (`voucher_guard::update`).
 //!
-//! It looks for a newer release when it starts and every six hours, and
+//! It looks for a newer release when it starts and every hour, and
 //! `GET /state` reports what it found; the app's tray pop-up offers it, and
 //! `POST /update` installs it. The installer is downloaded into the install
 //! folder, which only administrators can change, checked, and then run in
@@ -29,7 +29,7 @@ use voucher_guard::update::{self, Offer};
 
 use crate::{State, data_dir, windows};
 
-const EVERY: Duration = Duration::from_secs(6 * 3600);
+const EVERY: Duration = Duration::from_secs(3600);
 /// After a failed check, such as at boot before the network is up.
 const RETRY: Duration = Duration::from_secs(5 * 60);
 /// Sessions the app was closed in for an update, for the next guard.
