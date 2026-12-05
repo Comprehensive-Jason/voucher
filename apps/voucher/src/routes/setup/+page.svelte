@@ -166,7 +166,7 @@
   {:else if step === 3}
     <div class="intro">
       <h1>Let Voucher do its job</h1>
-      <p>{onWindows ? "Two parts keep Voucher working on this PC." : "Four permissions are needed. The fifth is only for workouts."}</p>
+      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. The fifth is only for workouts."}</p>
     </div>
     <div class="list">
       {#each protectionParts() as p (p.part)}

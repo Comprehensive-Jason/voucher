@@ -1,5 +1,7 @@
 # The Windows Enforcer is a SYSTEM service; the app only shows and measures
 
+Amended by [ADR 0017](0017-windows-measures-focused-time-itself.md): Focused time on Windows is now measured by the app itself, not read from ActivityWatch.
+
 On Windows, blocking is done by voucher-guard, a Rust service running as SYSTEM: it closes blocked programs and writes the site blocklist as browser policy (Chromium's URLBlocklist for Chrome, Brave, and Edge; WebsiteFilter for Firefox). The Voucher app, running in the user's session, only shows things (the tray pop-up and the "paused" window) and measures Focused time, which it reads from ActivityWatch rather than tracking windows itself.
 
 ## Considered Options

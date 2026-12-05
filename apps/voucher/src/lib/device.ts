@@ -214,7 +214,7 @@ export async function installUpdate(): Promise<void> {
   if (inTauri) await device("installUpdate");
 }
 
-/** Running on Windows, where the guard service and ActivityWatch replace Android's protection parts. */
+/** Running on Windows, where the guard service replaces Android's protection parts. */
 export const onWindows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
 
 /** What each protection part is called and does on this platform. */
@@ -222,7 +222,6 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
   if (onWindows) {
     return [
       { part: "blocking", name: "Voucher guard", what: "A Windows service that closes paused programs and blocks sites. Installed with Voucher." },
-      { part: "usageAccess", name: "ActivityWatch", what: "Counts focused time in your apps. Voucher reads it on this PC." },
     ];
   }
   return [
@@ -247,8 +246,7 @@ export function missingProtection(guard: Protection | null) {
   if (!guard.battery) return { level: "partial", part: "battery" as const, title: "Protection partly on",
     text: "Android may pause Voucher to save battery, and blocking stops while it does.", action: "Keep Voucher running" };
   if (!guard.usageAccess) return { level: "partial", part: "usageAccess" as const, title: "Protection partly on",
-    text: onWindows ? "ActivityWatch isn't running, so Focused time on this PC can't be counted." : "Usage access is off, so Focused time and Distraction minutes can't be measured.",
-    action: onWindows ? "Get ActivityWatch" : "Turn usage access on" };
+    text: "Usage access is off, so Focused time and Distraction minutes can't be measured.", action: "Turn usage access on" };
   return null;
 }
 

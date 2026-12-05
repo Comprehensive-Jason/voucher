@@ -293,7 +293,7 @@ export interface DeviceUsage {
   attempts: { label: string; count: number }[];
 }
 
-/** A device's protection parts (ADR 0012). On Windows, blocking is the guard service and usage access is ActivityWatch; the other two are always on. */
+/** A device's protection parts (ADR 0012). On Windows, blocking is the guard service; Voucher measures usage itself, so the other three are always on. */
 export interface Protection {
   /** Blocking: the Accessibility service that pauses apps and sites and guards Voucher's settings. */
   blocking: boolean;

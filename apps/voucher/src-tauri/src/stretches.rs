@@ -4,6 +4,8 @@
 //! end a stretch, and only whole minutes from 1 up count. Plain code, so it
 //! is tested anywhere.
 
+use crate::sites::{Span, matches};
+
 /// A gap shorter than this (milliseconds) doesn't end a stretch.
 const JOIN_UNDER_MS: i64 = 120_000;
 
@@ -40,6 +42,25 @@ pub fn join(mut spans: Vec<(String, i64, i64)>) -> Vec<Found> {
         .collect()
 }
 
+/// The time in each focus source, as (source id, start, end) in Unix
+/// milliseconds, from the spans measured on this PC. A program goes to the
+/// first source listing it in `programs` (file name, source id); a host goes
+/// to the source holding its longest matching domain in `domains`.
+pub fn focus_spans(spans: &[Span], programs: &[(String, String)], domains: &[(String, String)]) -> Vec<(String, i64, i64)> {
+    let mut out = Vec::new();
+    for span in spans {
+        let (from, to) = (span.from * 1000, span.to * 1000);
+        if let Some((_, id)) = programs.iter().find(|(p, _)| *p == span.program) {
+            out.push((id.clone(), from, to));
+        }
+        let Some(host) = &span.host else { continue };
+        if let Some((_, id)) = domains.iter().filter(|(d, _)| matches(host, d)).max_by_key(|(d, _)| d.len()) {
+            out.push((id.clone(), from, to));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,5 +92,45 @@ mod tests {
         // A program and one of the same source's sites in front together.
         let found = join(vec![span("reading", 10, 40), span("reading", 0, 25), (String::from("anki"), 100 * MIN, 100 * MIN + 50_000)]);
         assert_eq!(found, vec![Found { source: "reading".into(), start: 0, minutes: 40 }]);
+    }
+
+    fn measured(program: &str, host: Option<&str>, from: i64, to: i64) -> Span {
+        Span { program: program.into(), host: host.map(String::from), from: from * 60, to: to * 60 }
+    }
+
+    fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
+        list.iter().map(|(a, b)| (a.to_string(), b.to_string())).collect()
+    }
+
+    #[test]
+    fn programs_and_sites_go_to_their_sources() {
+        let spans = [
+            measured("obsidian.exe", None, 0, 10),
+            measured("brave.exe", Some("read.readwise.io"), 10, 20),
+            measured("brave.exe", Some("readwise.io"), 20, 25),
+            measured("steam.exe", None, 25, 30),
+            measured("brave.exe", None, 30, 35),
+        ];
+        let programs = pairs(&[("obsidian.exe", "notes")]);
+        let domains = pairs(&[("readwise.io", "review"), ("read.readwise.io", "reading")]);
+        let got: Vec<(String, i64, i64)> = focus_spans(&spans, &programs, &domains);
+        let want = [("notes", 0, 10), ("reading", 10, 20), ("review", 20, 25)];
+        assert_eq!(got, want.map(|(s, a, b)| (s.to_string(), a * MIN, b * MIN)).to_vec());
+    }
+
+    #[test]
+    fn a_browser_in_a_source_and_its_own_site_make_one_stretch() {
+        let spans = [measured("brave.exe", Some("readwise.io"), 0, 10), measured("brave.exe", Some("github.com"), 10, 20)];
+        let both = pairs(&[("brave.exe", "reading")]);
+        let found = join(focus_spans(&spans, &both, &pairs(&[("readwise.io", "reading")])));
+        assert_eq!(found, vec![Found { source: "reading".into(), start: 0, minutes: 20 }]);
+    }
+
+    #[test]
+    fn a_browser_in_one_source_and_its_site_in_another_both_earn() {
+        // As on the phone, for now: the same minutes count for both sources.
+        let spans = [measured("brave.exe", Some("readwise.io"), 0, 10)];
+        let got = focus_spans(&spans, &pairs(&[("brave.exe", "browsing")]), &pairs(&[("readwise.io", "reading")]));
+        assert_eq!(got, vec![("browsing".to_string(), 0, 10 * MIN), ("reading".to_string(), 0, 10 * MIN)]);
     }
 }

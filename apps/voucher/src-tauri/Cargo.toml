@@ -31,8 +31,9 @@ sysinfo = { version = "0.39.6", default-features = false, features = ["system"] 
 
 [target.'cfg(windows)'.dependencies]
 # The window in front (blocked-site detection), Ctrl+W for "Close this tab",
-# and time on websites: the browser's program, idle time, and its address bar
-# read through UI Automation (COM).
+# and time in programs and on websites: the program in front, idle time,
+# whether the session is locked, and a browser's address bar read through
+# UI Automation (COM).
 windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_UI_WindowsAndMessaging",
@@ -43,6 +44,7 @@ windows = { version = "0.62.2", features = [
     "Win32_System_Variant",
     "Win32_System_Threading",
     "Win32_System_SystemInformation",
+    "Win32_System_RemoteDesktop",
     # Connecting the guard through the administrator prompt.
     "Win32_UI_Shell",
     "Win32_System_Registry",

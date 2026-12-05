@@ -1,17 +1,31 @@
-//! Time on websites, read on Windows without a browser extension. Every few
-//! seconds, while a browser is the window in front and the user is present,
-//! the host in its address bar gets those seconds. Only hosts are kept, never
+//! Time in programs and on websites, measured on Windows by Voucher itself.
+//! Every few seconds, while the user is present, the program in front gets
+//! those seconds; when it is a browser, the host in its address bar gets
+//! them too. Only file names and hosts are kept, never window titles or
 //! whole addresses, and only for the current Day; they are saved to a small
 //! file so a restart keeps them.
 //!
-//! Sources count it through their `site:<domain>` members, and blocked sites
-//! show up among the Distraction minutes. Reading the address bar is Windows
-//! only; the rest is plain code, tested anywhere.
+//! Present means not locked, no screen saver, and input within the last 3
+//! minutes. As in ActivityWatch, time after the last input before going
+//! away doesn't count, so samples wait until the next input shows the user
+//! was there.
+//!
+//! Sources count it through their `win:` and `site:` members, and blocked
+//! programs and sites show up among the Distraction minutes. Reading the
+//! screen is Windows only; the rest is plain code, tested anywhere.
 
 // Only the Windows sampler fills the tally; elsewhere it stays empty.
 #![cfg_attr(not(windows), allow(dead_code))]
 
-use std::{collections::BTreeMap, fs, path::Path, path::PathBuf, sync::Mutex};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+    sync::{
+        Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+};
 
 use jiff::{
     Timestamp,
@@ -21,69 +35,145 @@ use jiff::{
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+/// No keyboard or mouse input for this long (milliseconds) means away:
+/// ActivityWatch's default.
+pub const AWAY_AFTER_MS: i64 = 180_000;
+
 /// Browsers whose address bar is read, by lowercased file name.
 pub const BROWSERS: &[&str] = &["brave.exe", "chrome.exe", "msedge.exe", "firefox.exe"];
 
-/// Seconds on each host this Day, by browser and clock hour.
+/// Seconds in each program and on each host this Day, by clock hour.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tally {
     day: Option<Date>,
-    /// Host, then browser file name, then seconds in each clock hour (midnight first).
+    /// Program file name, then seconds in each clock hour (midnight first).
+    /// Absent from a file saved before programs were measured here.
+    #[serde(default)]
+    programs: BTreeMap<String, [f64; 24]>,
+    /// Host, then browser file name, then seconds in each clock hour.
     hosts: BTreeMap<String, BTreeMap<String, [f64; 24]>>,
     /// The same time as unbroken spans, oldest first, for focus stretches.
-    /// Absent from a file saved before spans were kept.
     #[serde(default)]
-    spans: Vec<SiteSpan>,
+    spans: Vec<Span>,
 }
 
-/// One unbroken stretch of a browser in front showing one host, in Unix seconds.
+/// One unbroken stretch of a program in front (and the host it showed, for
+/// a browser), in Unix seconds.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SiteSpan {
-    pub host: String,
-    pub browser: String,
+pub struct Span {
+    /// Saved as `browser` when only browsers were measured.
+    #[serde(alias = "browser")]
+    pub program: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
     pub from: i64,
     pub to: i64,
 }
 
+/// What was in front for the `seconds` ending at `end` (Unix milliseconds).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sample {
+    pub end: i64,
+    pub seconds: f64,
+    pub program: String,
+    pub host: Option<String>,
+}
+
+impl Sample {
+    fn start(&self) -> i64 {
+        self.end - (self.seconds * 1000.0).round() as i64
+    }
+}
+
+/// Holds samples taken since the last input until it's known whether the
+/// user was there: input afterwards confirms them, going away drops them.
+/// This is ActivityWatch's rule, so the 3 minutes before going away never
+/// count.
+#[derive(Debug, Default)]
+pub struct Presence {
+    pending: Vec<Sample>,
+}
+
+impl Presence {
+    /// Takes this moment's `sample` (None when nothing is in front), the
+    /// last input (Unix milliseconds), and whether the user is away now.
+    /// Returns the samples now known to have had the user present.
+    pub fn tick(&mut self, last_input: i64, away: bool, sample: Option<Sample>) -> Vec<Sample> {
+        if !away {
+            self.pending.extend(sample);
+        }
+        // Input after a sample began shows the user was there for it, unless
+        // the input came so long after it (a PC waking from sleep) that the
+        // user was away in between.
+        let known = self.pending.iter().take_while(|s| s.start() < last_input).count();
+        let present = self.pending.drain(..known).filter(|s| last_input - s.end < AWAY_AFTER_MS).collect();
+        if away {
+            self.pending.clear();
+        }
+        present
+    }
+}
+
 impl Tally {
     const fn new() -> Self {
-        Tally { day: None, hosts: BTreeMap::new(), spans: Vec::new() }
+        Tally { day: None, programs: BTreeMap::new(), hosts: BTreeMap::new(), spans: Vec::new() }
     }
 
-    /// Notes that `host` was in front for the `seconds` ending at `end` (Unix
-    /// seconds), continuing the last span when it is the same host and
-    /// browser and follows on. Call after `add`, which starts a new Day.
-    pub fn add_span(&mut self, day: Date, host: &str, browser: &str, end: i64, seconds: f64) {
-        if self.day != Some(day) {
-            return;
-        }
-        let from = end - seconds.round() as i64;
-        match self.spans.last_mut() {
-            // A sample or two of slack, for the sampler's own timing.
-            Some(last) if last.host == host && last.browser == browser && from - last.to <= 2 => last.to = end,
-            _ => self.spans.push(SiteSpan { host: host.into(), browser: browser.into(), from, to: end }),
-        }
-    }
-
-    /// The spans kept for `day`.
-    pub fn spans_on(&self, day: Date) -> Vec<SiteSpan> {
-        if self.day == Some(day) { self.spans.clone() } else { vec![] }
-    }
-
-    /// Adds seconds on `host`. A new Day drops the old one's tallies.
-    pub fn add(&mut self, day: Date, hour: usize, host: &str, browser: &str, seconds: f64) {
+    /// Adds `seconds` in `program` (and on `host`, for a browser) ending at
+    /// `end` (Unix seconds), continuing the last span when it is the same
+    /// program and host and follows on. A new Day drops the old one's.
+    pub fn record(&mut self, day: Date, hour: usize, end: i64, program: &str, host: Option<&str>, seconds: f64) {
         match self.day {
             // The clock went back across a Day boundary: not worth keeping.
             Some(kept) if day < kept => return,
             Some(kept) if day == kept => {}
             _ => {
                 self.day = Some(day);
+                self.programs.clear();
                 self.hosts.clear();
                 self.spans.clear();
             }
         }
-        let hours = self.hosts.entry(host.into()).or_default().entry(browser.into()).or_insert([0.0; 24]);
-        hours[hour.min(23)] += seconds;
+        let hour = hour.min(23);
+        self.programs.entry(program.into()).or_insert([0.0; 24])[hour] += seconds;
+        if let Some(host) = host {
+            self.hosts.entry(host.into()).or_default().entry(program.into()).or_insert([0.0; 24])[hour] += seconds;
+        }
+        let from = end - seconds.round() as i64;
+        match self.spans.last_mut() {
+            // A sample or two of slack, for the sampler's own timing.
+            Some(last) if last.program == program && last.host.as_deref() == host && from - last.to <= 2 => last.to = end,
+            _ => self.spans.push(Span { program: program.into(), host: host.map(Into::into), from, to: end }),
+        }
+    }
+
+    /// The spans kept for `day`.
+    pub fn spans_on(&self, day: Date) -> Vec<Span> {
+        if self.day == Some(day) { self.spans.clone() } else { vec![] }
+    }
+
+    /// Seconds on `day` in each program, by lowercased file name.
+    pub fn seconds_by_program(&self, day: Date) -> Vec<(String, f64)> {
+        if self.day != Some(day) {
+            return vec![];
+        }
+        self.programs.iter().map(|(program, hours)| (program.clone(), hours.iter().sum())).collect()
+    }
+
+    /// A file saved when only sites were measured has browsers' time only
+    /// on hosts: count it for the browsers too.
+    fn fill_programs_from_hosts(&mut self) {
+        if !self.programs.is_empty() {
+            return;
+        }
+        for browsers in self.hosts.values() {
+            for (browser, hours) in browsers {
+                let total = self.programs.entry(browser.clone()).or_insert([0.0; 24]);
+                for (sum, h) in total.iter_mut().zip(hours) {
+                    *sum += h;
+                }
+            }
+        }
     }
 
     /// Seconds on `day` per domain in `domains`, leaving out time in the
@@ -124,6 +214,14 @@ impl Tally {
 /// This Day's tally, filled by the sampler and read by the reports.
 static TALLY: Mutex<Tally> = Mutex::new(Tally::new());
 
+/// Whether the sampler is running, so this PC's minutes are measured.
+static SAMPLING: AtomicBool = AtomicBool::new(false);
+
+/// Whether this PC measures time in programs and on sites.
+pub fn sampling() -> bool {
+    SAMPLING.load(Ordering::Relaxed)
+}
+
 /// The Ledger's time zone and the time each Day begins (Curfew's end), as
 /// last seen in its status. Until then, this PC's zone and 06:00.
 static DAY_START: Mutex<Option<(TimeZone, Time)>> = Mutex::new(None);
@@ -161,9 +259,25 @@ pub fn seconds_by_domain(day: Date, domains: &[String], except: &[String]) -> Ve
     TALLY.lock().unwrap().seconds_by_domain(day, domains, except)
 }
 
-/// The unbroken spans on sites kept for `day`.
-pub fn spans_on(day: Date) -> Vec<SiteSpan> {
+/// Seconds on `day` in each program, by lowercased file name.
+pub fn seconds_by_program(day: Date) -> Vec<(String, f64)> {
+    TALLY.lock().unwrap().seconds_by_program(day)
+}
+
+/// The unbroken spans in programs and on sites kept for `day`.
+pub fn spans_on(day: Date) -> Vec<Span> {
     TALLY.lock().unwrap().spans_on(day)
+}
+
+/// Adds samples the user was present for, each to the Day it ended in.
+fn record(samples: Vec<Sample>) {
+    let (zone, start) = day_start();
+    let mut tally = TALLY.lock().unwrap();
+    for sample in samples {
+        let Ok(at) = Timestamp::from_millisecond(sample.end) else { continue };
+        let (day, hour) = day_and_hour(at, &zone, start);
+        tally.record(day, hour, at.as_second(), &sample.program, sample.host.as_deref(), sample.seconds);
+    }
 }
 
 /// A domain as members and blocklists store it: lowercase, no `www.`.
@@ -217,8 +331,14 @@ pub fn host_of(text: &str) -> Option<String> {
     (well_formed && (ip || named)).then_some(host)
 }
 
+fn parse(text: &str) -> Option<Tally> {
+    let mut tally: Tally = serde_json::from_str(text).ok()?;
+    tally.fill_programs_from_hosts();
+    Some(tally)
+}
+
 fn load(file: &Path) -> Option<Tally> {
-    serde_json::from_str(&fs::read_to_string(file).ok()?).ok()
+    parse(&fs::read_to_string(file).ok()?)
 }
 
 /// Writes the tally beside the file first, so a crash never leaves half a file.
@@ -232,7 +352,7 @@ fn save(file: &Path, tally: &Tally) {
     }
 }
 
-/// Starts sampling the browser in front, keeping the tally in `file`.
+/// Starts sampling the program in front, keeping the tally in `file`.
 #[cfg(windows)]
 pub fn start(file: Option<PathBuf>) {
     if let Some(saved) = file.as_deref().and_then(load) {
@@ -244,23 +364,28 @@ pub fn start(file: Option<PathBuf>) {
 #[cfg(not(windows))]
 pub fn start(_file: Option<PathBuf>) {}
 
-/// The Windows part: the window in front, its program, the user's last
-/// input, and the address bar read through UI Automation.
+/// The Windows part: the window in front, its program, whether the user is
+/// present, and the address bar read through UI Automation.
 #[cfg(windows)]
 mod sampler {
     use std::{
         collections::HashMap,
         mem::ManuallyDrop,
         path::Path,
+        sync::atomic::Ordering,
         thread,
         time::{Duration, Instant},
     };
 
     use windows::{
         Win32::{
-            Foundation::{CloseHandle, HWND},
+            Foundation::{CloseHandle, HWND, LPARAM},
             System::{
                 Com::{CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx},
+                RemoteDesktop::{
+                    WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW,
+                    WTSSessionInfoEx,
+                },
                 SystemInformation::GetTickCount,
                 Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
                 Variant::{VARENUM, VARIANT, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_BSTR, VT_I4, VariantClear},
@@ -272,23 +397,31 @@ mod sampler {
                     UIA_ControlTypePropertyId, UIA_EditControlTypeId, UIA_ValuePatternId,
                 },
                 Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
-                WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, IsWindow},
+                WindowsAndMessaging::{
+                    EnumChildWindows, GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SPI_GETSCREENSAVERRUNNING,
+                    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+                },
             },
         },
-        core::{BSTR, Interface, PWSTR},
+        core::{BOOL, BSTR, Interface, PWSTR},
     };
 
-    use super::{BROWSERS, TALLY, day_and_hour, day_start, host_of, save};
+    use super::{AWAY_AFTER_MS, BROWSERS, Presence, SAMPLING, Sample, TALLY, host_of, record, save};
 
     const SAMPLE_EVERY: Duration = Duration::from_secs(5);
-    /// No keyboard or mouse input for this long means away: ActivityWatch's default.
-    const AWAY_AFTER: Duration = Duration::from_secs(180);
+    const AWAY_AFTER: Duration = Duration::from_millis(AWAY_AFTER_MS as u64);
     const SAVE_EVERY: Duration = Duration::from_secs(60);
+    /// Store apps' windows belong to this host; the app is a child window.
+    const FRAME_HOST: &str = "applicationframehost.exe";
 
     pub fn run(file: Option<&Path>) {
         // UI Automation is COM; this thread is its own apartment.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-        let Ok(mut bars) = AddressBars::new() else { return };
+        // Without UI Automation, programs still count; only sites need it.
+        let mut bars = AddressBars::new().ok();
+        let mut frames: HashMap<isize, String> = HashMap::new();
+        let mut presence = Presence::default();
+        SAMPLING.store(true, Ordering::Relaxed);
         let mut last = Instant::now();
         let mut saved = Instant::now();
         let mut unsaved = false;
@@ -297,13 +430,18 @@ mod sampler {
             // After sleep or hibernation, credit one interval at most.
             let seconds = last.elapsed().min(SAMPLE_EVERY * 2).as_secs_f64();
             last = Instant::now();
-            if let Some((browser, host)) = sample(&mut bars) {
-                let (zone, start) = day_start();
-                let (day, hour) = day_and_hour(jiff::Timestamp::now(), &zone, start);
-                let mut tally = TALLY.lock().unwrap();
-                tally.add(day, hour, &host, &browser, seconds);
-                tally.add_span(day, &host, &browser, jiff::Timestamp::now().as_second(), seconds);
-                drop(tally);
+            // Without the last input, presence is unknown: skip this sample.
+            let Some(idle) = idle() else { continue };
+            let now = jiff::Timestamp::now().as_millisecond();
+            let away = idle >= AWAY_AFTER || locked() || screen_saver_running();
+            let sample = if away {
+                None
+            } else {
+                in_front(bars.as_mut(), &mut frames).map(|(program, host)| Sample { end: now, seconds, program, host })
+            };
+            let present = presence.tick(now - idle.as_millis() as i64, away, sample);
+            if !present.is_empty() {
+                record(present);
                 unsaved = true;
             }
             if unsaved && saved.elapsed() >= SAVE_EVERY {
@@ -316,48 +454,136 @@ mod sampler {
         }
     }
 
-    /// The browser in front and the host it shows, if the user is present
-    /// and not typing in its address bar.
-    fn sample(bars: &mut AddressBars) -> Option<(String, String)> {
-        if idle() >= AWAY_AFTER {
-            return None;
-        }
+    /// The program in front and, for a browser, the host it shows (None
+    /// while the user types in its address bar).
+    fn in_front(bars: Option<&mut AddressBars>, frames: &mut HashMap<isize, String>) -> Option<(String, Option<String>)> {
         let window = unsafe { GetForegroundWindow() };
         if window.0.is_null() {
             return None;
         }
-        let program = program_of(window)?;
-        if !BROWSERS.contains(&program.as_str()) {
+        let program = program_of(window, frames)?;
+        // The lock screen, in the moment before the session reports locked.
+        if program == "lockapp.exe" {
             return None;
         }
-        Some((program, bars.host_in(window)?))
+        let host = match bars {
+            Some(bars) if BROWSERS.contains(&program.as_str()) => bars.host_in(window),
+            _ => None,
+        };
+        Some((program, host))
     }
 
-    /// Time since the last keyboard or mouse input.
-    fn idle() -> Duration {
+    /// Time since the last keyboard or mouse input; None if Windows can't say.
+    fn idle() -> Option<Duration> {
         let mut info = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        // The input first, then the clock, so the clock is never the older.
         if !unsafe { GetLastInputInfo(&mut info) }.as_bool() {
-            return Duration::ZERO;
+            return None;
         }
         // Both are milliseconds since boot, wrapping every 49.7 days.
-        Duration::from_millis(unsafe { GetTickCount() }.wrapping_sub(info.dwTime) as u64)
+        let since = unsafe { GetTickCount() }.wrapping_sub(info.dwTime);
+        // An input stamped just after the clock was read, not 49 days ago.
+        Some(Duration::from_millis(if since > 0x8000_0000 { 0 } else { since as u64 }))
     }
 
-    /// The lowercased file name of the program that owns a window.
-    fn program_of(window: HWND) -> Option<String> {
+    /// Whether this session is locked. Input on the lock screen counts as
+    /// input, so idle time alone would miss it.
+    fn locked() -> bool {
+        let mut buffer = PWSTR::null();
+        let mut bytes = 0u32;
+        if unsafe { WTSQuerySessionInformationW(None, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut buffer, &mut bytes) }.is_err() {
+            return false;
+        }
+        let info = buffer.0 as *const WTSINFOEXW;
+        let locked = !info.is_null()
+            && bytes as usize >= size_of::<WTSINFOEXW>()
+            && unsafe { (*info).Level == 1 && (*info).Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK as i32 };
+        unsafe { WTSFreeMemory(buffer.0 as _) };
+        locked
+    }
+
+    fn screen_saver_running() -> bool {
+        let mut running = BOOL(0);
+        unsafe {
+            SystemParametersInfoW(
+                SPI_GETSCREENSAVERRUNNING,
+                0,
+                Some(&mut running as *mut BOOL as _),
+                SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
+            )
+        }
+        .is_ok()
+            && running.as_bool()
+    }
+
+    /// The lowercased file name of the program that owns a window. For a
+    /// Store app, the app inside its frame, remembered for the moments
+    /// while the frame has none (opening, or minimized).
+    fn program_of(window: HWND, frames: &mut HashMap<isize, String>) -> Option<String> {
+        let program = name_of(pid_of(window)?)?;
+        if program != FRAME_HOST {
+            return Some(program);
+        }
+        let key = window.0 as isize;
+        match app_in_frame(window) {
+            Some(app) => {
+                if frames.len() >= 32 {
+                    frames.retain(|&k, _| unsafe { IsWindow(Some(HWND(k as _))) }.as_bool());
+                }
+                frames.insert(key, app.clone());
+                Some(app)
+            }
+            None => Some(frames.get(&key).cloned().unwrap_or(program)),
+        }
+    }
+
+    fn pid_of(window: HWND) -> Option<u32> {
         let mut pid = 0u32;
         unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
-        if pid == 0 {
-            return None;
+        (pid != 0).then_some(pid)
+    }
+
+    /// The program of a Store app's child window: the one owned by another
+    /// process than its frame's.
+    fn app_in_frame(frame: HWND) -> Option<String> {
+        struct Search {
+            frame: u32,
+            app: Option<u32>,
         }
-        let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
-        let mut buffer = [0u16; 1024];
-        let mut len = buffer.len() as u32;
-        let named = unsafe { QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut len) };
-        let _ = unsafe { CloseHandle(process) };
-        named.ok()?;
-        let path = String::from_utf16_lossy(&buffer[..len as usize]);
-        Some(path.rsplit('\\').next()?.to_lowercase())
+        unsafe extern "system" fn each(child: HWND, search: LPARAM) -> BOOL {
+            let search = unsafe { &mut *(search.0 as *mut Search) };
+            match pid_of(child) {
+                Some(pid) if pid != search.frame => {
+                    search.app = Some(pid);
+                    BOOL(0)
+                }
+                _ => BOOL(1),
+            }
+        }
+        let mut search = Search { frame: pid_of(frame)?, app: None };
+        let _ = unsafe { EnumChildWindows(Some(frame), Some(each), LPARAM(&mut search as *mut Search as isize)) };
+        name_of(search.app?)
+    }
+
+    /// A process's lowercased file name. A process too protected to open
+    /// is named from Windows' process list instead.
+    fn name_of(pid: u32) -> Option<String> {
+        let opened = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok().and_then(|process| {
+            let mut buffer = [0u16; 1024];
+            let mut len = buffer.len() as u32;
+            let named =
+                unsafe { QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut len) };
+            let _ = unsafe { CloseHandle(process) };
+            named.ok()?;
+            let path = String::from_utf16_lossy(&buffer[..len as usize]);
+            Some(path.rsplit('\\').next()?.to_lowercase())
+        });
+        opened.or_else(|| {
+            let pid = sysinfo::Pid::from_u32(pid);
+            let mut system = sysinfo::System::new();
+            system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
+            Some(system.process(pid)?.name().to_string_lossy().to_lowercase())
+        })
     }
 
     /// Finds and reads browsers' address bars, remembering each window's.
@@ -510,15 +736,20 @@ mod tests {
         assert_eq!(day_and_hour(at("2026-10-11T00:10"), &zone, six), (day("2026-10-10"), 0));
     }
 
+    /// Time on a site, where only the totals matter.
+    fn visit(tally: &mut Tally, day: Date, hour: usize, host: &str, browser: &str, seconds: f64) {
+        tally.record(day, hour, 0, browser, Some(host), seconds);
+    }
+
     #[test]
     fn tallies_add_up_by_domain_and_skip_counted_browsers() {
         let mut tally = Tally::new();
         let today = day("2026-10-10");
-        tally.add(today, 9, "docs.google.com", "brave.exe", 300.0);
-        tally.add(today, 9, "docs.google.com", "brave.exe", 5.0);
-        tally.add(today, 10, "google.com", "chrome.exe", 60.0);
-        tally.add(today, 10, "youtube.com", "brave.exe", 120.0);
-        tally.add(today, 11, "m.youtube.com", "firefox.exe", 60.0);
+        visit(&mut tally, today, 9, "docs.google.com", "brave.exe", 300.0);
+        visit(&mut tally, today, 9, "docs.google.com", "brave.exe", 5.0);
+        visit(&mut tally, today, 10, "google.com", "chrome.exe", 60.0);
+        visit(&mut tally, today, 10, "youtube.com", "brave.exe", 120.0);
+        visit(&mut tally, today, 11, "m.youtube.com", "firefox.exe", 60.0);
         let google = vec!["google.com".to_string()];
         assert_eq!(tally.seconds_on(today, &google, &google, &[]), 365.0);
         // Chrome is a member of the source already, so its site time isn't added twice.
@@ -536,9 +767,9 @@ mod tests {
     fn a_host_earns_only_for_the_source_with_the_longest_match() {
         let mut tally = Tally::new();
         let today = day("2026-10-10");
-        tally.add(today, 9, "read.readwise.io", "brave.exe", 600.0);
-        tally.add(today, 9, "readwise.io", "brave.exe", 120.0);
-        tally.add(today, 9, "x.read.readwise.io", "chrome.exe", 60.0);
+        visit(&mut tally, today, 9, "read.readwise.io", "brave.exe", 600.0);
+        visit(&mut tally, today, 9, "readwise.io", "brave.exe", 120.0);
+        visit(&mut tally, today, 9, "x.read.readwise.io", "chrome.exe", 60.0);
         let reading = vec!["read.readwise.io".to_string()];
         let review = vec!["readwise.io".to_string()];
         let all = vec!["readwise.io".to_string(), "read.readwise.io".to_string()];
@@ -549,43 +780,81 @@ mod tests {
     }
 
     #[test]
-    fn a_new_day_drops_the_old_one() {
+    fn every_sample_counts_for_its_program_and_sites_never_exceed_their_browser() {
         let mut tally = Tally::new();
-        tally.add(day("2026-10-09"), 22, "reddit.com", "brave.exe", 60.0);
-        tally.add(day("2026-10-10"), 7, "github.com", "brave.exe", 5.0);
-        tally.add(day("2026-10-09"), 23, "reddit.com", "brave.exe", 60.0);
-        assert_eq!(tally.day, Some(day("2026-10-10")));
-        assert_eq!(tally.hosts.keys().collect::<Vec<_>>(), vec!["github.com"]);
+        let today = day("2026-10-10");
+        tally.record(today, 9, 1_000, "obsidian.exe", None, 5.0);
+        tally.record(today, 9, 1_005, "obsidian.exe", None, 5.0);
+        tally.record(today, 9, 1_010, "brave.exe", Some("github.com"), 5.0);
+        // A browser page with no site (a new tab) still counts for the browser.
+        tally.record(today, 10, 1_015, "brave.exe", None, 5.0);
+        assert_eq!(tally.seconds_by_program(today), vec![("brave.exe".to_string(), 10.0), ("obsidian.exe".to_string(), 10.0)]);
+        assert_eq!(tally.seconds_by_domain(today, &["github.com".into()], &[]), vec![("github.com".to_string(), 5.0)]);
+        assert!(tally.seconds_by_program(day("2026-10-09")).is_empty());
     }
 
     #[test]
-    fn samples_of_one_host_join_into_spans() {
+    fn a_new_day_drops_the_old_one() {
+        let mut tally = Tally::new();
+        tally.record(day("2026-10-09"), 22, 0, "brave.exe", Some("reddit.com"), 60.0);
+        tally.record(day("2026-10-09"), 22, 0, "steam.exe", None, 60.0);
+        tally.record(day("2026-10-10"), 7, 0, "brave.exe", Some("github.com"), 5.0);
+        // The clock went back: ignored.
+        tally.record(day("2026-10-09"), 23, 0, "brave.exe", Some("reddit.com"), 60.0);
+        assert_eq!(tally.day, Some(day("2026-10-10")));
+        assert_eq!(tally.hosts.keys().collect::<Vec<_>>(), vec!["github.com"]);
+        assert_eq!(tally.seconds_by_program(day("2026-10-10")), vec![("brave.exe".to_string(), 5.0)]);
+    }
+
+    #[test]
+    fn samples_of_one_program_and_host_join_into_spans() {
         let mut tally = Tally::new();
         let today = day("2026-10-10");
         for end in [1_000, 1_005, 1_010] {
-            tally.add(today, 9, "readwise.io", "brave.exe", 5.0);
-            tally.add_span(today, "readwise.io", "brave.exe", end, 5.0);
+            tally.record(today, 9, end, "brave.exe", Some("readwise.io"), 5.0);
         }
-        tally.add(today, 9, "github.com", "brave.exe", 5.0);
-        tally.add_span(today, "github.com", "brave.exe", 1_015, 5.0);
-        // Away for a while, then back on the same host: a new span.
-        tally.add(today, 9, "github.com", "brave.exe", 5.0);
-        tally.add_span(today, "github.com", "brave.exe", 1_100, 5.0);
-        let spans: Vec<(String, i64, i64)> = tally.spans_on(today).into_iter().map(|s| (s.host, s.from, s.to)).collect();
-        let want = [("readwise.io", 995, 1_010), ("github.com", 1_010, 1_015), ("github.com", 1_095, 1_100)];
-        assert_eq!(spans, want.map(|(h, a, b)| (h.to_string(), a, b)).to_vec());
+        tally.record(today, 9, 1_015, "brave.exe", Some("github.com"), 5.0);
+        tally.record(today, 9, 1_020, "obsidian.exe", None, 5.0);
+        tally.record(today, 9, 1_025, "obsidian.exe", None, 5.0);
+        // Away for a while, then back in the same program: a new span.
+        tally.record(today, 9, 1_100, "obsidian.exe", None, 5.0);
+        let spans: Vec<(String, Option<String>, i64, i64)> =
+            tally.spans_on(today).into_iter().map(|s| (s.program, s.host, s.from, s.to)).collect();
+        let want = [
+            ("brave.exe", Some("readwise.io"), 995, 1_010),
+            ("brave.exe", Some("github.com"), 1_010, 1_015),
+            ("obsidian.exe", None, 1_015, 1_025),
+            ("obsidian.exe", None, 1_095, 1_100),
+        ];
+        assert_eq!(spans, want.map(|(p, h, a, b)| (p.to_string(), h.map(String::from), a, b)).to_vec());
         assert!(tally.spans_on(day("2026-10-09")).is_empty());
-        // A new Day starts with none.
-        tally.add(day("2026-10-11"), 7, "github.com", "brave.exe", 5.0);
-        assert!(tally.spans_on(day("2026-10-11")).is_empty());
+        // A new Day starts with only its own.
+        tally.record(day("2026-10-11"), 7, 2_000, "obsidian.exe", None, 5.0);
+        assert_eq!(tally.spans_on(day("2026-10-11")).len(), 1);
     }
 
     #[test]
     fn a_tally_saved_before_spans_still_loads() {
         let old = r#"{"day":"2026-10-10","hosts":{"github.com":{"brave.exe":[0,0,0,0,0,0,0,0,0,60,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}}"#;
-        let tally: Tally = serde_json::from_str(old).unwrap();
+        let tally = parse(old).unwrap();
         assert_eq!(tally.seconds_by_domain(day("2026-10-10"), &["github.com".into()], &[]), vec![("github.com".to_string(), 60.0)]);
         assert!(tally.spans.is_empty());
+    }
+
+    #[test]
+    fn a_tally_saved_when_only_sites_were_measured_counts_its_browsers() {
+        let old = r#"{"day":"2026-10-10","hosts":{"github.com":{"brave.exe":[0,0,0,0,0,0,0,0,0,60,0,0,0,0,0,0,0,0,0,0,0,0,0,0]},"readwise.io":{"brave.exe":[0,0,0,0,0,0,0,0,0,30,0,0,0,0,0,0,0,0,0,0,0,0,0,0],"msedge.exe":[0,0,0,0,0,0,0,0,0,0,10,0,0,0,0,0,0,0,0,0,0,0,0,0]}},"spans":[{"host":"github.com","browser":"brave.exe","from":100,"to":160}]}"#;
+        let mut tally = parse(old).unwrap();
+        let today = day("2026-10-10");
+        assert_eq!(tally.seconds_by_program(today), vec![("brave.exe".to_string(), 90.0), ("msedge.exe".to_string(), 10.0)]);
+        let span = Span { program: "brave.exe".into(), host: Some("github.com".into()), from: 100, to: 160 };
+        assert_eq!(tally.spans_on(today), vec![span]);
+        // Saved again, a span says `program`, and a program's span has no host.
+        tally.record(today, 10, 500, "obsidian.exe", None, 5.0);
+        let text = serde_json::to_string(&tally).unwrap();
+        assert!(text.contains(r#"{"program":"brave.exe","host":"github.com","from":100,"to":160}"#), "{text}");
+        assert!(text.contains(r#"{"program":"obsidian.exe","from":495,"to":500}"#), "{text}");
+        assert_eq!(parse(&text), Some(tally));
     }
 
     #[test]
@@ -593,9 +862,68 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("voucher-sites-{}", std::process::id()));
         let file = dir.join("sites.json");
         let mut tally = Tally::new();
-        tally.add(day("2026-10-10"), 14, "github.com", "msedge.exe", 42.5);
+        tally.record(day("2026-10-10"), 14, 1_000, "msedge.exe", Some("github.com"), 42.5);
+        tally.record(day("2026-10-10"), 14, 1_005, "code.exe", None, 5.0);
         save(&file, &tally);
         assert_eq!(load(&file), Some(tally));
         let _ = fs::remove_dir_all(dir);
+    }
+
+    fn sample(end_s: i64, program: &str) -> Sample {
+        Sample { end: end_s * 1000, seconds: 5.0, program: program.into(), host: None }
+    }
+
+    fn ends(samples: &[Sample]) -> Vec<i64> {
+        samples.iter().map(|s| s.end / 1000).collect()
+    }
+
+    #[test]
+    fn samples_with_input_during_them_count_at_once() {
+        let mut presence = Presence::default();
+        // Typing: the last input falls inside each sample.
+        assert_eq!(ends(&presence.tick(98_000, false, Some(sample(100, "code.exe")))), vec![100]);
+        assert_eq!(ends(&presence.tick(104_000, false, Some(sample(105, "code.exe")))), vec![105]);
+    }
+
+    #[test]
+    fn samples_after_the_last_input_wait_for_the_next() {
+        let mut presence = Presence::default();
+        // Reading without touching anything since 100 s.
+        for end in [105, 110, 115] {
+            assert!(presence.tick(100_000, false, Some(sample(end, "obsidian.exe"))).is_empty());
+        }
+        // A scroll at 117 s shows the user was there all along.
+        assert_eq!(ends(&presence.tick(117_000, false, Some(sample(120, "obsidian.exe")))), vec![105, 110, 115, 120]);
+    }
+
+    #[test]
+    fn going_away_drops_the_time_since_the_last_input() {
+        let mut presence = Presence::default();
+        assert_eq!(ends(&presence.tick(99_000, false, Some(sample(100, "code.exe")))), vec![100]);
+        for end in (105..=275).step_by(5) {
+            assert!(presence.tick(99_000, false, Some(sample(end, "code.exe"))).is_empty());
+        }
+        // 3 minutes without input: away, as of the last input.
+        assert!(presence.tick(99_000, true, None).is_empty());
+        // Back later: only new time counts.
+        assert_eq!(ends(&presence.tick(400_000, false, Some(sample(401, "code.exe")))), vec![401]);
+    }
+
+    #[test]
+    fn input_long_after_a_sample_does_not_confirm_it() {
+        let mut presence = Presence::default();
+        // Reading since 100 s, then the PC sleeps before 3 minutes pass.
+        assert!(presence.tick(100_000, false, Some(sample(105, "obsidian.exe"))).is_empty());
+        // The key that wakes it, an hour later: the user was away in between.
+        assert_eq!(ends(&presence.tick(3_700_000, false, Some(sample(3_702, "obsidian.exe")))), vec![3_702]);
+    }
+
+    #[test]
+    fn locking_keeps_what_came_before_the_last_input() {
+        let mut presence = Presence::default();
+        assert!(presence.tick(90_000, false, Some(sample(100, "code.exe"))).is_empty());
+        // Win+L at 103 s, then locked: the sample before it counts, nothing after.
+        assert_eq!(ends(&presence.tick(103_000, true, None)), vec![100]);
+        assert!(presence.tick(103_000, true, None).is_empty());
     }
 }

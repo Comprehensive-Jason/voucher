@@ -4,9 +4,9 @@
 //! - the tray icon and its pop-up,
 //! - the "Steam is paused" window, opened when the guard closes a program
 //!   or a browser shows a blocked site,
-//! - Focused time read from ActivityWatch and reported to the Ledger, plus
-//!   time on sites read from the browser's address bar (`sites`), and the
-//!   focus stretches in it (`stretches`),
+//! - Focused time, measured from the program in front and a browser's
+//!   address bar (`sites`), reported to the Ledger with the focus stretches
+//!   in it (`stretches`),
 //! - the `device` commands the interface also asks of the phone.
 
 use std::{sync::Mutex, thread, time::Duration};
@@ -20,7 +20,6 @@ use tauri::{
 use crate::{sites, stretches};
 
 const GUARD: &str = "http://127.0.0.1:8790";
-const ACTIVITYWATCH: &str = "http://127.0.0.1:5600";
 
 fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
@@ -252,9 +251,10 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .build(app)?;
     let handle = app.clone();
     thread::spawn(move || watch_blocks(handle));
+    // The saved tally first, so the first report doesn't send an empty Day.
+    sites::start(app.path().app_data_dir().ok().map(|dir| dir.join("sites.json")));
     let handle = app.clone();
     thread::spawn(move || report_focus_forever(handle));
-    sites::start(app.path().app_data_dir().ok().map(|dir| dir.join("sites.json")));
     Ok(())
 }
 
@@ -421,13 +421,14 @@ fn close_front_tab() {
 #[cfg(not(windows))]
 fn close_front_tab() {}
 
-/// Focused time from ActivityWatch: minutes each app was in front while the
-/// user was not away, since the Day began, reported per source every two
-/// minutes. A source's `site:` members add the time its sites were in front.
+/// Focused time: minutes each program was in front while the user was
+/// present, since the Day began, reported per source every two minutes. A
+/// source's `site:` members add the time its sites were in front. The first
+/// report is at once, which also teaches the sampler when the Day begins.
 fn report_focus_forever(app: AppHandle) {
     loop {
-        thread::sleep(Duration::from_secs(120));
         let _ = report_focus(&app);
+        thread::sleep(Duration::from_secs(120));
     }
 }
 
@@ -438,9 +439,9 @@ fn report_focus(app: &AppHandle) -> Option<()> {
     let day = status["today"]["day"].as_str()?.to_string();
     let today: jiff::civil::Date = day.parse().ok()?;
     sites::remember_day_start(&status);
-    // Without ActivityWatch, time on sites still counts. A smaller total than
-    // one already sent changes nothing: the Ledger keeps each device's highest.
-    let seconds_by_app = activitywatch_since_day_start(&status).unwrap_or_default();
+    // A smaller total than one already sent changes nothing: the Ledger
+    // keeps each device's highest.
+    let seconds_by_app = sites::seconds_by_program(today);
     let device = device_id();
     let focus = || {
         settings["sources"]
@@ -487,8 +488,8 @@ fn report_focus(app: &AppHandle) -> Option<()> {
 static STRETCHES_SENT: Mutex<String> = Mutex::new(String::new());
 
 /// Sends this Day's focus stretches, each with when it started and its
-/// source, as the phone does: programs from ActivityWatch and sites from the
-/// address bar, joined by the phone's rule (`stretches`). This PC measures
+/// source, as the phone does: programs and sites in front, joined by the
+/// phone's rule (`stretches`). This PC measures
 /// no Distraction time for the Ledger, so the report leaves `apps` out.
 fn report_stretches(connection: &crate::connection::Connection, status: &Value, today: jiff::civil::Date, device: &str) -> Option<()> {
     let mut programs: Vec<(String, String)> = Vec::new();
@@ -508,21 +509,7 @@ fn report_stretches(connection: &crate::connection::Connection, status: &Value, 
     if programs.is_empty() && domains.is_empty() {
         return Some(());
     }
-    let mut spans: Vec<(String, i64, i64)> = Vec::new();
-    for (app, start, seconds) in activitywatch_events_since_day_start(status).unwrap_or_default() {
-        if let Some((_, id)) = programs.iter().find(|(p, _)| *p == app) {
-            let from = start.as_millisecond();
-            spans.push((id.clone(), from, from + (seconds * 1000.0) as i64));
-        }
-    }
-    // A host goes to the source holding its longest matching domain.
-    for span in sites::spans_on(today) {
-        let best = domains.iter().filter(|(d, _)| sites::matches(&span.host, d)).max_by_key(|(d, _)| d.len());
-        if let Some((_, id)) = best {
-            spans.push((id.clone(), span.from * 1000, span.to * 1000));
-        }
-    }
-    let found = stretches::join(spans);
+    let found = stretches::join(stretches::focus_spans(&sites::spans_on(today), &programs, &domains));
     let body = json!({
         "device": device,
         "day": today.to_string(),
@@ -541,67 +528,6 @@ fn report_stretches(connection: &crate::connection::Connection, status: &Value, 
     Some(())
 }
 
-/// Runs an ActivityWatch query over the current Day so far, on window
-/// events while the user was not away (`window`), returning what `last`
-/// makes of them. None without ActivityWatch.
-fn activitywatch_query(status: &Value, last: &str) -> Option<Value> {
-    let settings = &status["settings"];
-    let day = status["today"]["day"].as_str()?.to_string();
-    let zone = jiff::tz::TimeZone::get(settings["time_zone"].as_str()?).ok()?;
-    let end: jiff::civil::Time = settings["curfew_end"].as_str()?.parse().ok()?;
-    let start = day.parse::<jiff::civil::Date>().ok()?.to_datetime(end).to_zoned(zone).ok()?;
-    let period = format!("{}/{}", start.timestamp(), jiff::Timestamp::now());
-    let query = json!({
-        "timeperiods": [period],
-        "query": [
-            "afk = flood(query_bucket(find_bucket(\"aw-watcher-afk_\")));",
-            "window = flood(query_bucket(find_bucket(\"aw-watcher-window_\")));",
-            "window = filter_period_intersect(window, filter_keyvals(afk, \"status\", [\"not-afk\"]));",
-            last
-        ]
-    });
-    let text = agent()
-        .post(format!("{ACTIVITYWATCH}/api/0/query/"))
-        .header("Content-Type", "application/json")
-        .send(query.to_string())
-        .ok()?
-        .body_mut()
-        .read_to_string()
-        .ok()?;
-    let result: Value = serde_json::from_str(&text).ok()?;
-    Some(result[0].clone())
-}
-
-/// Seconds each program (lowercased file name) was in front, while the
-/// user was not away, since the current Day began. None without ActivityWatch.
-fn activitywatch_since_day_start(status: &Value) -> Option<Vec<(String, f64)>> {
-    let result = activitywatch_query(status, "RETURN = merge_events_by_keys(window, [\"app\"]);")?;
-    Some(
-        result
-            .as_array()?
-            .iter()
-            .filter_map(|e| Some((e["data"]["app"].as_str()?.to_lowercase(), e["duration"].as_f64()?)))
-            .collect(),
-    )
-}
-
-/// Each time a program (lowercased file name) was in front while the user
-/// was not away since the current Day began: when it started and for how
-/// many seconds. None without ActivityWatch.
-fn activitywatch_events_since_day_start(status: &Value) -> Option<Vec<(String, jiff::Timestamp, f64)>> {
-    let result = activitywatch_query(status, "RETURN = sort_by_timestamp(window);")?;
-    Some(
-        result
-            .as_array()?
-            .iter()
-            .filter_map(|e| {
-                let at = e["timestamp"].as_str()?.parse::<jiff::Timestamp>().ok()?;
-                Some((e["data"]["app"].as_str()?.to_lowercase(), at, e["duration"].as_f64()?))
-            })
-            .collect(),
-    )
-}
-
 pub fn device_id() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "windows".into())
 }
@@ -609,8 +535,9 @@ pub fn device_id() -> String {
 /// The interface's `device` commands, answered on Windows.
 pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, String> {
     Ok(match command {
-        // Windows' two protection parts: the guard service and ActivityWatch.
-        // Device admin and battery optimization are Android's, so always on here.
+        // Windows' one protection part: the guard service. Usage access is
+        // Voucher's own sampler, and device admin and battery optimization
+        // are Android's, so all three are always on here.
         "protection" => {
             let guard = guard_state();
             json!({
@@ -618,7 +545,7 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
                 // Running, but only an administrator can connect it.
                 "unconnected": guard.as_ref().is_some_and(|g| g["connected"] != true),
                 "admin": true,
-                "usageAccess": get_json(&format!("{ACTIVITYWATCH}/api/0/info")).is_some(),
+                "usageAccess": true,
                 "battery": true,
             })
         }
@@ -636,10 +563,7 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             Value::Null
         }
         "openSettings" => {
-            let target = match args["part"].as_str() {
-                Some("usageAccess") => "https://activitywatch.net/downloads/",
-                _ => "https://github.com/Comprehensive-Jason/voucher#installing-on-windows",
-            };
+            let target = "https://github.com/Comprehensive-Jason/voucher#installing-on-windows";
             let _ = std::process::Command::new("cmd").args(["/C", "start", "", target]).spawn();
             Value::Null
         }
@@ -688,9 +612,8 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
     })
 }
 
-/// Today's Distraction minutes, from ActivityWatch for programs and the
-/// address bar for sites (labelled by domain), and how often the guard
-/// closed each program.
+/// Today's Distraction minutes, from the programs and sites in front
+/// (sites labelled by domain), and how often the guard closed each program.
 fn usage(app: &AppHandle) -> Value {
     let guard = guard_state().unwrap_or(Value::Null);
     let mut attempts: Vec<(String, u64)> = guard["closes"]
@@ -717,15 +640,11 @@ fn usage(app: &AppHandle) -> Value {
     if let Some(status) = &status {
         sites::remember_day_start(status);
     }
-    let by_app = status.as_ref().and_then(activitywatch_since_day_start);
-    let by_site = status
-        .as_ref()
-        .and_then(|s| s["today"]["day"].as_str()?.parse::<jiff::civil::Date>().ok())
-        .map(|today| sites::seconds_by_domain(today, &blocked_sites, &programs))
-        .unwrap_or_default();
-    let measured = by_app.is_some() || by_site.iter().any(|(_, s)| *s >= 60.0);
+    let today = status.as_ref().and_then(|s| s["today"]["day"].as_str()?.parse::<jiff::civil::Date>().ok());
+    let by_app = today.map(sites::seconds_by_program).unwrap_or_default();
+    let by_site = today.map(|today| sites::seconds_by_domain(today, &blocked_sites, &programs)).unwrap_or_default();
+    let measured = sites::sampling();
     let mut apps: Vec<(String, u32)> = by_app
-        .unwrap_or_default()
         .into_iter()
         .filter(|(app, _)| programs.contains(app))
         .map(|(app, seconds)| (app.trim_end_matches(".exe").to_string(), (seconds / 60.0) as u32))
