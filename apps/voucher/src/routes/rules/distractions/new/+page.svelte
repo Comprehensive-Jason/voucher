@@ -36,10 +36,11 @@
       if (!picked) color = LIST_COLORS.find((c) => !used.has(c.toLowerCase())) ?? LIST_COLORS[used.size % LIST_COLORS.length];
     } catch {}
   });
-  const addApp = (a: { package: string; label: string }) => {
+  const addApps = (list: { package: string; label: string }[]) => {
     adding = null;
-    if (!apps.some((x) => x.package === a.package)) apps = [...apps, { package: a.package, label: a.label, note: null, on: true, added: true }];
+    apps = [...apps, ...list.filter((a) => !apps.some((x) => x.package === a.package)).map((a) => ({ package: a.package, label: a.label, note: null, on: true, added: true }))];
   };
+  const addApp = (a: { package: string; label: string }) => addApps([a]);
   const addSite = (s: string) => {
     adding = null;
     if (!sites.some((x) => x.site === s)) sites = [...sites, { site: s, note: null, on: true, added: true }];
@@ -103,7 +104,7 @@
     onremove={(key) => (sites = sites.filter((s) => s.site !== key))} />
 {/snippet}
 
-<AddEntrySheets mode={adding} onclose={() => (adding = null)} onapp={addApp} onsite={addSite} />
+<AddEntrySheets mode={adding} members={apps.map((a) => a.package)} onclose={() => (adding = null)} onapps={addApps} onsite={addSite} />
 
 {#if coloring}
   <ColorSheet title="{name || "New blocklist"} color" current={color} onpick={(c) => { coloring = false; if (c) { color = c; picked = true; } }} onclose={() => (coloring = false)} />

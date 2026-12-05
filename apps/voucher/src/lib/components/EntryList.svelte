@@ -1,7 +1,8 @@
 <script lang="ts">
   // One section of a blocklist or source group: its apps, sites, or services,
   // each with a switch (unless `switches` is off), and a remove button for
-  // entries the user added.
+  // entries the user added. Removing takes two taps: the first turns the ✕
+  // into a "Remove" button, which goes back after a few seconds untouched.
   import Switch from "$core/components/Switch.svelte";
   import AppIcon from "./AppIcon.svelte";
 
@@ -12,6 +13,20 @@
     icons?: boolean;
     onadd?: () => void; ontoggle?: (key: string, on: boolean) => void; onremove?: (key: string) => void;
   } = $props();
+
+  let arming = $state<string | null>(null);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function arm(key: string) {
+    arming = key;
+    clearTimeout(timer);
+    timer = setTimeout(() => (arming = null), 4000);
+  }
+  function confirmRemove(key: string) {
+    arming = null;
+    clearTimeout(timer);
+    onremove?.(key);
+  }
+  $effect(() => () => clearTimeout(timer));
 </script>
 
 <div class="section">
@@ -33,9 +48,13 @@
             {#if r.waiting}<span class="sub warn">{r.waiting}</span>{:else if r.note}<span class="sub">{r.note}</span>{/if}
           </span>
           {#if r.added && onremove}
-            <button class="iconbtn small bare" aria-label="Remove {r.name}" onclick={() => onremove?.(r.key)}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
+            {#if arming === r.key}
+              <button class="btn small danger" onclick={() => confirmRemove(r.key)}>Remove</button>
+            {:else}
+              <button class="iconbtn small bare" aria-label="Remove {r.name}" onclick={() => arm(r.key)}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+              </button>
+            {/if}
           {/if}
           {#if switches}<Switch on={r.on} label={r.name} onchange={(on) => ontoggle?.(r.key, on)} />{/if}
         </div>

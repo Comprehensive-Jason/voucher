@@ -112,11 +112,13 @@
 
   /** Sites and the app picker sit beside the group on a wide screen; sources that aren't apps have neither. */
   const split = $derived(wide.on && (!id || group?.kind === "focus"));
-  function addApp(a: { package: string; label: string }) {
+  function addApps(list: { package: string; label: string }[]) {
     adding = null;
-    if (!id) { if (!draft.some((x) => x.package === a.package)) draft = [...draft, a]; }
-    else if (!members.includes(a.package)) setMembers([...members, a.package], { [a.package]: a.label });
+    if (!id) { draft = [...draft, ...list.filter((a) => !draft.some((x) => x.package === a.package))]; return; }
+    const fresh = list.filter((a) => !members.includes(a.package));
+    if (fresh.length) setMembers([...members, ...fresh.map((a) => a.package)], Object.fromEntries(fresh.map((a) => [a.package, a.label])));
   }
+  const addApp = (a: { package: string; label: string }) => addApps([a]);
   /** A site joins as `site:<domain>`, named by its domain. */
   const addSite = (domain: string) => addApp({ package: `site:${domain}`, label: domain });
   /** A list's rows: a draft's, or a saved group's with what waits for the morning. */
@@ -228,7 +230,7 @@
     rows={rowsOf(siteMembers)} onremove={remove} />
 {/snippet}
 
-<AddEntrySheets mode={adding} games={false} {taken} counting onclose={() => (adding = null)} onapp={addApp} onsite={addSite} />
+<AddEntrySheets mode={adding} games={false} members={listed} {taken} counting onclose={() => (adding = null)} onapps={addApps} onsite={addSite} />
 
 {#if coloring}
   <ColorSheet title="{name || "New source"} color" current={color} fallback={id ? defaultColorOf(id) : null}
