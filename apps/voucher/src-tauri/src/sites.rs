@@ -55,6 +55,25 @@ pub struct Tally {
     /// The same time as unbroken spans, oldest first, for focus stretches.
     #[serde(default)]
     spans: Vec<Span>,
+    /// The Ledger's time zone and the time its Day begins, as last seen, so
+    /// a restart without the Ledger still puts time in the right Day. Kept
+    /// across Days; absent from files saved before 0.1.4.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    day_start: Option<DayStart>,
+}
+
+/// Where the Ledger's Day begins: its IANA time zone and Curfew's end, as its
+/// `/status` reply gives them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct DayStart {
+    pub zone: String,
+    pub at: String,
+}
+
+impl DayStart {
+    fn resolve(&self) -> Option<(TimeZone, Time)> {
+        Some((TimeZone::get(&self.zone).ok()?, self.at.parse().ok()?))
+    }
 }
 
 /// One unbroken stretch of a program in front (and the host it showed, for
@@ -116,7 +135,7 @@ impl Presence {
 
 impl Tally {
     const fn new() -> Self {
-        Tally { day: None, programs: BTreeMap::new(), hosts: BTreeMap::new(), spans: Vec::new() }
+        Tally { day: None, programs: BTreeMap::new(), hosts: BTreeMap::new(), spans: Vec::new(), day_start: None }
     }
 
     /// Adds `seconds` in `program` (and on `host`, for a browser) ending at
@@ -226,13 +245,15 @@ pub fn sampling() -> bool {
 /// last seen in its status. Until then, this PC's zone and 06:00.
 static DAY_START: Mutex<Option<(TimeZone, Time)>> = Mutex::new(None);
 
-/// Notes the Day boundary from a Ledger `/status` reply.
+/// Notes the Day boundary from a Ledger `/status` reply, and keeps it in
+/// the tally so the next start knows it before the Ledger answers.
 pub fn remember_day_start(status: &Value) {
     let settings = &status["settings"];
-    let zone = settings["time_zone"].as_str().and_then(|z| TimeZone::get(z).ok());
-    let end = settings["curfew_end"].as_str().and_then(|t| t.parse::<Time>().ok());
-    if let (Some(zone), Some(end)) = (zone, end) {
-        *DAY_START.lock().unwrap() = Some((zone, end));
+    let (Some(zone), Some(at)) = (settings["time_zone"].as_str(), settings["curfew_end"].as_str()) else { return };
+    let start = DayStart { zone: zone.into(), at: at.into() };
+    if let Some(resolved) = start.resolve() {
+        *DAY_START.lock().unwrap() = Some(resolved);
+        TALLY.lock().unwrap().day_start = Some(start);
     }
 }
 
@@ -356,6 +377,9 @@ fn save(file: &Path, tally: &Tally) {
 #[cfg(windows)]
 pub fn start(file: Option<PathBuf>) {
     if let Some(saved) = file.as_deref().and_then(load) {
+        if let Some(start) = saved.day_start.as_ref().and_then(DayStart::resolve) {
+            *DAY_START.lock().unwrap() = Some(start);
+        }
         *TALLY.lock().unwrap() = saved;
     }
     std::thread::spawn(move || sampler::run(file.as_deref()));
@@ -855,6 +879,19 @@ mod tests {
         assert!(text.contains(r#"{"program":"brave.exe","host":"github.com","from":100,"to":160}"#), "{text}");
         assert!(text.contains(r#"{"program":"obsidian.exe","from":495,"to":500}"#), "{text}");
         assert_eq!(parse(&text), Some(tally));
+    }
+
+    #[test]
+    fn the_day_start_is_kept_across_days_and_restarts() {
+        let mut tally = Tally::new();
+        tally.day_start = Some(DayStart { zone: "America/Los_Angeles".into(), at: "07:30".into() });
+        tally.record(day("2026-10-10"), 9, 1_000, "code.exe", None, 5.0);
+        tally.record(day("2026-10-11"), 9, 2_000, "code.exe", None, 5.0);
+        let again = parse(&serde_json::to_string(&tally).unwrap()).unwrap();
+        let (zone, at) = again.day_start.as_ref().and_then(DayStart::resolve).unwrap();
+        assert_eq!((zone.iana_name(), at), (Some("America/Los_Angeles"), Time::constant(7, 30, 0, 0)));
+        // A file saved before it was kept has none.
+        assert_eq!(parse(r#"{"day":"2026-10-10","hosts":{}}"#).unwrap().day_start, None);
     }
 
     #[test]
