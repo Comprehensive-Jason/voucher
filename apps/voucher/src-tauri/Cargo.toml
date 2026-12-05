@@ -50,4 +50,8 @@ windows = { version = "0.62.2", features = [
     # Connecting the guard through the administrator prompt.
     "Win32_UI_Shell",
     "Win32_System_Registry",
+    # Program icons for app lists.
+    "Win32_Graphics_Gdi",
 ] }
+# Program icons for app lists, as PNG.
+png = "0.18.1"

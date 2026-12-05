@@ -607,7 +607,10 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         "refresh" | "requestHealth" | "healthGranted" => json!(false),
         // Calendars are chosen and read on Android; the sheet shows the choice here.
         "calendars" | "requestCalendar" => Value::Null,
-        "appIcon" => Value::Null,
+        "appIcon" => {
+            let cache = app.path().app_data_dir().ok().map(|dir| dir.join("icons"));
+            json!(crate::icons::icon(args["pkg"].as_str().unwrap_or(""), cache.as_deref()))
+        }
         other => return Err(format!("{other} isn't available on Windows")),
     })
 }
