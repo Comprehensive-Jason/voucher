@@ -20,6 +20,7 @@ use windows_sys::Win32::{
     },
     System::{
         Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
+        GroupPolicy::{RP_FORCE, RefreshPolicyEx},
         RemoteDesktop::{ProcessIdToSessionId, WTSQueryUserToken},
         Threading::{
             CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken,
@@ -192,6 +193,7 @@ pub fn uninstall(purge: bool) {
         write_policy(&policy);
         remove_empty_parents(policy.key);
     }
+    announce_policy_change();
     if purge {
         self::purge();
     }
@@ -430,18 +432,39 @@ fn move_old_data(data: &Path) {
     }
 }
 
-/// Writes or clears each policy key, only touching the registry when it differs.
+/// Writes or clears each policy key, only touching the registry when it
+/// differs, and tells the browsers when anything changed.
 pub fn write_policies(policies: &[Policy]) {
+    let mut changed = false;
     for policy in policies {
-        write_policy(policy);
+        changed |= write_policy(policy);
+    }
+    if changed {
+        announce_policy_change();
     }
 }
 
-fn write_policy(policy: &Policy) {
+/// Chrome, Brave, and Edge don't watch their policy keys: they re-read them
+/// when Group Policy says it has refreshed, and otherwise only every 15
+/// minutes, so a blocklist written or cleared straight into the registry
+/// would wait that long. This asks Windows for a machine policy refresh,
+/// as `gpupdate` does, which ends in that announcement. It returns at once;
+/// the refresh runs in the Group Policy service. Firefox reads its policy
+/// only at startup.
+fn announce_policy_change() {
+    // SAFETY: plain values in, nothing borrowed.
+    unsafe { RefreshPolicyEx(1, RP_FORCE) };
+}
+
+/// Makes one policy key match; says whether the registry changed.
+fn write_policy(policy: &Policy) -> bool {
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
     if policy.values.is_empty() {
+        if hklm.open_subkey(policy.key).is_err() {
+            return false;
+        }
         let _ = hklm.delete_subkey_all(policy.key);
-        return;
+        return true;
     }
     let current: Vec<(String, String)> = hklm
         .open_subkey(policy.key)
@@ -456,7 +479,7 @@ fn write_policy(policy: &Policy) {
         })
         .unwrap_or_default();
     if current == policy.values {
-        return;
+        return false;
     }
     let _ = hklm.delete_subkey_all(policy.key);
     if let Ok((key, _)) = hklm.create_subkey(policy.key) {
@@ -464,6 +487,7 @@ fn write_policy(policy: &Policy) {
             let _ = key.set_value(name, value);
         }
     }
+    true
 }
 
 /// Only SYSTEM and administrators may read or change the guard's folder:
