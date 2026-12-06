@@ -19,7 +19,7 @@
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
   import { LEDGER_NOTICE } from "$lib/notices";
   import { shownByNotice } from "$core/health.svelte";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { ledger, sameAnswer, statusNow } from "$core/api";
   import { wheelScroll } from "$core/wheel";
   import { deviceUsage } from "$lib/device";
