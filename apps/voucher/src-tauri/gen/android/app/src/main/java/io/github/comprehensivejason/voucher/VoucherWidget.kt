@@ -24,7 +24,14 @@ import java.time.ZoneId
  */
 class VoucherWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
-        Surfaces.last?.let { updateAll(ctx, it) } ?: EnforcerService.start(ctx)
+        val last = Surfaces.last
+        if (last != null) return updateAll(ctx, last)
+        // No pass has run in this process yet, as after a restart or an update:
+        // draw from the saved status now, then ask for a pass to bring it up to
+        // date. Android may refuse that start in the background; the widget
+        // then keeps the saved status until the Enforcer next runs.
+        updateAll(ctx, Enforcer.decide(ctx, Store.lastStatus(ctx), Store.connection(ctx)))
+        EnforcerService.start(ctx)
     }
 
     companion object {

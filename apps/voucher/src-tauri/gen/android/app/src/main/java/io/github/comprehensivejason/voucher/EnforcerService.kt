@@ -1,5 +1,6 @@
 package io.github.comprehensivejason.voucher
 
+import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -7,6 +8,7 @@ import android.content.pm.ServiceInfo
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.util.Log
 
 /**
  * Keeps the Enforcer running while the app is closed: a pass every 30
@@ -48,8 +50,19 @@ class EnforcerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
-        fun start(ctx: Context) {
+        /**
+         * Starts the Enforcer, or asks it for a pass if it is running. Android
+         * refuses a foreground service started from the background (a widget
+         * update in a process that has just started, for one), so a refusal
+         * returns false rather than crashing the app; the next allowed start,
+         * such as the boot broadcast or opening Voucher, starts it instead.
+         */
+        fun start(ctx: Context): Boolean = try {
             ctx.startForegroundService(Intent(ctx, EnforcerService::class.java))
+            true
+        } catch (e: ForegroundServiceStartNotAllowedException) {
+            Log.w("VoucherEnforcer", "not allowed to start the Enforcer from the background now", e)
+            false
         }
     }
 }

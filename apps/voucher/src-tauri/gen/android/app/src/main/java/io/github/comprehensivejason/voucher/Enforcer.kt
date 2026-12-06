@@ -56,20 +56,12 @@ object Enforcer {
         val fresh = connection?.let { runCatching { LedgerClient.get(it, "/status") }.getOrNull() }
         fresh?.let { Store.saveStatus(ctx, it) }
         val status = fresh ?: Store.lastStatus(ctx)
-        val now = TrustedClock.nowSeconds(ctx)
+        val decision = decide(ctx, status, connection)
+        val released = decision.released
+        val day = decision.day
         val settings = status?.optJSONObject("settings")
         val zone = runCatching { ZoneId.of(settings?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
-        val start = time(settings?.optString("curfew_start"), "22:00")
         val end = time(settings?.optString("curfew_end"), "06:00")
-        val local = Instant.ofEpochSecond(now).atZone(zone)
-        val curfew = inWindow(local.toLocalTime(), start, end)
-        val day = (if (local.toLocalTime() < end) local.toLocalDate().minusDays(1) else local.toLocalDate()).toString()
-        val wire = status?.optJSONObject("unlock")?.optString("wire")
-        val unlockEndsAt = if (connection != null && !wire.isNullOrEmpty()) LedgerClient.verifyUnlock(wire, connection.key, now) else null
-        val released = settings?.optJSONArray("released_devices")?.let { arr ->
-            (0 until arr.length()).any { arr.getString(it) == Store.deviceId(ctx) }
-        } ?: false
-        val decision = Decision(status, unlockEndsAt, curfew, released, day, end.toString())
 
         // Device Owner is no longer used (ADR 0012); a device set up with it is let go once.
         if (isOwner(ctx)) leaveDeviceOwner(ctx)
@@ -88,6 +80,29 @@ object Enforcer {
         Verdicts.check(ctx, decision)
         Surfaces.refresh(ctx, decision)
         return decision
+    }
+
+    /**
+     * What a status means at the trusted time now: Curfew, the Day, a running
+     * Unlock, and whether this device is released. Unlike [tick] it contacts
+     * no one and changes nothing, so a widget can be drawn from the saved
+     * status before a pass has run.
+     */
+    fun decide(ctx: Context, status: JSONObject?, connection: Connection?): Decision {
+        val now = TrustedClock.nowSeconds(ctx)
+        val settings = status?.optJSONObject("settings")
+        val zone = runCatching { ZoneId.of(settings?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
+        val start = time(settings?.optString("curfew_start"), "22:00")
+        val end = time(settings?.optString("curfew_end"), "06:00")
+        val local = Instant.ofEpochSecond(now).atZone(zone)
+        val curfew = inWindow(local.toLocalTime(), start, end)
+        val day = (if (local.toLocalTime() < end) local.toLocalDate().minusDays(1) else local.toLocalDate()).toString()
+        val wire = status?.optJSONObject("unlock")?.optString("wire")
+        val unlockEndsAt = if (connection != null && !wire.isNullOrEmpty()) LedgerClient.verifyUnlock(wire, connection.key, now) else null
+        val released = settings?.optJSONArray("released_devices")?.let { arr ->
+            (0 until arr.length()).any { arr.getString(it) == Store.deviceId(ctx) }
+        } ?: false
+        return Decision(status, unlockEndsAt, curfew, released, day, end.toString())
     }
 
     private fun time(text: String?, fallback: String): LocalTime =
