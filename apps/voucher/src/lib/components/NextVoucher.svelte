@@ -44,7 +44,8 @@
   // until it's counted, then released.
   let frozen = $state<Record<string, number>>({});
   let won = $state<Record<string, boolean>>({});
-  /** Rows whose Voucher a full Bank lost: they say so instead of "+1 Voucher". */
+  /** Rows whose last Voucher a full Bank lost: they say so instead of "+1 Voucher".
+   *  Like `plus`, kept after the words fade and set afresh on the next earn. */
   let lost = $state<Record<string, boolean>>({});
   /** How many each row last earned: a long task can earn several at once.
    *  Kept after the words fade, so they don't change mid-fade. */
@@ -70,7 +71,7 @@
         for (const key of Object.keys(gained)) {
           if (!(key in frozen)) frozen[key] = seen![key];
           plus[key] = gained[key];
-          if (kept < total) lost[key] = true;
+          lost[key] = kept < total;
         }
         wins.held += kept;
         play(gained, kept);
@@ -93,7 +94,7 @@
     if (kept) wins.lit++;
     await wait(WIN_HOLD_MS);
     if (kept) wins.lit = Math.max(0, wins.lit - 1);
-    for (const k of keys) { delete won[k]; delete frozen[k]; delete lost[k]; }
+    for (const k of keys) { delete won[k]; delete frozen[k]; }
   }
   // Nothing stays held back once Today is gone.
   onDestroy(() => { wins.held = 0; wins.lit = 0; });
