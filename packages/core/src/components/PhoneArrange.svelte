@@ -58,13 +58,14 @@
   let dragging = $state<{ id: string; oy: number; y: number; pointer: number } | null>(null);
 
   function onPress(e: PointerEvent, id: string) {
-    // One card at a time: a second finger mid-drag does nothing.
-    if (dragging) return;
+    // One card at a time: a second finger during a hold or a drag does nothing.
+    if (dragging || pressing) return;
     const target = e.target as HTMLElement;
     if (target.closest(".grip")) { e.preventDefault(); startDrag(id, e.clientY, e.pointerId); return; }
     if (target.closest("button, a, input, .about")) return;
     const press = { id, y: e.clientY, pointer: e.pointerId, timer: 0 };
     press.timer = window.setTimeout(() => {
+      if (pressing !== press) return;
       pressing = null;
       navigator.vibrate?.(12);
       swallowClick();
@@ -79,6 +80,7 @@
     setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
   }
   function startDrag(id: string, y: number, pointer: number) {
+    if (dragging) return;
     const el = rowOf(id);
     if (!el || !list) return;
     preview = [...arrangement.order];
