@@ -35,4 +35,8 @@ foreach ($hive in 'HKLM:\SOFTWARE', 'HKCU:\Software') {
   }
 }
 
-$lines | Sort-Object -Unique
+# Firefox on the runner can create its own profile folders and settings key
+# at any time, so they are left out. Voucher never writes there; its Firefox
+# policy lives under HKLM\SOFTWARE\Policies\Mozilla, which is still listed.
+$firefoxOwn = '\\AppData\\(Local|Roaming)\\Mozilla$|^key: HKEY_CURRENT_USER\\Software\\Mozilla$'
+$lines | Where-Object { $_ -notmatch $firefoxOwn } | Sort-Object -Unique
