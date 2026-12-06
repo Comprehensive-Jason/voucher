@@ -2,6 +2,8 @@ package io.github.comprehensivejason.voucher
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.net.Uri
 import android.os.Handler
 import android.os.Looper
@@ -26,7 +28,9 @@ import android.view.accessibility.AccessibilityNodeInfo
  * so an app already open when an Unlock runs out is closed then too.
  *
  * It also notes every tap, scroll, and bit of typing, so Focused time stops
- * counting when nobody is at the phone (see [Presence]). Safe mode turns
+ * counting when nobody is at the phone (see [Presence]), and when the phone
+ * plays sound, so a focus app read aloud out of sight counts (see
+ * [Listening]); it never learns what plays or from which app. Safe mode turns
  * this service off with every other downloaded app, which is the
  * way out if it ever misbehaves.
  */
@@ -48,12 +52,25 @@ class VoucherAccessibilityService : AccessibilityService() {
     private var presence = emptyList<Presence.Window>()
     private var savedPresenceTo = 0L
 
+    /** The stretches sound played, noted every 30 seconds while it plays. */
+    private var sound = emptyList<Presence.Window>()
+    private var playing = false
+    private val audio by lazy { getSystemService(AudioManager::class.java) }
+    private val stillPlaying = Runnable { notePlaying() }
+    private val playback = object : AudioManager.AudioPlaybackCallback() {
+        // Any player starting, pausing, or stopping lands here; media and read-aloud play on the music stream.
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = soundChanged(audio.isMusicActive)
+    }
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
         presence = Store.presence(this)
         // From the first time on: time while this is off later counts only its first 3 minutes.
         if (Store.presenceSince(this) == null) Store.setPresenceSince(this, System.currentTimeMillis())
+        sound = Store.sound(this)
+        audio.registerAudioPlaybackCallback(playback, main)
+        soundChanged(audio.isMusicActive)
         // What the browsers showed while this was off is unknown.
         endSites()
         checkFront()
@@ -63,6 +80,9 @@ class VoucherAccessibilityService : AccessibilityService() {
         instance = null
         main.removeCallbacksAndMessages(null)
         Store.setPresence(this, presence)
+        audio.unregisterAudioPlaybackCallback(playback)
+        if (playing) noteSound()
+        playing = false
         endSites()
         return super.onUnbind(intent)
     }
@@ -89,6 +109,25 @@ class VoucherAccessibilityService : AccessibilityService() {
             Store.setPresence(this, presence)
             savedPresenceTo = last.to
         }
+    }
+
+    /** Sound started or stopped playing, from any app. */
+    private fun soundChanged(now: Boolean) {
+        if (now == playing) return
+        playing = now
+        main.removeCallbacks(stillPlaying)
+        // Playing notes now and again every 30 seconds; stopping notes the moment it stopped.
+        if (now) notePlaying() else noteSound()
+    }
+
+    private fun notePlaying() {
+        noteSound()
+        main.postDelayed(stillPlaying, Listening.TICK_MS)
+    }
+
+    private fun noteSound() {
+        sound = Listening.extend(sound, System.currentTimeMillis())
+        Store.setSound(this, sound)
     }
 
     /** Looks at whatever is in front now, as if it had just opened. */
