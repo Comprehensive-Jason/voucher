@@ -303,6 +303,7 @@ fn without_health_connect_sleep_is_estimated_from_device_use() {
             task: "todoist:1".into(),
             title: "Make bed".into(),
             at: at("2026-10-06T07:55-07:00"),
+            minutes: 30,
         }],
         at("2026-10-06T08:00-07:00"),
     );

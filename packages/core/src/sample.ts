@@ -166,7 +166,7 @@ const settings = {
   time_zone: "America/Los_Angeles", bank_limit: 24, unlock_minutes: 10,
   curfew_start: "22:00:00", curfew_end: "06:00:00", morning_boundary: "06:00:00", daily_goal: 16,
   sources: {
-    tasks: { name: "Tasks", kind: "tasks", on: true, every: 1, packages: ["todoist", "clickup"], labels: { todoist: "Todoist", clickup: "ClickUp" } },
+    tasks: { name: "Tasks", kind: "tasks", on: true, every: 30, packages: ["todoist", "clickup"], labels: { todoist: "Todoist", clickup: "ClickUp" } },
     workout: { name: "Workout", kind: "workout", on: true, every: 15, packages: [] },
     obsidian: { name: "Obsidian", kind: "focus", on: true, every: 30, packages: ["md.obsidian", "win:Obsidian.exe"],
       labels: { "md.obsidian": "Obsidian", "win:Obsidian.exe": "Obsidian for Windows" } },

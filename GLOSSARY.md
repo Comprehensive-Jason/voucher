@@ -46,12 +46,16 @@ _Avoid_: integration, verifier, provider
 Time a chosen app, or a chosen site in a browser, spends in the foreground while the screen is on and the user is active. Time open in the background or on an idle screen does not count.
 _Avoid_: screen time, usage, time open
 
+**Planned minutes**:
+What a finished task is worth: its Todoist duration or ClickUp time estimate as it stood when the task was done, not how long it took. A task with none is worth nothing. Each piece of work lives in one task manager, so nothing counts twice; a parent task and its subtasks each count their own.
+_Avoid_: task count, estimate, time spent
+
 **Site**:
 A website counted or blocked by its domain, which covers every subdomain (readwise.io covers read.readwise.io). Its time is read from the browser's address bar (ADR 0009). In a source it is a member written `site:readwise.io`; in a blocklist it sits under Sites.
 _Avoid_: URL, web app, page
 
 **Earning rate**:
-How many Vouchers one kind of activity is worth, such as one Voucher per completed task or per 30 minutes of Focused time.
+How many Vouchers one kind of activity is worth, such as one Voucher per 30 Planned minutes of finished tasks or per 30 minutes of Focused time.
 _Avoid_: exchange rate, multiplier
 
 **Voucher**:

@@ -9,7 +9,7 @@
   import { blocklistColorOf, blocklistOf } from "$core/blocklists";
   import VoucherStack from "$lib/components/VoucherStack.svelte";
   import { tileTint } from "$core/palette";
-  import { styleOf } from "$core/sources";
+  import { styleOf, unitOf } from "$core/sources";
   import { modeOf, type Blocklist, type DeviceUsage, type Status, type Today } from "$core/types";
 
   // Derived, not read once: a second block while this screen is open (an
@@ -39,8 +39,8 @@
     .map((s) => ({
       name: s.kind === "tasks" ? "Tasks" : styleOf(s.id).short,
       color: s.kind === "tasks" ? styleOf("tasks").color : styleOf(s.id).color,
-      fraction: s.kind === "tasks" ? 0 : s.progress / s.every,
-      left: s.kind === "tasks" ? `${s.every - s.progress} task${s.every - s.progress === 1 ? "" : "s"}` : `${s.every - s.progress} ${s.kind === "workout" ? "zone min" : "min"}`,
+      fraction: s.progress / s.every,
+      left: `${(s.every - s.progress).toLocaleString("en-US")} ${unitOf(s.kind)}`,
     }))
     .filter((s, i, all) => all.findIndex((x) => x.name === s.name) === i)
     .sort((a, b) => b.fraction - a.fraction)

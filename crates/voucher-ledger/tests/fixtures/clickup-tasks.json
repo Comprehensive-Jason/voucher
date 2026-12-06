@@ -6,6 +6,7 @@
       "status": { "status": "complete", "type": "closed", "orderindex": 3, "color": "#6bc950" },
       "date_done": "1791345600000",
       "date_closed": "1791345600000",
+      "time_estimate": 5400000,
       "assignees": [{ "id": 111, "username": "Me" }]
     },
     {
@@ -30,6 +31,7 @@
       "status": { "status": "complete", "type": "closed", "orderindex": 3, "color": "#6bc950" },
       "date_done": "1791352800000",
       "date_closed": "1791352800000",
+      "time_estimate": null,
       "assignees": [{ "id": 222, "username": "Teammate" }, { "id": 111, "username": "Me" }]
     }
   ]

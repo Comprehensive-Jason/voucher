@@ -25,7 +25,7 @@ It can't: change any rule but the Daily goal, Redeem or Unlock, answer the Curfe
 | `update_goal` | Changes a goal; with id `daily`, moves the Daily goal. |
 | `delete_goal` | Removes a goal (never the Daily goal). |
 
-Goal measures are the ones `/history` carries: `vouchers`, `source:<id>` (a source's Vouchers; `source:tasks` counts finished Todoist and ClickUp tasks at 1 per task), `source_days:<id>` (Days a source earned, weekly only), `focus`, `longest`, `distraction`, `unlocks`, `asleep`, `bedtime`, and `wake` (clock times as `"HH:MM"`).
+Goal measures are the ones `/history` carries: `vouchers`, `source:<id>` (a source's Vouchers; `source:tasks` counts finished Todoist and ClickUp tasks by their planned minutes, 1 per 30 by default), `source_days:<id>` (Days a source earned, weekly only), `focus`, `longest`, `distraction`, `unlocks`, `asleep`, `bedtime`, and `wake` (clock times as `"HH:MM"`).
 
 **The Daily goal changes through the Ledger's `POST /change`, like everywhere else.** A new target never applies today: it starts with the next Day at 06:00, so lowering it (a loosening) waits until 06:00 like every loosening, and the change shows in Voucher's Waiting changes and as a rule Marker. Every write tool's description says so, so the assistant can tell you.
 

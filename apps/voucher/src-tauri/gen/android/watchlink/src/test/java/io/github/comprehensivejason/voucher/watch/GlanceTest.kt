@@ -21,7 +21,7 @@ class GlanceTest {
     @Test
     fun todayCarriesEverySwitchedOnSourceClosestFirstWithTheGoalAndStreak() {
         val s = status(
-            source("tasks", 1, 0).put("kind", "tasks").put("earned", 2),
+            source("tasks", 30, 10).put("kind", "tasks").put("earned", 2),
             source("anki", 30, 12).put("kind", "focus"),
             source("reading", 30, 24).put("kind", "focus").put("earned", 2),
             source("steps", 2000, 1900, on = false).put("kind", "steps"),
@@ -32,7 +32,7 @@ class GlanceTest {
         assertEquals(listOf("Reading", "Anki", "Tasks"), g.sources.map { it.name })
         assertEquals(2, g.sources[0].earned)
         assertEquals("6 min", g.sources[0].left)
-        assertEquals("1 task", g.sources[2].left)
+        assertEquals("20 planned min", g.sources[2].left)
         assertEquals(5, g.goalDone)
         assertEquals(16, g.goalTarget)
         assertEquals(3, g.streak)
