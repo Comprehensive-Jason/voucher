@@ -108,9 +108,9 @@
   .scroller.before.after { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
   /* The numbers share the track evenly, so the highlight's edges sit at whole fractions of it. */
   .track { position: relative; display: flex; width: max-content; min-width: 100%; }
-  .thumb { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--line); transition: left var(--t-move) var(--ease-out), right var(--t-move) var(--ease-out) 90ms; }
+  .thumb { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--line); transition: left var(--t-move) var(--ease-out), right var(--t-move) var(--ease-out) var(--t-trail); }
   /* The edge on the side it's heading leads; the far edge follows a beat later, in one stretch and shrink. */
-  .thumb.right { transition: right var(--t-move) var(--ease-out), left var(--t-move) var(--ease-out) 90ms; }
+  .thumb.right { transition: right var(--t-move) var(--ease-out), left var(--t-move) var(--ease-out) var(--t-trail); }
   .pages button { position: relative; flex: 1 0 auto; width: max(40px, 100cqw / var(--n)); height: 34px; padding: 0; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 700 13px var(--mono); cursor: pointer; transition: color var(--t-base), var(--press); }
   .pages button.on { color: var(--ink); }
 </style>

@@ -422,7 +422,7 @@
   .slot > :global(.card), .slot > :global(.logcard) { flex: 1; min-height: 0; overflow: hidden; }
   /* Arranging: panels sit still under their buttons, a touch on one drags it
      rather than scrolling, and they jiggle to say they can move. */
-  .arranging .slot { touch-action: none; animation: jiggle 280ms ease-in-out infinite alternate; animation-delay: calc(var(--jiggle) * -70ms); }
+  .arranging .slot { touch-action: none; animation: jiggle 280ms ease-in-out infinite alternate; animation-delay: calc(var(--jiggle) * -70ms); } /* ui-lint-allow motion: an endless loop; the --t-* variables drop to 1 ms for reduced motion, which would make it flicker */
   /* The card under its explanation fades back; its name on the tab stays as it always reads, over the explanation's top edge. */
   .arranging .slot > :global(*:not(.tools, .tab)) { pointer-events: none; opacity: .5; }
   .arranging .tab { z-index: 6; }
@@ -468,9 +468,9 @@
   .donepill { height: 30px; padding: 0 20px; border-radius: 999px; border: 0; background: var(--voucher); color: var(--ground); font: 700 13px var(--font); box-shadow: 0 6px 18px var(--shadow); cursor: pointer; }
   /* Centred in the first column's foot, Arrange or Done to its right. */
   .pages { position: relative; grid-column: 2; display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
-  .thumb { position: absolute; top: 3px; height: 32px; border-radius: 999px; background: var(--line); transition: left var(--t-move) var(--ease-out), right var(--t-move) var(--ease-out) 90ms; }
+  .thumb { position: absolute; top: 3px; height: 32px; border-radius: 999px; background: var(--line); transition: left var(--t-move) var(--ease-out), right var(--t-move) var(--ease-out) var(--t-trail); }
   /* The edge on the side it's heading leads; the far edge follows a beat later, in one stretch and shrink. */
-  .thumb.right { transition: right var(--t-move) var(--ease-out), left var(--t-move) var(--ease-out) 90ms; }
+  .thumb.right { transition: right var(--t-move) var(--ease-out), left var(--t-move) var(--ease-out) var(--t-trail); }
   .pages button { position: relative; width: 40px; height: 32px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 700 13px var(--mono); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), var(--press); }
   .pages button.on { color: var(--ink); }
   .col { display: flex; flex-direction: column; gap: var(--gap, 20px); min-width: 0; min-height: 0; }

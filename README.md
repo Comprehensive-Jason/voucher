@@ -89,7 +89,7 @@ crates/
   voucher-ledger/     the Ledger
   voucher-cli/        manual Enforcer for step 1
   voucher-guard/      the Windows Enforcer service
-dev/                  the test portal, palette and import checks, seeds
+dev/                  the test portal, palette, import, and UI checks, seeds
 docs/adr/             decision records
 ```
 
@@ -104,7 +104,7 @@ cargo test
 cargo build --release
 
 npm ci                    # at the repository root: every workspace's packages
-npm run check             # svelte-check for core and both apps, and core's import check
+npm run check             # svelte-check for core and both apps, core's import check, and the UI lint
 npm run build
 npm run dev:voucher       # http://localhost:1420
 npm run dev:counterfoil   # http://localhost:1430

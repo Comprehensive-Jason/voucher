@@ -43,6 +43,6 @@
 
 <style>
   /* Fades out and brightens a little, so it reads as spent, not lost. */
-  .ghost { pointer-events: none; animation: spend ease-out forwards; }
+  .ghost { pointer-events: none; animation: spend var(--ease-out) forwards; }
   @keyframes spend { 0% { opacity: 1; } 30% { opacity: .9; filter: brightness(1.4); } 100% { opacity: 0; filter: brightness(1.4); } }
 </style>

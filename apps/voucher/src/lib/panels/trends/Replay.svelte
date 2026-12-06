@@ -68,6 +68,7 @@
    *  mixed toward ink until it reads at 4.5:1 on --raised. */
   function readable(color: string): string {
     const css = typeof document === "undefined" ? null : getComputedStyle(document.documentElement);
+    // ui-lint-allow color: dark-theme --raised and --ink, for when there is no document to read them from
     const box = css?.getPropertyValue("--raised").trim() || "#1f2226", ink = css?.getPropertyValue("--ink").trim() || "#f2f2f0";
     const hex = /^#[0-9a-f]{6}$/i;
     if (!hex.test(color) || !hex.test(box) || !hex.test(ink)) return color;
