@@ -162,7 +162,8 @@ object Enforcer {
 
     /**
      * Sends Workout zone minutes, Steps, and each Focused time source's minutes
-     * so far this Day (its apps' and its sites' together), when they have grown.
+     * so far this Day (its apps', its sites', and listening to it, together),
+     * when they have grown.
      */
     private fun report(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
         val sources = status.optJSONObject("settings")?.optJSONObject("sources") ?: return
@@ -190,16 +191,11 @@ object Enforcer {
                 }
             }
         }
-        val wanted = mutableMapOf<String, List<String>>()
-        for (id in sources.keys()) {
-            val s = sources.getJSONObject(id)
-            if (s.optString("kind") == "focus" && s.optBoolean("on")) wanted[id] = strings(s.optJSONArray("packages"))
-        }
-        if (wanted.isEmpty()) return
-        val minutes = foregroundMinutes(ctx, wanted.values.flatten().filterNot { it.startsWith(Sites.PREFIX) }.toSet(), dayStart, whilePresent(ctx)) ?: return
-        val sites = siteMillis(ctx, focusPackages(status), dayStart)
-        for ((id, packages) in wanted) {
-            val total = packages.sumOf { minutes[it] ?: 0 } + ((sites[id] ?: 0L) / 60_000).toInt()
+        val focus = focusPackages(status)
+        if (focus.isEmpty()) return
+        val spans = focusSpans(ctx, status, focus, dayStart, System.currentTimeMillis(), bedtime(day, zone, status)) ?: return
+        for (id in focus.values.toSet()) {
+            val total = ((spans[id] ?: emptyList()).sumOf { it.to - it.from } / 60_000).toInt()
             if (total <= Store.reported(ctx, id, day)) continue
             val body = JSONObject().put("source", id).put("day", day).put("minutes", total)
                 .put("device", Store.deviceId(ctx))
@@ -333,18 +329,95 @@ object Enforcer {
     private fun focusSites(focus: Map<String, String>): Map<String, String> =
         focus.mapNotNull { (member, id) -> Sites.domain(member)?.let { it to id } }.toMap()
 
-    /** Milliseconds on each focus source's sites since `from`, by source id. */
-    private fun siteMillis(ctx: Context, focus: Map<String, String>, from: Long): Map<String, Long> {
-        val sites = focusSites(focus)
-        if (sites.isEmpty()) return emptyMap()
-        val out = mutableMapOf<String, Long>()
+    /**
+     * Each focus source's counted time between `from` and `to`, merged where
+     * it overlaps (a browser that is itself a member, on one of the source's
+     * sites, counts once): its apps and sites in front while someone was at
+     * the phone ([Presence]), and listening to its apps out of sight before
+     * `bedtime`, while nothing else was in front ([Listening], ADR 0020). Null
+     * without usage access.
+     */
+    private fun focusSpans(
+        ctx: Context, status: JSONObject, focus: Map<String, String>, from: Long, to: Long, bedtime: Long,
+    ): Map<String, List<Presence.Window>>? {
+        val counted = mutableMapOf<String, MutableList<Presence.Window>>()
+        // All the time each source was in front, present or not: no other source's listening counts then.
+        val inFront = mutableMapOf<String, MutableList<Presence.Window>>()
         val clip = whilePresent(ctx)
-        siteSpans(ctx, from) { browser, host, a, b ->
-            val id = Sites.match(host, sites.keys)?.let { sites.getValue(it) } ?: return@siteSpans
-            // A browser that is itself a member of the source already counts this time.
-            if (focus[browser] != id) clip(a, b) { x, y -> out[id] = (out[id] ?: 0L) + (y - x) }
+        fun add(id: String, a: Long, b: Long) {
+            inFront.getOrPut(id) { mutableListOf() }.add(Presence.Window(a, b))
+            clip(a, b) { x, y -> counted.getOrPut(id) { mutableListOf() }.add(Presence.Window(x, y)) }
         }
-        return out
+        val apps = focus.keys.filterNot { it.startsWith(Sites.PREFIX) }.toSet()
+        foregroundSpans(ctx, apps, from, to) { pkg, a, b -> add(focus.getValue(pkg), a, b) } ?: return null
+        val sites = focusSites(focus)
+        if (sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b ->
+            Sites.match(host, sites.keys)?.let { add(sites.getValue(it), a, b) }
+        }
+        val sound = Store.sound(ctx)
+        if (sound.isNotEmpty() && apps.isNotEmpty()) {
+            val services = mutableMapOf<String, MutableList<Presence.Window>>()
+            serviceSpans(ctx, apps, from, to) { pkg, a, b -> services.getOrPut(focus.getValue(pkg)) { mutableListOf() }.add(Presence.Window(a, b)) }
+            if (services.isNotEmpty()) {
+                val distractions = distractionSpans(ctx, status, blockedPackages(ctx, status), from, to).map { (a, b) -> Presence.Window(a, b) }
+                for ((id, running) in services) {
+                    val busy = distractions + inFront.filterKeys { it != id }.values.flatten()
+                    counted.getOrPut(id) { mutableListOf() }.addAll(Listening.spans(running, sound, busy, bedtime))
+                }
+            }
+        }
+        return counted.mapValues { Listening.union(it.value) }
+    }
+
+    /** When Curfew starts at the end of Day `day`: listening stops counting then (ADR 0020). */
+    private fun bedtime(day: String, zone: ZoneId, status: JSONObject): Long {
+        val settings = status.optJSONObject("settings")
+        val start = time(settings?.optString("curfew_start"), "22:00")
+        val end = time(settings?.optString("curfew_end"), "06:00")
+        // A Curfew starting after midnight starts on the next date.
+        val date = LocalDate.parse(day).let { if (start <= end) it.plusDays(1) else it }
+        return date.atTime(start).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /**
+     * Calls `span` for each stretch one of `packages` ran a foreground service
+     * between `fromMillis` and `toMillis`, as Android logs them: how an app
+     * keeps playing with the screen off or another app in front. Null without
+     * usage access.
+     */
+    private fun serviceSpans(ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long, span: (String, Long, Long) -> Unit): Unit? {
+        if (!Permissions.usageAccess(ctx)) return null
+        val usm = ctx.getSystemService(UsageStatsManager::class.java)
+        // A Day back, for a service started earlier and still running.
+        val events = usm.queryEvents(fromMillis - 86_400_000L, toMillis)
+        val running = mutableMapOf<String, MutableSet<String>>()
+        val since = mutableMapOf<String, Long>()
+        fun close(pkg: String, at: Long) {
+            val start = since.remove(pkg) ?: return
+            running.remove(pkg)
+            val a = maxOf(start, fromMillis)
+            val b = minOf(at, toMillis)
+            if (b > a) span(pkg, a, b)
+        }
+        val e = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(e)
+            val pkg = e.packageName
+            when (e.eventType) {
+                UsageEvents.Event.FOREGROUND_SERVICE_START -> if (pkg in packages) {
+                    if (pkg !in since) since[pkg] = e.timeStamp
+                    running.getOrPut(pkg) { mutableSetOf() }.add(e.className.orEmpty())
+                }
+                UsageEvents.Event.FOREGROUND_SERVICE_STOP -> running[pkg]?.let { classes ->
+                    classes.remove(e.className.orEmpty())
+                    if (classes.isEmpty()) close(pkg, e.timeStamp)
+                }
+                // Nothing outlives a restart.
+                UsageEvents.Event.DEVICE_SHUTDOWN, UsageEvents.Event.DEVICE_STARTUP -> since.keys.toList().forEach { close(it, e.timeStamp) }
+            }
+        }
+        since.keys.toList().forEach { close(it, minOf(toMillis, System.currentTimeMillis())) }
+        return Unit
     }
 
     /**
@@ -393,7 +466,7 @@ object Enforcer {
                 apps.put(domain, JSONArray(h.toList()))
                 siteBlocklistOf(status, domain)?.let { lists.put(domain, it) }
             }
-            val found = focusStretches(ctx, focus, from, to)
+            val found = focusStretches(ctx, status, focus, from, to, bedtime(d, zone, status))
             val stretches = JSONArray(found.map { it.minutes })
             // The same stretches with their starts and sources; an older Ledger ignores these and keeps the lengths.
             val timed = JSONArray()
@@ -454,19 +527,13 @@ object Enforcer {
      * apps or sites of the same source, or leaving for under 2 minutes,
      * doesn't break a stretch. Only time someone was at the phone counts
      * ([Presence]): an app left open stops counting 3 minutes after the last
-     * tap, scroll, or keystroke.
+     * tap, scroll, or keystroke. Listening to a focus app out of sight counts
+     * too ([Listening]).
      */
-    private fun focusStretches(ctx: Context, focus: Map<String, String>, from: Long, to: Long): List<FocusStretch> {
+    private fun focusStretches(ctx: Context, status: JSONObject, focus: Map<String, String>, from: Long, to: Long, bedtime: Long): List<FocusStretch> {
         if (focus.isEmpty()) return emptyList()
-        val spans = mutableListOf<Triple<String, Long, Long>>()
-        val clip = whilePresent(ctx)
-        fun add(source: String, start: Long, stop: Long) = clip(start, stop) { a, b -> spans.add(Triple(source, a, b)) }
-        val apps = focus.keys.filterNot { it.startsWith(Sites.PREFIX) }.toSet()
-        foregroundSpans(ctx, apps, from, to) { pkg, start, stop -> add(focus.getValue(pkg), start, stop) } ?: return emptyList()
-        val sites = focusSites(focus)
-        if (sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, start, stop ->
-            Sites.match(host, sites.keys)?.let { add(sites.getValue(it), start, stop) }
-        }
+        val spans = (focusSpans(ctx, status, focus, from, to, bedtime) ?: return emptyList())
+            .flatMap { (source, windows) -> windows.map { Triple(source, it.from, it.to) } }
         val out = mutableListOf<FocusStretch>()
         var source: String? = null
         var start = 0L

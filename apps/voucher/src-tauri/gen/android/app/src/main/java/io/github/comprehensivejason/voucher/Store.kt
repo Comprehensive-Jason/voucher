@@ -183,4 +183,16 @@ object Store {
     fun presenceSince(ctx: Context): Long? = prefs(ctx).getLong("presence_since", -1).takeIf { it >= 0 }
 
     fun setPresenceSince(ctx: Context, at: Long) = prefs(ctx).edit().putLong("presence_since", at).apply()
+
+    /** The stretches the phone was playing sound (see [Listening]), oldest first, from the last two Days. */
+    fun sound(ctx: Context): List<Presence.Window> {
+        val arr = runCatching { JSONArray(prefs(ctx).getString("sound", "[]")) }.getOrNull() ?: return emptyList()
+        return (0 until arr.length()).map { i -> arr.getJSONArray(i).let { Presence.Window(it.getLong(0), it.getLong(1)) } }
+    }
+
+    fun setSound(ctx: Context, windows: List<Presence.Window>) {
+        val cutoff = System.currentTimeMillis() - 50 * 3_600_000L
+        val arr = JSONArray(windows.filter { it.to >= cutoff }.map { JSONArray().put(it.from).put(it.to) })
+        prefs(ctx).edit().putString("sound", arr.toString()).apply()
+    }
 }
