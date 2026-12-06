@@ -14,11 +14,13 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * The home-screen widget in four sizes (small 2x2, tall 2x2 with room below,
- * medium 4x2, large 2x3 and up), each in the Today screen's five states:
- * locked, running, Curfew, full, and empty. Android picks the largest layout
- * that fits the size the widget is given, so each size is what its layout
- * needs: anything taller than the small square gets the Unlock button.
+ * The home-screen widget in five sizes (small 2x2, tall 2x2 with room below,
+ * medium 4x2, wide 4x3, large 2x3 and up), each in the Today screen's five
+ * states: locked, running, Curfew, full, and empty. Of the layouts that fit,
+ * Android picks the one whose size is closest to the widget's, so each size is
+ * what its layout needs: anything taller than the small square gets the Unlock
+ * button, and anything wider and taller than 4x2 gets the wide layout's cells
+ * rather than the medium one stretched over blank space.
  */
 class VoucherWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, manager: AppWidgetManager, ids: IntArray) {
@@ -38,7 +40,10 @@ class VoucherWidget : AppWidgetProvider() {
                 SizeF(110f, 110f) to build(ctx, d, R.layout.widget_small),
                 SizeF(110f, 200f) to build(ctx, d, R.layout.widget_tall),
                 SizeF(250f, 110f) to build(ctx, d, R.layout.widget_medium),
+                SizeF(250f, 220f) to build(ctx, d, R.layout.widget_wide),
                 SizeF(160f, 300f) to build(ctx, d, R.layout.widget_large),
+                // The large layout again, so a 4x4 widget stays on it rather than the wide one.
+                SizeF(250f, 300f) to build(ctx, d, R.layout.widget_large),
             ))
             manager.updateAppWidget(ids, views)
         }
