@@ -19,7 +19,8 @@
   let track: HTMLDivElement;
   let dragging = $state<number | null>(null);
   const shown = $derived(dragging ?? value);
-  const pct = (v: number) => ((v - min) / (max - min)) * 100;
+  // Clamped: a value saved outside today's range still draws on the track.
+  const pct = (v: number) => Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100));
 
   function at(e: PointerEvent): number {
     const r = track.getBoundingClientRect();

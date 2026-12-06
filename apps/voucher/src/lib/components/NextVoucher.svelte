@@ -46,6 +46,8 @@
   let won = $state<Record<string, boolean>>({});
   /** Rows whose Voucher a full Bank lost: they say so instead of "+1 Voucher". */
   let lost = $state<Record<string, boolean>>({});
+  /** How many each row just earned: a long task can earn several at once. */
+  let plus = $state<Record<string, number>>({});
   let seen: Record<string, number> | null = null;
   let seenBank = 0;
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -66,6 +68,7 @@
         const kept = Math.min(total, Math.max(0, bankNow - seenBank));
         for (const key of Object.keys(gained)) {
           if (!(key in frozen)) frozen[key] = seen![key];
+          plus[key] = gained[key];
           if (kept < total) lost[key] = true;
         }
         wins.held += kept;
@@ -89,7 +92,7 @@
     if (kept) wins.lit++;
     await wait(WIN_HOLD_MS);
     if (kept) wins.lit = Math.max(0, wins.lit - 1);
-    for (const k of keys) { delete won[k]; delete frozen[k]; delete lost[k]; }
+    for (const k of keys) { delete won[k]; delete frozen[k]; delete lost[k]; delete plus[k]; }
   }
   // Nothing stays held back once Today is gone.
   onDestroy(() => { wins.held = 0; wins.lit = 0; });
@@ -155,7 +158,7 @@
         <div class="src" class:lift={lifted[key]} class:won={won[key]} data-key={key} style="--c: {s.color}" animate:flip={{ duration: MOVE_MS, easing: easeOut }}>
           <span class="mk"><Marker kind="source" color={s.color} /><span class="ring"></span></span>
           <span class="name">{s.name}</span>
-          <span class="mono detail"><span class="cnt">{held ? s.full : s.detail}</span><span class="plus" class:lostit={lost[key]}>{lost[key] ? "Bank full" : "+1 Voucher"}</span></span>
+          <span class="mono detail"><span class="cnt">{held ? s.full : s.detail}</span><span class="plus" class:lostit={lost[key]}>{lost[key] ? "Bank full" : (plus[key] ?? 1) > 1 ? `+${plus[key]} Vouchers` : "+1 Voucher"}</span></span>
           <span></span>
           <div class="bar wide"><ProgressFill value={held ? 1 : s.fraction} laps={held ? frozen[key] : s.earned} color={s.color} /></div>
         </div>

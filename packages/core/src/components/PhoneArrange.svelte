@@ -58,6 +58,8 @@
   let dragging = $state<{ id: string; oy: number; y: number; pointer: number } | null>(null);
 
   function onPress(e: PointerEvent, id: string) {
+    // One card at a time: a second finger mid-drag does nothing.
+    if (dragging) return;
     const target = e.target as HTMLElement;
     if (target.closest(".grip")) { e.preventDefault(); startDrag(id, e.clientY, e.pointerId); return; }
     if (target.closest("button, a, input, .about")) return;
