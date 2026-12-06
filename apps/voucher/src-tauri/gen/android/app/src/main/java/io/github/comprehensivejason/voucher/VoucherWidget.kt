@@ -80,7 +80,7 @@ class VoucherWidget : AppWidgetProvider() {
                 }
                 d.bank == 0 -> {
                     valColor = VoucherColors.MUTED; label = "Bank empty"
-                    label2 = closest(d)?.let { "${it.first}: ${it.second} min to go" } ?: ""
+                    label2 = closest(d)?.let { "${it.first}: ${it.second} to go" } ?: ""
                     button = "No Vouchers"; buttonBg = VoucherColors.LINE; buttonInk = VoucherColors.MUTED; tear = false
                 }
                 else -> label = "in the Bank · locked"
@@ -127,18 +127,22 @@ class VoucherWidget : AppWidgetProvider() {
         private fun progress(d: Decision): List<Bar> {
             val sources = d.status?.optJSONObject("today")?.optJSONArray("sources") ?: return emptyList()
             return (0 until sources.length()).map { sources.getJSONObject(it) }
-                .filter { it.optBoolean("on") && it.optString("kind") != "tasks" }
+                .filter { it.optBoolean("on") }
                 .map { s -> Bar(nameOf(s), 100 * s.optInt("progress") / s.optInt("every").coerceAtLeast(1), colorOf(s)) }
                 .sortedByDescending { it.percent }
         }
 
-        /** The minute-based source closest to its next Voucher, and the minutes it still needs. */
-        private fun closest(d: Decision): Pair<String, Int>? {
+        /** The minute-based source closest to its next Voucher, and the minutes it still
+         *  needs ("12 min", or "12 planned min" for Tasks, which count planned minutes). */
+        private fun closest(d: Decision): Pair<String, String>? {
             val sources = d.status?.optJSONObject("today")?.optJSONArray("sources") ?: return null
             return (0 until sources.length()).map { sources.getJSONObject(it) }
-                .filter { it.optBoolean("on") && it.optString("kind") != "tasks" && it.optInt("progress") > 0 }
+                .filter { it.optBoolean("on") && it.optString("kind") != "steps" && it.optInt("progress") > 0 }
                 .minByOrNull { it.optInt("every") - it.optInt("progress") }
-                ?.let { nameOf(it) to (it.optInt("every") - it.optInt("progress")) }
+                ?.let {
+                    val left = it.optInt("every") - it.optInt("progress")
+                    nameOf(it) to (if (it.optString("kind") == "tasks") "$left planned min" else "$left min")
+                }
         }
     }
 }

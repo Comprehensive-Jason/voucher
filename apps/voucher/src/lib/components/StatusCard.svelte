@@ -27,11 +27,11 @@
   const lastLost = $derived(lost.length ? new Date(lost[0].at).toTimeString().slice(0, 5) : null);
   // The source closest to its next Voucher, for the empty Bank.
   const closest = $derived.by(() => {
-    const ticking = data.sources.filter((s) => s.on && s.kind !== "tasks" && s.progress > 0);
+    const ticking = data.sources.filter((s) => s.on && s.progress > 0);
     if (!ticking.length) return null;
     const best = ticking.reduce((a, b) => (b.every - b.progress < a.every - a.progress ? b : a));
     return { name: styleOf(best.id).name, color: styleOf(best.id).color, remaining: best.every - best.progress,
-      unit: best.kind === "workout" ? "zone minutes" : "minutes", fraction: best.progress / best.every };
+      unit: { tasks: "planned minutes", workout: "zone minutes", steps: "steps", focus: "minutes" }[best.kind], fraction: best.progress / best.every };
   });
 </script>
 

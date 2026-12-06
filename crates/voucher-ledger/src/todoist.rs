@@ -2,6 +2,13 @@
 //! each completion as its own event, including every completion of a recurring
 //! task, which the completed-tasks endpoint does not reliably do.
 //!
+//! The log doesn't say how long a task was planned for, so the Ledger reads
+//! each newly finished task once (`GET /api/v1/tasks/{id}`, which also
+//! answers for a finished one) for its duration: see `minutes`. A recurring
+//! task stays active with its next date, so its duration is read within a
+//! poll of being done, and once counted is never read again; editing it
+//! later never rewrites a past score.
+//!
 //! Also reads time blocks: active tasks with a due time and a duration
 //! (`GET /api/v1/tasks/filter`). Fields relied on, from the API v1 reference
 //! (developer.todoist.com/api/v1, the task object and "Due dates"): `id`,
@@ -38,7 +45,7 @@ struct ExtraData {
 
 /// Turns one page of activity events into Completions, skipping events in
 /// `excluded_projects` (such as Leisure) and anything that is not a task
-/// being completed.
+/// being completed. Their `minutes` are 0 until filled in from `minutes`.
 pub fn completions(
     page: &str,
     excluded_projects: &[&str],
@@ -58,6 +65,7 @@ pub fn completions(
             task: format!("todoist:{}", event.object_id),
             title: event.extra_data.content,
             at: event.event_date,
+            minutes: 0,
         })
         .collect())
 }
@@ -146,4 +154,22 @@ fn start_of(due: &str, zone: &jiff::tz::TimeZone) -> Option<Timestamp> {
     }
     let local: jiff::civil::DateTime = due.parse().ok()?;
     local.to_zoned(zone.clone()).ok().map(|z| z.timestamp())
+}
+
+/// A task object (`GET /api/v1/tasks/{id}`), for its planned minutes.
+#[derive(Deserialize)]
+struct Planned {
+    duration: Option<Duration>,
+}
+
+/// The minutes one task (a task object, as JSON) was planned for: its
+/// duration in minutes, or 0 with none. A duration in whole days (which
+/// Todoist's apps don't even show) also counts 0, as it does for time
+/// blocks: a day-long task isn't 1,440 minutes of work.
+pub fn minutes(task: &str) -> Result<u32, serde_json::Error> {
+    let task: Planned = serde_json::from_str(task)?;
+    Ok(task
+        .duration
+        .filter(|d| d.unit == "minute")
+        .map_or(0, |d| d.amount))
 }

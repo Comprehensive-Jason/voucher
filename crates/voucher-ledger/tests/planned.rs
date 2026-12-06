@@ -82,6 +82,7 @@ fn done(task: &str, moment: &str) -> Completion {
         task: format!("todoist:{task}"),
         title: "A task".into(),
         at: at(moment),
+        minutes: 30,
     }
 }
 
