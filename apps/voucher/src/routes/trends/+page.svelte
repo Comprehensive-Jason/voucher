@@ -5,6 +5,10 @@
   // time; the tab bar's Trends tab turns into the page selector meanwhile
   // (phonepages.svelte.ts). Each card fills its slot and redraws to its
   // shape, as on the tablet, with its name on a folder tab above it.
+  //
+  // Arranging: hold a card's name (or its heading), or swipe past the last
+  // page to Arrange, and the pages give way to a list of the cards to move,
+  // resize, and hide (PhoneArrange). The arrangement is the phone's own.
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
   import { LEDGER_NOTICE } from "$lib/notices";
   import { shownByNotice } from "$core/health.svelte";
@@ -14,6 +18,8 @@
   import { deviceUsage } from "$lib/device";
   import Card from "$lib/Card.svelte";
   import CardTab from "$core/components/CardTab.svelte";
+  import PhoneArrange from "$core/components/PhoneArrange.svelte";
+  import { ABOUT } from "$lib/about";
   import { ROWS } from "$core/arrangement.svelte";
   import { arrangement, PANELS } from "$lib/cards";
   import { fillSlots } from "$core/fit.svelte";
@@ -65,8 +71,49 @@
   onMount(() => {
     phonePages.go = go;
     load();
-    return () => { if (phonePages.go === go) phonePages.go = null; };
+    return () => { if (phonePages.go === go) phonePages.go = null; phonePages.arranging = false; };
   });
+
+  // ---- Arranging ----
+  const HOLD_MS = 450;
+  /** The card held to start arranging, for the list to show first. */
+  let held = $state<string | null>(null);
+  let pressing: { x: number; y: number; pointer: number; timer: number } | null = null;
+  /** A hold on a card's name or heading arranges; anywhere else on a card, it does the card's own thing. */
+  function onPress(e: PointerEvent, id: string) {
+    const target = e.target as HTMLElement;
+    if (target.closest("button, a, input") || !target.closest(".cardhead, header, .tab")) return;
+    const press = { x: e.clientX, y: e.clientY, pointer: e.pointerId, timer: 0 };
+    press.timer = window.setTimeout(() => {
+      pressing = null;
+      navigator.vibrate?.(12);
+      // The release that ends the hold isn't also a tap on what's under it.
+      const stop = (ev: Event) => { ev.preventDefault(); ev.stopPropagation(); };
+      window.addEventListener("click", stop, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
+      arrange(id);
+    }, HOLD_MS);
+    pressing = press;
+  }
+  function onMove(e: PointerEvent) {
+    if (pressing && e.pointerId === pressing.pointer && Math.hypot(e.clientX - pressing.x, e.clientY - pressing.y) > 10) { clearTimeout(pressing.timer); pressing = null; }
+  }
+  function onRelease(e: PointerEvent) {
+    if (pressing && e.pointerId === pressing.pointer) { clearTimeout(pressing.timer); pressing = null; }
+  }
+  function arrange(id: string | null) {
+    held = id;
+    phonePages.arranging = true;
+  }
+  /** Back to the pages, on the page the held card is on now (or the first). */
+  async function done() {
+    phonePages.arranging = false;
+    const page = Math.max(0, columns.findIndex((c) => held !== null && c.includes(held as never)));
+    held = null;
+    await tick();
+    if (strip) strip.scrollLeft = page * strip.clientWidth;
+    phonePages.set(page, page);
+  }
 
   async function load() {
     try {
@@ -97,12 +144,15 @@
   {#if error}
     <!-- The Ledger's notice says what's wrong in words; any other failure shows as it is. -->
     {#if shownByNotice(error)}<div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>{:else}<p class="error">{error}</p>{/if}
+  {:else if phonePages.arranging}
+    <PhoneArrange about={ABOUT} focus={held} ondone={done} />
   {:else}
-    <div class="strip" role="group" aria-label="Charts" bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} style="--rows: {ROWS}">
+    <div class="strip" role="group" aria-label="Charts" bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} style="--rows: {ROWS}"
+      onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}>
       {#each columns as column, i (column.join())}
         <div class="page" role="group" aria-label="Page {i + 1} of {columns.length}">
           {#each column as id (id)}
-            <div class="slot" role="group" aria-label={PANELS[id].name} style="grid-row: span {arrangement.size(id)}">
+            <div class="slot" role="group" aria-label={PANELS[id].name} style="grid-row: span {arrangement.size(id)}" onpointerdown={(e) => onPress(e, id)}>
               <!-- The card's name, on a tab growing out of its top edge, so naming it costs the card no height. -->
               <span class="tab"><CardTab name={PANELS[id].name} /></span>
               <Card {id} {today} {timeZone} {firstDay} {blocklists} {history} {usage} {settings} {pending} />
@@ -110,6 +160,13 @@
           {/each}
         </div>
       {/each}
+      <!-- Past the last page, a strip's width of room to Arrange, as the tablet offers on its last page. -->
+      <div class="arrangeend">
+        <button class="arrangepill" onclick={() => arrange(null)}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2" /><rect x="14" y="3" width="7" height="5" rx="2" /><rect x="14" y="12" width="7" height="9" rx="2" /><rect x="3" y="16" width="7" height="5" rx="2" /></svg>
+          Arrange
+        </button>
+      </div>
     </div>
   {/if}
 </main>
@@ -128,5 +185,9 @@
   .slot { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-top: 20px; }
   .slot > :global(.tile) { border-top-left-radius: 0; }
   .tab { position: absolute; z-index: 1; top: 0; left: 0; }
+  /* The name and heading are for holding, so a hold there doesn't select text or open the browser's menu. */
+  .slot :global(.cardhead), .tab { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .arrangeend { flex: 0 0 auto; display: flex; align-items: center; padding: 0 16px 0 0; scroll-snap-align: end; }
+  .arrangepill { height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 700 13px var(--font); display: flex; align-items: center; gap: 7px; cursor: pointer; }
   .slot > :global(.card), .slot > :global(.logcard) { flex: 1; min-height: 0; overflow: hidden; }
 </style>

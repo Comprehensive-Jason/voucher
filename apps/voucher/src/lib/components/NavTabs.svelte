@@ -17,7 +17,7 @@
     { id: "trends", href: "/trends", label: "Trends", path: "M5 20V11M12 20V4M19 20v-6" },
     { id: "rules", href: "/rules", label: "Rules", path: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM10 15a2 2 0 1 1 0 4 2 2 0 0 1 0-4z" },
   ] as const;
-  const paging = $derived(active === "trends");
+  const paging = $derived(active === "trends" && !phonePages.arranging);
   const n = $derived(phonePages.count);
 
   let scroller = $state<HTMLDivElement>();
