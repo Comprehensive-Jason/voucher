@@ -85,8 +85,8 @@ object Enforcer {
     /**
      * What a status means at the trusted time now: Curfew, the Day, a running
      * Unlock, and whether this device is released. Unlike [tick] it contacts
-     * no one and changes nothing, so a widget can be drawn from the saved
-     * status before a pass has run.
+     * no one, blocks nothing, and reports nothing, so a widget can be drawn
+     * from the saved status before a pass has run.
      */
     fun decide(ctx: Context, status: JSONObject?, connection: Connection?): Decision {
         val now = TrustedClock.nowSeconds(ctx)
