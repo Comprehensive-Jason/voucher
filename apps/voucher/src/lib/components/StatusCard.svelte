@@ -29,7 +29,8 @@
   const closest = $derived.by(() => {
     const ticking = data.sources.filter((s) => s.on && s.progress > 0);
     if (!ticking.length) return null;
-    const best = ticking.reduce((a, b) => (b.every - b.progress < a.every - a.progress ? b : a));
+    // By share done, as NextVoucher ranks them: steps and minutes don't compare.
+    const best = ticking.reduce((a, b) => (b.progress / b.every > a.progress / a.every ? b : a));
     return { name: styleOf(best.id).name, color: styleOf(best.id).color, remaining: best.every - best.progress,
       unit: { tasks: "planned minutes", workout: "zone minutes", steps: "steps", focus: "minutes" }[best.kind], fraction: best.progress / best.every };
   });

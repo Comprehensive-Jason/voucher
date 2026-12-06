@@ -58,11 +58,14 @@
   let dragging = $state<{ id: string; oy: number; y: number; pointer: number } | null>(null);
 
   function onPress(e: PointerEvent, id: string) {
+    // One card at a time: a second finger during a hold or a drag does nothing.
+    if (dragging || pressing) return;
     const target = e.target as HTMLElement;
     if (target.closest(".grip")) { e.preventDefault(); startDrag(id, e.clientY, e.pointerId); return; }
     if (target.closest("button, a, input, .about")) return;
     const press = { id, y: e.clientY, pointer: e.pointerId, timer: 0 };
     press.timer = window.setTimeout(() => {
+      if (pressing !== press) return;
       pressing = null;
       navigator.vibrate?.(12);
       swallowClick();
@@ -77,6 +80,7 @@
     setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
   }
   function startDrag(id: string, y: number, pointer: number) {
+    if (dragging) return;
     const el = rowOf(id);
     if (!el || !list) return;
     preview = [...arrangement.order];
@@ -87,11 +91,15 @@
   }
   /** Where the card's top would be, in the list's own pixels. */
   const wantedTop = (d: { oy: number; y: number }) => (list ? d.y - d.oy - list.getBoundingClientRect().top + list.scrollTop : 0);
+  /** Where a card sits in the list's own pixels, read from its slot: the
+   *  slot's flip transform never moves its layout box, so a neighbor still
+   *  sliding reads where it is going, not 0. */
+  const topOf = (row: HTMLElement) => (row.parentElement as HTMLElement).offsetTop;
   /** Keeps the dragged card under the finger, wherever the list has put it. */
   function follow() {
     const d = dragging, el = d && rowOf(d.id);
     if (!d || !el) return;
-    el.style.transform = `translateY(${wantedTop(d) - el.offsetTop}px) scale(1.02)`;
+    el.style.transform = `translateY(${wantedTop(d) - topOf(el)}px) scale(1.02)`;
   }
   /** It goes after every other card whose middle is above its own middle. */
   function reorder() {
@@ -99,7 +107,7 @@
     if (!d || !el || !preview) return;
     const middle = wantedTop(d) + el.offsetHeight / 2;
     const others = preview.filter((p) => p !== d.id);
-    const at = others.filter((p) => { const r = rowOf(p); return r && r.offsetTop + r.offsetHeight / 2 < middle; }).length;
+    const at = others.filter((p) => { const r = rowOf(p); return r && topOf(r) + r.offsetHeight / 2 < middle; }).length;
     const next = [...others];
     next.splice(at, 0, d.id);
     if (next.join() !== preview.join()) { preview = next; tick().then(follow); }
@@ -208,7 +216,7 @@
 
 <style>
   .arrange { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
+  .list { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
   .list::-webkit-scrollbar { display: none; }
   .pagelabel { margin: 10px 2px 0; }
   /* Where the dragged card will land: a dashed outline of its place, as on the tablet. */

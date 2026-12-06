@@ -83,7 +83,8 @@ export function needsToken(problem: string | undefined): boolean {
 
 /** How far each kind of source's rate can go: minutes or steps per Voucher. */
 export const RATE_RANGE: Record<SourceKind, { min: number; max: number; step: number }> = {
-  tasks: { min: 10, max: 120, step: 5 },
+  // Up to 150: a Ledger that paid one Voucher per 5 tasks converts to 5 x 30.
+  tasks: { min: 10, max: 150, step: 5 },
   workout: { min: 5, max: 30, step: 5 },
   focus: { min: 10, max: 120, step: 5 },
   steps: { min: 500, max: 10000, step: 500 },

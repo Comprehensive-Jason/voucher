@@ -53,9 +53,13 @@
     if (s) marks.push({ at: s.wake, row: { time: clock(s.wake, timeZone), title: `Slept ${clock(s.bedtime, timeZone)} to ${clock(s.wake, timeZone)}, ${hoursAndMinutes(s.asleep)}${s.source === "estimated" ? ", estimated" : ""}`,
       color: "var(--sleep)", value: "", tone: "sleep", marker: s.source === "estimated" ? "sleep-estimated" : "sleep" } });
     marks.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    // A long task or a long focus session logs several Vouchers at the same
+    // moment; the milestone goes above the first of them only.
+    let goalShown = false;
     for (const e of shown.log) {
       while (marks.length && Date.parse(marks[0].at) > Date.parse(e.at)) out.push(marks.shift()!.row);
-      if (shown.goal_met_at && e.at === shown.goal_met_at && e.kind === "earned") {
+      if (!goalShown && shown.goal_met_at && e.at === shown.goal_met_at && e.kind === "earned") {
+        goalShown = true;
         // The milestone sits just above the earning that met the goal.
         out.push({ time: clock(e.at, timeZone), title: `Daily goal met · Streak: ${shown.streak} ${shown.streak === 1 ? "Day" : "Days"}`, color: "var(--goal)", value: "", tone: "goal", marker: "goal" });
       }
