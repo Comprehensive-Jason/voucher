@@ -10,6 +10,8 @@ class PhonePages {
   b = $state(0);
   /** Which way the highlight last moved, so its leading edge goes first and the trailing edge follows. */
   right = $state(true);
+  /** Whether Trends is showing its arrange list, so the tab bar shows plain tabs meanwhile. */
+  arranging = $state(false);
   /** Goes to a page; set by the Trends page while it's open. */
   go: ((i: number) => void) | null = null;
 
