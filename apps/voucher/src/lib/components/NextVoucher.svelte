@@ -197,7 +197,7 @@
   .won .plus { opacity: 1; transform: none; }
   /* One ring off the marker; the marker and the bar flash together. */
   .ring { position: absolute; width: 12px; height: 12px; border-radius: 4px; border: 2px solid var(--c); opacity: 0; pointer-events: none; }
-  .won .ring { animation: ring var(--t-emphasis) ease-out; }
+  .won .ring { animation: ring var(--t-emphasis) var(--ease-out); }
   @keyframes ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(3.2); opacity: 0; } }
   .won .mk :global(.marker), .won .bar :global(i), .won .tally i:last-child { animation: flash var(--t-emphasis) ease; }
   @keyframes flash { 25% { filter: brightness(1.9) drop-shadow(0 0 6px var(--c)); } }

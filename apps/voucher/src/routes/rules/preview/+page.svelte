@@ -128,7 +128,7 @@
   figcaption { font-size: 13px; color: var(--muted); max-width: 300px; text-align: center; }
   .phone { width: 240px; aspect-ratio: 480 / 1040; border-radius: 28px; overflow: hidden; border: 6px solid var(--line); }
   .phone canvas { width: 100%; height: 100%; display: block; }
-  .watch { width: 260px; aspect-ratio: 1; border-radius: 50%; background: #000; border: 10px solid var(--line); padding: 14px; box-sizing: border-box; }
+  .watch { width: 260px; aspect-ratio: 1; border-radius: 50%; background: #000; border: 10px solid var(--line); /* ui-lint-allow color: a watch face is black glass in either theme */ padding: 14px; box-sizing: border-box; }
   .watch svg { width: 100%; height: 100%; display: block; }
   .watch .big { font: 700 34px var(--font); fill: var(--ink); }
   .watch .small { font: 600 12px var(--mono); fill: var(--muted); }

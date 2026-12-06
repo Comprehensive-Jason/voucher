@@ -773,7 +773,7 @@
   /* Only the page in view plays it: animating every page's bars put them on
      their own layers, and Android's WebView let the page before flicker
      in at the left edge. */
-  .entering .here .bar { animation: rise var(--t-move) var(--ease-out) both; animation-delay: calc(var(--i, 0) * 12ms); transform-origin: 50% 100%; }
+  .entering .here .bar { animation: rise var(--t-move) var(--ease-out) both; animation-delay: calc(var(--i, 0) * var(--t-cascade)); transform-origin: 50% 100%; }
   @keyframes rise { from { transform: scaleY(0); } }
   .col.future { cursor: default; }
   .n.blank { height: 11px; }

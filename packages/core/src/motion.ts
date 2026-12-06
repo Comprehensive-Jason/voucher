@@ -1,6 +1,7 @@
 // Every animation's timing and easing, in one place. CSS reads them as
 // variables on the root (set in +layout.svelte: --t-quick, --t-base,
-// --t-move, --t-slow, --t-emphasis, --ease-out, --ease-in); Svelte
+// --t-move, --t-slow, --t-emphasis, --t-stagger, --t-cascade, --t-trail,
+// --ease-out, --ease-in); Svelte
 // transitions, flips, and timers import them from here. Change a value here
 // and every animation of that kind changes with it.
 import { cubicIn, cubicOut } from "svelte/easing";
@@ -20,6 +21,10 @@ export const MOTION = {
   emphasis: 900,
   /** The gap between neighbours moving one after another, such as Bank cells. */
   stagger: 60,
+  /** The same, for many small neighbours, such as a chart's bars rising in turn. */
+  cascade: 12,
+  /** How far a sliding highlight's trailing edge lags its leading one, so it stretches as it moves. */
+  trail: 90,
 } as const;
 
 /** How long a short message at the spot ($core/toast.svelte.ts) stays before
