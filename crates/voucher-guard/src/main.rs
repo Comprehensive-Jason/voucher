@@ -7,7 +7,8 @@
 //!
 //! The Voucher app talks to it on 127.0.0.1:8790: `GET /state` (to show the
 //! blocked-program window and any update) and on Windows `POST /update`
-//! (installs the newer release; see `updates`).
+//! (installs the newer release) and `POST /check` (looks for one now; see
+//! `updates`).
 //!
 //! Usage: `voucher-guard run` in a console; `connect <url> <key> [code]` to
 //! point it at a Ledger, which on Windows only an administrator can do (the
@@ -237,6 +238,12 @@ fn serve(state: Arc<Mutex<State>>) {
         #[cfg(windows)]
         if (request.method(), request.url()) == (&Method::Post, "/update") {
             thread::spawn(move || updates::install(request));
+            continue;
+        }
+        #[cfg(windows)]
+        if (request.method(), request.url()) == (&Method::Post, "/check") {
+            let state = Arc::clone(&state);
+            thread::spawn(move || updates::check_now(request, state));
             continue;
         }
         let (code, body) = match (request.method(), request.url()) {

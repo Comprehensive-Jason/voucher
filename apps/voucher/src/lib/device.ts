@@ -207,6 +207,20 @@ export async function availableUpdate(): Promise<{ version: string } | null> {
   try { return await device<{ version: string } | null>("update"); } catch { return null; }
 }
 
+/** Windows: has the guard look for a newer release now rather than at its
+ *  hourly check. `current` is this version (null from an older guard), and
+ *  `update` the newer one, or null when this is the latest. A browser
+ *  answers from `?update=` after a moment, for screenshots. */
+export async function checkUpdate(): Promise<{ current: string | null; update: { version: string } | null }> {
+  if (!inTauri) {
+    await new Promise((r) => setTimeout(r, 600));
+    const version = new URLSearchParams(location.search).get("checked");
+    return { current: "0.1.5", update: version ? { version } : null };
+  }
+  const r = await device<{ current: string | null; update: string | null }>("checkUpdate");
+  return { current: r.current, update: r.update ? { version: r.update } : null };
+}
+
 /** Has the guard download, check, and install the update. It closes
  *  Voucher to install it and opens it again afterwards, with no
  *  administrator needed. Rejects with the reason if it can't. */

@@ -2,7 +2,7 @@
   // The Windows tray pop-up: the Bank, a Voucher to tear, where things stand,
   // and the sources closest to their next Voucher.
   import { onMount } from "svelte";
-  import { availableUpdate, device, installUpdate } from "$lib/device";
+  import { availableUpdate, checkUpdate, device, installUpdate } from "$lib/device";
   import { Live } from "$lib/live.svelte";
   import VoucherStack from "$lib/components/VoucherStack.svelte";
   import { styleOf, unitOf } from "$core/sources";
@@ -21,6 +21,28 @@
     const timer = setInterval(look, 10 * 60_000);
     return () => clearInterval(timer);
   });
+  // Checking now, for a release that's out before the guard's hourly look.
+  // "Up to date" shows for a few seconds, then the button comes back.
+  let checking = $state(false);
+  let checked = $state("");
+  let checkedTimer: ReturnType<typeof setTimeout> | undefined;
+  async function lookNow() {
+    checking = true;
+    updateError = "";
+    clearTimeout(checkedTimer);
+    try {
+      const r = await checkUpdate();
+      update = r.update;
+      if (!r.update) {
+        checked = r.current ? `Up to date · ${r.current}` : "Up to date";
+        checkedTimer = setTimeout(() => (checked = ""), 4000);
+      }
+    } catch (e) {
+      updateError = String(e);
+    }
+    checking = false;
+  }
+  onMount(() => () => clearTimeout(checkedTimer));
   async function runUpdate() {
     updating = true;
     updateError = "";
@@ -94,6 +116,10 @@
         {#if update}
           <button class="btn small goal" disabled={updating} title={updateError || null} onclick={runUpdate}>
             {updating ? "Updating" : updateError ? "Try the update again" : `Update to ${update.version}`}
+          </button>
+        {:else}
+          <button class="btn small" disabled={checking || !!checked} title={updateError || null} onclick={lookNow}>
+            {checking ? "Checking" : checked || (updateError ? "Check again" : "Check for updates")}
           </button>
         {/if}
       </div>

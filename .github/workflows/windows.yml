@@ -275,6 +275,10 @@ jobs:
             if ($offered) { break }; Start-Sleep 1
           }
           if ($offered -ne '99.0.0') { throw "the guard offered '$offered', not 99.0.0" }
+          # Check for updates, as the tray's button asks: it looks at once and names both versions.
+          $checked = Invoke-RestMethod -Method Post http://127.0.0.1:8790/check -TimeoutSec 60
+          if ($checked.update -ne '99.0.0' -or -not $checked.current) { throw "checking now answered $($checked | ConvertTo-Json -Compress)" }
+          "Checking now: $($checked.current), newer $($checked.update)"
           $answer = Invoke-RestMethod -Method Post http://127.0.0.1:8790/update -TimeoutSec 300
           "The guard answered: $answer"
 
