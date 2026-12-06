@@ -36,6 +36,8 @@
     el.addEventListener("scroll", measure, { passive: true });
     const resized = new ResizeObserver(measure);
     resized.observe(el);
+    // The numbers too: the pill stays put while their count changes.
+    if (el.firstElementChild) resized.observe(el.firstElementChild);
     return () => { el.removeEventListener("scroll", measure); resized.disconnect(); };
   });
   // Keep the page in view in view, with a number's room to spare each side so
@@ -61,9 +63,15 @@
 <nav class:paging>
   {#each tabs as t (t.id)}
     <!-- One box per tab, so Trends' can grow (and the others give way) smoothly. -->
-    <div class="tab" class:pager={t.id === "trends" && paging}>
-      {#if t.id === "trends" && paging}
-        <div class="pages" role="tablist" aria-label="Pages of charts">
+    <div class="tab" class:pager={t.id === "trends"}>
+      <a href={t.href} class:on={t.id === active} aria-current={t.id === active ? "page" : undefined}
+        aria-hidden={t.id === "trends" && paging ? "true" : undefined} tabindex={t.id === "trends" && paging ? -1 : undefined}>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={t.path} /></svg>
+        {t.label}
+      </a>
+      {#if t.id === "trends"}
+        <!-- Always here, so it can grow out of the Trends icon as Trends opens and shrink back into it as Trends closes. -->
+        <div class="pages" role="tablist" aria-label="Pages of charts" inert={!paging}>
           <div class="scroller" class:before class:after bind:this={scroller} style="--n: {n}">
           <div class="track">
             <!-- One highlight behind the numbers, stretching over both pages while a swipe sits across two. -->
@@ -75,11 +83,6 @@
           </div>
           </div>
         </div>
-      {:else}
-        <a href={t.href} class:on={t.id === active} aria-current={t.id === active ? "page" : undefined}>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={t.path} /></svg>
-          {t.label}
-        </a>
       {/if}
     </div>
   {/each}
@@ -92,8 +95,14 @@
      of each (their labels are about 36 px wide), so neither label moves. */
   .tab.pager { position: relative; }
   .tab.pager .pages { position: absolute; left: calc(-50% + 30px); right: calc(-50% + 30px); top: 50%; translate: 0 -50%; }
-  .pages { animation: pagesin var(--t-base) var(--ease-out); }
-  @keyframes pagesin { from { opacity: 0; } }
+  /* Trends opening: its icon and label shrink into a dot-sized pill where the
+     icon was, and the pill widens out of it to the selector's full width.
+     Trends closing plays it back, the pill drawing in to the icon's spot. */
+  .pages { clip-path: inset(0 calc(50% - 22px) round 999px); opacity: 0; pointer-events: none;
+    transition: clip-path var(--t-move) var(--ease-out), opacity var(--t-quick) var(--ease-out); }
+  .paging .pages { clip-path: inset(0 0 round 999px); opacity: 1; pointer-events: auto; }
+  .tab.pager a { transition: opacity var(--t-quick) var(--ease-out), scale var(--t-move) var(--ease-out), color var(--t-quick), var(--press); }
+  .paging .tab.pager a { opacity: 0; scale: .6; pointer-events: none; }
   a { flex: 1; align-self: stretch; text-decoration: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; background: none; border: 0; color: var(--muted); font: 500 12px var(--font); transition: color var(--t-quick), var(--press); }
   /* The highlight fades from tab to tab, as ZoomSwitch's does. */
   a.on { color: var(--voucher); }

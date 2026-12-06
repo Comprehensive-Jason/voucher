@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import type { DayTotal as Kept, DeviceUsage as KeptUsage } from "$core/types";
+  /** What Trends last drew, so opening it again draws at once (then
+   *  refreshes) instead of empty cards that fill in a moment later. */
+  const kept: { history: Kept[] | null; usage: KeptUsage | null } = { history: null, usage: null };
+</script>
+
 <script lang="ts">
   // The phone's Trends: the tablet's cards and the Log, in the tablet's
   // arrangement ($core/arrangement.svelte.ts), one column of three thirds per
@@ -8,8 +15,8 @@
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
   import { LEDGER_NOTICE } from "$lib/notices";
   import { shownByNotice } from "$core/health.svelte";
-  import { onMount, tick } from "svelte";
-  import { ledger } from "$core/api";
+  import { onMount } from "svelte";
+  import { ledger, sameAnswer, statusNow } from "$core/api";
   import { wheelScroll } from "$core/wheel";
   import { deviceUsage } from "$lib/device";
   import Card from "$lib/Card.svelte";
@@ -25,15 +32,20 @@
   // Cards fill their slots (thirds of a page), as on the tablet.
   fillSlots();
 
-  let today = $state<DaySummary | null>(null);
-  let timeZone = $state("UTC");
-  let firstDay = $state<string | undefined>();
-  let history = $state<DayTotal[]>([]);
-  let usage = $state<DeviceUsage | null>(null);
-  let blocklists = $state<Status["settings"]["blocklists"]>({});
-  let settings = $state<Status["settings"] | null>(null);
-  let pending = $state<Status["pending"]>([]);
+  // Drawn from the last status any screen fetched and the history Trends
+  // last drew, when there are both; otherwise the cards wait for both, so
+  // each draws once rather than empty and then again with the history.
+  const status0 = kept.history ? statusNow() : null;
+  let status = $state.raw<Status | null>(status0);
+  let history = $state.raw<DayTotal[]>(status0 ? kept.history! : []);
+  let usage = $state<DeviceUsage | null>(kept.usage);
   let error = $state<string | null>(null);
+  const today = $derived<DaySummary | null>(status?.today ?? null);
+  const timeZone = $derived(status?.settings.time_zone ?? "UTC");
+  const firstDay = $derived(status?.first_day);
+  const blocklists = $derived<Status["settings"]["blocklists"]>(status?.settings.blocklists ?? {});
+  const settings = $derived(status?.settings ?? null);
+  const pending = $derived<Status["pending"]>(status?.pending ?? []);
 
   // ---- Pages ----
   // One column of the arrangement per page. A swipe stops at every page
@@ -64,28 +76,26 @@
 
   onMount(() => {
     phonePages.go = go;
+    // Back on the page last seen here, before the first frame is drawn, so
+    // the first page never shows on the way there.
+    const page = Math.min(phonePages.a, phonePages.count - 1);
+    if (strip) strip.scrollLeft = page * strip.clientWidth;
+    phonePages.set(page, page);
     load();
     return () => { if (phonePages.go === go) phonePages.go = null; };
   });
 
   async function load() {
     try {
-      const status = await ledger<Status>("GET", "/status");
-      setCurfew(status.settings.curfew_start, status.settings.curfew_end);
-      blocklists = status.settings.blocklists;
-      settings = status.settings;
-      pending = status.pending;
-      today = status.today;
-      timeZone = status.settings.time_zone;
-      firstDay = status.first_day;
-      history = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(today.day, firstDay)}`);
-      usage = await deviceUsage();
+      const s = await ledger<Status>("GET", "/status");
+      const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
+      const u = await deviceUsage();
+      setCurfew(s.settings.curfew_start, s.settings.curfew_end);
+      // An answer that hasn't changed keeps what's drawn, so the cards don't redraw for nothing.
+      if (!sameAnswer(s, status)) status = s;
+      if (!sameAnswer(h, history)) history = kept.history = h;
+      if (!sameAnswer(u, usage)) usage = kept.usage = u;
       error = null;
-      // Back on the page last seen here.
-      await tick();
-      const page = Math.min(phonePages.a, phonePages.count - 1);
-      if (strip) strip.scrollLeft = page * strip.clientWidth;
-      phonePages.set(page, page);
     } catch (e) {
       error = String(e);
     }
