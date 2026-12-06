@@ -5,7 +5,8 @@
 //!
 //! It looks for a newer release when it starts and every hour, and
 //! `GET /state` reports what it found; the app's tray pop-up offers it, and
-//! `POST /update` installs it. The installer is downloaded into the install
+//! `POST /update` installs it. `POST /check` looks at once, for someone who
+//! knows a release is out and doesn't want to wait for the hour. The installer is downloaded into the install
 //! folder, which only administrators can change, checked, and then run in
 //! update mode. That stops this guard (the installer's
 //! pre-install step), so before starting it the guard closes the Voucher app
@@ -81,6 +82,21 @@ pub fn start(state: Arc<Mutex<State>>) {
             thread::sleep(wait);
         }
     });
+}
+
+/// `POST /check`: looks for a newer release now and answers with this
+/// version and the newer one, or null when this is the latest. A failed
+/// look leaves what the hourly check found and answers with the reason.
+pub fn check_now(request: tiny_http::Request, state: Arc<Mutex<State>>) {
+    match check() {
+        Ok(found) => {
+            let newer = found.map(|o| o.version);
+            state.lock().unwrap().update = newer.clone();
+            let body = serde_json::json!({ "current": update::VERSION, "update": newer });
+            crate::respond(request, 200, body.to_string());
+        }
+        Err(e) => crate::respond(request, 502, serde_json::to_string(&e).unwrap()),
+    }
 }
 
 fn reopen_app() {
