@@ -42,7 +42,7 @@ class VoucherAccessibilityService : AccessibilityService() {
     /** The host last logged per browser, so only changes are written. */
     private val shown = mutableMapOf<String, String?>()
 
-    /** When something was last sent home, so one opening isn't counted twice. */
+    /** When something was last blocked, so one opening isn't counted twice. */
     private var lastBlocked: String? = null
     private var lastBlockedAt = 0L
     private var lastGuardAt = 0L
@@ -57,7 +57,8 @@ class VoucherAccessibilityService : AccessibilityService() {
     private var playing = false
     private val audio by lazy { getSystemService(AudioManager::class.java) }
     /** Every 30 seconds while playing: still playing? A pause can land before Android stops counting the stream. */
-    private val stillPlaying = Runnable { if (audio.isMusicActive) notePlaying() else soundChanged(false) }
+    // Found stopped: it stopped at the last note, not now, so nothing more is noted.
+    private val stillPlaying = Runnable { if (audio.isMusicActive) notePlaying() else playing = false }
     private val playback = object : AudioManager.AudioPlaybackCallback() {
         // Any player starting, pausing, or stopping lands here; media and read-aloud play on the music stream.
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = soundChanged(audio.isMusicActive)
@@ -147,9 +148,11 @@ class VoucherAccessibilityService : AccessibilityService() {
      * picture-in-picture, where it's never the window in front again.
      */
     private fun blockApp(pkg: String) {
-        if (recentlyBlocked(pkg)) return
+        // The app sits right under the blocked screen, so leaving that screen
+        // brings it back at once: cover it every time, and count it once.
+        val repeat = recentlyBlocked(pkg)
         val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
-        Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), pkg)
+        if (!repeat) Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), pkg)
         showBlocked("/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}", after = 0)
     }
 
