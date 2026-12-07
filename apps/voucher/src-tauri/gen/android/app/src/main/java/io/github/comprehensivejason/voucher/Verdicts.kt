@@ -86,7 +86,7 @@ object Verdicts {
         // No answer leaves it unknown: the Ledger may have ended it, so a
         // second try's 409 (no longer waiting) says that, not "turned down".
         when {
-            code == 409 -> Surfaces.failed(ctx, "Experiment already ended", "It isn't waiting for a verdict any more. It's in Insights.")
+            code == 409 -> Surfaces.failed(ctx, "No verdict needed", "Your Ledger is no longer waiting for this verdict.")
             refused -> Surfaces.failed(ctx, "Experiment not ended", "Your Ledger turned it down. It's in Insights.")
             code != 200 -> Surfaces.failed(ctx, "Couldn't confirm", "Your Ledger didn't answer, so it may not have ended. Try again once it's in reach.")
         }
