@@ -255,7 +255,7 @@
   {:else if step === 3}
     <div class="intro">
       <h1>Let Voucher do its job</h1>
-      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. Notifications are optional, and Health Connect is only for workouts."}</p>
+      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. Notifications are optional, and Health Connect is only for workouts and steps."}</p>
     </div>
     <div class="list">
       {#each protectionParts() as p (p.part)}
@@ -274,7 +274,7 @@
       {/each}
       {#if !onWindows}
       <div class="li">
-        <span class="lt"><b>Health Connect</b><small>Optional. Needed for Workout</small></span>
+        <span class="lt"><b>Health Connect</b><small>Optional. Needed for Workout and Steps</small></span>
         {#if health}<span class="ok">Connected</span>{:else}<button class="sm out" onclick={async () => (health = await requestHealth())}>Connect</button>{/if}
       </div>
       {/if}
@@ -296,7 +296,7 @@
       <h1>What earns a Voucher?</h1>
       <p>Switch on what counts. You can add more later in Rules.</p>
     </div>
-    {#each [["Task counters", "tasks"], ["Workout", "workout"], ["Focused time", "focus"]] as [title, kind]}
+    {#each [["Task counters", "tasks"], ["Workout", "workout"], ["Steps", "steps"], ["Focused time", "focus"]] as [title, kind]}
       <div class="cap">{title}</div>
       <div class="list">
         {#each Object.entries(status.settings.sources).filter(([, s]) => s.kind === kind).sort(([a, x], [b, y]) => compareSources({ id: a, name: x.name || a }, { id: b, name: y.name || b })) as [id, s] (id)}
