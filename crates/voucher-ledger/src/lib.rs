@@ -1914,6 +1914,11 @@ impl Ledger {
         }
         if self.loosens(&change) {
             let effective_at = self.next_local(now, self.state.settings.morning_boundary);
+            // The newest request replaces one still waiting for the same
+            // setting, so cancelling it leaves nothing older to apply.
+            self.state
+                .pending
+                .retain(|(queued, _)| !same_setting(queued, &change));
             self.state.pending.push((change, effective_at));
             Effect::At(effective_at)
         } else {
