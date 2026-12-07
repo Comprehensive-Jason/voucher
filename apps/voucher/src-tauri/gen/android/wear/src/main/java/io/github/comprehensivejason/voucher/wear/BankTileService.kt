@@ -19,7 +19,9 @@ import androidx.wear.protolayout.ModifiersBuilders.Clickable
 import androidx.wear.protolayout.ModifiersBuilders.Modifiers
 import androidx.wear.protolayout.ModifiersBuilders.Padding
 import androidx.wear.protolayout.ResourceBuilders
+import androidx.wear.protolayout.TimelineBuilders.TimeInterval
 import androidx.wear.protolayout.TimelineBuilders.Timeline
+import androidx.wear.protolayout.TimelineBuilders.TimelineEntry
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
@@ -37,8 +39,32 @@ class BankTileService : TileService() {
         val glance = Glances.last(this)
         if (glance == null) Glances.fetch(this)
         val size = request.deviceConfiguration.screenWidthDp.toFloat()
+        val now = System.currentTimeMillis() / 1000
+        // When Curfew next starts or ends: the Tile holds a second layout
+        // from then, so its ring changes on time even with the phone away.
+        val change = listOfNotNull(glance?.curfewStartsAt, glance?.curfewEndsAt).filter { it > now }.minOrNull()
+        val timeline = if (glance == null || change == null) Timeline.fromLayoutElement(layout(glance, size, now))
+        else Timeline.Builder()
+            .addTimelineEntry(entry(layout(glance, size, now), TimeInterval.Builder().setEndMillis(change * 1000).build()))
+            .addTimelineEntry(entry(layout(glance, size, change), TimeInterval.Builder().setStartMillis(change * 1000).build()))
+            .build()
+        val tile = TileBuilders.Tile.Builder()
+            .setResourcesVersion(RESOURCES)
+            .setTileTimeline(timeline)
+        // And asked for again then, for the change after that.
+        change?.let { tile.setFreshnessIntervalMillis((it - now) * 1000) }
+        return done(tile.build())
+    }
+
+    private fun entry(root: LayoutElement, valid: TimeInterval) = TimelineEntry.Builder()
+        .setLayout(LayoutElementBuilders.Layout.Builder().setRoot(root).build())
+        .setValidity(valid)
+        .build()
+
+    /** The Tile as it is at `at` (seconds since 1970). */
+    private fun layout(glance: Glance?, size: Float, at: Long): LayoutElement {
         // A tap anywhere on the Tile opens the app.
-        val open = Box.Builder().setWidth(expand()).setHeight(expand())
+        return Box.Builder().setWidth(expand()).setHeight(expand())
             .setModifiers(Modifiers.Builder().setClickable(
                 Clickable.Builder().setId("open").setOnClick(
                     ActionBuilders.LaunchAction.Builder().setAndroidActivity(
@@ -49,17 +75,8 @@ class BankTileService : TileService() {
                     ).build()
                 ).build()
             ).build())
-            .addContent(if (glance == null) waiting(size) else rings(glance, size))
+            .addContent(if (glance == null) waiting(size) else rings(glance, size, at))
             .build()
-        val layout: LayoutElement = open
-        val tile = TileBuilders.Tile.Builder()
-            .setResourcesVersion(RESOURCES)
-            .setTileTimeline(Timeline.fromLayoutElement(layout))
-        // Redrawn when Curfew starts or ends, even with the phone asleep.
-        val now = System.currentTimeMillis() / 1000
-        listOfNotNull(glance?.curfewStartsAt, glance?.curfewEndsAt).filter { it > now }.minOrNull()
-            ?.let { tile.setFreshnessIntervalMillis((it - now) * 1000) }
-        return done(tile.build())
     }
 
     override fun onTileResourcesRequest(request: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
@@ -110,12 +127,12 @@ class BankTileService : TileService() {
             )
             .build()
 
-        fun rings(g: Glance, size: Float): LayoutElement {
+        fun rings(g: Glance, size: Float, at: Long): LayoutElement {
             val scale = size / DRAWN
             val box = Box.Builder().setWidth(expand()).setHeight(expand())
             // The Bank, the outer ring.
             box.addContent(ring(scale, 88f, 12f, VoucherColors.VOUCHER_WASH,
-                if (g.curfewAt(System.currentTimeMillis() / 1000)) VoucherColors.NIGHT else VoucherColors.VOUCHER, g.bank.toDouble() / g.limit))
+                if (g.curfewAt(at)) VoucherColors.NIGHT else VoucherColors.VOUCHER, g.bank.toDouble() / g.limit))
             // The three sources closest to their next Voucher, inside it.
             g.rings.forEachIndexed { i, s ->
                 box.addContent(ring(scale, 68f - i * 15, 9f, faded(s.color, 0.22f), s.color, s.share))

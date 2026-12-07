@@ -81,8 +81,13 @@ object Verdicts {
         val code = runCatching { LedgerClient.post(c, "/experiment/end", JSONObject().put("id", id).put("keep", keep)) }.getOrNull()
         val refused = code != null && code in 400..499
         if (code == 200 || refused) ctx.getSystemService(NotificationManager::class.java).cancel(BASE_ID + id)
-        if (refused) Surfaces.failed(ctx, "Experiment not ended", "Your Ledger turned it down. It's in Insights.")
-        else if (code != 200) Surfaces.failed(ctx, "Experiment not ended", "Couldn't reach your Ledger. Try again once it's in reach.")
+        // No answer leaves it unknown: the Ledger may have ended it, so a
+        // second try's 409 (no longer waiting) says that, not "turned down".
+        when {
+            code == 409 -> Surfaces.failed(ctx, "Experiment already ended", "It isn't waiting for a verdict any more. It's in Insights.")
+            refused -> Surfaces.failed(ctx, "Experiment not ended", "Your Ledger turned it down. It's in Insights.")
+            code != 200 -> Surfaces.failed(ctx, "Couldn't confirm", "Your Ledger didn't answer, so it may not have ended. Try again once it's in reach.")
+        }
     }
 }
 

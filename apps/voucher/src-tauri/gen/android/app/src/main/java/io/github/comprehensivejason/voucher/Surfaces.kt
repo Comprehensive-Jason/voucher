@@ -101,7 +101,7 @@ object Surfaces {
 
     /** After a tear from the notification, a widget, or the tile that the Ledger didn't confirm. */
     fun tearFailed(ctx: Context) =
-        failed(ctx, "Couldn't tear a Voucher", "Your Ledger didn't confirm it. Open Voucher to see your Bank.")
+        failed(ctx, "Tear not confirmed", "Your Ledger didn't confirm it, so it may not have gone through. Open Voucher to see your Bank.")
 
     fun refresh(ctx: Context, d: Decision) {
         last = d
