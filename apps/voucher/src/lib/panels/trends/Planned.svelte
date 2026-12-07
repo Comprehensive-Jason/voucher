@@ -161,6 +161,8 @@
   const minuteOf = (at: string) => { const [h, m] = clock(at, timeZone).split(":").map(Number); return (h * 60 + m - 360 + 1440) % 1440; };
   const dayX = (m: number) => 2 + (m / 1440) * (W - 4);
   const night = $derived({ from: (curfew.start * 60 - 360 + 1440) % 1440, to: (curfew.end * 60 - 360 + 1440) % 1440 || 1440 });
+  /** Curfew's stretches on the chart: two when it ends after 06:00, the rest of it at the chart's left. */
+  const nights = $derived(night.from < night.to ? [night] : [{ from: 0, to: night.to }, { from: night.from, to: 1440 }]);
   const dayBlocks = $derived(span === "day" ? blocksOn(chosen).map(({ b, d }) => {
     const a = minuteOf(b.start);
     return { b, parts: partsOf(b, d), a, z: Math.min(1440, a + b.minutes) };
@@ -260,7 +262,7 @@
         {#if span === "day"}
           {@const bTop = top + 10 * k}
           {@const bBottom = H - 15 * k}
-          <rect x={dayX(night.from)} y={top} width={dayX(night.to) - dayX(night.from)} height={bBottom - top} style="fill: var(--night-band)" />
+          {#each nights as n (n.from)}<rect x={dayX(n.from)} y={top} width={dayX(n.to) - dayX(n.from)} height={bBottom - top} style="fill: var(--night-band)" />{/each}
           {#each Array.from({ length: 8 }, (_, i) => i * 180) as m (m)}<line x1={dayX(m)} x2={dayX(m)} y1={bTop} y2={bBottom} stroke="var(--divider)" stroke-width={k} />{/each}
           {#each dayBlocks as blk, i (i)}
             {@const a = dayX(blk.a)}
@@ -273,7 +275,7 @@
           {#if !dayBlocks.length}<text x={W / 2} y={(bTop + bBottom) / 2} text-anchor="middle">No time blocks this Day</text>{/if}
           {#each Array.from({ length: 9 }, (_, i) => i * 180) as m (m)}
             {@const h = (6 + m / 60) % 24}
-            <text x={dayX(m)} y={H - 3 * k} text-anchor={m === 0 ? "start" : m === 1440 ? "end" : "middle"} class:night={m >= night.from && m < night.to}>{String(h).padStart(2, "0")}</text>
+            <text x={dayX(m)} y={H - 3 * k} text-anchor={m === 0 ? "start" : m === 1440 ? "end" : "middle"} class:night={nights.some((n) => m >= n.from && m < n.to)}>{String(h).padStart(2, "0")}</text>
           {/each}
         {:else}
           <ChartAxis {ticks} {yAt} {x0} {x1} y0={cy0} y1={cy1} title="Lost" format={(v) => `${Math.round(v * 100)}%`} />
