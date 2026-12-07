@@ -17,14 +17,17 @@
 
   let status = $state<Status | null>(statusNow());
 
+  let poll: ReturnType<typeof setInterval> | undefined;
   async function load() {
     try { const s = await ledger<Status>("GET", "/status"); if (!sameAnswer(s, status)) status = s; } catch { /* the Ledger notice says so */ }
+    // A finished setup never reopens, so stop asking.
+    if (status?.setup_complete) clearInterval(poll);
   }
 
   onMount(() => {
     // Fresh answers once a page sliding in has landed ($core/sheet.svelte.ts).
     const cancel = sheet.afterSlide(load);
-    const poll = setInterval(load, POLL_MS);
+    if (!status?.setup_complete) poll = setInterval(load, POLL_MS);
     window.addEventListener(RULES_CHANGED, load);
     return () => { cancel(); clearInterval(poll); window.removeEventListener(RULES_CHANGED, load); };
   });

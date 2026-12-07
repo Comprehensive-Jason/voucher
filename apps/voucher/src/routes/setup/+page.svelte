@@ -20,7 +20,8 @@
   /** Each step's name, under its bar on a wide screen. */
   const NAMES = ["Welcome", "Ledger", "Protection", "Sources", "Blocklists"];
   // "Finish setup" (lib/components/SetupNotice.svelte) opens at Protection, with ?step=3.
-  let step = $state(Number(page.url.searchParams.get("step")) || 1);
+  // Only as far as Protection: later steps need the Ledger's answer first.
+  let step = $state(Math.min(3, Math.max(1, Math.trunc(Number(page.url.searchParams.get("step"))) || 1)));
   let status = $state<Status | null>(null);
   let guard = $state<Protection | null>(null);
   let health = $state(false);
@@ -37,6 +38,8 @@
   let error = $state<string | null>(null);
   /** Why a switch on Sources or Blocklists didn't change, shown under it. */
   let changeError = $state<string | null>(null);
+  /** Brings a refusal shown below a long list into view, so a switch near the top doesn't look silent. */
+  const intoView = (node: HTMLElement) => node.scrollIntoView({ block: "nearest" });
   /** Why connecting the guard failed, shown on the Protection step only. */
   let guardError = $state<string | null>(null);
   let busy = $state(false);
@@ -265,7 +268,7 @@
         {/each}
       </div>
     {/each}
-    {#if changeError}<p class="error">{changeError}</p>{/if}
+    {#if changeError}<p class="error" use:intoView>{changeError}</p>{/if}
     <div class="foot">
       {#if !settingUp}<div class="hint">This Ledger is already set up: anything that loosens a rule waits for 06:00.</div>{/if}
       <div class="actions"><button class="back" onclick={() => (step = 3)}>Back</button><button class="pri" onclick={() => (step = 5)}>Continue</button></div>
@@ -301,7 +304,7 @@
         </div>
       {/each}
     </div>
-    {#if changeError}<p class="error">{changeError}</p>{/if}
+    {#if changeError}<p class="error" use:intoView>{changeError}</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="foot">
       <div class="hint">{settingUp ? "Set these freely now. For two days after setup every change still applies at once; then anything that loosens a rule waits for 06:00." : "This Ledger is already set up: anything that loosens a rule waits for 06:00."}</div>
