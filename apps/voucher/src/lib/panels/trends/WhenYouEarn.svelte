@@ -23,7 +23,8 @@
 
   let { history }: { history: DayTotal[] } = $props();
   type By = "day" | "week" | "month";
-  let by = $state<By>("day");
+  // Opened again, on the span the cards share (even when this card picked it).
+  let by = $state<By>(selection.span);
   /** Whether the last switch went to a longer span (Day to Week to Month), for the zoom's direction. */
   let widened = $state(true);
   const LEVELS: By[] = ["day", "week", "month"];
@@ -38,6 +39,8 @@
   const lastDay = $derived(history.at(-1)?.day ?? "");
   const chosenKey = $derived.by(() => {
     const d = selection.day ?? lastDay;
+    // No Day yet (the history still on its way): nothing to group.
+    if (!d) return "";
     return by === "day" ? d : by === "week" ? mondayOf(d) : d.slice(0, 7);
   });
   $effect(() => {
