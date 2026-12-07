@@ -255,7 +255,7 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
     { part: "admin", name: "Uninstall protection", what: "Stops Voucher being uninstalled until you release this device" },
     { part: "usageAccess", name: "Usage access", what: "Counts focused time in your apps" },
     { part: "battery", name: "Keep running", what: "Stops Android pausing Voucher to save battery" },
-    { part: "notifications", name: "Notifications", what: "Shows your Bank with an Unlock button, and the questions and Moments Voucher sends", optional: true },
+    { part: "notifications", name: "Notifications", what: "Shows your Bank with an Unlock button, and the questions and Moments Voucher sends. Blocking works without them, and you can hide just Bank and Unlock in Android's settings", optional: true },
   ];
 }
 
