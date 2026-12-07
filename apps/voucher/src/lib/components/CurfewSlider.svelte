@@ -44,9 +44,11 @@
   function move(e: PointerEvent) {
     if (!pressed || !which || !drag) return;
     const m = minutesAt(e);
-    // Keep at least 30 minutes of Curfew, start before end.
-    if (which === "start" && pos(m) < pos(drag.end)) drag = { ...drag, start: m };
-    if (which === "end" && pos(m) > pos(drag.start)) drag = { ...drag, end: m };
+    // Keep at least 30 minutes of Curfew, start before end, and before where
+    // a waiting change puts the other knob too, as the keys do: crossing it
+    // would leave no Curfew to send with both.
+    if (which === "start" && pos(m) < pos(drag.end) && (!pending || pos(m) < pos(pending.end))) drag = { ...drag, start: m };
+    if (which === "end" && pos(m) > pos(drag.start) && (!pending || pos(m) > pos(pending.start))) drag = { ...drag, end: m };
     onpreview?.(drag);
   }
   function up() {
