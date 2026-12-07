@@ -1,9 +1,9 @@
 <script lang="ts">
-  // Every installed app, open beside an editor on a wide screen: tap one to
-  // add it. Apps already in the list show a check; apps another source counts
-  // are greyed with that source's name.
+  // Every installed app (on Windows, every program running now), open beside
+  // an editor on a wide screen: tap one to add it. Apps already in the list
+  // show a check; apps another source counts are greyed with that source's name.
   import { onMount } from "svelte";
-  import { launchableApps } from "$lib/device";
+  import { launchableApps, onWindows } from "$lib/device";
   import AppIcon from "./AppIcon.svelte";
 
   type App = { package: string; label: string; note?: string };
@@ -24,7 +24,7 @@
 </script>
 
 <div class="picker">
-  <span class="cap">Add apps · {apps.length} installed</span>
+  <span class="cap">Add apps · {apps.length} {onWindows ? "running" : "installed"}</span>
   <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
   <div class="list">
     {#each shown as a (a.package)}
