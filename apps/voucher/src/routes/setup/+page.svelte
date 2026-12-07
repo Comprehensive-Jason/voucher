@@ -113,6 +113,10 @@
 
   const requiredLeft = $derived(protectionParts().filter((p) => !p.optional && !guard?.[p.part]).length);
   const wrap = (m: number) => (m + 1440) % 1440;
+  /** A Curfew edge moved by `by` minutes, unless that lands on the other
+   *  edge: like Rules' Curfew slider, Curfew keeps at least 30 minutes rather
+   *  than closing into a whole day with nothing ever unlocking. */
+  const curfewEdge = (m: number, by: number, other: number) => (wrap(m + by) === other ? m : wrap(m + by));
 
   onMount(() => {
     connection().then(async (existing) => {
@@ -281,8 +285,8 @@
         { name: "Unlock length", value: `${limits.unlock} min`, down: () => (limits.unlock = Math.max(5, limits.unlock - 5)), up: () => (limits.unlock = Math.min(30, limits.unlock + 5)) },
         { name: "Bank limit", value: `${limits.bank}`, down: () => (limits.bank = Math.max(1, limits.bank - 1)), up: () => (limits.bank = Math.min(48, limits.bank + 1)) },
         { name: "Daily goal", value: `${limits.goal}`, down: () => (limits.goal = Math.max(1, limits.goal - 1)), up: () => (limits.goal = Math.min(30, limits.goal + 1)) },
-        { name: "Curfew starts", value: hhmm(timeOf(limits.start)), down: () => (limits.start = wrap(limits.start - 30)), up: () => (limits.start = wrap(limits.start + 30)) },
-        { name: "Curfew ends", value: hhmm(timeOf(limits.end)), down: () => (limits.end = wrap(limits.end - 30)), up: () => (limits.end = wrap(limits.end + 30)) },
+        { name: "Curfew starts", value: hhmm(timeOf(limits.start)), down: () => (limits.start = curfewEdge(limits.start, -30, limits.end)), up: () => (limits.start = curfewEdge(limits.start, 30, limits.end)) },
+        { name: "Curfew ends", value: hhmm(timeOf(limits.end)), down: () => (limits.end = curfewEdge(limits.end, -30, limits.start)), up: () => (limits.end = curfewEdge(limits.end, 30, limits.start)) },
       ] as row (row.name)}
         <div class="li">
           <span class="lt"><b>{row.name}</b></span>
