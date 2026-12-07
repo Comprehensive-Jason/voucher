@@ -73,8 +73,14 @@ object Health {
         return runCatching {
             runBlocking {
                 val range = TimeRangeFilter.between(from, Instant.now())
-                val beats = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range)).records
-                    .flatMap { it.samples }
+                // A long workout Day is more records than one page holds.
+                val beats = mutableListOf<HeartRateRecord.Sample>()
+                var page: String? = null
+                do {
+                    val reply = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = page))
+                    reply.records.forEach { beats.addAll(it.samples) }
+                    page = reply.pageToken
+                } while (page != null)
                 val perMinute = beats.groupBy { it.time.epochSecond / 60 }.mapValues { (_, s) -> s.map { it.beatsPerMinute }.average() }
                 val zone = perMinute.values.sumOf { bpm ->
                     when {
