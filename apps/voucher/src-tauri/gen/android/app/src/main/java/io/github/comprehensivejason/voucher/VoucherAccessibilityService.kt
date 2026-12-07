@@ -161,7 +161,7 @@ class VoucherAccessibilityService : AccessibilityService() {
         if (recentlyBlocked(Sites.PREFIX + domain)) return
         Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), Sites.PREFIX + domain)
         performGlobalAction(GLOBAL_ACTION_BACK)
-        showBlocked("/blocked?pkg=${Uri.encode(browser)}&label=${Uri.encode(domain)}")
+        showBlocked("/blocked?pkg=${Uri.encode(browser)}&label=${Uri.encode(domain)}&site=1")
     }
 
     private fun recentlyBlocked(what: String): Boolean {

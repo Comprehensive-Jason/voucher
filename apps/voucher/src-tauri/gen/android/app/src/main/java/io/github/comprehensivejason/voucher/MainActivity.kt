@@ -11,8 +11,9 @@ class MainActivity : TauriActivity() {
   /**
    * Opened over a blocked app, Back goes home: the blocked app sits right
    * under the blocked screen (it isn't sent home first, ADR 0012), so
-   * finishing Voucher would hand it back. Off when Voucher is opened any
-   * other way.
+   * finishing Voucher would hand it back. Off for a blocked site (the
+   * browser has already gone back) and when Voucher is opened any other way,
+   * where Back finishes Voucher as before.
    */
   private val backHome = object : OnBackPressedCallback(false) {
     override fun handleOnBackPressed() {
@@ -27,17 +28,10 @@ class MainActivity : TauriActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
     super.onCreate(savedInstanceState)
-    // Added after Tauri's own, so it's asked first.
+    // Tauri leaves Back to the system, so this is the only callback.
     onBackPressedDispatcher.addCallback(this, backHome)
     remember(intent)
     EnforcerService.start(this)
-  }
-
-  // Left (home, or a torn Voucher opening the app): opened again from its
-  // icon, Back is Voucher's own once more.
-  override fun onStop() {
-    super.onStop()
-    backHome.isEnabled = false
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -48,8 +42,12 @@ class MainActivity : TauriActivity() {
   /** A screen asked for by the blocked-app watcher; the interface picks it up when it becomes visible. */
   private fun remember(intent: Intent?) {
     val route = intent?.getStringExtra("route")
-    route?.let { Store.setPendingRoute(this, it) }
-    backHome.isEnabled = route?.startsWith("/blocked") == true
+    // Only an intent that names a screen changes Back: Recents and the
+    // launcher icon bring Voucher back without one.
+    route?.let {
+      Store.setPendingRoute(this, it)
+      backHome.isEnabled = it.startsWith("/blocked") && !it.contains("site=1")
+    }
     // `--ez pinWidget true` asks the launcher to add Voucher's widget (it asks the user first).
     if (intent?.getBooleanExtra("pinWidget", false) == true) {
       val manager = android.appwidget.AppWidgetManager.getInstance(this)
