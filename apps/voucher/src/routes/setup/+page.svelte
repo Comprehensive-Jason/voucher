@@ -27,6 +27,13 @@
   let url = $state("");
   let code = $state("");
   let keyStart = $state<string | null>(null);
+  /** The address and code this device last connected with. Its saved code
+   *  isn't shown, so after a restart the code field is empty. */
+  let connectedWith = $state<{ url: string; code: string } | null>(null);
+  /** The fields as connect() sends them: an address without its last slash. */
+  const typed = $derived({ url: url.trim().replace(/\/+$/, ""), code: code.trim() });
+  /** The fields still say what this device is connected with: Continue, not Connect. */
+  const connected = $derived(!!status && !!connectedWith && typed.url === connectedWith.url && typed.code === connectedWith.code);
   let error = $state<string | null>(null);
   /** Why connecting the guard failed, shown on the Protection step only. */
   let guardError = $state<string | null>(null);
@@ -58,7 +65,8 @@
 
   async function doConnect() {
     busy = true;
-    try { keyStart = await connect(url, code); await load(); } catch (e) { error = String(e); }
+    const sent = typed;
+    try { keyStart = await connect(url, code); connectedWith = sent; await load(); } catch (e) { error = String(e); }
     // On Windows connecting also asked an administrator to connect the guard.
     await checkGuard();
     busy = false;
@@ -100,7 +108,7 @@
 
   onMount(() => {
     connection().then(async (existing) => {
-      if (existing) { url = existing; await load(); }
+      if (existing) { url = existing; connectedWith = { url: existing, code: "" }; await load(); }
       await checkGuard();
     });
     // Coming back from a system settings screen: check the permissions again.
@@ -150,14 +158,14 @@
       <span class="fieldhint">In the Ledger's data folder as access.code, or its first-run log. Leave empty if your Ledger has none.</span>
     </label>
     </div>
-    {#if keyStart}
+    {#if keyStart && connected}
       <div class="okline"><span class="ok">Connected</span><span class="muted">Key starts <span class="mono">{keyStart}</span>: it should match the start of the Ledger's public.key.</span></div>
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="foot">
       <div class="actions">
         <button class="back" onclick={() => (step = 1)}>Back</button>
-        {#if status}
+        {#if connected}
           <button class="pri" onclick={() => (step = 3)}>Continue</button>
         {:else}
           <button class="pri" disabled={busy || !url.trim()} onclick={doConnect}>{busy ? "Connecting" : "Connect"}</button>
