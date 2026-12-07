@@ -63,7 +63,10 @@
     if (d.goalTarget > 0) line += `  ·  today ${d.goalDone} of ${d.goalTarget}`;
     if (d.streakDays > 0) line += `  ·  ${d.streakDays} day streak`;
     if (curfew) line += "  ·  Curfew";
-    g.fillText(line, w * 0.06, top - h * 0.015);
+    // Narrowed to fit between the margins, and never lower than the gesture bar's top.
+    const room = w * 0.88, long = g.measureText(line).width;
+    if (long > room) g.font = `700 ${(w * 0.035 * room) / long}px "JetBrains Mono", monospace`;
+    g.fillText(line, w * 0.06, Math.min(top - h * 0.015, h * 0.95));
     g.globalAlpha = 1;
   });
 
@@ -76,7 +79,7 @@
     .slice(0, 3));
   const ring = (r: number, share: number) => {
     const c = 2 * Math.PI * r;
-    return { r, dash: `${c * share} ${c}` };
+    return { r, share, dash: `${c * share} ${c}` };
   };
   const bank = $derived(ring(88, data ? data.bank / (data.bankLimit || 24) : 0));
 </script>
@@ -99,12 +102,13 @@
           <svg viewBox="0 0 200 200" role="img" aria-label="Watch Tile">
             <!-- The Bank, the outer ring. -->
             <circle cx="100" cy="100" r={bank.r} fill="none" stroke="var(--voucher-line)" stroke-width="12" />
-            <circle cx="100" cy="100" r={bank.r} fill="none" stroke={data.curfewActive ? "var(--night)" : "var(--voucher)"} stroke-width="12" stroke-linecap="round" stroke-dasharray={bank.dash} transform="rotate(-90 100 100)" />
+            <!-- Nothing drawn for none: a round cap on an empty arc is a dot. -->
+            {#if bank.share > 0}<circle cx="100" cy="100" r={bank.r} fill="none" stroke={data.curfewActive ? "var(--night)" : "var(--voucher)"} stroke-width="12" stroke-linecap="round" stroke-dasharray={bank.dash} transform="rotate(-90 100 100)" />{/if}
             <!-- The three sources closest to their next Voucher, inside it. -->
             {#each closest as s, i}
               {@const r = ring(68 - i * 15, s.share)}
               <circle cx="100" cy="100" r={r.r} fill="none" stroke={s.color} stroke-opacity=".22" stroke-width="9" />
-              <circle cx="100" cy="100" r={r.r} fill="none" stroke={s.color} stroke-width="9" stroke-linecap="round" stroke-dasharray={r.dash} transform="rotate(-90 100 100)" />
+              {#if r.share > 0}<circle cx="100" cy="100" r={r.r} fill="none" stroke={s.color} stroke-width="9" stroke-linecap="round" stroke-dasharray={r.dash} transform="rotate(-90 100 100)" />{/if}
             {/each}
             <text x="100" y="104" text-anchor="middle" class="big">{data.bank}</text>
             <text x="100" y="122" text-anchor="middle" class="small">of {data.bankLimit}</text>

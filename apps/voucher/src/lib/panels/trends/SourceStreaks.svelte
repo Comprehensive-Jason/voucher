@@ -109,7 +109,7 @@
 </script>
 
 <TrendCard title="Source streaks" date={{ day: selection.day ?? today, today, oldest: dates[0], onpick: (d) => selection.set("sourcestreaks-step", { day: d === today ? null : d, picked: false }) }}>
-  <div class="grid" class:fit style="--cell: {CELL}px; --gap: {GAP}px">
+  <div class="grid" class:fit style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="side">
       <span class="dates"></span>
       {#each rows as r (r.id)}<span class="name" class:best={longest > 0 && r.run === longest}>{r.name}</span>{/each}
@@ -136,13 +136,15 @@
   .grid { display: flex; gap: 8px; align-items: flex-start; }
   /* In a tablet slot the rows take the spare height and scroll up and down. */
   .grid.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
-  .side { flex: none; display: grid; grid-auto-rows: var(--cell); row-gap: var(--gap); }
+  /* A row is a square tall, or a line of names tall when Activity's squares
+     are smaller than that, so the names never overlap. */
+  .side { flex: none; display: grid; grid-auto-rows: var(--row); row-gap: var(--gap); }
   .side .dates, .date { height: 14px; }
   .side:not(.runs) { width: 96px; }
   /* As wide as its longest run ("12 Days"), so the words fit. */
   .runs { min-width: 34px; }
-  .name { font-size: 13px; line-height: var(--cell); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .run { font: 500 12px/var(--cell) var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
+  .name { font-size: 13px; line-height: var(--row); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .run { font: 500 12px/var(--row) var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
   /* The longest run going: name and run in ink. */
   .name.best { color: var(--ink); font-weight: 600; }
   .run.best { color: var(--ink); font-weight: 700; }
@@ -153,12 +155,12 @@
   .side { padding-top: 4px; }
   .scroll::-webkit-scrollbar { display: none; }
   /* As wide as its Days, so the scroller's padding comes after the last one. */
-  .track { display: grid; grid-auto-rows: var(--cell); grid-template-rows: 14px; gap: var(--gap); width: max-content; }
+  .track { display: grid; grid-auto-rows: var(--row); grid-template-rows: 14px; gap: var(--gap); width: max-content; }
   .date { position: relative; }
   .date b { position: absolute; left: 0; bottom: 1px; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); white-space: nowrap; }
   .date.month b { color: var(--muted); font-weight: 700; }
   .date.on b { color: var(--ink); }
-  .cell { position: relative; display: block; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--heat-0); cursor: pointer; }
+  .cell { position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--heat-0); cursor: pointer; }
   /* A Day with a Marker: Activity's corner, in the Marker colour. */
   .cell.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 8px solid var(--marker); border-left: 8px solid transparent; border-top-right-radius: 3px; }
   /* The shared Day, outlined as Activity outlines it. */

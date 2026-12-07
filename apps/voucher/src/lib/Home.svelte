@@ -115,6 +115,9 @@
 
 <style>
   main { height: 100%; padding: calc(24px + env(safe-area-inset-top)) 20px 12px; display: flex; flex-direction: column; gap: 18px; }
+  /* Everything keeps its size (the Voucher stack has no height of its own
+     to keep, so it would be squeezed under the cards below it). */
+  main > :global(*) { flex: none; }
   /* On the phone too, only the list of sources scrolls, under its heading;
      everything above it stays put. On a screen too short for even a few
      rows, the list keeps its minimum and the page scrolls instead. */
@@ -126,6 +129,11 @@
      it's long. */
   :global(.wide > .today > section.next) { flex: 1 1 0; min-height: 0; }
   :global(.wide > .today section.next .frame) { flex: 1; min-height: 0; }
+  /* Rules' notices keep their height up to two fifths of the column, and
+     past that scroll under "N below" (RulesNotices), so the page bar stays
+     in the window and a notice is never squeezed out of reach. */
+  :global(.wide > .today > .noticeframe) { flex: none; max-height: 40%; }
+  :global(.wide > .today > .noticeframe > .notices) { overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   /* 16 px of room at the sides (and 4 at the ends), so a raised row's card
      is never clipped by the scrolling edge. */
   :global(.wide > .today section.next .list) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; margin: 0 -16px; padding: 4px 16px; }
