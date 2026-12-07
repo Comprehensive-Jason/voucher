@@ -148,5 +148,5 @@ export function barsNote(kind: "correlation" | "shift" | "verdict" | "planned" |
 
 export const firstFindings = (n: number) => `${n === 1 ? "Day" : "Days"} until the first findings.`;
 export const onDay = (day: number) => `You're on Day ${day}; it needs two weeks to know your usual.`;
-export const emptyFoot = "Until then, add a Marker in the Log and Before and after compares the weeks either side of it.";
+export const emptyFoot = "Until then, add a Marker with the Marker button and Before and after compares the weeks either side of it.";
 export const nothingYet = "Nothing stands out yet: no change this week, pattern, or record is big enough and steady enough to show.";
