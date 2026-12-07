@@ -85,7 +85,8 @@
   .shieldline { display: inline-flex; align-items: center; gap: 6px; }
   .shieldline svg { flex: none; margin-block: -3px; }
   .notices:not(:has(> *)) { display: none; }
-  /* The tablet header: side by side, each as wide as its share. */
-  .row { flex-direction: row; align-items: stretch; }
-  .row > :global(*) { flex: 1 1 0; min-width: 0; }
+  /* The tablet header: side by side, each as wide as its share, onto a
+     second row when there are more than fit at a readable width. */
+  .row { flex-direction: row; flex-wrap: wrap; align-items: stretch; }
+  .row > :global(*) { flex: 1 1 300px; min-width: 0; }
 </style>
