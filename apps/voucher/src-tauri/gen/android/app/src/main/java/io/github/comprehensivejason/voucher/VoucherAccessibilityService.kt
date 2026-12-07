@@ -56,7 +56,8 @@ class VoucherAccessibilityService : AccessibilityService() {
     private var sound = emptyList<Presence.Window>()
     private var playing = false
     private val audio by lazy { getSystemService(AudioManager::class.java) }
-    private val stillPlaying = Runnable { notePlaying() }
+    /** Every 30 seconds while playing: still playing? A pause can land before Android stops counting the stream. */
+    private val stillPlaying = Runnable { if (audio.isMusicActive) notePlaying() else soundChanged(false) }
     private val playback = object : AudioManager.AudioPlaybackCallback() {
         // Any player starting, pausing, or stopping lands here; media and read-aloud play on the music stream.
         override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>) = soundChanged(audio.isMusicActive)
