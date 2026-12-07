@@ -20,7 +20,8 @@
   import { LEDGER_NOTICE } from "$lib/notices";
   import { shownByNotice } from "$core/health.svelte";
   import { onMount, tick } from "svelte";
-  import { ledger, sameAnswer, statusNow } from "$core/api";
+  import { ledger, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
+  import { POLL_MS } from "$lib/live.svelte";
   import { wheelScroll } from "$core/wheel";
   import { deviceUsage } from "$lib/device";
   import Card from "$lib/Card.svelte";
@@ -87,8 +88,18 @@
     const page = Math.min(phonePages.a, phonePages.count - 1);
     if (strip) strip.scrollLeft = page * strip.clientWidth;
     phonePages.set(page, page);
+    // Asked again now and then, as the dashboard is, so a failed first
+    // answer is tried again and a new Day shows; and at once when Voucher
+    // comes back to the front, or the Ledger notice's Retry gets through.
     load();
-    return () => { if (phonePages.go === go) phonePages.go = null; phonePages.arranging = false; };
+    const poll = setInterval(load, import.meta.env.DEV ? POLL_MS : 60_000);
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(RULES_CHANGED, load);
+    return () => {
+      clearInterval(poll); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(RULES_CHANGED, load);
+      if (phonePages.go === go) phonePages.go = null; phonePages.arranging = false;
+    };
   });
 
   // ---- Arranging ----
