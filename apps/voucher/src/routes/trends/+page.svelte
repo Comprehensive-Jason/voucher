@@ -198,7 +198,7 @@
   /* A short window (Windows at its smallest): each third keeps enough
      height for its card, and the page scrolls instead. A phone's own
      thirds are taller, so it never scrolls there. */
-  @media (max-height: 700px) { .page { grid-template-rows: repeat(var(--rows), minmax(236px, 1fr)); } }
+  @media (max-height: 780px) { .page { grid-template-rows: repeat(var(--rows), minmax(236px, 1fr)); } }
   .slot { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-top: 20px; }
   .slot > :global(.tile) { border-top-left-radius: 0; }
   .tab { position: absolute; z-index: 1; top: 0; left: 0; }

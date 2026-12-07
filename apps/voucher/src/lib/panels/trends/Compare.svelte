@@ -96,6 +96,8 @@
   /* A change that's neither good nor bad (events): its arrow in ink. */
   .arrow.neutral { color: var(--ink); }
   .verdict { flex: none; }
+  /* The summary under the verdict reads on as the same block, with no second rule. */
+  .verdict + :global(.foot) { border-top: 0; padding-top: 0; margin-top: -8px; }
   /* Beats the foot's own bold colour. */
   .verdict.unusual b { color: var(--voucher); }
 </style>
