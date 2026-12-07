@@ -13,7 +13,8 @@
     /** Minutes a tear could still add before Curfew (null: no limit known). */
     room?: number | null;
     curfewStart?: string;
-    ontear: (count: number) => void;
+    /** Tears `count` off; false if the Ledger turned it down. */
+    ontear: (count: number) => Promise<boolean>;
   } = $props();
 
   let count = $state(1);
@@ -37,7 +38,8 @@
 
   // After a tear, the Bank the stack shows runs ahead of the Ledger's answer,
   // so the stack can move at once; it lets go once the answer matches, or
-  // after a few seconds if the Ledger said something else.
+  // after a few seconds if the Ledger said something else, or at once if it
+  // turned the tear down.
   let expected = $state<number | null>(null);
   const shown = $derived(expected ?? bank);
   $effect(() => { if (expected !== null && bank === expected) expected = null; });
@@ -152,7 +154,7 @@
       // With several, wait for the last picked half to finish its flight.
       const handOff = 260 + pickedBack * 45;
       setTimeout(() => {
-        ontear(torn_);
+        ontear(torn_).then((ok) => { if (!ok && expected === after) expected = null; });
         expected = after;
         setTimeout(() => { if (expected === after) expected = null; }, 4000);
         torn = false; dx = 0; count = 1;
