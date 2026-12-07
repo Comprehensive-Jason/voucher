@@ -38,6 +38,8 @@
   let error = $state<string | null>(null);
   /** Why a switch on Sources or Blocklists didn't change, shown under it. */
   let changeError = $state<string | null>(null);
+  /** The last switch's change waits for 06:00, so the switch still shows what applies until then. */
+  let changeWaits = $state(false);
   /** Brings a refusal shown below a long list into view, so a switch near the top doesn't look silent. */
   const intoView = (node: HTMLElement) => node.scrollIntoView({ block: "nearest" });
   /** Why connecting the guard failed, shown on the Protection step only. */
@@ -49,35 +51,46 @@
 
   const settingUp = $derived(!!status && !status.setup_complete);
 
+  /** Reads the Ledger's answer; false when it couldn't. */
   async function load() {
     try {
       status = await ledger<Status>("GET", "/status");
       const s = status.settings;
       limits = { unlock: s.unlock_minutes, bank: s.bank_limit, goal: s.daily_goal, start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
       error = null;
-    } catch (e) { error = String(e); }
+      return true;
+    } catch (e) { error = String(e); return false; }
   }
 
-  /** Applies changes: at once during setup, otherwise as ordinary requests. */
+  /** Applies changes: at once during setup, otherwise as ordinary requests.
+   *  True when the Ledger queued any of them for 06:00. */
   async function apply(changes: Record<string, unknown>[], finish = false) {
     if (settingUp) {
       status = await ledger<Status>("POST", "/setup", { changes, finish });
-    } else {
-      for (const c of changes) await ledger("POST", "/change", c);
-      await load();
+      return false;
     }
+    let queued = false;
+    for (const c of changes) if ((await ledger<"Now" | { At: string }>("POST", "/change", c)) !== "Now") queued = true;
+    await load();
+    return queued;
   }
 
   /** A switch on Sources or Blocklists: says why when the Ledger turns it down. */
   async function toggle(change: Record<string, unknown>) {
     changeError = null;
-    try { await apply([change]); } catch (e) { changeError = String(e); }
+    changeWaits = false;
+    try { changeWaits = await apply([change]); } catch (e) { changeError = String(e); }
   }
 
   async function doConnect() {
     busy = true;
     const sent = typed;
-    try { keyStart = await connect(url, code); connectedWith = sent; await load(); } catch (e) { error = String(e); }
+    try {
+      keyStart = await connect(url, code);
+      // Only this Ledger's answer may enable Continue, never the last one's.
+      status = null;
+      if (await load()) connectedWith = sent;
+    } catch (e) { error = String(e); }
     // On Windows connecting also asked an administrator to connect the guard.
     await checkGuard();
     busy = false;
@@ -268,7 +281,7 @@
         {/each}
       </div>
     {/each}
-    {#if changeError}<p class="error" use:intoView>{changeError}</p>{/if}
+    {#if changeError}<p class="error" use:intoView>{changeError}</p>{:else if changeWaits}<p class="hint" use:intoView>That change waits for 06:00. Until then the switch shows the rule in force.</p>{/if}
     <div class="foot">
       {#if !settingUp}<div class="hint">This Ledger is already set up: anything that loosens a rule waits for 06:00.</div>{/if}
       <div class="actions"><button class="back" onclick={() => (step = 3)}>Back</button><button class="pri" onclick={() => (step = 5)}>Continue</button></div>
@@ -304,7 +317,7 @@
         </div>
       {/each}
     </div>
-    {#if changeError}<p class="error" use:intoView>{changeError}</p>{/if}
+    {#if changeError}<p class="error" use:intoView>{changeError}</p>{:else if changeWaits}<p class="hint" use:intoView>That change waits for 06:00. Until then the switch shows the rule in force.</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="foot">
       <div class="hint">{settingUp ? "Set these freely now. For two days after setup every change still applies at once; then anything that loosens a rule waits for 06:00." : "This Ledger is already set up: anything that loosens a rule waits for 06:00."}</div>
