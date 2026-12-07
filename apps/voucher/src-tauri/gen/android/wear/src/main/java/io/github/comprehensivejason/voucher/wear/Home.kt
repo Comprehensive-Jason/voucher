@@ -137,7 +137,7 @@ private fun Curfew(grid: Grid, g: Glance) {
 @Composable
 private fun Released(grid: Grid, g: Glance, onToday: () -> Unit) {
     EdgeRing(Ink.raised, Ink.lineStrong, g.bank.toFloat() / g.limit)
-    Dashed(grid, 148, "Released", "Nothing is blocked on your phone")
+    Dashed(grid, 148, "Released", "Your phone blocks nothing")
     Line(grid, 318) { Text("Released in Rules", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
     TodayCue(grid, g, onToday)
 }

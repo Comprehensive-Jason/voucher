@@ -677,7 +677,7 @@ fn report_stretches(connection: &crate::connection::Connection, status: &Value, 
 const GUARD_OUT_OF_TOUCH_SECS: i64 = 120;
 
 /// Whether the guard, which is running, needs connecting: it has no Ledger,
-/// or it hasn't heard from the Ledger for minutes while this app can. The
+/// it has another Ledger than this app's, or it hasn't heard from the Ledger for minutes while this app can. The
 /// second is what a new access code leaves when its administrator prompt
 /// was cancelled: the guard keeps the old code, which the Ledger refuses.
 fn guard_needs_connecting(app: &AppHandle, guard: &Value) -> bool {
@@ -692,7 +692,7 @@ fn guard_needs_connecting(app: &AppHandle, guard: &Value) -> bool {
     }
     let seen = guard["ledger_seen"].as_i64();
     out_of_touch(seen, jiff::Timestamp::now().as_second())
-        && crate::connection::load(app).and_then(|c| ledger_request(&c, "GET", "/status", None)).is_some()
+        && mine.and_then(|c| ledger_request(&c, "GET", "/status", None)).is_some()
 }
 
 /// Whether the guard says it's pointed at a Ledger other than the one whose
