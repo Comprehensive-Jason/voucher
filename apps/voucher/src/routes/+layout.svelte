@@ -45,8 +45,10 @@
   }
 
   onMount(() => {
-    // A device that hasn't connected to a Ledger starts with setup.
-    connection().then((c) => { address = c; if (!c && !setup) goto("/setup", { replaceState: true }); });
+    // A device that hasn't connected to a Ledger starts with setup. Not in a
+    // window of its own (the tray pop-up, a blocked screen): the tray offers
+    // Setup in the main window instead.
+    connection().then((c) => { address = c; if (!c && !alone) goto("/setup", { replaceState: true }); });
     followDevice();
     const onVisible = () => document.visibilityState === "visible" && followDevice();
     document.addEventListener("visibilitychange", onVisible);
@@ -82,6 +84,11 @@
     });
   });
 
+  // Trends is the phone's page; on a wide screen its cards are on the
+  // dashboard, and there's no tab bar to leave it by. So a window widened
+  // while on Trends goes to the dashboard (opened on it, trends/+page.ts does).
+  $effect(() => { if (wide.on && page.url.pathname.startsWith("/trends")) goto("/", { replaceState: true }); });
+
   const active = $derived((page.url.pathname.split("/")[1] || "today") as "today" | "trends" | "rules");
   // Today (and on the tablet, the dashboard) lives here, not in the route: on
   // the tablet it stays mounted under Rules and its editors, so leaving them
@@ -104,13 +111,18 @@
    *  focus goes to the page itself, so the next Tab starts at the top. */
   function landed(e: Event) {
     sheet.end();
-    if (!keepHome || (e.currentTarget as HTMLElement).contains(document.activeElement)) return;
+    if (!keepHome) return;
+    if ((e.currentTarget as HTMLElement).contains(document.activeElement)) return;
     const root = document.body, had = root.getAttribute("tabindex");
     root.tabIndex = -1;
     root.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     if (had === null) root.removeAttribute("tabindex"); else root.setAttribute("tabindex", had);
   }
   const keepHome = $derived(atHome || (wide.on && page.url.pathname.startsWith("/rules")));
+  /** Rules is over the dashboard and not sliding: the dashboard is inert,
+   *  so Tab can't reach it. Switched only between the slides, never during
+   *  one, and however Rules arrived (a reload, a window widened on Rules). */
+  const covered = $derived(!atHome && !sheet.moving);
   /** Only the tablet's Rules is a sheet over Today. Read again as the sheet
    *  leaves, by which time the phone is already back on Today (keepHome is
    *  true there), so this must not follow keepHome or the phone's Rules
@@ -124,10 +136,11 @@
     {#snippet brand()}<span class="brand"><svg width="22" height="22" viewBox="0 0 24 22" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" fill="var(--voucher)" /><path d="M8.2 7.6l3.8 6.8 3.8-6.8" fill="none" stroke="var(--ground)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg><span class="mono">VOUCHER</span></span>{/snippet}
   </LedgerPanel></div>
   {:else}
-  <!-- Covered, the dashboard is hidden from screen readers but not made inert:
-       Rules covers it, so nothing under it can be tapped, and switching inert
-       restyles every element on it, a long pause halfway through the slide. -->
-  {#if keepHome}<div class="body home" class:under={!atHome} aria-hidden={!atHome}><Home /></div>{/if}
+  <!-- Covered, the dashboard is hidden from screen readers, and made inert
+       only once Rules has landed (until it starts to leave), so a keyboard
+       can't reach the Voucher under it. Switching inert restyles every
+       element on it, a long pause, so never while Rules slides. -->
+  {#if keepHome}<div class="body home" class:under={!atHome} aria-hidden={!atHome} inert={covered}><Home /></div>{/if}
   {#if !atHome}<div class="body" class:over={keepHome} in:sheetSlide={{ on: overHome }} out:sheetSlide={{ on: overHome, leaving: true }} onintroend={landed} onoutroend={() => sheet.end()}>{@render children()}</div>{/if}
   {/if}
   <!-- Short messages at the spot when an action doesn't go through ($core/toast.svelte.ts). -->

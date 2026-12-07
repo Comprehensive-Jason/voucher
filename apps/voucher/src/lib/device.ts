@@ -15,16 +15,28 @@ export function device<T>(command: string, args?: Record<string, unknown>): Prom
   return invoke<T>("device", { command, args: args ?? null });
 }
 
+/** The browser preview's `?fault=no-read`: a tear goes through, and the
+ *  Ledger stops answering right after it (to see how a torn Voucher shows
+ *  when no answer follows). */
+const noRead = !inTauri && typeof location !== "undefined" && new URLSearchParams(location.search).get("fault") === "no-read";
+let silent = false;
+
 export async function today(): Promise<Today> {
-  const t = await watched(() => (inTauri ? invoke<Today>("today") : sampleToday()), "GET", "today");
+  const t = await watched(() => {
+    if (silent) throw new Error("Can't reach the Ledger: the preview's no-read fault");
+    return inTauri ? invoke<Today>("today") : sampleToday();
+  }, "GET", "today");
   // Today names each source and carries its colour; older desktop builds send only colours.
   rememberSources(t.sources?.some((s) => s.name) ? t.sources : t.sourceColors ?? {});
   return t;
 }
 
-export function tear(count: number): Promise<Today> {
-  if (inTauri) return watched(() => invoke<Today>("tear", { count }));
+/** Tears `count` Vouchers; the Today after it, or null when the tear went
+ *  through but the Ledger didn't answer the read after it. */
+export function tear(count: number): Promise<Today | null> {
+  if (inTauri) return watched(() => invoke<Today | null>("tear", { count }));
   return watched(() => {
+    if (noRead) { silent = true; return null; }
     const t = sampleToday();
     const now = Math.floor(Date.now() / 1000);
     const from = t.unlockEndsAt && t.unlockEndsAt > now ? t.unlockEndsAt : now;

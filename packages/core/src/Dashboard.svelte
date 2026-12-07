@@ -270,6 +270,12 @@
     const a = Math.min(pageCount - 1, Math.floor(at + 0.04));
     setPages(a, Math.min(pageCount - 1, Math.max(a, Math.ceil(at - 0.04))));
   }
+  /** Done arranging: the end column goes, and the last page with it when
+   *  that column began one, so the bar comes back to the page in view. */
+  function doneArranging() {
+    arranging = false;
+    setPages(Math.min(pages.a, pageCount - 1), Math.min(pages.b, pageCount - 1));
+  }
   function goPage(i: number) {
     if (!strip) return;
     heading = i;
@@ -321,7 +327,7 @@
       {/if}
       <!-- Right of it: Arrange once you're fully on the last page (not between it and the one before; holding a card's heading works anywhere), Done while arranging. -->
       {#if arranging}
-        <button class="donepill" onclick={() => (arranging = false)} transition:fade={{ duration: ms("base") }}>Done</button>
+        <button class="donepill" onclick={doneArranging} transition:fade={{ duration: ms("base") }}>Done</button>
       {:else if pages.a === pageCount - 1}
         <button class="arrangepill" title="Or hold any card's heading" onclick={() => (arranging = true)} transition:fade={{ duration: ms("base") }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2" /><rect x="14" y="3" width="7" height="5" rx="2" /><rect x="14" y="12" width="7" height="9" rx="2" /><rect x="3" y="16" width="7" height="5" rx="2" /></svg>
@@ -376,9 +382,10 @@
       {/each}
       <!-- Where a drop would land. -->
       {#if dragging && target?.ghost}<div class="dropghost" style="left: {target.ghost.left}px; top: {target.ghost.top}px; width: {target.ghost.width}px; height: {target.ghost.height}px"></div>{/if}
-      <!-- While arranging, one more column at the end: hidden panels come back here. -->
+      <!-- While arranging, one more column at the end: hidden panels come back here.
+           Once it has gone, the strip may end sooner, so the bar follows it. -->
       {#if arranging}
-        <div class="endcol" style="grid-column: {arrangement.columns.length + 1}" transition:fade={{ duration: ms("base") }}>
+        <div class="endcol" style="grid-column: {arrangement.columns.length + 1}" transition:fade={{ duration: ms("base") }} onoutroend={onStripScroll}>
           {#each arrangement.hidden as id (id)}
             <button class="add" onclick={() => rearrange(() => arrangement.show(id))}>+ {PANELS[id].name}</button>
           {/each}

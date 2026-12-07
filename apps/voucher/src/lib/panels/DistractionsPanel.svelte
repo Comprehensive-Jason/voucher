@@ -88,7 +88,9 @@
 <style>
   .open { flex: 1; min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; }
   /* The color dot opens the color picker; its tap area is bigger than it looks. */
-  .dot { width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; border: 0; padding: 0; cursor: pointer; box-shadow: 0 0 0 7px transparent; }
+  .dot { position: relative; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; border: 0; padding: 0; cursor: pointer; }
+  /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
+  button.dot::before { content: ""; position: absolute; inset: -8px; }
   .dot:focus-visible { outline: 2px solid var(--voucher); outline-offset: 3px; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .title { display: flex; align-items: center; gap: 8px; }

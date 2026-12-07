@@ -222,7 +222,9 @@
   .line { display: flex; align-items: center; gap: 10px; min-height: 40px; }
   .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
   /* The color dot opens the color picker; its tap area is bigger than it looks. */
-  .dot { width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; border: 0; padding: 0; cursor: pointer; box-shadow: 0 0 0 7px transparent; }
+  .dot { position: relative; width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; border: 0; padding: 0; cursor: pointer; }
+  /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
+  button.dot::before { content: ""; position: absolute; inset: -8px; }
   .dot.static { cursor: default; }
   .dot:focus-visible { outline: 2px solid var(--voucher); outline-offset: 3px; }
   .label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

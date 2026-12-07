@@ -290,9 +290,11 @@
   // Whatever Day and span another card picks, this one shows (selection.svelte.ts);
   // what's picked or scrolled to here, the others show.
   const me = $derived(measure);
+  // Opened again (back on Trends, say), it shows them too, even when the last change was its own.
+  let opened = false;
   $effect(() => {
     selection.seq;
-    untrack(() => { if (selection.from !== me) follow(); });
+    untrack(() => { if (!opened || selection.from !== me) follow(); opened = true; });
   });
   async function follow() {
     const want = selection.day ?? today.day;
@@ -390,19 +392,23 @@
     if (!start) return "";
     return periodLabel(zoom === "month" ? "month" : "week", start, today.day);
   }
-  // The whole history, fetched once when Week or Month is first opened (or
-  // at once on Distraction time, whose Day view lists its walk-aways);
-  // today's numbers come live from `today`.
-  let fetched = false;
+  // The whole history, fetched once a Day when Week or Month is first opened
+  // (or at once on Distraction time, whose Day view lists its walk-aways),
+  // and again when a new Day starts; today's numbers come live from `today`.
+  /** The Day the history was fetched on. */
+  let fetched: string | null = null;
   $effect(() => {
-    if ((zoom === "day" && !minutes) || fetched) return;
-    fetched = true;
+    if ((zoom === "day" && !minutes) || fetched === today.day) return;
+    const day = (fetched = today.day);
     const span = firstDay && firstDay < today.day ? Math.round((Date.parse(`${today.day}T12:00:00Z`) - Date.parse(`${firstDay}T12:00:00Z`)) / 86_400_000) + 1 : 1;
+    // An answer for a Day that's since been asked for again (the fetch
+    // before 06:00, landing after the new Day's) is dropped.
     ledger<DayTotal[]>("GET", `/history?days=${Math.min(1100, span)}`).then((list) => {
+      if (fetched !== day) return;
       const next: Record<string, DayTotal> = {};
       for (const t of list) next[t.day] = t;
       totals = next;
-    }).catch(() => { fetched = false; });
+    }).catch(() => { if (fetched === day) fetched = null; });
   });
   const totalOf = (day: string): DayTotal | undefined => (day === today.day
     ? { day, earned: today.earned, redeemed: today.redeemed, goal_met: today.goal_met, by_source: today.by_source, unlocked_minutes: today.unlocked_minutes,
