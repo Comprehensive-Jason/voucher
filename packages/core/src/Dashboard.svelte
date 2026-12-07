@@ -224,6 +224,42 @@
   const colWidth = () => (strip ? (strip.clientWidth - GAP) / 2 : 0);
   /** The pages in view, first and last: the same page when it sits square, two when the view straddles them. */
   let pages = $state({ a: 0, b: 0 });
+
+  // The first column's foot: footLeft, the page bar, and Arrange or Done, on
+  // one row with the page bar centred, so the two sides take the same width.
+  /** The foot's width, and footLeft's. */
+  let footW = $state(0), leftW = $state(0);
+  /** The page bar's numbers at their full width, the gap between them, and the bar's padding and border. */
+  const PAGE = 40, PAGE_GAP = 4, BAR = 8, FOOT_GAP = 8;
+  /** Arrange with its word: 102 as drawn, and 2 to spare. */
+  const WORDED = 104;
+  /** The pages while arranging, the end column's included: never fewer than otherwise. */
+  const arrangingPages = $derived(Math.max(1, Math.ceil((arrangement.columns.length + 1) / 2)));
+  /** Whether Arrange shows its word: room for it on both sides of a full-width page bar.
+   *  Judged on the pages while arranging, so going in or out of Arrange, which can add
+   *  or take a page, never changes it, and Arrange never changes shape as it fades. */
+  const worded = $derived(footW - 2 * FOOT_GAP - (arrangingPages * (PAGE + PAGE_GAP) - PAGE_GAP + BAR) >= 2 * Math.max(leftW, WORDED));
+  /** Each page number's width: full, or narrower (down to 26) so the bar fits between footLeft and a round Arrange or Done. */
+  const pageW = $derived.by(() => {
+    if (!footW || worded) return PAGE;
+    const side = Math.max(leftW, 40);
+    const fit = Math.floor((footW - 2 * FOOT_GAP - 2 * side - BAR + PAGE_GAP) / pageCount) - PAGE_GAP;
+    return Math.max(26, Math.min(PAGE, fit));
+  });
+  /** The page bar. With more pages than fit even at 26 (every card full height, say), it
+   *  scrolls sideways under Arrange and Done rather than push them off the column, and
+   *  keeps the pages in view in sight. */
+  let bar = $state<HTMLDivElement>(), barW = $state(0);
+  /** The pill's right edge, from the bar's right as drawn: in a scrolling bar that's the width in view, not the whole row. */
+  const pillEnd = $derived(barW ? barW - (3 + (pages.b + 1) * (pageW + PAGE_GAP) - PAGE_GAP) : 3 + (pageCount - 1 - pages.b) * (pageW + PAGE_GAP));
+  $effect(() => {
+    // Again when the bar narrows too (a window dragged narrower), not only on a page change.
+    const { a, b } = pages, step = pageW + PAGE_GAP;
+    if (!bar || !barW || bar.scrollWidth <= bar.clientWidth) return;
+    const from = a * step, to = 6 + (b + 1) * step - PAGE_GAP;
+    if (from < bar.scrollLeft) bar.scrollLeft = from;
+    else if (to > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = to - bar.clientWidth;
+  });
   /** Which way the pill last moved, so its leading edge goes first and the trailing edge follows. */
   let pillRight = $state(true);
   /** The page a tap on the bar is heading to; the pill goes straight there instead of following the scroll past the pages between. */
@@ -293,7 +329,7 @@
 </script>
 
 <!-- Left of the page bar, at the first column's foot (the app's footLeft). -->
-{#snippet foot()}<span class="footleft">{@render footLeft?.()}</span>{/snippet}
+{#snippet foot()}<span class="footleft" bind:clientWidth={leftW}>{@render footLeft?.()}</span>{/snippet}
 {#if wide.portrait}
 <!-- Upright: the first column and one column of cards, scrolling up and
      down, in Arrange's order and sizes (a third is about a landscape
@@ -315,13 +351,13 @@
     {@render first()}
     <!-- At the foot of the first column: the page bar for the cards, so the
          cards get the screen's full height. -->
-    <div class="leftfoot">
+    <div class="leftfoot" bind:clientWidth={footW}>
       {@render foot()}
       <!-- Pages of two columns: tap one to go there. -->
       {#if pageCount > 1}
-        <div class="pages" role="tablist" aria-label="Pages of charts">
+        <div class="pages" role="tablist" aria-label="Pages of charts" style="--page: {pageW}px" bind:this={bar} bind:clientWidth={barW}>
           <!-- One pill behind the numbers, stretching over both pages while the view sits across two. -->
-          <span class="thumb" class:right={pillRight} style="left: {3 + pages.a * 44}px; right: {3 + (pageCount - 1 - pages.b) * 44}px"></span>
+          <span class="thumb" class:right={pillRight} class:still={!barW} style="left: {3 + pages.a * (pageW + PAGE_GAP)}px; right: {pillEnd}px"></span>
           {#each Array(pageCount) as _, i (i)}
             {@const on = i >= pages.a && i <= pages.b}
             <button role="tab" aria-selected={on} class:on onclick={() => goPage(i)}>{i + 1}</button>
@@ -330,11 +366,15 @@
       {/if}
       <!-- Right of it: Arrange once you're fully on the last page (not between it and the one before; holding a card's heading works anywhere), Done while arranging. -->
       {#if arranging}
-        <button class="donepill" onclick={doneArranging} transition:fade={{ duration: ms("base") }}>Done</button>
+        <!-- A round tick at every width, so it never needs the room a word does. -->
+        <button class="donepill" aria-label="Done" title="Done" onclick={doneArranging} transition:fade={{ duration: ms("base") }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        </button>
       {:else if pages.a === pageCount - 1}
-        <!-- Only the icon, so it fits in the first column's foot beside five pages' numbers. -->
-        <button class="arrangepill" aria-label="Arrange" title="Arrange, or hold any card's heading" onclick={() => (arranging = true)} transition:fade={{ duration: ms("base") }}>
+        <!-- With its word when the foot has room (cards' help sends you to Arrange by name), else only the icon. -->
+        <button class="arrangepill" class:worded aria-label="Arrange" title="Arrange, or hold any card's heading" onclick={() => (arranging = true)} transition:fade={{ duration: ms("base") }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2" /><rect x="14" y="3" width="7" height="5" rx="2" /><rect x="14" y="12" width="7" height="9" rx="2" /><rect x="3" y="16" width="7" height="5" rx="2" /></svg>
+          {#if worded}Arrange{/if}
         </button>
       {/if}
     </div>
@@ -468,7 +508,7 @@
   .endcol > button { width: 100%; max-width: 240px; min-height: 44px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 700 14px var(--font); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; }
   .endcol .add { border-style: dashed; }
   .endcol .reset { color: var(--muted); font-weight: 500; font-size: 13px; }
-  .leftfoot { margin-top: auto; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+  .leftfoot { margin-top: auto; display: grid; grid-template-columns: 1fr minmax(0, auto) 1fr; align-items: center; gap: 8px; }
   /* One row: footLeft (Voucher's Rules), the page bar, and Arrange or Done. While Arrange and Done
      cross-fade they share the right cell, overlapping, instead of the
      second wrapping onto a row of its own and pushing the column up. */
@@ -477,13 +517,17 @@
   .leftfoot .pages { grid-column: 2; }
   .leftfoot .arrangepill, .leftfoot .donepill { grid-column: 3; justify-self: end; }
   .arrangepill { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 700 13px var(--font); display: flex; align-items: center; gap: 7px; cursor: pointer; }
-  .donepill { height: 30px; padding: 0 20px; border-radius: 999px; border: 0; background: var(--voucher); color: var(--ground); font: 700 13px var(--font); box-shadow: 0 6px 18px var(--shadow); cursor: pointer; }
+  .arrangepill.worded { width: auto; height: 30px; padding: 0 14px; }
+  .donepill { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 999px; border: 0; background: var(--voucher); color: var(--ground); box-shadow: 0 6px 18px var(--shadow); cursor: pointer; }
   /* Centred in the first column's foot, Arrange or Done to its right. */
-  .pages { position: relative; grid-column: 2; display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
+  .pages { position: relative; grid-column: 2; min-width: 0; overflow-x: auto; scrollbar-width: none; display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
   .thumb { position: absolute; top: 3px; height: 32px; border-radius: 999px; background: var(--line); transition: left var(--t-move) var(--ease-out), right var(--t-move) var(--ease-out) var(--t-trail); }
   /* The edge on the side it's heading leads; the far edge follows a beat later, in one stretch and shrink. */
   .thumb.right { transition: right var(--t-move) var(--ease-out), left var(--t-move) var(--ease-out) var(--t-trail); }
-  .pages button { position: relative; width: 40px; height: 32px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 700 13px var(--mono); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), var(--press); }
+  /* Placed, not slid, until the bar's width is measured: the first numbers drawn are full width. */
+  .thumb.still { transition: none; }
+  .pages::-webkit-scrollbar { display: none; }
+  .pages button { position: relative; flex: none; width: var(--page, 40px); height: 32px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 700 13px var(--mono); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), var(--press); }
   .pages button.on { color: var(--ink); }
   .col { display: flex; flex-direction: column; gap: var(--gap, 20px); min-width: 0; min-height: 0; }
   /* Everything in the first column keeps its size, unless the app lets a
