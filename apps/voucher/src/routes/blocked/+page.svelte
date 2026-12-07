@@ -66,11 +66,15 @@
   });
   // And the counts that now include it. Keyed on the whole address: a second
   // site in the same browser keeps the browser's pkg and changes the label.
+  // Only the latest block's answers are drawn, so a slow one for the block
+  // before can't land over it.
+  let asked = 0;
   $effect(() => {
     void page.url.search;
+    const n = ++asked;
     error = null;
-    today().then((t) => (data = t)).catch((e) => (error = String(e)));
-    deviceUsage().then((u) => (usage = u));
+    today().then((t) => { if (n === asked) data = t; }).catch((e) => { if (n === asked) error = String(e); });
+    deviceUsage().then((u) => { if (n === asked) usage = u; });
   });
 
   onMount(() => {
