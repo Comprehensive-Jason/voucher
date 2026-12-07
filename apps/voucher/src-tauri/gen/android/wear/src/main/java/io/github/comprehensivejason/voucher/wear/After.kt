@@ -53,9 +53,10 @@ fun Torn(g: Glance, onAnswer: (String) -> Unit) {
     }
 }
 
-/** The tear didn't go through: the phone or the Ledger didn't answer, or refused. */
+/** The tear didn't go through, or the phone didn't answer (`answered` false):
+ *  then it may have gone through after all, so the Bank isn't promised. */
 @Composable
-fun Failed(g: Glance?, onRetry: () -> Unit) {
+fun Failed(g: Glance?, answered: Boolean, onRetry: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
         val grid = Grid(maxWidth.value)
         if (g != null) EdgeRing(Ink.voucherLine, Ink.voucher, g.bank.toFloat() / g.limit)
@@ -70,8 +71,9 @@ fun Failed(g: Glance?, onRetry: () -> Unit) {
                 drawLine(Ink.worse, Offset(12 * s, 7 * s), Offset(12 * s, 13 * s), 2.2f * s, StrokeCap.Round)
                 drawLine(Ink.worse, Offset(12 * s, 16.5f * s), Offset(12 * s, 17f * s), 2.2f * s, StrokeCap.Round)
             }
-            Text("Didn't tear", color = Ink.ink, fontSize = grid.t(32), fontWeight = FontWeight.Bold)
-            Text("It didn't go through. The Voucher is still in the Bank.", color = Ink.muted, fontSize = grid.t(24),
+            Text(if (answered) "Didn't tear" else "No answer", color = Ink.ink, fontSize = grid.t(32), fontWeight = FontWeight.Bold)
+            Text(if (answered) "It didn't go through. The Voucher is still in the Bank." else "The phone didn't answer. Check the Bank before you try again.",
+                color = Ink.muted, fontSize = grid.t(24),
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         }
         Box(

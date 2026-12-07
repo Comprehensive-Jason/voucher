@@ -17,8 +17,12 @@ class WatchRequests : WearableListenerService() {
         Glance.TEAR -> Tasks.call(work) {
             // Refused here only when the phone already knows it can't; else the Ledger decides.
             val d = Surfaces.last
-            val torn = !(d != null && (d.curfew || d.bank == 0)) && Enforcer.tear(this)
-            (if (torn) Glance.TORN else "no").toByteArray()
+            val app = applicationContext
+            val torn = if (d != null && (d.curfew || d.bank == 0)) null else Enforcer.redeem(app)
+            // The watch gets its answer as soon as the Ledger gives one; the
+            // pass that applies the tear runs next, so it isn't kept waiting.
+            if (torn != null) work.execute { Enforcer.tick(app) }
+            (if (torn == true) Glance.TORN else "no").toByteArray()
         }
         Glance.REASON -> Tasks.call(work) {
             val answer = String(data).takeIf { it in Glance.REASONS }

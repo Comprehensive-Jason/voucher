@@ -36,6 +36,8 @@ fun WatchApp() {
     val nav = rememberSwipeDismissableNavController()
     val scope = rememberCoroutineScope()
     var tearing by remember { mutableStateOf(false) }
+    /** Whether the phone answered the last tear that didn't go through. */
+    var answered by remember { mutableStateOf(true) }
 
     fun go(route: String) {
         if (nav.currentDestination?.route == HOME) nav.navigate(route)
@@ -46,6 +48,7 @@ fun WatchApp() {
         scope.launch {
             val answer = Phone.ask(ctx, Glance.TEAR)
             tearing = false
+            answered = answer != null
             go(if (answer == Glance.TORN) TORN else FAILED)
         }
     }
@@ -77,7 +80,7 @@ fun WatchApp() {
                 }
                 composable(FAILED) {
                     ScreenScaffold {
-                        Failed(glance) {
+                        Failed(glance, answered) {
                             nav.popBackStack()
                             tear()
                         }

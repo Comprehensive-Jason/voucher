@@ -635,10 +635,17 @@ object Enforcer {
 
     /** Asks the Ledger to Redeem `count` Vouchers, then applies the result at once. */
     fun tear(ctx: Context, count: Int = 1): Boolean {
-        val c = Store.connection(ctx) ?: return false
-        val code = runCatching { LedgerClient.post(c, "/redeem?count=$count") }.getOrNull()
+        val torn = redeem(ctx, count) ?: return false
         tick(ctx)
-        return code == 200
+        return torn
+    }
+
+    /** Asks the Ledger to Redeem `count` Vouchers without applying the result,
+     *  for a caller that answers first and runs tick() after: whether it
+     *  did, or null with no Ledger to ask. */
+    fun redeem(ctx: Context, count: Int = 1): Boolean? {
+        val c = Store.connection(ctx) ?: return null
+        return runCatching { LedgerClient.post(c, "/redeem?count=$count") }.getOrNull() == 200
     }
 
     /** Used until the Workout source carries your own maximum heart rate. */
