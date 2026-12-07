@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** What each open sheet hands focus back to, for a sheet opened from inside another. */
+  const openers = new WeakMap<HTMLElement, HTMLElement | null>();
+</script>
+
 <script lang="ts">
   // Every dialog: a bottom sheet over a scrim. Tapping the scrim closes it. It
   // slides up as it opens and back down as it closes, as pages opening over
@@ -41,6 +46,11 @@
    *  unless focus has since moved somewhere else (another sheet). */
   function holdFocus(sheet: HTMLElement) {
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Opened from a button in another sheet (an insight's "Try…"), which
+    // closes and takes that button with it: fall back to what opened that sheet.
+    const host = back?.closest<HTMLElement>(".sheet");
+    const fallback = host ? openers.get(host) ?? null : null;
+    openers.set(sheet, back);
     // Once the layer has moved to <body>: moving it drops any focus inside.
     queueMicrotask(() => { if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); });
     // A control that removes itself (a step's answer, a Cancel) drops focus to
@@ -59,7 +69,8 @@
     return () => {
       document.removeEventListener("keydown", stray);
       const now = document.activeElement;
-      if (back?.isConnected && (!now || now === document.body || sheet.contains(now))) back.focus({ preventScroll: true });
+      const to = back?.isConnected ? back : fallback?.isConnected ? fallback : null;
+      if (to && (!now || now === document.body || sheet.contains(now))) to.focus({ preventScroll: true });
     };
   }
   const onkeydown = (e: KeyboardEvent) => keys(e, e.currentTarget as HTMLElement);

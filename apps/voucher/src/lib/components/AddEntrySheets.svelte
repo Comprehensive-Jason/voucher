@@ -81,8 +81,8 @@
     </div>
   </Sheet>
 {:else if mode === "site"}
-  <Sheet {onclose}>
-    <h2>Add a site</h2>
+  <Sheet {onclose} label="add-site-title">
+    <h2 id="add-site-title">Add a site</h2>
     <p class="body">{counting ? "Counts time on the site and all its subdomains in your browser." : "Blocks the site and all its subdomains in your browsers."}</p>
     <input class="mono" placeholder="example.com" autocapitalize="off" autocomplete="off" bind:value={site} />
     <button class="btn primary wide" disabled={!valid} onclick={() => { onsite?.(domain); site = ""; }}>{owner ? `Already in ${owner}` : `Add ${valid ? domain : "site"}`}</button>

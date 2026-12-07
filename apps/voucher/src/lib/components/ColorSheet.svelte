@@ -19,8 +19,8 @@
   const retired = $derived(nearSpend(now) ? "salmon, which means Unlock" : nearGoal(now) ? "gold, which means the Daily goal" : null);
 </script>
 
-<Sheet {onclose}>
-  <div class="head"><h2>{title}</h2><span class="now" style="background: {now}"></span></div>
+<Sheet {onclose} label="color-title">
+  <div class="head"><h2 id="color-title">{title}</h2><span class="now" style="background: {now}"></span></div>
   {#if retired}<p class="lead">This color is too close to {retired}, so it's no longer offered. Pick another.</p>{/if}
   <div class="grid" style="--cols: {PALETTE[0].length}" role="radiogroup" aria-label="Colors">
     {#each PALETTE.flat() as swatch}
