@@ -84,6 +84,7 @@
 
   async function doConnect() {
     busy = true;
+    error = null;
     const sent = typed;
     try {
       keyStart = await connect(url, code);
@@ -137,10 +138,11 @@
   const curfewEdge = (m: number, by: number, other: number) => (wrap(m + by) === other ? m : wrap(m + by));
 
   onMount(() => {
-    connection().then(async (existing) => {
-      if (existing) { url = existing; connectedWith = { url: existing, code: "" }; await load(); }
-      await checkGuard();
+    // The permissions don't wait for the Ledger, which may be slow or down.
+    connection().then((existing) => {
+      if (existing) { url = existing; connectedWith = typed; load(); }
     });
+    checkGuard();
     // Coming back from a system settings screen: check the permissions again.
     // Some dialogs (Keep running's battery prompt) never hide the page; the
     // window only loses and regains focus, so check then too.
@@ -244,6 +246,8 @@
       {/if}
     </div>
     {#if guardError && !guard?.blocking}<p class="error">{guardError}</p>{/if}
+    <!-- Opened from "Finish setup" while the Ledger can't answer: Continue waits for it. -->
+    {#if !status && error}<p class="error">{error} <button class="link" onclick={load}>Try again</button></p>{/if}
     {#if !onWindows && guard && !guard.blocking}
       <p class="note">Is Voucher's switch greyed out under Accessibility? Android does that for apps installed from a file. Open <button class="link" onclick={openAppInfo}>Voucher's App info</button>, tap the ⋮ menu, then Allow restricted settings, and try again.</p>
     {/if}
