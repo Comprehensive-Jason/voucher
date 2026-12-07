@@ -33,8 +33,11 @@
       : d.bank === 0
         ? `The Bank is empty. Earn a Voucher to open it, or close ${site ? "this tab" : "it"} and keep going.`
         : `Tear a Voucher to open every Distraction for ${d.unlockMinutes} minutes, or close ${site ? "this tab" : "it"} and keep going.`}</p>
-    <div class="bankline"><span>{d.bank} of {d.bankLimit} in the Bank</span><span>Curfew at {d.curfewStart}</span></div>
+    <div class="bankline"><span>{d.bank} of {d.bankLimit} in the Bank</span><span>{live.mode === "curfew" ? `Curfew until ${d.curfewEnd}` : `Curfew at ${d.curfewStart}`}</span></div>
     <div class="voucher"><VoucherStack mode={live.mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} ontear={onTear} /></div>
+    <!-- The browser keeps its blocked page after a tear; only a reload opens
+         the site. Firefox reads its policy only as it starts (voucher-guard). -->
+    {#if site && live.mode !== "curfew" && d.bank > 0}<p class="hint">After the tear, give it a few seconds, then reload the page. In Firefox, restart it instead.</p>{/if}
   {/if}
   {#if live.error}<p class="error">{live.error}</p>{/if}
   <button class="btn wide" onclick={() => device("goHome", { closed: true, closeTab: site })}>{site ? "Close this tab" : named ? `Close ${named}` : "Close"}</button>
@@ -46,5 +49,6 @@
   p { margin: 0; font-size: 14px; color: var(--muted); line-height: 1.4; }
   .bankline { width: 100%; display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); }
   .voucher { width: 100%; text-align: left; }
+  .hint { font-size: 13px; }
   .error { color: var(--goal); }
 </style>

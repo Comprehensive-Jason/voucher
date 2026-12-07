@@ -2,14 +2,35 @@
   // The Windows tray pop-up: the Bank, a Voucher to tear, where things stand,
   // and the sources closest to their next Voucher.
   import { onMount } from "svelte";
-  import { availableUpdate, checkUpdate, device, installUpdate } from "$lib/device";
+  import { availableUpdate, checkUpdate, connection, device, installUpdate } from "$lib/device";
   import { Live } from "$lib/live.svelte";
   import VoucherStack from "$lib/components/VoucherStack.svelte";
   import { styleOf, unitOf } from "$core/sources";
   import StreakPill from "$lib/components/StreakPill.svelte";
+  import LedgerNotice from "$core/components/LedgerNotice.svelte";
+  import { shownByNotice } from "$core/health.svelte";
+  import { RULES_CHANGED } from "$core/api";
+  import { LEDGER_NOTICE } from "$lib/notices";
 
   const live = new Live();
-  onMount(() => live.start());
+  /** Whether Voucher has a Ledger yet; until it does, the pop-up only offers Setup. */
+  let connected = $state<boolean | null>(null);
+  // Setup and reconnecting happen in the main window, not in this small pop-up.
+  const openSetup = () => device("showMain", { route: "/setup" });
+  onMount(() => {
+    let stop = () => {};
+    // Shown again (the pop-up stays loaded while hidden): ask the Ledger now
+    // rather than show what it said up to 30 seconds ago, and notice a Setup
+    // finished in the main window since.
+    const look = () => {
+      if (connected) { live.refresh(); return; }
+      connection().then((c) => { if (c && !connected) stop = live.start(); connected = !!c; }, () => (connected = false));
+    };
+    look();
+    window.addEventListener("focus", look);
+    window.addEventListener(RULES_CHANGED, look);
+    return () => { stop(); window.removeEventListener("focus", look); window.removeEventListener(RULES_CHANGED, look); };
+  });
 
   // A newer Voucher, offered here because the tray is what Windows users see.
   let update = $state<{ version: string } | null>(null);
@@ -79,36 +100,45 @@
 </script>
 
 <div class="panel">
-  {#if d}
-    <header>
-      <div class="brand">
-        <svg width="20" height="20" viewBox="0 0 24 22" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" fill={mode === "curfew" ? "var(--night-ink)" : "var(--voucher)"} /><path d="M8.2 7.6l3.8 6.8 3.8-6.8" fill="none" stroke="var(--ground)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-        <span class="mono word">VOUCHER</span>
-      </div>
-      <StreakPill days={d.streakDays} />
-    </header>
-
-    <div class="bank">
-      <div class="count">
-        <span class="mono big {mode}">{d.bank}</span>
-        <span class="of">of {d.bankLimit} in the Bank{mode === "full" ? ": full" : mode === "empty" ? ": empty" : mode === "curfew" ? ", kept overnight" : ""}</span>
-      </div>
-      <div class="cells" style="grid-template-columns: repeat({cells.length}, minmax(0, 1fr))">{#each cells as c}<i class={c}></i>{/each}</div>
+  <header>
+    <div class="brand">
+      <svg width="20" height="20" viewBox="0 0 24 22" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" fill={mode === "curfew" ? "var(--night-ink)" : "var(--voucher)"} /><path d="M8.2 7.6l3.8 6.8 3.8-6.8" fill="none" stroke="var(--ground)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <span class="mono word">VOUCHER</span>
     </div>
+    {#if d && connected}<StreakPill days={d.streakDays} />{/if}
+  </header>
 
-    <!-- The same stack as the phone and tablet: drag to tear, or Enter. -->
-    <VoucherStack {mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} ontear={live.tear} />
-
-    <div class="status"><span class="cap {status.tone}">{status.label}</span><span class="mono right">{status.right}</span></div>
-
-    <div class="near">
-      {#each near as n}
-        <div class="src">
-          <span class="srcline"><span>{n.short}</span><span class="mono left">{n.left}</span></span>
-          <div class="bar"><i style="width: {n.fraction * 100}%; background: {n.color}"></i></div>
+  {#if connected === false}
+    <p class="setup">Voucher isn't connected to your Ledger yet.</p>
+    <button class="btn wide" onclick={openSetup}>Set up Voucher</button>
+  {:else if connected}
+    <!-- The Ledger down: before its first answer, in place of the Bank; later,
+         above the last answer, which may be out of date. -->
+    <LedgerNotice app={LEDGER_NOTICE.app} unreachable={LEDGER_NOTICE.unreachable} reconnect={openSetup} />
+    {#if live.error && !shownByNotice(live.error)}<p class="error">{live.error}</p>{/if}
+    {#if d}
+      <div class="bank">
+        <div class="count">
+          <span class="mono big {mode}">{d.bank}</span>
+          <span class="of">of {d.bankLimit} in the Bank{mode === "full" ? ": full" : mode === "empty" ? ": empty" : mode === "curfew" ? ", kept overnight" : ""}</span>
         </div>
-      {/each}
-    </div>
+        <div class="cells" style="grid-template-columns: repeat({cells.length}, minmax(0, 1fr))">{#each cells as c}<i class={c}></i>{/each}</div>
+      </div>
+
+      <!-- The same stack as the phone and tablet: drag to tear, or Enter. -->
+      <VoucherStack {mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} ontear={live.tear} />
+
+      <div class="status"><span class="cap {status.tone}">{status.label}</span><span class="mono right">{status.right}</span></div>
+
+      <div class="near">
+        {#each near as n}
+          <div class="src">
+            <span class="srcline"><span>{n.short}</span><span class="mono left">{n.left}</span></span>
+            <div class="bar"><i style="width: {n.fraction * 100}%; background: {n.color}"></i></div>
+          </div>
+        {/each}
+      </div>
+    {/if}
 
     <footer>
       <div class="actions">
@@ -127,8 +157,6 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8" /><circle cx="16" cy="7" r="2" /><circle cx="10" cy="17" r="2" /></svg>
       </button>
     </footer>
-  {:else if live.error}
-    <p class="error">{live.error}</p>
   {/if}
 </div>
 
@@ -154,6 +182,9 @@
   .srcline { display: flex; justify-content: space-between; font-size: 12px; }
   .left { color: var(--muted); }
   .actions { display: flex; gap: 8px; }
-  footer { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); padding-top: 10px; }
+  footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); padding-top: 10px; }
   .error { color: var(--goal); }
+  /* Not connected yet: the line and its button in the middle of the pop-up. */
+  .setup { margin: auto 0 0; font-size: 14px; color: var(--muted); text-align: center; }
+  .setup + .btn { margin-bottom: auto; }
 </style>
