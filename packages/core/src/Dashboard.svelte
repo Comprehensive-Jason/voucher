@@ -249,8 +249,9 @@
   /** The pill's right edge, from the bar's right as drawn: in a scrolling bar that's the width in view, not the whole row. */
   const pillEnd = $derived(barW ? barW - (3 + (pages.b + 1) * (pageW + PAGE_GAP) - PAGE_GAP) : 3 + (pageCount - 1 - pages.b) * (pageW + PAGE_GAP));
   $effect(() => {
+    // Again when the bar narrows too (a window dragged narrower), not only on a page change.
     const { a, b } = pages, step = pageW + PAGE_GAP;
-    if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+    if (!bar || !barW || bar.scrollWidth <= bar.clientWidth) return;
     const from = a * step, to = 6 + (b + 1) * step - PAGE_GAP;
     if (from < bar.scrollLeft) bar.scrollLeft = from;
     else if (to > bar.scrollLeft + bar.clientWidth) bar.scrollLeft = to - bar.clientWidth;
@@ -352,7 +353,7 @@
       {#if pageCount > 1}
         <div class="pages" role="tablist" aria-label="Pages of charts" style="--page: {pageW}px" bind:this={bar} bind:clientWidth={barW}>
           <!-- One pill behind the numbers, stretching over both pages while the view sits across two. -->
-          <span class="thumb" class:right={pillRight} style="left: {3 + pages.a * (pageW + PAGE_GAP)}px; right: {pillEnd}px"></span>
+          <span class="thumb" class:right={pillRight} class:still={!barW} style="left: {3 + pages.a * (pageW + PAGE_GAP)}px; right: {pillEnd}px"></span>
           {#each Array(pageCount) as _, i (i)}
             {@const on = i >= pages.a && i <= pages.b}
             <button role="tab" aria-selected={on} class:on onclick={() => goPage(i)}>{i + 1}</button>
@@ -520,6 +521,8 @@
   .thumb { position: absolute; top: 3px; height: 32px; border-radius: 999px; background: var(--line); transition: left var(--t-move) var(--ease-out), right var(--t-move) var(--ease-out) var(--t-trail); }
   /* The edge on the side it's heading leads; the far edge follows a beat later, in one stretch and shrink. */
   .thumb.right { transition: right var(--t-move) var(--ease-out), left var(--t-move) var(--ease-out) var(--t-trail); }
+  /* Placed, not slid, until the bar's width is measured: the first numbers drawn are full width. */
+  .thumb.still { transition: none; }
   .pages::-webkit-scrollbar { display: none; }
   .pages button { position: relative; flex: none; width: var(--page, 40px); height: 32px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 700 13px var(--mono); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), var(--press); }
   .pages button.on { color: var(--ink); }
