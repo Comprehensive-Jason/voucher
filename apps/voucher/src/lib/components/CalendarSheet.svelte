@@ -28,7 +28,9 @@
   let picked = $state(new Set<string>());
   let saving = $state(false);
 
-  async function look() { here = await deviceCalendars(); }
+  /** Two calendars a device lists under one account and name are one here, as they are to the Ledger. */
+  const unique = (list: CalendarId[]) => { const seen = new Set<string>(); return list.filter((c) => !seen.has(key(c)) && seen.add(key(c))); };
+  async function look() { const found = await deviceCalendars(); here = found && { ...found, calendars: unique(found.calendars) }; }
   onMount(() => {
     picked = new Set(choice.calendars.map(key));
     look();
@@ -44,7 +46,7 @@
   /** Calendars grouped by account, accounts in the order they come. */
   function byAccount(list: CalendarId[]): [string, CalendarId[]][] {
     const groups = new Map<string, CalendarId[]>();
-    for (const c of list) groups.set(c.account, [...(groups.get(c.account) ?? []), c]);
+    for (const c of unique(list)) groups.set(c.account, [...(groups.get(c.account) ?? []), c]);
     return [...groups];
   }
   const listed = $derived(here?.granted ? byAccount(here.calendars) : []);

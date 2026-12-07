@@ -1,5 +1,6 @@
 // Plain-language descriptions of the Ledger's settings changes.
 import type { Pending, Settings } from "$core/types";
+import { siteName } from "$core/blocklists";
 import { isSite, memberName, styleOf, unitOf } from "$core/sources";
 import { minute } from "./minute.svelte";
 
@@ -41,9 +42,10 @@ export function describe([change]: Pending, s: Settings): string {
     case "MaxHeartRate": return `Maximum heart rate ${v}`;
     case "BlocklistOn": return `${s.blocklists[v.id]?.name ?? v.id} blocklist off`;
     case "BlockApp": return `${v.app.label} off in ${s.blocklists[v.list]?.name ?? v.list}`;
-    case "BlockSite": return `${v.site.site} off in ${s.blocklists[v.list]?.name ?? v.list}`;
-    case "RemoveApp": return `Remove ${v.package.replace(/^win:/, "")} from ${s.blocklists[v.list]?.name ?? v.list}`;
-    case "RemoveSite": return `Remove ${v.site} from ${s.blocklists[v.list]?.name ?? v.list}`;
+    case "BlockSite": return `${siteName(v.site.site)} off in ${s.blocklists[v.list]?.name ?? v.list}`;
+    // An app by its name on the list, a maintained site list by its own ("Invidious instances"), never an id.
+    case "RemoveApp": return `Remove ${s.blocklists[v.list]?.apps.find((a) => a.package === v.package)?.label ?? v.package.replace(/^win:/, "")} from ${s.blocklists[v.list]?.name ?? v.list}`;
+    case "RemoveSite": return `Remove ${siteName(v.site)} from ${s.blocklists[v.list]?.name ?? v.list}`;
     case "ResetBlocklist": return `Reset ${s.blocklists[v]?.name ?? v}`;
     case "DeleteBlocklist": return `Delete ${s.blocklists[v]?.name ?? v}`;
     case "ReleaseDevice": return `Release ${v}`;

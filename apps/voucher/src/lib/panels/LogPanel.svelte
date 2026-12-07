@@ -32,6 +32,9 @@
 
   /** The Ledger keeps half a year of entries; older Days have totals only. */
   const OLDEST = 183;
+  /** How far back the arrows go: not past the first Day with any history.
+   *  None until the Ledger has said where that is. */
+  let oldest = $state(0);
 
   let today = $state<string | null>(kept.today);
   let timeZone = $state(kept.timeZone);
@@ -93,7 +96,11 @@
     const n = ++asked;
     try {
       // Asked every time, so the Log moves on when a new Day starts.
-      const status = await ledger<{ today: DaySummary; settings: { time_zone: string } }>("GET", "/status");
+      const status = await ledger<{ today: DaySummary; settings: { time_zone: string }; first_day?: string }>("GET", "/status");
+      // The first Day bounds the arrows before this Day is asked for, so a
+      // step taken before it was known lands on it rather than before it.
+      oldest = !status.first_day ? OLDEST : Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${status.today.day}T12:00:00Z`) - Date.parse(`${status.first_day}T12:00:00Z`)) / 86_400_000)));
+      back = Math.min(back, oldest);
       const d = shiftDay(status.today.day, -back);
       const answer = await ledger<DaySummary>("GET", `/day?date=${d}`);
       if (n < drawn) return;
@@ -109,7 +116,7 @@
   }
 
   function step(by: number) {
-    back = Math.min(OLDEST, Math.max(0, back + by));
+    back = Math.min(oldest, Math.max(0, back + by));
     load();
     share();
   }
@@ -154,7 +161,7 @@
 <div class="log" class:compact>
   <!-- The date switcher is the card's title; the name "Log" is on its tab. -->
   <CardHead title="Log"
-    nav={{ label: day && today ? dayLabel(day, today) : "", back: back < OLDEST, forward: back > 0, onback: () => step(1), onforward: () => step(-1) }}
+    nav={{ label: day && today ? dayLabel(day, today) : "", back: back < oldest, forward: back > 0, onback: () => step(1), onforward: () => step(-1) }}
     today={{ show: back > 0, onclick: () => { back = 0; load(); share(); } }} />
 
   {#if error && !shownByNotice(error)}

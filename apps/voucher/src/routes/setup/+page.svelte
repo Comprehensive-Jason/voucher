@@ -11,7 +11,7 @@
   import { connect, connection, device, fixProtection, onWindows, openAppInfo, protection, protectionParts, requestHealth } from "$lib/device";
   import Switch from "$core/components/Switch.svelte";
   import TokenSheet from "$lib/components/TokenSheet.svelte";
-  import { compareSources, memberName, needsToken, serviceOf, styleOf } from "$core/sources";
+  import { compareSources, isSite, memberName, needsToken, serviceOf, styleOf } from "$core/sources";
   import { hhmm, minutesOf, timeOf } from "$lib/rules";
   import { summary } from "$core/blocklists";
   import type { Protection, Status } from "$core/types";
@@ -19,7 +19,8 @@
   const STEPS = 5;
   /** Each step's name, under its bar on a wide screen. */
   const NAMES = ["Welcome", "Ledger", "Protection", "Sources", "Blocklists"];
-  // "Finish setup" (lib/components/SetupNotice.svelte) opens at Protection, with ?step=3.
+  // "Finish setup" (lib/components/SetupNotice.svelte) opens at Protection, with ?step=3,
+  // and the Ledger notice's "Reconnect" at the Ledger, with ?step=2.
   // Only as far as Protection: later steps need the Ledger's answer first.
   let step = $state(Math.min(3, Math.max(1, Math.trunc(Number(page.url.searchParams.get("step"))) || 1)));
   let status = $state<Status | null>(null);
@@ -120,6 +121,20 @@
     busy = false;
   }
 
+  /** One step of the Bank limit on Rules' grid (4 to 40 in twos): a limit off
+   *  it lands on it, and a step away from the grid leaves it as it is. */
+  function bankStep(bank: number, by: 1 | -1) {
+    if (by > 0) return bank >= 40 ? bank : Math.max(4, Math.floor(bank / 2) * 2 + 2);
+    return bank <= 4 ? bank : Math.min(40, Math.ceil(bank / 2) * 2 - 2);
+  }
+
+  /** Enter in the address or the code does what the step's main button would: Connect, or Continue once connected. */
+  function onEnter(e: KeyboardEvent) {
+    if (e.key !== "Enter") return;
+    if (connected) step = 3;
+    else if (!busy && url.trim()) doConnect();
+  }
+
   /** Windows: asks an administrator again to connect the guard. */
   async function connectGuard() {
     busy = true;
@@ -207,7 +222,7 @@
     </div>
     <div class="points">
       {#each [["Earn", "Finished tasks, workouts, reading, and focused time each count toward a Voucher."],
-              ["Tear", "Tear a Voucher off the stack to open every Distraction for 10 minutes."],
+              ["Tear", `Tear a Voucher off the stack to open every Distraction for ${status ? `${status.settings.unlock_minutes} minutes` : "one Unlock"}.`],
               ["Sleep", "During Curfew nothing can be unlocked. Your Bank is kept for the morning."]] as [title, text], i}
         <div class="point"><div class="mono num">{i + 1}</div><div><div class="ptitle">{title}</div><div class="ptext">{text}</div></div></div>
       {/each}
@@ -222,11 +237,11 @@
     <div class="fields">
     <label class="field">
       <span class="cap">Ledger address</span>
-      <input class="mono" placeholder="http://100.x.y.z:8787" autocapitalize="off" autocomplete="off" bind:value={url} />
+      <input class="mono" placeholder="http://100.x.y.z:8787" autocapitalize="off" autocomplete="off" bind:value={url} onkeydown={onEnter} />
     </label>
     <label class="field">
       <span class="cap">Access code</span>
-      <input class="mono" placeholder="VCHR-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" bind:value={code} />
+      <input class="mono" placeholder="VCHR-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" bind:value={code} onkeydown={onEnter} />
       <span class="fieldhint">In the Ledger's data folder as access.code, or its first-run log. Leave empty if your Ledger has none.</span>
     </label>
     </div>
@@ -248,7 +263,7 @@
   {:else if step === 3}
     <div class="intro">
       <h1>Let Voucher do its job</h1>
-      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. Notifications are optional, and Health Connect is only for workouts."}</p>
+      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. Notifications are optional, and Health Connect is only for workouts, steps, and sleep."}</p>
     </div>
     <div class="list">
       {#each protectionParts() as p (p.part)}
@@ -267,7 +282,7 @@
       {/each}
       {#if !onWindows}
       <div class="li">
-        <span class="lt"><b>Health Connect</b><small>Optional. Needed for Workout</small></span>
+        <span class="lt"><b>Health Connect</b><small>Optional. Needed for Workout, Steps, and sleep</small></span>
         {#if health}<span class="ok">Connected</span>{:else}<button class="sm out" onclick={async () => (health = await requestHealth())}>Connect</button>{/if}
       </div>
       {/if}
@@ -289,14 +304,15 @@
       <h1>What earns a Voucher?</h1>
       <p>Switch on what counts. You can add more later in Rules.</p>
     </div>
-    {#each [["Task counters", "tasks"], ["Workout", "workout"], ["Focused time", "focus"]] as [title, kind]}
+    <!-- Only the kinds this Ledger has: an older one may have no Steps. -->
+    {#each [["Task counters", "tasks"], ["Workout", "workout"], ["Steps", "steps"], ["Focused time", "focus"]].filter(([, kind]) => Object.values(status?.settings.sources ?? {}).some((s) => s.kind === kind)) as [title, kind]}
       <div class="cap">{title}</div>
       <div class="list">
         {#each Object.entries(status.settings.sources).filter(([, s]) => s.kind === kind).sort(([a, x], [b, y]) => compareSources({ id: a, name: x.name || a }, { id: b, name: y.name || b })) as [id, s] (id)}
           {@const style = styleOf(id)}
           <div class="li">
             <span class="dot" style="background: {style.color}"></span>
-            <span class="lt"><b>{style.name}</b>{#if kind === "focus"}<small>{s.packages.filter((p) => !p.startsWith("win:")).map((p) => memberName(p, s.labels)).join(", ")}</small>{/if}</span>
+            <span class="lt"><b>{style.name}</b><!-- What counts on this device: its own apps or programs, and sites. -->{#if kind === "focus"}<small>{s.packages.filter((p) => isSite(p) || p.startsWith("win:") === onWindows).map((p) => memberName(p, s.labels)).join(", ")}</small>{/if}</span>
             <Switch on={s.on} label={style.name} onchange={(on) => toggle({ Source: { id, on, every: s.every } })} />
           </div>
           <!-- Each task service in the group signs in on its own. -->
@@ -334,9 +350,10 @@
       {/each}
     </div>
     <div class="list">
+      <!-- The same ranges and steps as Rules' Limits. -->
       {#each [
         { name: "Unlock length", value: `${limits.unlock} min`, down: () => (limits.unlock = Math.max(5, limits.unlock - 5)), up: () => (limits.unlock = Math.min(30, limits.unlock + 5)) },
-        { name: "Bank limit", value: `${limits.bank}`, down: () => (limits.bank = Math.max(1, limits.bank - 1)), up: () => (limits.bank = Math.min(48, limits.bank + 1)) },
+        { name: "Bank limit", value: `${limits.bank}`, down: () => (limits.bank = bankStep(limits.bank, -1)), up: () => (limits.bank = bankStep(limits.bank, 1)) },
         { name: "Daily goal", value: `${limits.goal}`, down: () => (limits.goal = Math.max(1, limits.goal - 1)), up: () => (limits.goal = Math.min(30, limits.goal + 1)) },
         { name: "Curfew starts", value: hhmm(timeOf(limits.start)), down: () => (limits.start = curfewEdge(limits.start, -30, limits.end)), up: () => (limits.start = curfewEdge(limits.start, 30, limits.end)) },
         { name: "Curfew ends", value: hhmm(timeOf(limits.end)), down: () => (limits.end = curfewEdge(limits.end, -30, limits.start)), up: () => (limits.end = curfewEdge(limits.end, 30, limits.start)) },
@@ -365,7 +382,7 @@
 
 <style>
   /* A phone-width column; on a wide screen, a wider one (below). */
-  main { min-height: 100%; width: 100%; max-width: 560px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+  main { min-height: 100%; width: 100%; max-width: 560px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
   header { display: flex; align-items: center; justify-content: space-between; }
   .brand { display: flex; align-items: center; gap: 8px; }
   .word { font-size: 15px; font-weight: 700; letter-spacing: .2em; }
@@ -418,7 +435,7 @@
   /* A tablet or a desktop window ($core/wide.svelte.ts): a wider column, the
      steps named, the two fields side by side, Back and the next step at either end. */
   @media (min-width: 1000px) {
-    main { max-width: 960px; padding: calc(40px + env(safe-area-inset-top)) 40px 40px; gap: 24px; }
+    main { max-width: 960px; padding: calc(40px + env(safe-area-inset-top)) 40px calc(40px + env(safe-area-inset-bottom)); gap: 24px; }
     .seg span { display: block; }
     .intro { padding-top: 48px; gap: 14px; }
     h1 { font-size: 44px; line-height: 1.1; }

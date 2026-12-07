@@ -159,6 +159,26 @@ object Store {
         return true
     }
 
+    /** Markers whose check is under way in this process, held in memory only. */
+    private val checking = mutableSetOf<String>()
+
+    /**
+     * Like [once], for a marker spent only once its check has read what it
+     * needs ([checked]); until then it's held in memory ([unchecked] gives it
+     * back). A check that fails, or a process killed mid-check, leaves it
+     * unspent, so it's tried again.
+     */
+    // One lock for the read, the hold, and the spend, so a check can't start
+    // between a finished one's spend and its release.
+    fun checking(ctx: Context, key: String): Boolean = synchronized(checking) {
+        !prefs(ctx).getBoolean("once_$key", false) && checking.add(key)
+    }
+    fun checked(ctx: Context, key: String) = synchronized(checking) {
+        prefs(ctx).edit().putBoolean("once_$key", true).apply()
+        checking.remove(key)
+    }
+    fun unchecked(key: String) = synchronized(checking) { checking.remove(key) }
+
     /** A route the blocked-app screen asked the interface to show. */
     fun setPendingRoute(ctx: Context, route: String?) = prefs(ctx).edit().putString("route", route).apply()
     fun takePendingRoute(ctx: Context): String? {

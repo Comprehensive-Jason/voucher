@@ -11,5 +11,6 @@ export const NOTICES_IN_HEADER = true;
 export const LEDGER_NOTICE = {
   app: "Voucher",
   unreachable: "You can't Unlock until it's back, and numbers here may be out of date.",
-  reconnect: () => goto("/setup"),
+  // At the Ledger step: Welcome is for a first run.
+  reconnect: () => goto("/setup?step=2"),
 };

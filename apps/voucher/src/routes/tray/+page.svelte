@@ -17,6 +17,8 @@
   let connected = $state<boolean | null>(null);
   // Setup and reconnecting happen in the main window, not in this small pop-up.
   const openSetup = () => device("showMain", { route: "/setup" });
+  /** "Reconnect" opens Setup at the Ledger step: Welcome is for a first run. */
+  const reconnect = () => device("showMain", { route: "/setup?step=2" });
   onMount(() => {
     let stop = () => {};
     // Shown again (the pop-up stays loaded while hidden): ask the Ledger now
@@ -114,7 +116,7 @@
   {:else if connected}
     <!-- The Ledger down: before its first answer, in place of the Bank; later,
          above the last answer, which may be out of date. -->
-    <LedgerNotice app={LEDGER_NOTICE.app} unreachable={LEDGER_NOTICE.unreachable} reconnect={openSetup} />
+    <LedgerNotice app={LEDGER_NOTICE.app} unreachable={LEDGER_NOTICE.unreachable} {reconnect} />
     {#if live.error && !shownByNotice(live.error)}<p class="error">{live.error}</p>{/if}
     {#if d}
       <div class="bank">
@@ -140,15 +142,17 @@
       </div>
     {/if}
 
+    <!-- Why an update or a check for one failed: the button only says to try again. -->
+    {#if updateError}<p class="error uperr" role="alert" title={updateError}>{updateError}</p>{/if}
     <footer>
       <div class="actions">
         <button class="btn small" onclick={() => device("showMain")}>Open Voucher</button>
         {#if update}
-          <button class="btn small goal" disabled={updating} title={updateError || null} onclick={runUpdate}>
+          <button class="btn small goal" disabled={updating} onclick={runUpdate}>
             {updating ? "Updating" : updateError ? "Try the update again" : `Update to ${update.version}`}
           </button>
         {:else}
-          <button class="btn small" disabled={checking || !!checked} title={updateError || null} onclick={lookNow}>
+          <button class="btn small" disabled={checking || !!checked} onclick={lookNow}>
             {checking ? "Checking" : checked || (updateError ? "Check again" : "Check for updates")}
           </button>
         {/if}
@@ -184,6 +188,8 @@
   .actions { display: flex; gap: 8px; }
   footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); padding-top: 10px; }
   .error { color: var(--goal); }
+  /* Small and close to its neighbours, so one line of it fits the pop-up without moving the buttons. */
+  .uperr { margin: -4px 0; font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   /* Not connected yet: the line and its button in the middle of the pop-up. */
   .setup { margin: auto 0 0; font-size: 14px; color: var(--muted); text-align: center; }
   .setup + .btn { margin-bottom: auto; }

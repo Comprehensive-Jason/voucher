@@ -36,7 +36,8 @@
 <section>
   <div class="count">
     <span class="mono big" class:pop class:lit={wins.lit > 0 && mode !== "curfew"} class:full={mode === "full"} class:night={mode === "curfew"} class:empty={mode === "empty"} onanimationend={() => (pop = false)}>{shown}</span>
-    <span class="of">of {limit} in the Bank{mode === "full" ? ": full" : ""}</span>
+    <!-- "Bank: full" kept together: a narrow row breaks before it, never inside it. -->
+    <span class="of">of {limit} in the <span class="nw">Bank{mode === "full" ? ": full" : ""}</span></span>
     <span class="brand"><Brand night={mode === "curfew"} /></span>
   </div>
   <div class="cells" style="grid-template-columns: repeat({limit}, minmax(0, 1fr))">
@@ -70,6 +71,7 @@
   /* After the colours above, so a Voucher landing shows green even as it fills the Bank. */
   .big.lit { color: var(--voucher); }
   .of { font-size: 15px; color: var(--muted); }
+  .of .nw { white-space: nowrap; }
   .cells { display: grid; gap: 3px; }
   .cells i { height: 14px; border-radius: 3px; background: var(--line); overflow: hidden; }
   /* Each cell's colour grows in from the left when a Voucher lands, and

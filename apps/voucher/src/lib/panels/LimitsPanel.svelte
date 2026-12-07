@@ -139,7 +139,7 @@
           <span class="ptitle"><b>{missing.title}</b><small>Each part, and releasing this device</small></span>
         {:else}
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--voucher)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
-          <span class="ptitle"><b>Protection on</b><small>{onWindows ? "Voucher guard" : "App blocking, usage access, blocked-app screen"}</small></span>
+          <span class="ptitle"><b>Protection on</b><small>{onWindows ? "Voucher guard" : "Every part this phone needs"}</small></span>
         {/if}
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
       </RulesCard>

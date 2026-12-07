@@ -190,7 +190,7 @@
 
 <style>
   /* On the tablet, a phone-width column in the middle, as on /locked. */
-  main { min-height: 100%; max-width: 520px; margin: 0 auto; padding: calc(40px + env(safe-area-inset-top)) 20px 28px; display: flex; flex-direction: column; gap: 22px; }
+  main { min-height: 100%; max-width: 520px; margin: 0 auto; padding: calc(40px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 22px; }
   .head { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
   /* Not `.tile`, the shared card shell, whose padding would squeeze the icon. */
   .appicon { width: 76px; height: 76px; border-radius: 22px; background: var(--line); display: flex; align-items: center; justify-content: center; color: var(--ink); font: 700 34px var(--font); overflow: hidden; }
@@ -208,7 +208,7 @@
   .foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; width: 100%; }
   .hint { font-size: 13px; color: var(--muted); text-align: center; }
   .error { color: var(--goal); }
-  main.night { max-width: none; background: var(--night-ground); color: var(--night-bright); padding: calc(120px + env(safe-area-inset-top)) 28px 28px; align-items: center; text-align: center; gap: 18px; }
+  main.night { max-width: none; background: var(--night-ground); color: var(--night-bright); padding: calc(120px + env(safe-area-inset-top)) 28px calc(28px + env(safe-area-inset-bottom)); align-items: center; text-align: center; gap: 18px; }
   .bigclock { font-size: 72px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
   .night h1 { font-size: 30px; }
   .night p { margin: 0; font-size: 16px; color: var(--night-muted); line-height: 1.45; max-width: 300px; }

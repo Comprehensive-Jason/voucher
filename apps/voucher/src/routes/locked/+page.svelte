@@ -34,7 +34,7 @@
 </main>
 
 <style>
-  main { min-height: 100%; max-width: 520px; margin: 0 auto; padding: calc(64px + env(safe-area-inset-top)) 20px 28px; display: flex; flex-direction: column; gap: 22px; }
+  main { min-height: 100%; max-width: 520px; margin: 0 auto; padding: calc(64px + env(safe-area-inset-top)) 20px calc(28px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 22px; }
   .head { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
   h1 { margin: 0; font-size: 26px; font-weight: 700; line-height: 1.15; }
   .head p { margin: 0; font-size: 15px; color: var(--muted); line-height: 1.4; }

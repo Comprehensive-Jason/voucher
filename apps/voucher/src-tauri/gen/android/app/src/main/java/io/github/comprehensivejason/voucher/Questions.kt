@@ -43,13 +43,17 @@ object Questions {
         if (d.status == null || !d.curfew || d.released) return
         // Not while notifications are off, so tonight's question still comes once they're allowed.
         if (!Permissions.notifications(ctx)) return
-        if (!Store.once(ctx, "verdict-${d.day}")) return
+        // Spent once the Ledger has said whether there's an answer: no connection,
+        // or no answer from it, asks again next time.
+        val key = "verdict-${d.day}"
         val c = Store.connection(ctx) ?: return
+        if (!Store.checking(ctx, key)) return
         Thread {
             runCatching {
                 val answered = LedgerClient.getArray(c, "/history?days=1").optJSONObject(0)?.let { !it.isNull("verdict") } ?: false
+                Store.checked(ctx, key)
                 if (!answered) postVerdict(ctx, d.day)
-            }
+            }.onFailure { Store.unchecked(key) }
         }.start()
     }
 

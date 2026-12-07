@@ -107,7 +107,11 @@
   });
   function setRate(v: number) {
     if (!id) draftEvery = v;
-    else if (group) return send({ Source: { id, on: group.on, every: v } });
+    else if (group) {
+      // A switch-on still waiting stays asked for: the rate goes with it.
+      const waiting = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
+      return send({ Source: { id, on: waiting ? (waiting[0] as any).Source.on : group.on, every: v } });
+    }
   }
 
   /** Sites and the app picker sit beside the group on a wide screen; sources that aren't apps have neither. */

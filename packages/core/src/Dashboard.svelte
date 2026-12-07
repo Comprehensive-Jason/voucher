@@ -7,7 +7,7 @@
   // first column (`first`), what sits left of the page bar (`footLeft`), how
   // to draw a card (`card`), and each card's explanation (`about`); the
   // arrangement comes from the app's root layout (useArrangement).
-  import { tick, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import { fade } from "svelte/transition";
   import { ROWS, useArrangement } from "./arrangement.svelte";
   import { fillSlots } from "./fit.svelte";
@@ -256,6 +256,9 @@
   $effect(() => {
     if (!strip) return;
     updateNear();
+    // A strip drawn again (the tablet turned upright and back) opens on its
+    // first page, so the bar goes there too.
+    untrack(onStripScroll);
     const ro = new ResizeObserver(() => updateNear());
     ro.observe(strip);
     return () => ro.disconnect();
@@ -435,6 +438,8 @@
   .arranging .tab { z-index: 6; }
   .slot > :global(*:not(.tools)) { transition: opacity var(--t-base); }
   @keyframes jiggle { from { rotate: -0.3deg; } to { rotate: 0.3deg; } }
+  /* With reduced motion they sit still; the buttons over them still say they can move. */
+  @media (prefers-reduced-motion: reduce) { .arranging .slot { animation: none; } }
   /* Where a drop would land: a dashed outline of the panel's place. */
   .dropghost { position: absolute; z-index: 4; border-radius: 18px; border: 2px dashed var(--voucher); background: var(--voucher-wash); pointer-events: none; transition: left var(--t-quick) var(--ease-out), top var(--t-quick) var(--ease-out), height var(--t-quick) var(--ease-out); }
   .slot.lifted { z-index: 10; animation: none; filter: drop-shadow(0 14px 28px var(--shadow-lift)); }

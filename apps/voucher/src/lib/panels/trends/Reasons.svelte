@@ -66,8 +66,10 @@
 </TrendCard>
 
 <style>
-  /* One grid for the heading and every reason, so the cells line up in columns. */
-  .table { display: grid; grid-template-columns: 104px minmax(40px, 1fr) 22px repeat(4, minmax(30px, 54px)); column-gap: 8px; row-gap: 5px; align-content: start; }
+  /* One grid for the heading and every reason, so the cells line up in columns.
+     Rows keep their height in a short card (the rows scroll), or the parts'
+     heading, cut to fit its column, would close up over the line above it. */
+  .table { display: grid; grid-template-columns: 104px minmax(40px, 1fr) 22px repeat(4, minmax(30px, 54px)); grid-auto-rows: max-content; column-gap: 8px; row-gap: 5px; align-content: start; }
   .table.fit { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
   .line { display: contents; }
   .head > span { font-size: var(--axis-size); color: var(--axis-ink); white-space: nowrap; align-self: end; padding-bottom: 1px; }

@@ -11,7 +11,8 @@
   let { data }: { data: Today } = $props();
   const { remember, remembered } = storage("voucher");
 
-  type Moment = { kind: "goal" | "lost"; title: string; body: string; action: string };
+  /** `day` is the Day it was found for: the one it's marked seen under, even if a new Day starts while it shows. */
+  type Moment = { kind: "goal" | "lost"; day: string; title: string; body: string; action: string };
   let moment = $state<Moment | null>(null);
   let checked = $state<string | null>(null);
 
@@ -24,7 +25,7 @@
 
   async function find(day: string) {
     if (data.goalDone >= data.goalTarget && remembered(`goal-${day}`) !== "seen") {
-      moment = { kind: "goal", title: `${data.streakDays} Day streak`,
+      moment = { kind: "goal", day, title: `${data.streakDays} Day streak`,
         body: `You met today's Daily goal: ${data.goalDone} of ${data.goalTarget}. Everything you earn from here still goes in the Bank.`,
         action: "Keep going" };
       return;
@@ -37,7 +38,7 @@
         ledger<DaySummary>("GET", `/day?date=${shiftDay(day, -2)}`),
       ]);
       if (!yesterday.goal_met && before.goal_met && before.streak > 0) {
-        moment = { kind: "lost", title: `Streak ended at ${before.streak} ${before.streak === 1 ? "Day" : "Days"}`,
+        moment = { kind: "lost", day, title: `Streak ended at ${before.streak} ${before.streak === 1 ? "Day" : "Days"}`,
           body: `Yesterday you earned ${yesterday.earned} of ${yesterday.goal}. Your Bank is untouched, and today's Daily goal starts a new streak.`,
           action: "Start again" };
       }
@@ -45,7 +46,7 @@
   }
 
   function dismiss() {
-    if (moment) remember(`${moment.kind}-${data.day}`, "seen");
+    if (moment) remember(`${moment.kind}-${moment.day}`, "seen");
     moment = null;
   }
 </script>

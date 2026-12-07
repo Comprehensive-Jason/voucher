@@ -412,7 +412,7 @@ fn watch_blocks(app: AppHandle) {
             let site = foreground_title().and_then(|title| site_in_title(&title, &sites));
             if site.is_some() && site != seen_site {
                 let s = site.clone().unwrap();
-                *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true }));
+                *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true, "window": foreground_window() }));
                 open_blocked_window(&app, format!("label={}&site=1", encode(&s)));
             }
             seen_site = site;
@@ -488,6 +488,19 @@ fn foreground_title() -> Option<String> {
     None
 }
 
+/// The window in front, as a number, to tell one browser window from another.
+#[cfg(windows)]
+fn foreground_window() -> Option<isize> {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let window = unsafe { GetForegroundWindow() }.0 as isize;
+    (window != 0).then_some(window)
+}
+
+#[cfg(not(windows))]
+fn foreground_window() -> Option<isize> {
+    None
+}
+
 /// Whether one of Voucher's own windows is in front. Asked of Windows, not
 /// of the window: once WebView2 holds the keyboard, Tauri's `is_focused`
 /// says false for a window that is in front.
@@ -502,6 +515,23 @@ fn voucher_in_front() -> bool {
 #[cfg(not(windows))]
 fn voucher_in_front() -> bool {
     false
+}
+
+/// Whether the window in front is a browser showing the site last blocked,
+/// by the same reading of its title that opened the blocked window.
+fn blocked_tab_in_front() -> bool {
+    let last = LAST_BLOCK.lock().unwrap().clone();
+    let Some(site) = last.as_ref().filter(|b| b["site"] == true).and_then(|b| b["label"].as_str()) else {
+        return false;
+    };
+    // The same browser window it was blocked in, still on the site: another
+    // window whose title names the site is left alone, and so is a window
+    // that isn't a browser's ("youtube.com - Notepad").
+    let window = last.as_ref().and_then(|b| b["window"].as_i64());
+    window.is_some()
+        && foreground_window().map(|w| w as i64) == window
+        && window.and_then(|w| sites::program_of_window(w as isize)).is_some_and(|p| sites::BROWSERS.contains(&p.as_str()))
+        && foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()]).is_some())
 }
 
 /// Closes the browser tab in front (Ctrl+W), for "Close this tab".
@@ -716,7 +746,12 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             }
             if args["closeTab"] == true {
                 thread::sleep(Duration::from_millis(250));
-                close_front_tab();
+                // Only into the blocked page: with this window gone, whatever
+                // came to the front gets the keys, and Ctrl+W closes things
+                // in other programs too.
+                if blocked_tab_in_front() {
+                    close_front_tab();
+                }
             }
             Value::Null
         }

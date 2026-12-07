@@ -13,6 +13,7 @@
   import { untrack } from "svelte";
   import TrendCard from "$core/components/TrendCard.svelte";
   import { measured } from "$core/notes.svelte";
+  import { hoursAndMinutes } from "$core/time";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { styleOf } from "$core/sources";
   import { mondayOf } from "$core/trends";
@@ -112,7 +113,7 @@
       { big: used === null ? "–" : `${Math.round(used)} min`, line: "Distracted per Day" },
       // Yes and Mostly both count, so the Yes green.
       { big: answered.length ? `${Math.round((good / answered.length) * 100)}%` : "–", line: "Days went well", color: answered.length ? "var(--voucher)" : undefined },
-      { big: asleep === null ? "–" : `${Math.floor(asleep / 60)}h${String(Math.round(asleep % 60)).padStart(2, "0")}`, line: "Asleep a night", color: asleep === null ? undefined : "var(--sleep-text)" },
+      { big: asleep === null ? "–" : hoursAndMinutes(asleep), line: "Asleep a night", color: asleep === null ? undefined : "var(--sleep-text)" },
       { big: events === null ? "–" : one(events), line: "Events a Day", color: events === null ? undefined : "var(--calendar-text)" },
     ];
   });

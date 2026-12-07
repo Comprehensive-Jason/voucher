@@ -23,19 +23,22 @@ object Moments {
             post(ctx, "Bank full", "Anything you earn now is lost. A good moment for a break.", tear = true, unlockMinutes = d.unlockMinutes)
         }
         // A Streak ended if yesterday missed its goal while the day before met it.
-        if (d.streak == 0 && Store.once(ctx, "lost-check-${d.day}")) {
-            val c = Store.connection(ctx) ?: return
+        // Spent once both Days are read: no connection, or no answer, looks again next time.
+        val key = "lost-check-${d.day}"
+        val c = Store.connection(ctx)
+        if (d.streak == 0 && c != null && Store.checking(ctx, key)) {
             Thread {
                 runCatching {
                     val day = java.time.LocalDate.parse(d.day)
                     val yesterday = LedgerClient.get(c, "/day?date=${day.minusDays(1)}")
                     val before = LedgerClient.get(c, "/day?date=${day.minusDays(2)}")
+                    Store.checked(ctx, key)
                     val ended = before.optInt("streak")
                     if (!yesterday.optBoolean("goal_met") && before.optBoolean("goal_met") && ended > 0) {
                         post(ctx, "Streak ended at $ended ${if (ended == 1) "day" else "days"}",
                             "Yesterday: ${yesterday.optInt("earned")} of ${yesterday.optInt("goal")}. Today starts a new one.", tear = false)
                     }
-                }
+                }.onFailure { Store.unchecked(key) }
             }.start()
         }
     }
