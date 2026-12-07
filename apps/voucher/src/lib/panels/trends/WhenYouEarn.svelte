@@ -126,9 +126,12 @@
   let scroller = $state<HTMLDivElement>();
 
   /** The column of the busiest hour across every Day the log keeps hours for
-   *  (not only the rows in view), or null with nothing earned. */
+   *  (not only the rows in view), or null with nothing earned. Summed by Day,
+   *  not by row: a week or month two Days old counts for its two Days, not as
+   *  much as a whole one, and the hour is the same on Day, Week, and Month. */
   const busiest = $derived.by(() => {
-    const sums = Array.from({ length: COLS }, (_, c) => rows.reduce((a, r) => a + r.cells[c], 0));
+    const sums = Array<number>(COLS).fill(0);
+    for (const d of kept) cols(d.hours!).forEach((n, c) => (sums[c] += n));
     const top = Math.max(...sums);
     return top > 0 ? sums.indexOf(top) : null;
   });

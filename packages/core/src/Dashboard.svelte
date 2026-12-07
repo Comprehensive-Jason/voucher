@@ -332,9 +332,9 @@
       {#if arranging}
         <button class="donepill" onclick={doneArranging} transition:fade={{ duration: ms("base") }}>Done</button>
       {:else if pages.a === pageCount - 1}
-        <button class="arrangepill" title="Or hold any card's heading" onclick={() => (arranging = true)} transition:fade={{ duration: ms("base") }}>
+        <!-- Only the icon, so it fits in the first column's foot beside five pages' numbers. -->
+        <button class="arrangepill" aria-label="Arrange" title="Arrange, or hold any card's heading" onclick={() => (arranging = true)} transition:fade={{ duration: ms("base") }}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="2" /><rect x="14" y="3" width="7" height="5" rx="2" /><rect x="14" y="12" width="7" height="9" rx="2" /><rect x="3" y="16" width="7" height="5" rx="2" /></svg>
-          Arrange
         </button>
       {/if}
     </div>
@@ -476,7 +476,7 @@
   .leftfoot > .footleft { grid-column: 1; justify-self: start; display: flex; gap: 8px; }
   .leftfoot .pages { grid-column: 2; }
   .leftfoot .arrangepill, .leftfoot .donepill { grid-column: 3; justify-self: end; }
-  .arrangepill { height: 30px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 700 13px var(--font); display: flex; align-items: center; gap: 7px; cursor: pointer; }
+  .arrangepill { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 700 13px var(--font); display: flex; align-items: center; gap: 7px; cursor: pointer; }
   .donepill { height: 30px; padding: 0 20px; border-radius: 999px; border: 0; background: var(--voucher); color: var(--ground); font: 700 13px var(--font); box-shadow: 0 6px 18px var(--shadow); cursor: pointer; }
   /* Centred in the first column's foot, Arrange or Done to its right. */
   .pages { position: relative; grid-column: 2; display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
