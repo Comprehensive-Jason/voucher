@@ -46,7 +46,7 @@ object Fallback {
     /** Reads the test Ledger and keeps a Glance from it. Blocking. */
     fun refresh(ctx: Context) {
         val status = JSONObject(call(ctx, "/status").second)
-        val glance = Glance.of(status, endsAt(status), status.optBoolean("curfew_active"), released = false)
+        val glance = Glance.of(status, endsAt(status), status.optBoolean("curfew_active"), released = false, now = System.currentTimeMillis() / 1000)
         Glances.keep(ctx, glance.toJson().toString())
     }
 
