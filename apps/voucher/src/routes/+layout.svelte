@@ -101,12 +101,10 @@
    *  focus reset lays the whole page out at once, in the frame the slide
    *  should start in, so the Rules button skips it with
    *  data-sveltekit-keepfocus and keeps focus until here.) Like SvelteKit,
-   *  focus goes to the page itself, so the next Tab starts at the top. The
-   *  covered dashboard turns inert now too, so Tab can't reach it. */
+   *  focus goes to the page itself, so the next Tab starts at the top. */
   function landed(e: Event) {
     sheet.end();
     if (!keepHome) return;
-    covered = true;
     if ((e.currentTarget as HTMLElement).contains(document.activeElement)) return;
     const root = document.body, had = root.getAttribute("tabindex");
     root.tabIndex = -1;
@@ -114,9 +112,10 @@
     if (had === null) root.removeAttribute("tabindex"); else root.setAttribute("tabindex", had);
   }
   const keepHome = $derived(atHome || (wide.on && page.url.pathname.startsWith("/rules")));
-  /** Rules has landed over the dashboard: until it starts to leave, the
-   *  dashboard is inert. Set only between the slides, never during one. */
-  let covered = $state(false);
+  /** Rules is over the dashboard and not sliding: the dashboard is inert,
+   *  so Tab can't reach it. Switched only between the slides, never during
+   *  one, and however Rules arrived (a reload, a window widened on Rules). */
+  const covered = $derived(!atHome && !sheet.moving);
   /** Only the tablet's Rules is a sheet over Today. Read again as the sheet
    *  leaves, by which time the phone is already back on Today (keepHome is
    *  true there), so this must not follow keepHome or the phone's Rules
@@ -135,7 +134,7 @@
        can't reach the Voucher under it. Switching inert restyles every
        element on it, a long pause, so never while Rules slides. -->
   {#if keepHome}<div class="body home" class:under={!atHome} aria-hidden={!atHome} inert={covered}><Home /></div>{/if}
-  {#if !atHome}<div class="body" class:over={keepHome} in:sheetSlide={{ on: overHome }} out:sheetSlide={{ on: overHome, leaving: true }} onintroend={landed} onoutrostart={() => (covered = false)} onoutroend={() => sheet.end()}>{@render children()}</div>{/if}
+  {#if !atHome}<div class="body" class:over={keepHome} in:sheetSlide={{ on: overHome }} out:sheetSlide={{ on: overHome, leaving: true }} onintroend={landed} onoutroend={() => sheet.end()}>{@render children()}</div>{/if}
   {/if}
   <!-- Short messages at the spot when an action doesn't go through ($core/toast.svelte.ts). -->
   <Toast />
