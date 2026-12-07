@@ -110,7 +110,8 @@ private fun Running(grid: Grid, g: Glance, left: Long, tearing: Boolean, onTear:
     val length = g.unlockMinutes * 60L
     EdgeRing(Ink.spendLine, Ink.spend, left.toFloat() / maxOf(length, left))
     Line(grid, 76) {
-        Text(timeLeft(left), color = Ink.spend, fontSize = grid.t(40), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        // "12 h 45 min left" is wider than the screen is here at 40.
+        Text(timeLeft(left), color = Ink.spend, fontSize = grid.t(if (left > 59 * 60) 30 else 40), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
     }
     if (g.bank > 0) {
         Slip(grid, top = 152, bank = g.bank, cap = "EXTEND", big = "+${g.unlockMinutes} min",
