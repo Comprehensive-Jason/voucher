@@ -341,9 +341,10 @@
       {/each}
     </div>
     <div class="list">
+      <!-- The same ranges and steps as Rules' Limits. -->
       {#each [
         { name: "Unlock length", value: `${limits.unlock} min`, down: () => (limits.unlock = Math.max(5, limits.unlock - 5)), up: () => (limits.unlock = Math.min(30, limits.unlock + 5)) },
-        { name: "Bank limit", value: `${limits.bank}`, down: () => (limits.bank = Math.max(1, limits.bank - 1)), up: () => (limits.bank = Math.min(48, limits.bank + 1)) },
+        { name: "Bank limit", value: `${limits.bank}`, down: () => (limits.bank = Math.max(4, limits.bank - 2)), up: () => (limits.bank = Math.min(40, limits.bank + 2)) },
         { name: "Daily goal", value: `${limits.goal}`, down: () => (limits.goal = Math.max(1, limits.goal - 1)), up: () => (limits.goal = Math.min(30, limits.goal + 1)) },
         { name: "Curfew starts", value: hhmm(timeOf(limits.start)), down: () => (limits.start = curfewEdge(limits.start, -30, limits.end)), up: () => (limits.start = curfewEdge(limits.start, 30, limits.end)) },
         { name: "Curfew ends", value: hhmm(timeOf(limits.end)), down: () => (limits.end = curfewEdge(limits.end, -30, limits.start)), up: () => (limits.end = curfewEdge(limits.end, 30, limits.start)) },
