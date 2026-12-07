@@ -124,9 +124,12 @@
       await checkGuard();
     });
     // Coming back from a system settings screen: check the permissions again.
+    // Some dialogs (Keep running's battery prompt) never hide the page; the
+    // window only loses and regains focus, so check then too.
     const recheck = () => document.visibilityState === "visible" && checkGuard();
     document.addEventListener("visibilitychange", recheck);
-    return () => document.removeEventListener("visibilitychange", recheck);
+    window.addEventListener("focus", recheck);
+    return () => { document.removeEventListener("visibilitychange", recheck); window.removeEventListener("focus", recheck); };
   });
 
   // Each step opens at its top, not where the last one was scrolled to, and
