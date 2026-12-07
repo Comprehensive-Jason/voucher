@@ -116,7 +116,8 @@
   $effect(() => { const most = Math.max(1, Math.min(shown, fits)); if (count > most) count = most; });
 
   function down(e: PointerEvent) {
-    if (!tearable) return;
+    // Not again while a torn Voucher is still being handed off.
+    if (!tearable || torn) return;
     dragging = true;
     startX = e.clientX;
     body?.setPointerCapture(e.pointerId);
@@ -134,7 +135,8 @@
   function key(e: KeyboardEvent) {
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
-    if (!tearable || torn || !body) return;
+    // Held down, a key repeats: one press is one tear.
+    if (e.repeat || !tearable || torn || !body) return;
     dragging = true;
     dx = body.offsetWidth * TEAR_AT + 1;
     up();
