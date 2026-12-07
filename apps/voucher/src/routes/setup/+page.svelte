@@ -47,7 +47,8 @@
   let guardError = $state<string | null>(null);
   let tokenFor = $state<string | null>(null);
   // Step 5's limits, edited here and sent with "Start Voucher".
-  let limits = $state({ unlock: 10, bank: 24, goal: 16, start: 22 * 60, end: 6 * 60 });
+  const DEFAULTS = { unlock: 10, bank: 24, goal: 16, start: 22 * 60, end: 6 * 60 };
+  let limits = $state({ ...DEFAULTS });
 
   const settingUp = $derived(!!status && !status.setup_complete);
   /** Joining a Ledger already set up: whether a loosening waits, which it doesn't in the first two Days. */
@@ -57,7 +58,7 @@
 
   /** Reads the Ledger's answer; false when it couldn't. */
   /** Step 5's limits as the Ledger last gave them, to tell a field edited here from one left alone. */
-  let given = { ...limits };
+  let given = { ...DEFAULTS };
   /** Reads the Ledger's answer and its limits into step 5's fields. Not
    *  [fresh] (a switch's refresh), a field edited here keeps its edit. */
   async function load(fresh = true) {
@@ -135,7 +136,7 @@
 
   async function start() {
     // Curfew's ends edited here and on another device can meet: never send a Curfew that never ends.
-    if (limits.start === limits.end) { error = "Curfew can't start when it ends. Move one end, then start."; return; }
+    if (curfewMeets) return;
     busy = true;
     try {
       const s = status!.settings;
@@ -159,6 +160,8 @@
   /** A Curfew edge moved by `by` minutes, unless that lands on the other
    *  edge: like Rules' Curfew slider, Curfew keeps at least 30 minutes rather
    *  than closing into a whole day with nothing ever unlocking. */
+  /** Curfew's ends edited here and on another device can meet: a Curfew that never ends isn't sent. */
+  const curfewMeets = $derived(limits.start === limits.end);
   const curfewEdge = (m: number, by: number, other: number) => (wrap(m + by) === other ? m : wrap(m + by));
 
   onMount(() => {
@@ -347,16 +350,17 @@
       {/each}
     </div>
     {#if changeError}<p class="error" use:intoView>{changeError}</p>{:else if changeWaits}<p class="hint" use:intoView>That change waits for 06:00. Until then the switch shows the rule in force.</p>{/if}
+    {#if curfewMeets}<p class="error">Curfew can't start when it ends. Move one end.</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="foot">
       <div class="hint">{settingUp ? "Set these freely now. For two days after setup every change still applies at once; then anything that loosens a rule waits for 06:00." : setUpNote}</div>
-      <div class="actions"><button class="back" disabled={switching > 0} onclick={() => (step = 4)}>Back</button><button class="pri" disabled={busy || switching > 0} onclick={start}>Start Voucher</button></div>
+      <div class="actions"><button class="back" disabled={switching > 0} onclick={() => (step = 4)}>Back</button><button class="pri" disabled={busy || switching > 0 || curfewMeets} onclick={start}>Start Voucher</button></div>
     </div>
   {/if}
 </main>
 
 {#if tokenFor}
-  <TokenSheet source={tokenFor} onclose={() => (tokenFor = null)} onsaved={() => { tokenFor = null; load(); }} />
+  <TokenSheet source={tokenFor} onclose={() => (tokenFor = null)} onsaved={() => { tokenFor = null; load(false); }} />
 {/if}
 
 <style>
