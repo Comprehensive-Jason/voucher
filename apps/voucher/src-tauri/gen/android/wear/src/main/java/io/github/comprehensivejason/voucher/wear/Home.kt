@@ -85,6 +85,7 @@ fun Home(
         val running = !curfew && (g.unlockEndsAt ?: 0) > now
         when {
             !inReach -> Away(grid, g, lastSeen)
+            g.released -> Released(grid, g, onToday)
             curfew -> Curfew(grid, g)
             running -> Running(grid, g, g.unlockEndsAt!! - now, tearing, onTear)
             g.bank == 0 -> Empty(grid, g)
@@ -130,6 +131,15 @@ private fun Curfew(grid: Grid, g: Glance) {
         fill = Ink.nightVoucher, ink = Ink.nightBright, tearable = false, tearing = false, onTear = {})
     Line(grid, 318) { Text("Nothing unlocks tonight", color = Ink.nightMuted, fontSize = grid.t(26), fontWeight = FontWeight.Medium) }
     Line(grid, 362) { Text("${g.bank} of ${g.limit} in the Bank", color = Ink.nightMuted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
+}
+
+/** The phone released in Rules: nothing is blocked there, so there's nothing to tear. */
+@Composable
+private fun Released(grid: Grid, g: Glance, onToday: () -> Unit) {
+    EdgeRing(Ink.raised, Ink.lineStrong, g.bank.toFloat() / g.limit)
+    Dashed(grid, 148, "Released", "Nothing is blocked on your phone")
+    Line(grid, 318) { Text("Released in Rules", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
+    TodayCue(grid, g, onToday)
 }
 
 @Composable
