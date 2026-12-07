@@ -425,18 +425,33 @@ fn watch_blocks(app: AppHandle) {
 /// The blocked site a browser's window title shows, if any. On a blocked
 /// page the tab's title is the host alone: "www.youtube.com - Google
 /// Chrome", or "m.youtube.com and 2 more pages - Personal - Microsoft Edge".
-/// A search for the site ("youtube.com - Google Search - Google Chrome",
-/// "youtube.com - Bing - Microsoft Edge") isn't one: the part after the tab
-/// names a search engine. The last part is always the browser's own name
-/// (Yandex Browser's is "Yandex"), so it never counts.
+/// The tab's part must be a bare host, so a page about the site ("youtube.com
+/// and online privacy") or another program showing an address
+/// ("support@youtube.com - Notepad") isn't one. The last part is always the
+/// browser's own name (Yandex Browser's is "Yandex"). Only Edge puts a part
+/// between them, its profile, so any other middle part is the page's own
+/// (a search: "youtube.com - Google-Suche - Google Chrome"), and Edge's
+/// isn't a profile when it names a search engine.
 fn site_in_title(title: &str, sites: &[String]) -> Option<String> {
-    const SEARCH: [&str; 10] = ["search", "bing", "ecosia", "duckduckgo", "startpage", "yahoo", "kagi", "qwant", "yandex", "baidu"];
+    const SEARCH: [&str; 12] = ["search", "suche", "recherche", "bing", "ecosia", "duckduckgo", "startpage", "yahoo", "kagi", "qwant", "yandex", "baidu"];
     let title = title.replace(" \u{2014} ", " - ");
     let parts: Vec<&str> = title.split(" - ").collect();
-    let tab = parts.first()?.split(" and ").next()?;
+    let mut tab = *parts.first()?;
+    // Edge: "m.youtube.com and 2 more pages".
+    if let Some((head, tail)) = tab.split_once(" and ") {
+        let mut words = tail.split(' ');
+        let counted = words.next().is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        if counted && words.next() == Some("more") && words.next().is_some_and(|w| w.starts_with("page")) && words.next().is_none() {
+            tab = head;
+        }
+    }
+    if tab.is_empty() || !tab.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '-') {
+        return None;
+    }
     if parts.len() > 2 {
-        let next = parts[1].to_lowercase();
-        if SEARCH.iter().any(|engine| next.contains(engine)) {
+        let edge = parts[parts.len() - 1].replace('\u{200b}', "").to_lowercase().contains("microsoft edge");
+        let middle = parts[1].to_lowercase();
+        if parts.len() > 3 || !edge || SEARCH.iter().any(|engine| middle.contains(engine)) {
             return None;
         }
     }
@@ -820,6 +835,10 @@ mod tests {
         assert_eq!(found("youtube.com - Bing - Microsoft\u{200b} Edge"), None);
         assert_eq!(found("youtube.com - Ecosia - Brave"), None);
         assert_eq!(found("youtube.com - Startpage - Mozilla Firefox"), None);
+        assert_eq!(found("www.youtube.com - Google-Suche - Google Chrome"), None);
+        assert_eq!(found("www.youtube.com - Google-Suche - Microsoft\u{200b} Edge"), None);
+        assert_eq!(found("www.youtube.com and online privacy - Google Chrome"), None);
+        assert_eq!(found("support@youtube.com - Notepad"), None);
         assert_eq!(found("youtube.com at DuckDuckGo - Brave"), None);
         assert_eq!(found("notyoutube.com - Google Chrome"), None);
         assert_eq!(found("How to download from youtube.com - Google Chrome"), None);
