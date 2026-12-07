@@ -62,22 +62,28 @@
    *  [fresh] (a switch's refresh), a field edited here keeps its edit. */
   async function load(fresh = true) {
     try {
-      status = await ledger<Status>("GET", "/status");
-      const s = status.settings;
-      const now = { unlock: s.unlock_minutes, bank: s.bank_limit, goal: s.daily_goal, start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
-      const keys = Object.keys(now) as (keyof typeof now)[];
-      limits = fresh ? now : Object.fromEntries(keys.map((k) => [k, limits[k] === given[k] ? now[k] : limits[k]])) as typeof now;
-      given = now;
+      take(await ledger<Status>("GET", "/status"), fresh);
       error = null;
       return true;
     } catch (e) { error = String(e); return false; }
+  }
+
+  /** Takes a Ledger answer, and its limits into step 5's fields: every
+   *  field when [fresh], otherwise only those not edited here. */
+  function take(answer: Status, fresh: boolean) {
+    status = answer;
+    const s = answer.settings;
+    const now = { unlock: s.unlock_minutes, bank: s.bank_limit, goal: s.daily_goal, start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
+    const keys = Object.keys(now) as (keyof typeof now)[];
+    limits = fresh ? now : Object.fromEntries(keys.map((k) => [k, limits[k] === given[k] ? now[k] : limits[k]])) as typeof now;
+    given = now;
   }
 
   /** Applies changes: at once during setup, otherwise as ordinary requests.
    *  True when the Ledger queued any of them for 06:00. */
   async function apply(changes: Record<string, unknown>[], finish = false) {
     if (settingUp) {
-      status = await ledger<Status>("POST", "/setup", { changes, finish });
+      take(await ledger<Status>("POST", "/setup", { changes, finish }), false);
       return false;
     }
     let queued = false;
@@ -128,6 +134,8 @@
   }
 
   async function start() {
+    // Curfew's ends edited here and on another device can meet: never send a Curfew that never ends.
+    if (limits.start === limits.end) { error = "Curfew can't start when it ends. Move one end, then start."; return; }
     busy = true;
     try {
       const s = status!.settings;
