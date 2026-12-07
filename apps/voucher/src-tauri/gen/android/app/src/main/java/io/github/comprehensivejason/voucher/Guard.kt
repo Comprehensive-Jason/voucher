@@ -45,10 +45,16 @@ object Guard {
          * result screens after it, which stay open so updates can install
          * and a failure can say why. An installer window naming Voucher is
          * guarded unless it reads as one of those and not as an uninstall, so
-         * a language whose words aren't known here guards both.
+         * a language whose words aren't known here guards both. Each must
+         * begin a line on screen, not just appear in one, since another
+         * language's "uninstalling" can contain its "installing".
          */
-        val update: Set<String> = emptySet(),
+        val update: Set<String> = ENGLISH_UPDATE,
     )
+
+    /** The update flow's lines in English, for when the installer's own strings can't be read. */
+    val ENGLISH_UPDATE = setOf("Update", "Do you want to update this app?", "Do you want to install this update",
+        "Installing", "App installed", "App not installed")
 
     fun words(ctx: Context): Words {
         val label = ctx.applicationInfo.loadLabel(ctx.packageManager).toString()
@@ -61,9 +67,11 @@ object Guard {
             accessibility = ctx.getString(R.string.accessibility_description).take(40),
             uninstall = setOfNotNull("uninstall", settingsString(ctx, "uninstall_text")) +
                 installerStrings(ctx, "uninstall_application_text", "uninstall_application_text_all_users", "uninstall_application_text_user"),
-            update = setOf("update", "Installing", "App installed", "App not installed") +
+            update = ENGLISH_UPDATE +
                 installerStrings(ctx, "install_confirm_question_update", "install_confirm_question_update_owner_reminder",
-                    "update_anyway", "installing", "install_done", "install_failed"),
+                    "update_anyway", "installing", "install_done", "install_failed",
+                    // A failed update shows its reason instead of install_failed.
+                    "install_failed_blocked", "install_failed_conflict", "install_failed_incompatible", "install_failed_invalid_apk"),
         )
     }
 
@@ -76,8 +84,9 @@ object Guard {
     fun isOwnPage(pkg: String, texts: List<String>, w: Words): Boolean {
         val named = texts.any { it.trim().equals(w.label, ignoreCase = true) }
         if (pkg in INSTALLERS) {
-            fun says(words: Set<String>) = texts.any { t -> words.any { t.contains(it, ignoreCase = true) } }
-            return texts.any { it.contains(w.label, ignoreCase = true) } && (says(w.uninstall) || !says(w.update))
+            val uninstall = texts.any { t -> w.uninstall.any { t.contains(it, ignoreCase = true) } }
+            val update = texts.any { t -> w.update.any { t.trim().startsWith(it, ignoreCase = true) } }
+            return texts.any { it.contains(w.label, ignoreCase = true) } && (uninstall || !update)
         }
         if (w.accessibility.isNotBlank() && texts.any { it.startsWith(w.accessibility) }) return true
         val switchOff = setOf("Use ${w.label}", "Stop ${w.label}?", "Turn off ${w.label}?")

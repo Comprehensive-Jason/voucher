@@ -11,7 +11,6 @@ class GuardTest {
         admin = setOf("Deactivate this device admin app", "This admin app is active and allows the app Voucher"),
         accessibility = "Voucher's app and site blocking. It sees",
         uninstall = setOf("uninstall"),
-        update = setOf("update"),
     )
     private val settings = "com.android.settings"
 
@@ -68,8 +67,8 @@ class GuardTest {
 
     /** After Update, the installer's progress and result screens name Voucher too, and stay open. */
     @Test fun installingAndItsResultAreNot() {
-        val en = words.copy(update = setOf("update", "Installing", "App installed", "App not installed"))
-        for (text in listOf("Installing\u2026", "App installed.", "App not installed."))
+        val en = words.copy(update = Guard.ENGLISH_UPDATE + "The package was blocked from being installed.")
+        for (text in listOf("Installing\u2026", "App installed.", "App not installed.", "The package was blocked from being installed."))
             assertFalse(text, Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", text), en))
     }
 
@@ -77,6 +76,13 @@ class GuardTest {
     @Test fun ownerChangeUpdateInPolishIsNot() {
         val pl = words.copy(uninstall = setOf("uninstall", "Odinstalować tę aplikację?"), update = setOf("update", "Zaktualizuj mimo to"))
         assertFalse(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", "Zaktualizować tę aplikację z: Obtainium?", "Anuluj", "Zaktualizuj mimo to"), pl))
+    }
+
+    /** Basque's "uninstalling" contains its "installing": the uninstall's progress screen is still guarded. */
+    @Test fun uninstallingProgressInBasqueIsGuarded() {
+        val eu = words.copy(uninstall = setOf("uninstall", "Desinstalatu"), update = Guard.ENGLISH_UPDATE + "Instalatzen\u2026")
+        assertTrue(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher desinstalatzen\u2026"), eu))
+        assertFalse(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", "Instalatzen\u2026"), eu))
     }
 
     /** Obtainium's update prompt names Voucher too, and stays open so updates can install. */
