@@ -38,8 +38,15 @@ object Guard {
         val admin: Set<String>,
         /** The start of the Accessibility service's description, shown on its page. */
         val accessibility: String,
-        /** A word only the installer's uninstall prompt has, so an update prompt stays open. */
+        /** Words of the installer's uninstall prompt. */
         val uninstall: Set<String>,
+        /**
+         * Words of the installer's update prompt, which stays open so updates
+         * can install. An installer window naming Voucher is guarded unless
+         * it reads as an update and not an uninstall, so a language whose
+         * words aren't known here guards both.
+         */
+        val update: Set<String> = emptySet(),
     )
 
     fun words(ctx: Context): Words {
@@ -51,7 +58,10 @@ object Guard {
             admin = setOfNotNull("Deactivate this device admin app", "allows the app $label to perform",
                 settingsString(ctx, "remove_device_admin"), settingsUpTo(ctx, "device_admin_status", label)),
             accessibility = ctx.getString(R.string.accessibility_description).take(40),
-            uninstall = setOfNotNull("uninstall", settingsString(ctx, "uninstall_text")),
+            uninstall = setOfNotNull("uninstall", settingsString(ctx, "uninstall_text")) +
+                installerStrings(ctx, "uninstall_application_text", "uninstall_application_text_all_users", "uninstall_application_text_user"),
+            update = setOf("update") +
+                installerStrings(ctx, "install_confirm_question_update", "install_confirm_question_update_owner_reminder"),
         )
     }
 
@@ -63,8 +73,10 @@ object Guard {
      */
     fun isOwnPage(pkg: String, texts: List<String>, w: Words): Boolean {
         val named = texts.any { it.trim().equals(w.label, ignoreCase = true) }
-        if (pkg in INSTALLERS) return texts.any { it.contains(w.label, ignoreCase = true) } &&
-            texts.any { t -> w.uninstall.any { t.contains(it, ignoreCase = true) } }
+        if (pkg in INSTALLERS) {
+            fun says(words: Set<String>) = texts.any { t -> words.any { t.contains(it, ignoreCase = true) } }
+            return texts.any { it.contains(w.label, ignoreCase = true) } && (says(w.uninstall) || !says(w.update))
+        }
         if (w.accessibility.isNotBlank() && texts.any { it.startsWith(w.accessibility) }) return true
         val switchOff = setOf("Use ${w.label}", "Stop ${w.label}?", "Turn off ${w.label}?")
         if (texts.any { t -> switchOff.any { t.trim().equals(it, ignoreCase = true) } }) return true
@@ -86,6 +98,22 @@ object Guard {
         val at = raw?.indexOf("%1\$s")?.takeIf { it >= 0 }
         if (raw == null || at == null) null else raw.substring(0, at) + label
     }.getOrNull()
+
+    /**
+     * The package installer's own strings, in the phone's language, each cut
+     * before its first placeholder ("Update this app from %1$s?"). Empty if
+     * neither installer has them.
+     */
+    @SuppressLint("DiscouragedApi")
+    private fun installerStrings(ctx: Context, vararg names: String): Set<String> = INSTALLERS.flatMap { pkg ->
+        runCatching {
+            val res = ctx.packageManager.getResourcesForApplication(pkg)
+            names.mapNotNull { name ->
+                val id = res.getIdentifier(name, "string", pkg)
+                if (id == 0) null else res.getString(id).substringBefore('%').trim().takeIf { it.length >= 4 }
+            }
+        }.getOrDefault(emptyList())
+    }.toSet()
 
     /** One of Settings' own strings, in the phone's language, or null if it has none by that name. */
     @SuppressLint("DiscouragedApi")

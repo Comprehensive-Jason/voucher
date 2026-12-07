@@ -11,6 +11,7 @@ class GuardTest {
         admin = setOf("Deactivate this device admin app", "This admin app is active and allows the app Voucher"),
         accessibility = "Voucher's app and site blocking. It sees",
         uninstall = setOf("uninstall"),
+        update = setOf("update"),
     )
     private val settings = "com.android.settings"
 
@@ -53,6 +54,17 @@ class GuardTest {
 
     @Test fun uninstallingAnotherAppIsNot() =
         assertFalse(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Instagram", "Do you want to uninstall this app?"), words))
+
+    /** In a language whose words aren't known (Polish, with only English and Settings' "Odinstaluj"), an uninstall prompt is still guarded. */
+    @Test fun uninstallInAnUnknownLanguageIsGuarded() =
+        assertTrue(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", "Odinstalować tę aplikację?", "Anuluj", "OK"), words.copy(uninstall = setOf("uninstall", "Odinstaluj"))))
+
+    /** With the installer's own words for that language, it's still guarded, and its update prompt stays open. */
+    @Test fun installerWordsKeepAnUpdateOpen() {
+        val pl = words.copy(uninstall = setOf("uninstall", "Odinstalować tę aplikację?"), update = setOf("update", "Zaktualizować tę aplikację?"))
+        assertTrue(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", "Odinstalować tę aplikację?", "Anuluj", "OK"), pl))
+        assertFalse(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", "Zaktualizować tę aplikację?", "Anuluj", "Aktualizuj"), pl))
+    }
 
     /** Obtainium's update prompt names Voucher too, and stays open so updates can install. */
     @Test fun updatingVoucherIsNot() =
