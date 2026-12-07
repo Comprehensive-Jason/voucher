@@ -425,12 +425,17 @@ fn watch_blocks(app: AppHandle) {
 /// The blocked site a browser's window title shows, if any. On a blocked
 /// page the tab's title is the host alone: "www.youtube.com - Google
 /// Chrome", or "m.youtube.com and 2 more pages - Personal - Microsoft Edge".
-/// A page about the site ("youtube.com - Google Search") isn't one.
+/// A search for the site ("youtube.com - Google Search", "youtube.com -
+/// Bing") isn't one: the part after the tab names a search engine.
 fn site_in_title(title: &str, sites: &[String]) -> Option<String> {
+    const SEARCH: [&str; 10] = ["search", "bing", "ecosia", "duckduckgo", "startpage", "yahoo", "kagi", "qwant", "yandex", "baidu"];
     let title = title.replace(" \u{2014} ", " - ");
     let mut parts = title.split(" - ");
     let tab = parts.next()?.split(" and ").next()?;
-    if parts.next().is_some_and(|next| next.to_lowercase().contains("search")) {
+    if parts.next().is_some_and(|next| {
+        let next = next.to_lowercase();
+        SEARCH.iter().any(|engine| next.contains(engine))
+    }) {
         return None;
     }
     let host = sites::host_of(tab)?;
@@ -807,6 +812,9 @@ mod tests {
         // Searching for the site, other sites, and pages about it are not its blocked page.
         assert_eq!(found("youtube.com - Google Search - Google Chrome"), None);
         assert_eq!(found("youtube.com - Search - Microsoft\u{200b} Edge"), None);
+        assert_eq!(found("youtube.com - Bing - Microsoft\u{200b} Edge"), None);
+        assert_eq!(found("youtube.com - Ecosia - Brave"), None);
+        assert_eq!(found("youtube.com - Startpage - Mozilla Firefox"), None);
         assert_eq!(found("youtube.com at DuckDuckGo - Brave"), None);
         assert_eq!(found("notyoutube.com - Google Chrome"), None);
         assert_eq!(found("How to download from youtube.com - Google Chrome"), None);
