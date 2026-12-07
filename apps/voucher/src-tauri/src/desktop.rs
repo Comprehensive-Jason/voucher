@@ -399,7 +399,7 @@ fn watch_blocks(app: AppHandle) {
             // nothing about the browser: keep what was seen, or closing that
             // window, or tearing in it while the guard catches up, would find
             // the blocked page again and reopen it.
-            if app.webview_windows().values().any(|w| w.is_focused().unwrap_or(false)) {
+            if voucher_in_front() {
                 continue;
             }
             let sites: Vec<String> = decision["sites"]
@@ -459,6 +459,22 @@ fn foreground_title() -> Option<String> {
 #[cfg(not(windows))]
 fn foreground_title() -> Option<String> {
     None
+}
+
+/// Whether one of Voucher's own windows is in front. Asked of Windows, not
+/// of the window: once WebView2 holds the keyboard, Tauri's `is_focused`
+/// says false for a window that is in front.
+#[cfg(windows)]
+fn voucher_in_front() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    pid == std::process::id()
+}
+
+#[cfg(not(windows))]
+fn voucher_in_front() -> bool {
+    false
 }
 
 /// Closes the browser tab in front (Ctrl+W), for "Close this tab".

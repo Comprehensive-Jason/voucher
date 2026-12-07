@@ -24,7 +24,7 @@
     // finished in the main window since.
     const look = () => {
       if (connected) { live.refresh(); return; }
-      connection().then((c) => { if (c && !connected) stop = live.start(); connected = !!c; });
+      connection().then((c) => { if (c && !connected) stop = live.start(); connected = !!c; }, () => (connected = false));
     };
     look();
     window.addEventListener("focus", look);
