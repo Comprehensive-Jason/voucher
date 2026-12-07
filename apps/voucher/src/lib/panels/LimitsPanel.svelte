@@ -14,6 +14,7 @@
   import RuleSlider from "../components/RuleSlider.svelte";
   import CurfewSlider from "../components/CurfewSlider.svelte";
   import { hhmm, minutesOf, pendingValue, timeOf } from "../rules";
+  import { clock } from "$core/time";
   import type { Protection, Status } from "$core/types";
 
   let status = $state<Status | null>(statusNow());
@@ -33,7 +34,8 @@
   async function change(body: Record<string, unknown>) {
     try {
       const effect = await ledger<"Now" | { At: string }>("POST", "/change", body);
-      note = effect === "Now" ? "Applied now." : `Waits for ${hhmm(status!.settings.morning_boundary)}.`;
+      // A Daily goal waits for the next Day, at Curfew's end, not for the morning boundary.
+      note = effect === "Now" ? "Applied now." : `Waits for ${clock(effect.At, status!.settings.time_zone)}.`;
       await load();
     } catch (e) {
       actionFailed(e, "The Ledger turned this change down.");
@@ -46,6 +48,24 @@
   });
 
   const missing = $derived(missingProtection(guard));
+
+  /** Sends Curfew with the knob just moved, keeping the other one where a
+   *  waiting change already puts it, so two knobs moved in one sitting both
+   *  count. Widening applies now and would clear what waits, so a widened
+   *  knob goes first on its own and the waiting knob is asked for again. */
+  async function curfew(start: number, end: number, moved: "start" | "end") {
+    const p = curfewPending, s = status!.settings;
+    // Minutes since 18:00 on the slider's track, so a knob past midnight still sorts after one before it.
+    const along = (m: number) => (m - 18 * 60 + 1440) % 1440;
+    const merged = moved === "start" ? { start, end: p?.end ?? end } : { start: p?.start ?? start, end };
+    if (!p || along(merged.start) >= along(merged.end) || (merged.start === start && merged.end === end)) {
+      await change({ Curfew: { start: timeOf(start), end: timeOf(end) } });
+      return;
+    }
+    const widened = moved === "start" ? along(start) < along(minutesOf(s.curfew_start)) : along(end) > along(minutesOf(s.curfew_end));
+    if (widened) await change({ Curfew: { start: timeOf(start), end: timeOf(end) } });
+    await change({ Curfew: { start: timeOf(merged.start), end: timeOf(merged.end) } });
+  }
 
   onMount(() => {
     // Fresh answers once the page has slid in ($core/sheet.svelte.ts).
@@ -75,21 +95,21 @@
     {@const s = status.settings}
     <RulesCard>
       <div class="top"><span class="name">Unlock length</span><span class="mono val" class:preview={unlockPreview !== null && unlockPreview !== s.unlock_minutes}>{unlockPreview ?? s.unlock_minutes} min</span></div>
-      <RuleSlider kind="unlock" min={5} max={30} step={5} value={s.unlock_minutes} onpreview={(v) => (unlockPreview = v)} pending={pendingValue(status.pending, "UnlockMinutes")}
+      <RuleSlider kind="unlock" label="Unlock length" min={5} max={30} step={5} value={s.unlock_minutes} onpreview={(v) => (unlockPreview = v)} pending={pendingValue(status.pending, "UnlockMinutes")}
         onchange={(v) => change({ UnlockMinutes: v })} />
       <div class="ends"><span>Shorter: now</span><span>Longer: at {hhmm(s.morning_boundary)}</span></div>
     </RulesCard>
 
     <RulesCard>
       <div class="top"><span class="name">Bank limit</span><span class="mono val" class:preview={bankPreview !== null && bankPreview !== s.bank_limit}>{bankPreview ?? s.bank_limit}</span></div>
-      <RuleSlider min={4} max={40} step={2} value={s.bank_limit} onpreview={(v) => (bankPreview = v)} pending={pendingValue(status.pending, "BankLimit")}
+      <RuleSlider label="Bank limit" min={4} max={40} step={2} value={s.bank_limit} onpreview={(v) => (bankPreview = v)} pending={pendingValue(status.pending, "BankLimit")}
         onchange={(v) => change({ BankLimit: v })} />
       <div class="ends"><span>Lower: now</span><span>Higher: at {hhmm(s.morning_boundary)}</span></div>
     </RulesCard>
 
     <RulesCard>
       <div class="top"><span class="name">Daily goal, for the streak</span><span class="mono val" class:preview={goalPreview !== null && goalPreview !== s.daily_goal}>{goalPreview ?? s.daily_goal}</span></div>
-      <RuleSlider kind="goal" min={1} max={30} value={s.daily_goal} onpreview={(v) => (goalPreview = v)} pending={pendingValue(status.pending, "DailyGoal")}
+      <RuleSlider kind="goal" label="Daily goal" min={1} max={30} value={s.daily_goal} onpreview={(v) => (goalPreview = v)} pending={pendingValue(status.pending, "DailyGoal")}
         onchange={(v) => change({ DailyGoal: v })} />
       <div class="ends"><span>Doesn't change access</span><span>Applies tomorrow</span></div>
     </RulesCard>
@@ -97,7 +117,7 @@
     <RulesCard>
       <div class="top"><span class="name">Curfew</span><span class="mono val" class:preview={curfewPreview !== null && (clockOf(curfewPreview.start) !== hhmm(s.curfew_start) || clockOf(curfewPreview.end) !== hhmm(s.curfew_end))}>{curfewPreview ? `${clockOf(curfewPreview.start)} to ${clockOf(curfewPreview.end)}` : `${hhmm(s.curfew_start)} to ${hhmm(s.curfew_end)}`}</span></div>
       <CurfewSlider start={minutesOf(s.curfew_start)} end={minutesOf(s.curfew_end)} pending={curfewPending} onpreview={(v) => (curfewPreview = v)}
-        onchange={(a, b) => change({ Curfew: { start: timeOf(a), end: timeOf(b) } })} />
+        onchange={(a, b, moved) => curfew(a, b, moved)} />
       <div class="hours mono"><span>18</span><span>20</span><span>22</span><span>00</span><span>02</span><span>04</span><span>06</span><span>08</span><span>10</span></div>
       <div class="ends"><span>Wider: now</span><span>Narrower: at {hhmm(s.morning_boundary)}</span></div>
     </RulesCard>

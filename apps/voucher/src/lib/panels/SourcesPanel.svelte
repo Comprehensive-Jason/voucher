@@ -69,6 +69,11 @@
     const hit = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
     return hit ? { ...(hit[0] as any).Source, at: hit[1] } : null;
   }
+  /** A lower maximum heart rate waiting for the morning. */
+  function waitingHeartRate(): { bpm: number; at: string } | null {
+    const hit = [...(status?.pending ?? [])].reverse().find(([c]) => "MaxHeartRate" in c);
+    return hit ? { bpm: Number(hit[0].MaxHeartRate), at: hit[1] } : null;
+  }
   /** The task services in this group that need a new token (not one just saved here), and why. */
   const brokenServices = (s: Source): TokenNeed[] => s.kind === "tasks"
     ? s.packages.filter((p) => needsToken(status?.source_errors[p]) && !tokenPending(p)).map((p) => ({ service: p, problem: status!.source_errors[p] }))
@@ -141,18 +146,24 @@
         {#if s.on && (s.kind !== "tasks" || broken.length < s.packages.length)}
           <div class="rate">
             <div class="mono rtext" class:preview={ratePreview[id] != null && ratePreview[id] !== s.every}>{rate(s.kind, ratePreview[id] ?? s.every)}</div>
-            <RuleSlider small strict="right" {...RANGE[s.kind]} value={s.every} onpreview={(v) => (ratePreview[id] = v)}
+            <RuleSlider small strict="right" label="{style.name}: to earn a Voucher" {...RANGE[s.kind]} value={s.every} onpreview={(v) => (ratePreview[id] = v)}
               pending={waiting && waiting.on ? waiting.every : null} onchange={(v) => set(id, true, v)} />
           </div>
         {/if}
         {#if s.kind === "workout" && s.on}
           {@const hr = s.max_heart_rate ?? 195}
+          {@const hrWaiting = waitingHeartRate()}
+          <!-- The buttons step from a lower rate already waiting, so tapping − again lowers it further. -->
+          {@const from = hrWaiting?.bpm ?? hr}
           <div class="hr">
             <span class="hrlabel">Max heart rate</span>
-            <button class="iconbtn small" aria-label="Lower maximum heart rate" onclick={() => maxHeartRate(hr - 1)}>−</button>
+            <button class="iconbtn small" aria-label="Lower maximum heart rate" onclick={() => maxHeartRate(from - 1)}>−</button>
             <span class="mono hrval">{hr}</span>
-            <button class="iconbtn small" aria-label="Higher maximum heart rate" onclick={() => maxHeartRate(hr + 1)}>+</button>
+            <button class="iconbtn small" aria-label="Higher maximum heart rate" onclick={() => maxHeartRate(from + 1)}>+</button>
           </div>
+          {#if hrWaiting}
+            <div class="waiting">Max heart rate {hrWaiting.bpm} at {hhmm(status.settings.morning_boundary)}, {until(hrWaiting.at)}</div>
+          {/if}
         {/if}
         {#if waiting}
           <div class="waiting">{waiting.on ? (s.on ? `${rate(s.kind, waiting.every)}` : "On") : "Off"} at {hhmm(status.settings.morning_boundary)}, {until(waiting.at)}</div>
