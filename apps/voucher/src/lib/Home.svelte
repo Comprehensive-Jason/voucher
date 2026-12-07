@@ -115,6 +115,9 @@
 
 <style>
   main { height: 100%; padding: calc(24px + env(safe-area-inset-top)) 20px 12px; display: flex; flex-direction: column; gap: 18px; }
+  /* Everything keeps its size (the Voucher stack has no height of its own
+     to keep, so it would be squeezed under the cards below it). */
+  main > :global(*) { flex: none; }
   /* On the phone too, only the list of sources scrolls, under its heading;
      everything above it stays put. On a screen too short for even a few
      rows, the list keeps its minimum and the page scrolls instead. */
