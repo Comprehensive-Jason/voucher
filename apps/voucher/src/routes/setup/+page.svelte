@@ -374,7 +374,7 @@
 
 <style>
   /* A phone-width column; on a wide screen, a wider one (below). */
-  main { min-height: 100%; width: 100%; max-width: 560px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+  main { min-height: 100%; width: 100%; max-width: 560px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
   header { display: flex; align-items: center; justify-content: space-between; }
   .brand { display: flex; align-items: center; gap: 8px; }
   .word { font-size: 15px; font-weight: 700; letter-spacing: .2em; }
@@ -427,7 +427,7 @@
   /* A tablet or a desktop window ($core/wide.svelte.ts): a wider column, the
      steps named, the two fields side by side, Back and the next step at either end. */
   @media (min-width: 1000px) {
-    main { max-width: 960px; padding: calc(40px + env(safe-area-inset-top)) 40px 40px; gap: 24px; }
+    main { max-width: 960px; padding: calc(40px + env(safe-area-inset-top)) 40px calc(40px + env(safe-area-inset-bottom)); gap: 24px; }
     .seg span { display: block; }
     .intro { padding-top: 48px; gap: 14px; }
     h1 { font-size: 44px; line-height: 1.1; }
