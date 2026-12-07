@@ -32,7 +32,13 @@
       status = await ledger<Status>("POST", `/cancel?index=${index}`, change);
       window.dispatchEvent(new Event(RULES_CHANGED));
       return true;
-    } catch (e) { actionFailed(e, "Couldn't cancel: the Ledger said no."); await load(); return false; }
+    } catch (e) {
+      // A 409 here is the Ledger saying that change has moved or gone.
+      const moved = /Refused by the Ledger|isn't waiting there/.test(String(e));
+      actionFailed(e, moved ? "The waiting changes moved. Review them and try again." : "Couldn't cancel: the Ledger said no.");
+      await load();
+      return false;
+    }
   }
 
   // The Review list is a snapshot taken when it opens: cancelling one greys

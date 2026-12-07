@@ -34,17 +34,27 @@
     const raw = min + ((e.clientX - r.left) / r.width) * (max - min);
     return Math.min(max, Math.max(min, Math.round(raw / step) * step));
   }
-  /** The value last sent, until that send is done (its answer is in
-   *  `value` and `pending` by then): quick presses go on from it rather than
-   *  from an answer that hasn't caught up, and sends go out in order. */
+  /** The value last sent: quick presses go on from it rather than from an
+   *  answer that hasn't caught up, and sends go out in order. It's dropped
+   *  when the Ledger turns it down, or, once its send is done, when `value`
+   *  and `pending` show it (at once, or with a later answer if the read
+   *  after the send failed). */
   let sent = $state<number | null>(null);
+  /** Whether the last send is done, so the answer it was compared with is its own. */
+  let settled = $state(false);
   let sends = 0;
   let sending: Promise<unknown> = Promise.resolve();
   function send(v: number) {
     sent = v;
+    settled = false;
     const mine = ++sends;
-    sending = sending.then(() => onchange(v)).catch(() => {}).then(() => { if (sends === mine) sent = null; });
+    sending = sending.then(() => onchange(v)).then((took) => took !== false, () => false).then((took) => {
+      if (sends !== mine) return;
+      if (took) settled = true;
+      else sent = null;
+    });
   }
+  $effect(() => { if (settled && sent !== null && (pending ?? value) === sent) { sent = null; settled = false; } });
   /** Whether a pointer is pressed on the track, as opposed to keys moving the knob. */
   let pressed = false;
   function down(e: PointerEvent) { track.setPointerCapture(e.pointerId); pressed = true; dragging = at(e); onpreview?.(dragging); }
