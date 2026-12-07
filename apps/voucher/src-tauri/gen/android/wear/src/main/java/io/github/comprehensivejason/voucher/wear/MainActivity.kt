@@ -15,6 +15,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             // The text is part of the drawing (see Grid), placed to the pixel, so the
             // watch's font size setting doesn't scale it: larger, it runs off the slip.
+            // Today's fixed columns too, so it's the whole app. Honouring the setting
+            // would mean scaling each drawing as a whole (Grid), not its text alone.
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 1f)) { WatchApp() }
         }
     }

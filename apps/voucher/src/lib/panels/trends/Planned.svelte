@@ -161,8 +161,9 @@
   const minuteOf = (at: string) => { const [h, m] = clock(at, timeZone).split(":").map(Number); return (h * 60 + m - 360 + 1440) % 1440; };
   const dayX = (m: number) => 2 + (m / 1440) * (W - 4);
   const night = $derived({ from: (curfew.start * 60 - 360 + 1440) % 1440, to: (curfew.end * 60 - 360 + 1440) % 1440 || 1440 });
-  /** Curfew's stretches on the chart: two when it ends after 06:00, the rest of it at the chart's left. */
-  const nights = $derived(night.from < night.to ? [night] : [{ from: 0, to: night.to }, { from: night.from, to: 1440 }]);
+  /** Curfew's stretches on the chart: two when it ends after 06:00, the rest of it at the chart's left;
+   *  none when it starts and ends at the same time, which the Ledger takes as no Curfew. */
+  const nights = $derived(curfew.start === curfew.end ? [] : night.from < night.to ? [night] : [{ from: 0, to: night.to }, { from: night.from, to: 1440 }]);
   const dayBlocks = $derived(span === "day" ? blocksOn(chosen).map(({ b, d }) => {
     const a = minuteOf(b.start);
     return { b, parts: partsOf(b, d), a, z: Math.min(1440, a + b.minutes) };

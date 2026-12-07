@@ -36,7 +36,8 @@
 <section>
   <div class="count">
     <span class="mono big" class:pop class:lit={wins.lit > 0 && mode !== "curfew"} class:full={mode === "full"} class:night={mode === "curfew"} class:empty={mode === "empty"} onanimationend={() => (pop = false)}>{shown}</span>
-    <span class="of">of {limit} in the Bank{mode === "full" ? ": full" : ""}</span>
+    <!-- "Bank: full" kept together: a narrow row breaks before it, never inside it. -->
+    <span class="of">of {limit} in the <span class="nw">Bank{mode === "full" ? ": full" : ""}</span></span>
     <span class="brand"><Brand night={mode === "curfew"} /></span>
   </div>
   <div class="cells" style="grid-template-columns: repeat({limit}, minmax(0, 1fr))">
@@ -56,10 +57,9 @@
 
 <style>
   section { display: flex; flex-direction: column; gap: 10px; }
-  .count { position: relative; display: flex; align-items: baseline; gap: 10px; }
-  /* Top right, level with the top of the count, and out of the row: the line
-     beside the count runs under it rather than wrapping (": full" at 384 px). */
-  .count .brand { position: absolute; top: 0; right: 0; }
+  .count { display: flex; align-items: baseline; gap: 10px; }
+  /* Top right, level with the top of the count. */
+  .count .brand { margin-left: auto; align-self: flex-start; }
   .big { font-size: 56px; font-weight: 700; line-height: 1; display: inline-block; transform-origin: left bottom; }
   /* Green for as long as a row says "+1 Voucher", with a pop as it lands. */
   .big { transition: color var(--t-base) ease; }
@@ -70,7 +70,8 @@
   .big.empty { color: var(--muted); }
   /* After the colours above, so a Voucher landing shows green even as it fills the Bank. */
   .big.lit { color: var(--voucher); }
-  .of { font-size: 15px; color: var(--muted); white-space: nowrap; }
+  .of { font-size: 15px; color: var(--muted); }
+  .of .nw { white-space: nowrap; }
   .cells { display: grid; gap: 3px; }
   .cells i { height: 14px; border-radius: 3px; background: var(--line); overflow: hidden; }
   /* Each cell's colour grows in from the left when a Voucher lands, and

@@ -412,7 +412,7 @@ fn watch_blocks(app: AppHandle) {
             let site = foreground_title().and_then(|title| site_in_title(&title, &sites));
             if site.is_some() && site != seen_site {
                 let s = site.clone().unwrap();
-                *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true }));
+                *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true, "window": foreground_window() }));
                 open_blocked_window(&app, format!("label={}&site=1", encode(&s)));
             }
             seen_site = site;
@@ -488,6 +488,19 @@ fn foreground_title() -> Option<String> {
     None
 }
 
+/// The window in front, as a number, to tell one browser window from another.
+#[cfg(windows)]
+fn foreground_window() -> Option<isize> {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    let window = unsafe { GetForegroundWindow() }.0 as isize;
+    (window != 0).then_some(window)
+}
+
+#[cfg(not(windows))]
+fn foreground_window() -> Option<isize> {
+    None
+}
+
 /// Whether one of Voucher's own windows is in front. Asked of Windows, not
 /// of the window: once WebView2 holds the keyboard, Tauri's `is_focused`
 /// says false for a window that is in front.
@@ -511,7 +524,12 @@ fn blocked_tab_in_front() -> bool {
     let Some(site) = last.as_ref().filter(|b| b["site"] == true).and_then(|b| b["label"].as_str()) else {
         return false;
     };
-    foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()]).is_some())
+    // The same browser window it was blocked in, still on the site: another
+    // window whose title names the site is left alone.
+    let window = last.as_ref().and_then(|b| b["window"].as_i64());
+    window.is_some()
+        && foreground_window().map(|w| w as i64) == window
+        && foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()]).is_some())
 }
 
 /// Closes the browser tab in front (Ctrl+W), for "Close this tab".

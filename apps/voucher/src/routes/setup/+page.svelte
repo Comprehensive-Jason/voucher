@@ -121,6 +121,13 @@
     busy = false;
   }
 
+  /** One step of the Bank limit on Rules' grid (4 to 40 in twos): a limit off
+   *  it lands on it, and a step away from the grid leaves it as it is. */
+  function bankStep(bank: number, by: 1 | -1) {
+    if (by > 0) return bank >= 40 ? bank : Math.max(4, Math.floor(bank / 2) * 2 + 2);
+    return bank <= 4 ? bank : Math.min(40, Math.ceil(bank / 2) * 2 - 2);
+  }
+
   /** Enter in the address or the code does what the step's main button would: Connect, or Continue once connected. */
   function onEnter(e: KeyboardEvent) {
     if (e.key !== "Enter") return;
@@ -215,7 +222,7 @@
     </div>
     <div class="points">
       {#each [["Earn", "Finished tasks, workouts, reading, and focused time each count toward a Voucher."],
-              ["Tear", `Tear a Voucher off the stack to open every Distraction for ${status?.settings.unlock_minutes ?? DEFAULTS.unlock} minutes.`],
+              ["Tear", `Tear a Voucher off the stack to open every Distraction for ${status ? `${status.settings.unlock_minutes} minutes` : "one Unlock"}.`],
               ["Sleep", "During Curfew nothing can be unlocked. Your Bank is kept for the morning."]] as [title, text], i}
         <div class="point"><div class="mono num">{i + 1}</div><div><div class="ptitle">{title}</div><div class="ptext">{text}</div></div></div>
       {/each}
@@ -256,7 +263,7 @@
   {:else if step === 3}
     <div class="intro">
       <h1>Let Voucher do its job</h1>
-      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. Notifications are optional, and Health Connect is only for workouts and steps."}</p>
+      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. Notifications are optional, and Health Connect is only for workouts, steps, and sleep."}</p>
     </div>
     <div class="list">
       {#each protectionParts() as p (p.part)}
@@ -275,7 +282,7 @@
       {/each}
       {#if !onWindows}
       <div class="li">
-        <span class="lt"><b>Health Connect</b><small>Optional. Needed for Workout and Steps</small></span>
+        <span class="lt"><b>Health Connect</b><small>Optional. Needed for Workout, Steps, and sleep</small></span>
         {#if health}<span class="ok">Connected</span>{:else}<button class="sm out" onclick={async () => (health = await requestHealth())}>Connect</button>{/if}
       </div>
       {/if}
@@ -297,7 +304,8 @@
       <h1>What earns a Voucher?</h1>
       <p>Switch on what counts. You can add more later in Rules.</p>
     </div>
-    {#each [["Task counters", "tasks"], ["Workout", "workout"], ["Steps", "steps"], ["Focused time", "focus"]] as [title, kind]}
+    <!-- Only the kinds this Ledger has: an older one may have no Steps. -->
+    {#each [["Task counters", "tasks"], ["Workout", "workout"], ["Steps", "steps"], ["Focused time", "focus"]].filter(([, kind]) => Object.values(status?.settings.sources ?? {}).some((s) => s.kind === kind)) as [title, kind]}
       <div class="cap">{title}</div>
       <div class="list">
         {#each Object.entries(status.settings.sources).filter(([, s]) => s.kind === kind).sort(([a, x], [b, y]) => compareSources({ id: a, name: x.name || a }, { id: b, name: y.name || b })) as [id, s] (id)}
@@ -345,7 +353,7 @@
       <!-- The same ranges and steps as Rules' Limits. -->
       {#each [
         { name: "Unlock length", value: `${limits.unlock} min`, down: () => (limits.unlock = Math.max(5, limits.unlock - 5)), up: () => (limits.unlock = Math.min(30, limits.unlock + 5)) },
-        { name: "Bank limit", value: `${limits.bank}`, down: () => (limits.bank = Math.max(4, limits.bank - 2)), up: () => (limits.bank = Math.min(40, limits.bank + 2)) },
+        { name: "Bank limit", value: `${limits.bank}`, down: () => (limits.bank = bankStep(limits.bank, -1)), up: () => (limits.bank = bankStep(limits.bank, 1)) },
         { name: "Daily goal", value: `${limits.goal}`, down: () => (limits.goal = Math.max(1, limits.goal - 1)), up: () => (limits.goal = Math.min(30, limits.goal + 1)) },
         { name: "Curfew starts", value: hhmm(timeOf(limits.start)), down: () => (limits.start = curfewEdge(limits.start, -30, limits.end)), up: () => (limits.start = curfewEdge(limits.start, 30, limits.end)) },
         { name: "Curfew ends", value: hhmm(timeOf(limits.end)), down: () => (limits.end = curfewEdge(limits.end, -30, limits.start)), up: () => (limits.end = curfewEdge(limits.end, 30, limits.start)) },

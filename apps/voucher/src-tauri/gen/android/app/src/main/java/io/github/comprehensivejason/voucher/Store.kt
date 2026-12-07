@@ -159,8 +159,22 @@ object Store {
         return true
     }
 
-    /** Gives a marker back when what it was spent on never happened, so it's tried again. */
-    fun again(ctx: Context, key: String) = prefs(ctx).edit().remove("once_$key").apply()
+    /** Markers whose check is under way in this process, held in memory only. */
+    private val checking: MutableSet<String> = java.util.Collections.synchronizedSet(mutableSetOf())
+
+    /**
+     * Like [once], for a marker spent only once its check has read what it
+     * needs ([checked]); until then it's held in memory ([unchecked] gives it
+     * back). A check that fails, or a process killed mid-check, leaves it
+     * unspent, so it's tried again.
+     */
+    fun checking(ctx: Context, key: String): Boolean =
+        !prefs(ctx).getBoolean("once_$key", false) && checking.add(key)
+    fun checked(ctx: Context, key: String) {
+        prefs(ctx).edit().putBoolean("once_$key", true).apply()
+        checking.remove(key)
+    }
+    fun unchecked(key: String) = checking.remove(key)
 
     /** A route the blocked-app screen asked the interface to show. */
     fun setPendingRoute(ctx: Context, route: String?) = prefs(ctx).edit().putString("route", route).apply()

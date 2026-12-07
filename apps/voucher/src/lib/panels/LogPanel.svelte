@@ -96,13 +96,16 @@
     try {
       // Asked every time, so the Log moves on when a new Day starts.
       const status = await ledger<{ today: DaySummary; settings: { time_zone: string }; first_day?: string }>("GET", "/status");
+      // The first Day bounds the arrows before this Day is asked for, so a
+      // step taken before it was known lands on it rather than before it.
+      if (status.first_day) oldest = Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${status.today.day}T12:00:00Z`) - Date.parse(`${status.first_day}T12:00:00Z`)) / 86_400_000)));
+      back = Math.min(back, oldest);
       const d = shiftDay(status.today.day, -back);
       const answer = await ledger<DaySummary>("GET", `/day?date=${d}`);
       if (n < drawn) return;
       drawn = n;
       today = status.today.day;
       timeZone = status.settings.time_zone;
-      if (status.first_day) oldest = Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${status.first_day}T12:00:00Z`)) / 86_400_000)));
       shown = answer;
       if (d === today) Object.assign(kept, { today, timeZone, shown });
       error = null;
