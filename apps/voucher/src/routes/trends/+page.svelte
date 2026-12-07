@@ -164,7 +164,7 @@
       // Cards already drawn stay through a failed poll, as on the tablet's
       // dashboard; only a first load with nothing drawn shows the error here.
       // The Ledger's notice still shows above them.
-      if (!status) error = String(e);
+      if (!status && n >= drawn) error = String(e);
     }
   }
 </script>
