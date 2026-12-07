@@ -504,6 +504,16 @@ fn voucher_in_front() -> bool {
     false
 }
 
+/// Whether the window in front is a browser showing the site last blocked,
+/// by the same reading of its title that opened the blocked window.
+fn blocked_tab_in_front() -> bool {
+    let last = LAST_BLOCK.lock().unwrap().clone();
+    let Some(site) = last.as_ref().filter(|b| b["site"] == true).and_then(|b| b["label"].as_str()) else {
+        return false;
+    };
+    foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()]).is_some())
+}
+
 /// Closes the browser tab in front (Ctrl+W), for "Close this tab".
 #[cfg(windows)]
 fn close_front_tab() {
@@ -716,7 +726,12 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             }
             if args["closeTab"] == true {
                 thread::sleep(Duration::from_millis(250));
-                close_front_tab();
+                // Only into the blocked page: with this window gone, whatever
+                // came to the front gets the keys, and Ctrl+W closes things
+                // in other programs too.
+                if blocked_tab_in_front() {
+                    close_front_tab();
+                }
             }
             Value::Null
         }
