@@ -7,6 +7,12 @@
   // "night" Curfew indigo for the Curfew question. `from="top"` drops it from
   // the top instead, for a sheet with a search field: the on-screen keyboard
   // covers the bottom of the screen, and a top sheet stays clear of it.
+  //
+  // The scrim and sheet move to the end of <body>, so they cover the whole
+  // screen wherever the sheet is opened from. Left in place, a sheet opened on
+  // Today stays inside the dashboard's own layer (.home's isolation), and
+  // anything later on the page with a position of its own, such as the
+  // phone's Trends tab, paints over it.
   import { fade, fly } from "svelte/transition";
   import { easeIn, easeOut, ms } from "../motion";
   let { onclose, tone = "default", from = "bottom", label, children }: {
@@ -17,12 +23,21 @@
     label?: string;
     children: import("svelte").Snippet;
   } = $props();
+  /** Moves the sheet's layer to the end of <body>. Svelte removes a block's
+   *  nodes by walking from its first marker to its last, which no longer
+   *  passes through this one, so it removes itself once it has slid away. */
+  function toBody(node: HTMLElement) {
+    document.body.appendChild(node);
+    return () => node.remove();
+  }
 </script>
 
+<div class="layer" {@attach toBody}>
 <div class="scrim" role="presentation" onclick={onclose} transition:fade|global={{ duration: ms("base") }}></div>
 <div class="sheet {tone} {from}" role="dialog" aria-modal="true" aria-labelledby={label}
   in:fly|global={{ y: from === "top" ? "-100%" : "100%", opacity: 1, duration: ms("move"), easing: easeOut }}
   out:fly|global={{ y: from === "top" ? "-100%" : "100%", opacity: 1, duration: ms("move"), easing: easeIn }}>{@render children()}</div>
+</div>
 
 <style>
   .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 10; }
