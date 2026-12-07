@@ -59,8 +59,12 @@
   /** Your usual time for the k-th Voucher: the middle of the Days that reached it. */
   const usualTime = (k: number) => median(perDay.map((d) => d.times[k - 1]).filter((t) => t !== undefined));
   const usualGoal = $derived(usualTime(goal));
-  // Today runs up to now; a past Day to its end.
-  const nowH = $derived(isToday ? hoursAt(new Date().toISOString()) : END);
+  // Today runs up to now; a past Day to its end. Now moves on every minute,
+  // and with each new answer, so Vouchers earned since this opened count.
+  let now = $state(Date.now());
+  $effect(() => { today; now = Date.now(); });
+  $effect(() => { const timer = setInterval(() => (now = Date.now()), 60_000); return () => clearInterval(timer); });
+  const nowH = $derived(isToday ? hoursAt(new Date(now).toISOString()) : END);
   const soFar = $derived(todayTimes.filter((t) => t <= nowH).length);
   /** The usual band at now, read off the drawn band between its hour ends. */
   const usualNow = $derived.by(() => {
