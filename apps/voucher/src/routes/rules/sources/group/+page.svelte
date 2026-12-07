@@ -82,9 +82,9 @@
     if (id && group && name.trim() && name.trim() !== group.name) send({ RenameSource: { id, name: name.trim() } });
   }
   /** Sends the whole member list, with names for each. */
-  function setMembers(packages: string[], extra: Record<string, string> = {}) {
+  function setMembers(packages: string[], extra: Record<string, string> = {}): Promise<boolean> {
     const labels = Object.fromEntries(packages.map((p) => [p, extra[p] ?? labelOf(p)]));
-    send({ SourceApps: { id, packages, labels } });
+    return send({ SourceApps: { id, packages, labels } });
   }
 
   /** The first spare color no source is drawn in yet, for a new group. */
@@ -125,9 +125,18 @@
   const rowsOf = (list: string[]) => list.map((p) => ({ key: p, name: labelOf(p), on: true, added: true,
     note: isSite(p) ? null : p.startsWith("win:") ? "Windows" : p,
     waiting: !id || group?.packages.includes(p) ? null : `Counts from ${morning}, ${until(queued!.at)}` }));
-  function remove(key: string) {
-    if (!id) draft = draft.filter((a) => a.package !== key);
-    else setMembers(members.filter((p) => p !== key));
+  async function remove(key: string) {
+    if (!id) { draft = draft.filter((a) => a.package !== key); return; }
+    const left = members.filter((p) => p !== key);
+    // Sent with an app still waiting to join, taking one out would wait too.
+    // So it goes first on its own, applying now, and the waiting ones are
+    // asked for again, with the names they had.
+    if (group && left.some((p) => !group.packages.includes(p))) {
+      const names = Object.fromEntries(left.map((p) => [p, labelOf(p)]));
+      if (await setMembers(group.packages.filter((p) => p !== key))) await setMembers(left, names);
+      return;
+    }
+    await setMembers(left);
   }
 
   // A new group's id comes from its name; a clash gets a number.
@@ -195,7 +204,7 @@
             <EntryList title="Services" empty="No services"
               rows={["todoist", "clickup"].map((p) => ({ key: p, name: p === "todoist" ? "Todoist" : "ClickUp", note: null, on: members.includes(p), added: false,
                 waiting: !group.packages.includes(p) && members.includes(p) ? `Counts from ${morning}` : null }))}
-              ontoggle={(key, on) => setMembers(on ? [...members, key] : members.filter((p) => p !== key), { todoist: "Todoist", clickup: "ClickUp" })} />
+              ontoggle={(key, on) => on ? setMembers([...members, key], { todoist: "Todoist", clickup: "ClickUp" }) : remove(key)} />
             <div class="footnote">Each finished task counts the minutes planned for it: its Todoist duration or ClickUp time estimate. A task with none counts nothing.</div>
             <div class="footnote">Switching a service off: now. On: at {morning}.</div>
           {:else}
