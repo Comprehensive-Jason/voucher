@@ -170,6 +170,18 @@ for (const [, value, token] of kotlin.matchAll(/= 0xFF([0-9A-F]{6})\.toInt\(\)\s
 }
 ok(mirrored >= 15, `VoucherColors.kt mirrors ${mirrored} tokens; expected at least 15`);
 
+// ---- Source defaults and spares, which the widget, wallpaper, and watch draw with ----
+const byName = new Map(rows.flat().map((s) => [s.name, s.color]));
+const sourcesTs = read("packages/core/src/sources.ts");
+const block = (text, start, end) => text.slice(text.indexOf(start), text.indexOf(end, text.indexOf(start)));
+const appDefaults = Object.fromEntries([...block(sourcesTs, "export const SOURCES", "};").matchAll(/^\s*(\w+): \{[^}]*color: swatch\("([^"]+)"\)/gm)].map(([, id, name]) => [id, byName.get(name)]));
+const appSpare = [...block(sourcesTs, "export const SPARE", ";").matchAll(/swatch\("([^"]+)"\)/g)].map(([, name]) => byName.get(name));
+const ktHex = (text) => [...text.matchAll(/0xFF([0-9A-F]{6})\.toInt\(\)/g)].map(([, h]) => "#" + h.toLowerCase());
+const ktDefaults = Object.fromEntries([...block(kotlin, "val SOURCE_DEFAULTS", ")\n").matchAll(/"(\w+)" to 0xFF([0-9A-F]{6})/g)].map(([, id, h]) => [id, "#" + h.toLowerCase()]));
+ok(Object.keys(appDefaults).length >= 6, `sources.ts SOURCES parsed to ${Object.keys(appDefaults).length} sources; expected at least 6`);
+ok(same(ktDefaults, appDefaults), `VoucherColors.kt's SOURCE_DEFAULTS ${JSON.stringify(ktDefaults)} differ from sources.ts SOURCES ${JSON.stringify(appDefaults)}`);
+ok(appSpare.length > 0 && JSON.stringify(ktHex(block(kotlin, "val SPARE", ")\n"))) === JSON.stringify(appSpare), `VoucherColors.kt's SPARE differs from sources.ts SPARE ${appSpare.join(", ")}`);
+
 console.log(`Swatches: worst ${f2(worstBox)}:1 on --raised, ${f2(worstOn)}:1 under --source-on; nearest hard ${f1(worstHard)} ΔE00; nearest soft ${f1(worstSoft)} ΔE00.`);
 console.log(`Text tokens: worst ${f2(worstText)}:1.`);
 if (notes.length) console.log("Soft pairs under 15, as listed: " + notes.join("; ") + ".");
