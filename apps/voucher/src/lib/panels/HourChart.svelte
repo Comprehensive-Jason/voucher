@@ -399,13 +399,16 @@
   let fetched: string | null = null;
   $effect(() => {
     if ((zoom === "day" && !minutes) || fetched === today.day) return;
-    fetched = today.day;
+    const day = (fetched = today.day);
     const span = firstDay && firstDay < today.day ? Math.round((Date.parse(`${today.day}T12:00:00Z`) - Date.parse(`${firstDay}T12:00:00Z`)) / 86_400_000) + 1 : 1;
+    // An answer for a Day that's since been asked for again (the fetch
+    // before 06:00, landing after the new Day's) is dropped.
     ledger<DayTotal[]>("GET", `/history?days=${Math.min(1100, span)}`).then((list) => {
+      if (fetched !== day) return;
       const next: Record<string, DayTotal> = {};
       for (const t of list) next[t.day] = t;
       totals = next;
-    }).catch(() => { fetched = null; });
+    }).catch(() => { if (fetched === day) fetched = null; });
   });
   const totalOf = (day: string): DayTotal | undefined => (day === today.day
     ? { day, earned: today.earned, redeemed: today.redeemed, goal_met: today.goal_met, by_source: today.by_source, unlocked_minutes: today.unlocked_minutes,

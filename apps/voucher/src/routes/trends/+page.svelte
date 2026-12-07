@@ -143,17 +143,17 @@
     phonePages.set(page, page);
   }
 
-  // Loads can overlap (a poll and a return to the app): an answer older than
-  // the one drawn is dropped, so it can't put back an earlier Day.
-  let asked = 0, drawn = 0;
+  // Loads can overlap (a poll and a return to the app): only the latest one
+  // asked draws or fails, so an older answer can't put back an earlier Day
+  // or clear a newer failure.
+  let asked = 0;
   async function load() {
     const n = ++asked;
     try {
       const s = await ledger<Status>("GET", "/status");
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
       const u = await deviceUsage();
-      if (n < drawn) return;
-      drawn = n;
+      if (n !== asked) return;
       setCurfew(s.settings.curfew_start, s.settings.curfew_end);
       // An answer that hasn't changed keeps what's drawn, so the cards don't redraw for nothing.
       if (!sameAnswer(s, status)) status = s;
@@ -164,7 +164,7 @@
       // Cards already drawn stay through a failed poll, as on the tablet's
       // dashboard; only a first load with nothing drawn shows the error here.
       // The Ledger's notice still shows above them.
-      if (!status && n >= drawn) error = String(e);
+      if (!status && n === asked) error = String(e);
     }
   }
 </script>
