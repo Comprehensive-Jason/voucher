@@ -189,16 +189,13 @@
   .notice-room { padding: 12px 16px; }
   .strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .strip::-webkit-scrollbar { display: none; }
-  /* A page: the phone's full width, three equal thirds, stopping one at a time.
-     A third is never shorter than a phone's (Windows' window at its
-     smallest): there, the page scrolls up and down instead. */
-  .page { --gap: 14px; flex: 0 0 100%; min-width: 0; display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: var(--gap); padding: 12px 16px; scroll-snap-align: start; scroll-snap-stop: always; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  /* A page: the phone's full width, three equal thirds, stopping one at a
+     time. A third never gets shorter than its card needs (a phone with
+     tall system bars, Windows' window at its smallest): there, the page
+     scrolls up and down instead. */
+  .page { --gap: 14px; flex: 0 0 100%; min-width: 0; display: grid; grid-template-rows: repeat(var(--rows), minmax(236px, 1fr)); gap: var(--gap); padding: 12px 16px; scroll-snap-align: start; scroll-snap-stop: always; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .page::-webkit-scrollbar { display: none; }
   /* Room at the top of each slot for its card's folder tab (CardTab), as on the tablet. */
-  /* A short window (Windows at its smallest): each third keeps enough
-     height for its card, and the page scrolls instead. A phone's own
-     thirds are taller, so it never scrolls there. */
-  @media (max-height: 780px) { .page { grid-template-rows: repeat(var(--rows), minmax(236px, 1fr)); } }
   .slot { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-top: 20px; }
   .slot > :global(.tile) { border-top-left-radius: 0; }
   .tab { position: absolute; z-index: 1; top: 0; left: 0; }

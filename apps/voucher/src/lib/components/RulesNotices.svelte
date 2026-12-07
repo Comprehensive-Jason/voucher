@@ -74,13 +74,11 @@
 </div>
 
 <style>
-  /* Stacked, they keep their height unless the column they're in is too
-     short for them all (the dashboard's Today column on Windows), and then
-     scroll, under "N below", so the page bar below them stays in the window. */
+  /* Stacked, they keep their height; the dashboard's Today column caps it,
+     and there they scroll, under "N below" (lib/Home.svelte). */
   .noticeframe { position: relative; display: flex; flex-direction: column; min-height: 0; }
   .noticeframe:not(:has(.notices > *)) { display: none; }
   .notices { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
-  .notices:not(.row) { overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .notices::-webkit-scrollbar { display: none; }
   .shieldline { display: inline-flex; align-items: center; gap: 6px; }
   .shieldline svg { flex: none; margin-block: -3px; }
