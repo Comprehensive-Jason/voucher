@@ -231,10 +231,14 @@
   let footW = $state(0), leftW = $state(0);
   /** The page bar's numbers at their full width, the gap between them, and the bar's padding and border. */
   const PAGE = 40, PAGE_GAP = 4, BAR = 8, FOOT_GAP = 8;
-  /** Arrange with its word, the wider of the two worded buttons. */
-  const WORDED = 110;
-  /** Whether Arrange and Done can show their words: room for the worded button on both sides of a full-width page bar. */
-  const worded = $derived(footW - 2 * FOOT_GAP - (pageCount * (PAGE + PAGE_GAP) - PAGE_GAP + BAR) >= 2 * Math.max(leftW, WORDED));
+  /** Arrange with its word: 102 as drawn, and 2 to spare. */
+  const WORDED = 104;
+  /** The pages while arranging, the end column's included: never fewer than otherwise. */
+  const arrangingPages = $derived(Math.max(1, Math.ceil((arrangement.columns.length + 1) / 2)));
+  /** Whether Arrange shows its word: room for it on both sides of a full-width page bar.
+   *  Judged on the pages while arranging, so going in or out of Arrange, which can add
+   *  or take a page, never changes it, and Arrange never changes shape as it fades. */
+  const worded = $derived(footW - 2 * FOOT_GAP - (arrangingPages * (PAGE + PAGE_GAP) - PAGE_GAP + BAR) >= 2 * Math.max(leftW, WORDED));
   /** Each page number's width: full, or narrower (down to 26) so the bar fits between footLeft and a round Arrange or Done. */
   const pageW = $derived.by(() => {
     if (!footW || worded) return PAGE;
@@ -362,9 +366,9 @@
       {/if}
       <!-- Right of it: Arrange once you're fully on the last page (not between it and the one before; holding a card's heading works anywhere), Done while arranging. -->
       {#if arranging}
-        <!-- Its word with room for it, else a round tick, as Arrange is round without its word. -->
-        <button class="donepill" class:round={!worded} aria-label="Done" title="Done" onclick={doneArranging} transition:fade={{ duration: ms("base") }}>
-          {#if worded}Done{:else}<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
+        <!-- A round tick at every width, so it never needs the room a word does. -->
+        <button class="donepill" aria-label="Done" title="Done" onclick={doneArranging} transition:fade={{ duration: ms("base") }}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
         </button>
       {:else if pages.a === pageCount - 1}
         <!-- With its word when the foot has room (cards' help sends you to Arrange by name), else only the icon. -->
@@ -514,8 +518,7 @@
   .leftfoot .arrangepill, .leftfoot .donepill { grid-column: 3; justify-self: end; }
   .arrangepill { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 700 13px var(--font); display: flex; align-items: center; gap: 7px; cursor: pointer; }
   .arrangepill.worded { width: auto; height: 30px; padding: 0 14px; }
-  .donepill { height: 30px; padding: 0 20px; border-radius: 999px; border: 0; background: var(--voucher); color: var(--ground); font: 700 13px var(--font); box-shadow: 0 6px 18px var(--shadow); cursor: pointer; }
-  .donepill.round { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; }
+  .donepill { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 999px; border: 0; background: var(--voucher); color: var(--ground); box-shadow: 0 6px 18px var(--shadow); cursor: pointer; }
   /* Centred in the first column's foot, Arrange or Done to its right. */
   .pages { position: relative; grid-column: 2; min-width: 0; overflow-x: auto; scrollbar-width: none; display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
   .thumb { position: absolute; top: 3px; height: 32px; border-radius: 999px; background: var(--line); transition: left var(--t-move) var(--ease-out), right var(--t-move) var(--ease-out) var(--t-trail); }
