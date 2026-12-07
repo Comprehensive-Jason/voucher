@@ -43,16 +43,16 @@ class WidgetSizesTest {
         "bank": $bank,
         "settings": {"bank_limit": $limit, "time_zone": "America/Los_Angeles"},
         "today": {"earned": $earned, "goal": $goal, "streak": 4, "sources": [
-            {"id": "tasks", "name": "Tasks", "on": ${sources > 0}, "progress": 22, "every": 30, "kind": "tasks"},
-            {"id": "obsidian", "name": "Obsidian", "on": ${sources > 1}, "progress": 12, "every": 30, "kind": "minutes"},
-            {"id": "reading", "name": "Reading", "on": ${sources > 2}, "progress": 5, "every": 30, "kind": "minutes"},
-            {"id": "steps", "name": "Steps", "on": ${sources > 3}, "progress": 900, "every": 3000, "kind": "steps"},
-            {"id": "workout", "name": "Workout", "on": ${sources > 4}, "progress": 3, "every": 30, "kind": "minutes"},
-            {"id": "anki", "name": "Anki", "on": ${sources > 5}, "progress": 2, "every": 30, "kind": "minutes"},
-            {"id": "duolingo", "name": "Duolingo", "on": ${sources > 6}, "progress": 1, "every": 30, "kind": "minutes"},
-            {"id": "music", "name": "Practice", "on": ${sources > 7}, "progress": 0, "every": 30, "kind": "minutes"},
-            {"id": "journal", "name": "Journal", "on": ${sources > 8}, "progress": 0, "every": 30, "kind": "minutes"},
-            {"id": "sleep", "name": "Sleep", "on": ${sources > 9}, "progress": 0, "every": 30, "kind": "minutes"}
+            {"id": "tasks", "name": "Tasks", "on": ${sources > 0}, "progress": 22, "every": 30, "kind": "tasks", "earned": 3},
+            {"id": "obsidian", "name": "Obsidian", "on": ${sources > 1}, "progress": 12, "every": 30, "kind": "minutes", "earned": 1},
+            {"id": "reading", "name": "Reading", "on": ${sources > 2}, "progress": 5, "every": 30, "kind": "minutes", "earned": 0},
+            {"id": "steps", "name": "Steps", "on": ${sources > 3}, "progress": 900, "every": 3000, "kind": "steps", "earned": 12},
+            {"id": "workout", "name": "Workout", "on": ${sources > 4}, "progress": 3, "every": 30, "kind": "minutes", "earned": 2},
+            {"id": "anki", "name": "Anki", "on": ${sources > 5}, "progress": 2, "every": 30, "kind": "minutes", "earned": 0},
+            {"id": "duolingo", "name": "Duolingo", "on": ${sources > 6}, "progress": 1, "every": 30, "kind": "minutes", "earned": 1},
+            {"id": "music", "name": "Practice", "on": ${sources > 7}, "progress": 0, "every": 30, "kind": "minutes", "earned": 0},
+            {"id": "journal", "name": "Journal", "on": ${sources > 8}, "progress": 0, "every": 30, "kind": "minutes", "earned": 0},
+            {"id": "sleep", "name": "Sleep", "on": ${sources > 9}, "progress": 0, "every": 30, "kind": "minutes", "earned": 0}
         ]}
     }""")
 

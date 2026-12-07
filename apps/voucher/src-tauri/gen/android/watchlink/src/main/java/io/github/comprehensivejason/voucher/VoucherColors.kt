@@ -21,6 +21,7 @@ object VoucherColors {
     // Voucher green and gold
     const val VOUCHER = 0xFF3DDC84.toInt()       // --voucher
     const val VOUCHER_ON = 0xFF07170D.toInt()    // --voucher-on
+    const val SOURCE_ON = 0xFF000000.toInt()     // --source-on: a count on a source's swatch
     const val VOUCHER_WASH = 0xFF192821.toInt()  // --voucher-wash, resolved
     const val GOAL = 0xFFFFB547.toInt()          // --goal
     const val SPEND = 0xFFFFA09C.toInt()         // --spend
