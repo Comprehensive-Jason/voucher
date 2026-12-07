@@ -9,8 +9,8 @@
   // `strict="right"` flips the sides, for rates where a bigger number is
   // stricter (more minutes per Voucher). `small` is the compact source slider.
   // A swipe up or down that starts on the track scrolls the page and changes
-  // nothing. The arrow keys, Home, and End move the knob, and the change is
-  // sent when the key is let go.
+  // nothing. The arrow keys, Home, and End move the knob, from the waiting
+  // value if there is one, and the change is sent when the key is let go.
   let { min, max, step = 1, value, pending = null, kind = "limit", strict = "left", small = false, label, onpreview, onchange }: {
     min: number; max: number; step?: number; value: number; pending?: number | null;
     kind?: "limit" | "unlock" | "goal"; strict?: "left" | "right"; small?: boolean;
@@ -61,8 +61,16 @@
     const to = KEYS[e.key];
     if (!to) return;
     e.preventDefault();
-    const v = Math.min(max, Math.max(min, to(dragging ?? value)));
+    const v = Math.min(max, Math.max(min, to(dragging ?? pending ?? value)));
     if (v !== dragging) { dragging = v; onpreview?.(v); }
+  }
+  /** Sends what the keys chose. Back at the current value, it clears what waits. */
+  function keysDone() {
+    if (pressed || dragging === null) return;
+    const v = dragging;
+    dragging = null;
+    onpreview?.(null);
+    if (v !== (pending ?? value)) onchange(v);
   }
 </script>
 
@@ -76,8 +84,8 @@
   onpointerup={up}
   onpointercancel={cancel}
   onkeydown={key}
-  onkeyup={(e) => e.key in KEYS && up()}
-  onblur={up}
+  onkeyup={(e) => e.key in KEYS && keysDone()}
+  onblur={keysDone}
   role="slider"
   tabindex="0"
   aria-label={label}

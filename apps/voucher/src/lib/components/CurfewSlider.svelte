@@ -3,7 +3,8 @@
   // Widening Curfew applies now; narrowing it waits for 06:00. A swipe up or
   // down that starts on the track scrolls the page and changes nothing. Each
   // knob is a slider of its own for the keyboard: the arrow keys, Home, and
-  // End move it, and the change is sent when the key is let go.
+  // End move it, from where a waiting change puts it if there is one, and the
+  // change is sent when the key is let go.
   let { start, end, pending = null, onpreview, onchange }: {
     /** Minutes after midnight. */
     start: number; end: number;
@@ -71,13 +72,21 @@
     const to = KEYS[e.key];
     if (!to) return;
     e.preventDefault();
-    const d = drag ?? { start, end };
+    const d = drag ?? { start: pending?.start ?? start, end: pending?.end ?? end };
     // Keep at least 30 minutes of Curfew, start before end.
     const p = knob === "start" ? Math.min(pos(d.end) - STEP, Math.max(0, to(pos(d.start))))
       : Math.min(SPAN, Math.max(pos(d.start) + STEP, to(pos(d.end))));
     which = knob;
     drag = { ...d, [knob]: (FROM + p) % 1440 };
     onpreview?.(drag);
+  }
+  /** Sends what the keys chose. Back at the current Curfew, it clears what waits. */
+  function keysDone() {
+    if (pressed || !drag || !which) return;
+    const d = drag, moved = which, from = pending ?? { start, end };
+    drag = null; which = null;
+    onpreview?.(null);
+    if (d.start !== from.start || d.end !== from.end) onchange(d.start, d.end, moved);
   }
   const KNOBS = ["start", "end"] as const;
   const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -95,7 +104,7 @@
     <div class="knob" style="left: {pct(shown[knob])}%" role="slider" tabindex="0"
       aria-label={knob === "start" ? "Curfew starts" : "Curfew ends"} aria-valuemin={0} aria-valuemax={SPAN}
       aria-valuenow={pos(shown[knob])} aria-valuetext={clock(shown[knob])}
-      onkeydown={(e) => key(knob, e)} onkeyup={(e) => e.key in KEYS && up()} onblur={up}></div>
+      onkeydown={(e) => key(knob, e)} onkeyup={(e) => e.key in KEYS && keysDone()} onblur={keysDone}></div>
   {/each}
 </div>
 
