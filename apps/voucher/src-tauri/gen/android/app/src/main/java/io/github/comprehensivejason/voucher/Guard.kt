@@ -41,10 +41,11 @@ object Guard {
         /** Words of the installer's uninstall prompt. */
         val uninstall: Set<String>,
         /**
-         * Words of the installer's update prompt, which stays open so updates
-         * can install. An installer window naming Voucher is guarded unless
-         * it reads as an update and not an uninstall, so a language whose
-         * words aren't known here guards both.
+         * Words of the installer's update prompt and of the installing and
+         * result screens after it, which stay open so updates can install
+         * and a failure can say why. An installer window naming Voucher is
+         * guarded unless it reads as one of those and not as an uninstall, so
+         * a language whose words aren't known here guards both.
          */
         val update: Set<String> = emptySet(),
     )
@@ -60,8 +61,9 @@ object Guard {
             accessibility = ctx.getString(R.string.accessibility_description).take(40),
             uninstall = setOfNotNull("uninstall", settingsString(ctx, "uninstall_text")) +
                 installerStrings(ctx, "uninstall_application_text", "uninstall_application_text_all_users", "uninstall_application_text_user"),
-            update = setOf("update") +
-                installerStrings(ctx, "install_confirm_question_update", "install_confirm_question_update_owner_reminder"),
+            update = setOf("update", "Installing", "App installed", "App not installed") +
+                installerStrings(ctx, "install_confirm_question_update", "install_confirm_question_update_owner_reminder",
+                    "update_anyway", "installing", "install_done", "install_failed"),
         )
     }
 

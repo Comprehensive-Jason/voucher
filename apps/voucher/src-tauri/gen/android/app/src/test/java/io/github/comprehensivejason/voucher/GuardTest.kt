@@ -66,6 +66,19 @@ class GuardTest {
         assertFalse(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", "Zaktualizować tę aplikację?", "Anuluj", "Aktualizuj"), pl))
     }
 
+    /** After Update, the installer's progress and result screens name Voucher too, and stay open. */
+    @Test fun installingAndItsResultAreNot() {
+        val en = words.copy(update = setOf("update", "Installing", "App installed", "App not installed"))
+        for (text in listOf("Installing\u2026", "App installed.", "App not installed."))
+            assertFalse(text, Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", text), en))
+    }
+
+    /** An update from a different source: its message is rich text, so its "Update anyway" button is what reads as an update. */
+    @Test fun ownerChangeUpdateInPolishIsNot() {
+        val pl = words.copy(uninstall = setOf("uninstall", "Odinstalować tę aplikację?"), update = setOf("update", "Zaktualizuj mimo to"))
+        assertFalse(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", "Zaktualizować tę aplikację z: Obtainium?", "Anuluj", "Zaktualizuj mimo to"), pl))
+    }
+
     /** Obtainium's update prompt names Voucher too, and stays open so updates can install. */
     @Test fun updatingVoucherIsNot() =
         assertFalse(Guard.isOwnPage("com.google.android.packageinstaller", listOf("Voucher", "Do you want to update this app?", "Cancel", "Update"), words))
