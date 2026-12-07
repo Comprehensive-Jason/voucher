@@ -165,7 +165,6 @@
           <span class="mk"><span class="badge mono" class:none={!today} aria-label="{today} today">{#key today}<span class="num">{today}</span>{/key}<span class="ring"></span></span></span>
           <span class="name">{s.name}</span>
           <span class="mono detail"><span class="cnt">{held ? s.full : s.detail}</span><span class="plus" class:lostit={lost[key]}>{lost[key] ? "Bank full" : (plus[key] ?? 1) > 1 ? `+${plus[key]} Vouchers` : "+1 Voucher"}</span></span>
-          <span></span>
           <div class="bar wide"><ProgressFill value={held ? 1 : s.fraction} laps={today} color={s.color} /></div>
         </div>
       {/each}
@@ -177,8 +176,9 @@
   section { display: flex; flex-direction: column; gap: 10px; }
   .frame { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1; }
   .list { position: relative; display: flex; flex-direction: column; }
-  .mk { position: relative; display: flex; align-items: center; justify-content: center; }
-  .src { position: relative; isolation: isolate; display: grid; grid-template-columns: 24px 1fr auto; column-gap: 10px; row-gap: 5px; align-items: center; padding: 5px 0; transition: scale var(--t-base) var(--ease-out); }
+  /* The badge spans both lines, centered between the name and the bar. */
+  .mk { position: relative; grid-row: 1 / 3; grid-column: 1; display: flex; align-items: center; justify-content: center; }
+  .src { position: relative; isolation: isolate; display: grid; grid-template-columns: 30px 1fr auto; column-gap: 10px; row-gap: 5px; align-items: center; padding: 5px 0; transition: scale var(--t-base) var(--ease-out); }
   /* A backdrop 6 px past the row on each side, as much room as above and below. */
   .src::before { content: ""; position: absolute; inset: 0 -6px; border-radius: 12px; z-index: -1; transition: background-color var(--t-base), box-shadow var(--t-base); }
   /* Raised while it moves up past the others. */
@@ -194,19 +194,19 @@
   .won .plus { opacity: 1; transform: none; }
   /* Vouchers this source earned today, in the source's color. None yet is a
      faint tile, so it can't be mistaken for the Log's hollow lost-Voucher square. */
-  .badge { position: relative; display: grid; place-items: center; min-width: 24px; height: 20px; padding: 0 4px; border-radius: 6px;
-    background: var(--c); color: var(--source-on); font-size: 12px; font-weight: 700; line-height: 1; }
+  .badge { position: relative; display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 4px; border-radius: 9px;
+    background: var(--c); color: var(--source-on); font-size: 15px; font-weight: 700; line-height: 1; }
   .badge.none { background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--muted); }
   /* A new count settles in from below as "+1 Voucher" fades. */
   .num { animation: count var(--t-base) var(--ease-out); }
   @keyframes count { from { transform: translateY(5px); opacity: 0; } }
   /* One ring off the badge; the badge and the bar flash together. */
-  .ring { position: absolute; inset: -2px; border-radius: 8px; border: 2px solid var(--c); opacity: 0; pointer-events: none; }
+  .ring { position: absolute; inset: -2px; border-radius: 11px; border: 2px solid var(--c); opacity: 0; pointer-events: none; }
   .won .ring { animation: ring var(--t-emphasis) var(--ease-out); }
   @keyframes ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2); opacity: 0; } }
   .won .badge, .won .bar :global(i) { animation: flash var(--t-emphasis) ease; }
   @keyframes flash { 25% { filter: brightness(1.9) drop-shadow(0 0 6px var(--c)); } }
-  .wide { grid-column: 2 / 4; }
+  .wide { grid-column: 2 / 4; grid-row: 2; }
   /* Visible, so the flash's glow isn't cut off at the track. */
   .bar { height: 6px; border-radius: 3px; background: var(--line); position: relative; overflow: visible; }
   .bar :global(i) { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
