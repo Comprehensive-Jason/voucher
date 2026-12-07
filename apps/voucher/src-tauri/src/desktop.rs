@@ -121,13 +121,20 @@ pub fn connect_guard(app: &AppHandle, url: &str, key: &str, code: Option<&str>) 
     // The guard reads its connection on its next pass, every five seconds.
     // Not running, it will read it when it starts. Reconnecting a guard that
     // was already connected but out of touch, wait until it has reached the
-    // Ledger again, or the page reloads still offering Connect.
+    // Ledger again (the new one, when it was on another), or the page
+    // reloads still offering Connect.
     // 12 s: an unreachable old address costs a pass its 4 s timeout on top
     // of the 5 s between passes.
     let deadline = std::time::Instant::now() + Duration::from_secs(12);
     while std::time::Instant::now() < deadline {
         match guard_state() {
-            Some(g) if g["connected"] == true && !out_of_touch(g["ledger_seen"].as_i64(), jiff::Timestamp::now().as_second()) => break,
+            Some(g)
+                if g["connected"] == true
+                    && !on_another_ledger(&g, key)
+                    && !out_of_touch(g["ledger_seen"].as_i64(), jiff::Timestamp::now().as_second()) =>
+            {
+                break
+            }
             Some(_) => thread::sleep(Duration::from_millis(500)),
             None => break,
         }
@@ -670,16 +677,29 @@ fn report_stretches(connection: &crate::connection::Connection, status: &Value, 
 const GUARD_OUT_OF_TOUCH_SECS: i64 = 120;
 
 /// Whether the guard, which is running, needs connecting: it has no Ledger,
-/// or it hasn't heard from the Ledger for minutes while this app can. The
-/// second is what a new access code leaves when its administrator prompt
-/// was cancelled: the guard keeps the old code, which the Ledger refuses.
+/// it has another Ledger than this app's, or it hasn't heard from the Ledger
+/// for minutes while this app can. The last is what a new access code leaves
+/// when its administrator prompt was cancelled: the guard keeps the old code,
+/// which the Ledger refuses.
 fn guard_needs_connecting(app: &AppHandle, guard: &Value) -> bool {
     if guard["connected"] != true {
         return true;
     }
+    // Pointed at another Ledger than this app's, as when Voucher reconnects
+    // to a new one and the administrator prompt was cancelled.
+    let mine = crate::connection::load(app);
+    if mine.as_ref().is_some_and(|c| on_another_ledger(guard, &c.key)) {
+        return true;
+    }
     let seen = guard["ledger_seen"].as_i64();
     out_of_touch(seen, jiff::Timestamp::now().as_second())
-        && crate::connection::load(app).and_then(|c| ledger_request(&c, "GET", "/status", None)).is_some()
+        && mine.and_then(|c| ledger_request(&c, "GET", "/status", None)).is_some()
+}
+
+/// Whether the guard says it's pointed at a Ledger other than the one whose
+/// public key is `mine`. A guard too old to say is taken at its word.
+fn on_another_ledger(guard: &Value, mine: &str) -> bool {
+    guard["ledger_key"].as_str().is_some_and(|theirs| theirs.trim() != mine.trim())
 }
 
 /// Whether a guard last hearing from the Ledger at `seen` (Unix seconds,
@@ -854,7 +874,7 @@ fn running_programs() -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{out_of_touch, site_in_title};
+    use super::{on_another_ledger, out_of_touch, site_in_title};
 
     #[test]
     fn a_blocked_page_is_found_by_its_host_in_the_title() {
@@ -884,6 +904,16 @@ mod tests {
         assert_eq!(found("youtube.com at DuckDuckGo - Brave"), None);
         assert_eq!(found("notyoutube.com - Google Chrome"), None);
         assert_eq!(found("How to download from youtube.com - Google Chrome"), None);
+    }
+
+    #[test]
+    fn a_guard_pointed_at_another_ledger_needs_connecting() {
+        let guard = |key: Option<&str>| serde_json::json!({ "connected": true, "ledger_key": key });
+        assert!(!on_another_ledger(&guard(Some("KEY-A")), "KEY-A"));
+        assert!(!on_another_ledger(&guard(Some("KEY-A")), " KEY-A\n"));
+        assert!(on_another_ledger(&guard(Some("KEY-B")), "KEY-A"));
+        // A guard too old to say which Ledger it has.
+        assert!(!on_another_ledger(&guard(None), "KEY-A"));
     }
 
     #[test]

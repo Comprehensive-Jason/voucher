@@ -175,7 +175,7 @@
             {/each}
           </div>
         {:else}
-          <VoucherStack {mode} bank={data.bank} unlockMinutes={data.unlockMinutes} room={data.curfewRoomMinutes} curfewStart={data.curfewStart} ontear={onTear} />
+          <VoucherStack {mode} bank={data.bank} unlockMinutes={data.unlockMinutes} room={data.curfewRoomMinutes} curfewStart={data.curfewStart} curfewEnd={data.curfewEnd} ontear={onTear} />
         {/if}
       </div>
     {/if}
