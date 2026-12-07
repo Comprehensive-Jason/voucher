@@ -218,9 +218,61 @@ impl Client {
         let _ = response.body_mut().read_to_string();
         Ok(())
     }
+
+    /// Tears `count` Vouchers, then reads Today again. None when the tear went
+    /// through but that read didn't: the tear still counts, so the app mustn't
+    /// say it failed and invite a second one.
+    pub fn tear(&self, count: u32) -> Result<Option<Today>, String> {
+        self.redeem(count)?;
+        Ok(self.today().ok())
+    }
 }
 
 /// "22:00:00" to "22:00".
 fn hhmm(time: &str) -> String {
     time.get(..5).unwrap_or(time).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+
+    /// A Ledger that answers each request with the next of `statuses`, then
+    /// closes the connection.
+    fn ledger(statuses: &'static [u16]) -> String {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for status in statuses {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut request = Vec::new();
+                let mut buf = [0; 1024];
+                while !request.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let n = stream.read(&mut buf).unwrap();
+                    if n == 0 { break; }
+                    request.extend_from_slice(&buf[..n]);
+                }
+                let reply = format!("HTTP/1.1 {status} X\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}");
+                stream.write_all(reply.as_bytes()).unwrap();
+            }
+        });
+        base
+    }
+
+    fn client(base: &str) -> Client {
+        let key = ed25519_dalek::SigningKey::from_bytes(&[7; 32]).verifying_key();
+        Client::new(base, &URL_SAFE_NO_PAD.encode(key.as_bytes()), None).unwrap()
+    }
+
+    #[test]
+    fn a_tear_that_lands_counts_even_if_the_read_after_it_fails() {
+        assert!(matches!(client(&ledger(&[200, 500])).tear(1), Ok(None)));
+    }
+
+    #[test]
+    fn a_refused_tear_is_an_error() {
+        assert_eq!(client(&ledger(&[409])).tear(1).err().as_deref(), Some("Refused by the Ledger"));
+    }
 }

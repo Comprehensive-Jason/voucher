@@ -16,10 +16,13 @@
   onMount(() => live.start());
 
   async function onTear(count: number) {
-    if (!(await live.tear(count))) return;
+    if (!(await live.tear(count))) return false;
     // A program comes back once the guard stops closing it; a site needs only a reload.
-    if (!site && path) await device("openApp", { pkg: path });
-    await device("goHome", { closed: false });
+    // Torn either way: a program that won't open doesn't undo it, or keep
+    // this window up (each call on its own; neither fails on Windows today).
+    if (!site && path) await device("openApp", { pkg: path }).catch(() => {});
+    await device("goHome", { closed: false }).catch(() => {});
+    return true;
   }
 </script>
 
