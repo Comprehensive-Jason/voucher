@@ -18,7 +18,8 @@
     label: string;
     /** Told the value the knob is snapped to while dragging, for the label to show; null when let go. */
     onpreview?: (value: number | null) => void;
-    /** Sends a value; false (or a promise of it) when the Ledger didn't take it. */
+    /** Sends a value, resolving once the answer is in `value` and
+     *  `pending`; false (or a promise of it) when the Ledger didn't take it. */
     onchange: (value: number) => unknown;
   } = $props();
 
@@ -33,15 +34,16 @@
     const raw = min + ((e.clientX - r.left) / r.width) * (max - min);
     return Math.min(max, Math.max(min, Math.round(raw / step) * step));
   }
-  /** The value last sent, until the Ledger's answer shows it (or turns it
-   *  down): quick presses go on from it rather than from an answer that
-   *  hasn't caught up, and are sent in order. */
+  /** The value last sent, until that send is done (its answer is in
+   *  `value` and `pending` by then): quick presses go on from it rather than
+   *  from an answer that hasn't caught up, and sends go out in order. */
   let sent = $state<number | null>(null);
-  $effect(() => { if (sent !== null && (pending ?? value) === sent) sent = null; });
+  let sends = 0;
   let sending: Promise<unknown> = Promise.resolve();
   function send(v: number) {
     sent = v;
-    sending = sending.then(async () => { if ((await onchange(v)) === false && sent === v) sent = null; }).catch(() => { if (sent === v) sent = null; });
+    const mine = ++sends;
+    sending = sending.then(() => onchange(v)).catch(() => {}).then(() => { if (sends === mine) sent = null; });
   }
   /** Whether a pointer is pressed on the track, as opposed to keys moving the knob. */
   let pressed = false;

@@ -107,7 +107,7 @@
   });
   function setRate(v: number) {
     if (!id) draftEvery = v;
-    else if (group) send({ Source: { id, on: group.on, every: v } });
+    else if (group) return send({ Source: { id, on: group.on, every: v } });
   }
 
   /** Sites and the app picker sit beside the group on a wide screen; sources that aren't apps have neither. */

@@ -277,7 +277,10 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   if (route === "/export/days.csv") return "day,goal,earned\n2026-10-07,16,11\n";
   if (route === "/export.json") return { days: history(30), markers };
   if (route === "/cancel") {
-    pending = pending.filter((_, i) => i !== Number(params.get("index")));
+    const index = Number(params.get("index"));
+    // Named with the change too, only that change goes, as on the Ledger.
+    if (body != null && JSON.stringify(pending[index]?.[0]) !== JSON.stringify(body)) throw new Error("that change isn't waiting there any more");
+    pending = pending.filter((_, i) => i !== index);
     return sampleLedger("GET", "/status", null);
   }
   if (route === "/setup") return sampleLedger("GET", "/status", null);
@@ -299,18 +302,16 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     const c = body as { RenameSource?: { id: string; name: string }; DeleteSource?: string; SourceApps?: { id: string; packages: string[]; labels?: Record<string, string> } };
     if (c.RenameSource) { settings.sources[c.RenameSource.id].name = c.RenameSource.name; return "Now"; }
     if (c.DeleteSource) { delete settings.sources[c.DeleteSource]; return "Now"; }
-    // A newer change replaces one still waiting for the same setting, in
-    // its place, as on the Ledger (Cancel names a waiting change by place).
+    // A newer change replaces one still waiting for the same setting, and
+    // goes last, as on the Ledger.
     const key = settingOf(body as Record<string, unknown>);
-    const slot = pending.findIndex(([c]) => settingOf(c) === key);
-    pending = pending.filter(([c], i) => i !== slot && settingOf(c) !== key);
+    pending = pending.filter(([c]) => settingOf(c) !== key);
     const group = c.SourceApps && settings.sources[c.SourceApps.id];
     if (group && c.SourceApps!.packages.every((p) => group.packages.includes(p))) {
       group.packages = c.SourceApps!.packages;
       return "Now";
     }
-    const entry: [Record<string, unknown>, string] = [body as Record<string, unknown>, nextMorning()];
-    pending = slot >= 0 ? [...pending.slice(0, slot), entry, ...pending.slice(slot)] : [...pending, entry];
+    pending = [...pending, [body as Record<string, unknown>, nextMorning()]];
     return { At: nextMorning() };
   }
   throw new Error(`no sample for ${method} ${path}`);

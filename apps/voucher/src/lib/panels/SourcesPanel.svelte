@@ -94,12 +94,14 @@
   async function load() {
     try { { const s = await ledger<Status>("GET", "/status"); if (!sameAnswer(s, status)) status = s; } error = null; } catch (e) { error = String(e); }
   }
-  async function set(id: string, on: boolean, every: number) {
+  /** Sends a source's switch and rate; false when the Ledger didn't take it. */
+  async function set(id: string, on: boolean, every: number): Promise<boolean> {
     try {
       const effect = await ledger<"Now" | { At: string }>("POST", "/change", { Source: { id, on, every } });
       note = effect === "Now" ? "Applied now." : `Waits for ${hhmm(status!.settings.morning_boundary)}.`;
       await load();
-    } catch (e) { actionFailed(e, "The Ledger turned this change down."); }
+      return true;
+    } catch (e) { actionFailed(e, "The Ledger turned this change down."); return false; }
   }
   /** Higher is stricter and applies now; lower waits for 06:00. */
   async function maxHeartRate(bpm: number) {

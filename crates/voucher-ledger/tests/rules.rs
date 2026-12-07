@@ -257,20 +257,19 @@ fn a_newer_loosening_replaces_one_waiting_for_the_same_setting() {
 }
 
 #[test]
-fn a_replaced_waiting_change_keeps_its_place_so_cancel_still_names_the_others() {
+fn a_cancel_from_a_stale_review_only_cancels_the_change_it_names() {
     let mut ledger = stocked();
     ledger.request(Change::UnlockMinutes(15), at("2026-10-06T21:00-07:00"));
     ledger.request(Change::BankLimit(30), at("2026-10-06T21:01-07:00"));
-
+    // A Review opens on [Unlock 15, Bank 30]; then Unlock 20 replaces Unlock 15, last.
     ledger.request(Change::UnlockMinutes(20), at("2026-10-06T21:05-07:00"));
 
-    let pending = ledger.pending(at("2026-10-06T21:06-07:00"));
-    assert_eq!(pending.len(), 2);
-    assert!(matches!(pending[0].0, Change::UnlockMinutes(20)));
-    assert!(matches!(pending[1].0, Change::BankLimit(30)));
-    // A Review opened before the replacement cancels the Bank, and only it.
-    assert!(ledger.cancel_pending(1, at("2026-10-06T21:10-07:00")));
-    let pending = ledger.pending(at("2026-10-06T21:11-07:00"));
+    // The Review's "Bank 30 at 1" no longer matches: nothing is cancelled.
+    assert!(!ledger.cancel_pending_of(1, &Change::BankLimit(30), at("2026-10-06T21:10-07:00")));
+    assert_eq!(ledger.pending(at("2026-10-06T21:10-07:00")).len(), 2);
+    // Where it now is, it is.
+    assert!(ledger.cancel_pending_of(0, &Change::BankLimit(30), at("2026-10-06T21:11-07:00")));
+    let pending = ledger.pending(at("2026-10-06T21:12-07:00"));
     assert_eq!(pending.len(), 1);
     assert!(matches!(pending[0].0, Change::UnlockMinutes(20)));
 }

@@ -1916,19 +1916,13 @@ impl Ledger {
             let effective_at = self.next_local(now, self.state.settings.morning_boundary);
             // The newest request replaces one still waiting for the same
             // setting, so cancelling it leaves nothing older to apply. It
-            // takes that one's place, so the others keep their positions
-            // (Cancel names a waiting change by its position).
-            match self.state.pending.iter().position(|(queued, _)| same_setting(queued, &change)) {
-                Some(at) => {
-                    self.state.pending[at] = (change.clone(), effective_at);
-                    let mut i = 0;
-                    self.state.pending.retain(|(queued, _)| {
-                        i += 1;
-                        i - 1 <= at || !same_setting(queued, &change)
-                    });
-                }
-                None => self.state.pending.push((change, effective_at)),
-            }
+            // goes last, as the newest, so an earlier request from another
+            // group keeps its claim to an app; a Review that hasn't seen the
+            // move is caught by cancel_pending_of.
+            self.state
+                .pending
+                .retain(|(queued, _)| !same_setting(queued, &change));
+            self.state.pending.push((change, effective_at));
             Effect::At(effective_at)
         } else {
             // Whatever is queued for this setting would undo this decision.
@@ -2119,6 +2113,18 @@ impl Ledger {
     pub fn cancel_pending(&mut self, index: usize, now: Timestamp) -> bool {
         self.settle(now);
         if index >= self.state.pending.len() {
+            return false;
+        }
+        self.state.pending.remove(index);
+        true
+    }
+
+    /// Cancels the waiting change at `index` only if it is still `expected`,
+    /// so a Review that hasn't seen the queue change (a replacement moved
+    /// one, or one applied) can't cancel a different rule.
+    pub fn cancel_pending_of(&mut self, index: usize, expected: &Change, now: Timestamp) -> bool {
+        self.settle(now);
+        if self.state.pending.get(index).is_none_or(|(change, _)| change != expected) {
             return false;
         }
         self.state.pending.remove(index);

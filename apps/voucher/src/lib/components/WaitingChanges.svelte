@@ -24,13 +24,15 @@
   async function load() {
     try { { const s = await ledger<Status>("GET", "/status"); if (!sameAnswer(s, status)) status = s; } error = null; } catch (e) { error = String(e); }
   }
-  /** Cancels one waiting change; true if the Ledger took it. */
-  async function cancel(index: number): Promise<boolean> {
+  /** Cancels one waiting change, named with its place and itself, so the
+   *  Ledger cancels only that one (it says no if the queue has moved on);
+   *  true if it took it. */
+  async function cancel(index: number, change: Status["pending"][number][0]): Promise<boolean> {
     try {
-      status = await ledger<Status>("POST", `/cancel?index=${index}`);
+      status = await ledger<Status>("POST", `/cancel?index=${index}`, change);
       window.dispatchEvent(new Event(RULES_CHANGED));
       return true;
-    } catch (e) { actionFailed(e, "Couldn't cancel: the Ledger said no."); return false; }
+    } catch (e) { actionFailed(e, "Couldn't cancel: the Ledger said no."); await load(); return false; }
   }
 
   // The Review list is a snapshot taken when it opens: cancelling one greys
@@ -49,7 +51,7 @@
     const want = JSON.stringify(reviewList[j]);
     const index = status?.pending.findIndex((p) => JSON.stringify(p) === want) ?? -1;
     if (index < 0) { cancelled[j] = true; return; }
-    if (await cancel(index)) cancelled[j] = true;
+    if (await cancel(index, reviewList[j][0])) cancelled[j] = true;
   }
   async function cancelAll() {
     for (let j = 0; j < reviewList.length; j++) if (!cancelled[j]) await cancelListed(j);
@@ -84,7 +86,7 @@
         <span>{status.pending.length === 1 ? describe(status.pending[0], s) : `${status.pending.length} Loosenings`}</span>
       </div>
       {#if status.pending.length === 1}
-        <button class="btn small" onclick={() => cancel(0)}>Cancel</button>
+        <button class="btn small" onclick={() => cancel(0, status!.pending[0][0])}>Cancel</button>
       {:else}
         <button class="btn small" onclick={openReview}>Review</button>
       {/if}
