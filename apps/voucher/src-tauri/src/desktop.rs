@@ -121,13 +121,20 @@ pub fn connect_guard(app: &AppHandle, url: &str, key: &str, code: Option<&str>) 
     // The guard reads its connection on its next pass, every five seconds.
     // Not running, it will read it when it starts. Reconnecting a guard that
     // was already connected but out of touch, wait until it has reached the
-    // Ledger again, or the page reloads still offering Connect.
+    // Ledger again (the new one, when it was on another), or the page
+    // reloads still offering Connect.
     // 12 s: an unreachable old address costs a pass its 4 s timeout on top
     // of the 5 s between passes.
     let deadline = std::time::Instant::now() + Duration::from_secs(12);
     while std::time::Instant::now() < deadline {
         match guard_state() {
-            Some(g) if g["connected"] == true && !out_of_touch(g["ledger_seen"].as_i64(), jiff::Timestamp::now().as_second()) => break,
+            Some(g)
+                if g["connected"] == true
+                    && !on_another_ledger(&g, key)
+                    && !out_of_touch(g["ledger_seen"].as_i64(), jiff::Timestamp::now().as_second()) =>
+            {
+                break
+            }
             Some(_) => thread::sleep(Duration::from_millis(500)),
             None => break,
         }

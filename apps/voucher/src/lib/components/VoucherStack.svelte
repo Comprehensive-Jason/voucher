@@ -233,7 +233,7 @@
       onpointercancel={up}
       onkeydown={key}
       role="slider"
-      aria-label="Drag right to tear, or press Enter"
+      aria-label={mode === "curfew" ? `Curfew: nothing opens until ${curfewEnd}` : "Drag right to tear, or press Enter"}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(dx)}
