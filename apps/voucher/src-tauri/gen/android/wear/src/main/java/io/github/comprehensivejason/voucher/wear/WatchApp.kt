@@ -53,11 +53,14 @@ fun WatchApp() {
     fun tear() {
         if (tearing || checking) return
         tearing = true
+        // The Glance from before the tear: one arriving while the phone is
+        // slow to answer is already the tear's.
+        val before = glance
         scope.launch {
             val answer = Phone.ask(ctx, Glance.TEAR)
             tearing = false
             answered = answer != null
-            if (answer == null) unsureOf = glance
+            if (answer == null) unsureOf = before
             go(if (answer == Glance.TORN) TORN else FAILED)
         }
     }
