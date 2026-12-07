@@ -93,7 +93,9 @@
   .verdict b { color: var(--ink); }
   .note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
   .actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-top: 2px; }
-  .actions.three { grid-template-columns: auto auto 1fr; }
+  /* A long "Unblock …" wraps the row rather than pushing Keep it off a phone's edge. */
+  .actions.three { display: flex; flex-wrap: wrap; }
+  .actions.three .primary { flex: 1 0 0; min-width: 72px; }
 
   /* The ratio scale, as on What goes with a good Day's two-thirds rows. */
   .axis { position: relative; height: 14px; }

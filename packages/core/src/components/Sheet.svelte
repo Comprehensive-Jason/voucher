@@ -56,7 +56,14 @@
     // there takes focus instead, at its first control.
     const trail: HTMLElement[] = [];
     for (let el = (host ? fallback : back)?.parentElement; el && el !== document.body; el = el.parentElement) trail.push(el);
-    const nearest = () => trail.find((el) => el.isConnected && !el.closest(".sheet"))?.querySelector<HTMLElement>(FOCUSABLE) ?? null;
+    const nearest = () => {
+      for (const el of trail) {
+        if (!el.isConnected || el.closest(".sheet")) continue;
+        const hit = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].find(reachable);
+        if (hit) return hit;
+      }
+      return null;
+    };
     // Once the layer has moved to <body>: moving it drops any focus inside.
     queueMicrotask(() => { if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); });
     // A control that removes itself (a step's answer, a Cancel) drops focus to
@@ -72,16 +79,39 @@
       keys(e, sheet);
     };
     document.addEventListener("keydown", stray);
-    return () => {
-      document.removeEventListener("keydown", stray);
+    // Handed back as the sheet starts to slide away (it's inert by then, so
+    // focus would otherwise sit on <body> until it's gone), or at the latest
+    // once it has gone.
+    let handed = false;
+    const handBack = () => {
+      if (handed) return;
+      handed = true;
       const now = document.activeElement;
       if (now && now !== document.body && !sheet.contains(now)) return;
-      const to = back?.isConnected ? back : fallback?.isConnected ? fallback : nearest();
+      // Another sheet still open (one this sheet's button opened, or the one
+      // under it) keeps focus, unless the opener is inside it.
+      const above = onTop(sheet);
+      let to = reachable(back) ? back : reachable(fallback) ? fallback : nearest();
+      if (above && !(to && above.contains(to))) to = above;
       to?.focus({ preventScroll: true });
       // The opener may still be sliding out as the sheet goes: look again once it has.
-      if (to) setTimeout(() => { if (!to.isConnected && document.activeElement === document.body) nearest()?.focus({ preventScroll: true }); }, ms("move") + 100);
+      if (to && !above) setTimeout(() => { if (!onTop(sheet) && !reachable(to) && document.activeElement === document.body) nearest()?.focus({ preventScroll: true }); }, ms("move") + 100);
+    };
+    // Opened again while it was still sliding away: it takes focus again.
+    const reopen = () => { handed = false; if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); };
+    sheet.addEventListener("outrostart", handBack);
+    sheet.addEventListener("introstart", reopen);
+    return () => {
+      document.removeEventListener("keydown", stray);
+      sheet.removeEventListener("outrostart", handBack);
+      sheet.removeEventListener("introstart", reopen);
+      handBack();
     };
   }
+  /** Somewhere focus can actually go: on the page, shown, and not under an inert sheet. */
+  const reachable = (el: HTMLElement | null): el is HTMLElement => !!el && el.isConnected && !el.closest("[inert]") && el.getClientRects().length > 0;
+  /** The open sheet on top, other than this one. */
+  const onTop = (sheet: HTMLElement) => [...document.querySelectorAll<HTMLElement>(".sheet[role=dialog]:not([inert])")].filter((s) => s !== sheet).pop() ?? null;
   const onkeydown = (e: KeyboardEvent) => keys(e, e.currentTarget as HTMLElement);
   function keys(e: KeyboardEvent, sheet: HTMLElement) {
     if (e.defaultPrevented) return;
@@ -89,9 +119,14 @@
     if (e.key !== "Tab") return;
     const all = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length);
     if (!all.length) { e.preventDefault(); return; }
-    const first = all[0], last = all[all.length - 1];
-    if (e.shiftKey && (document.activeElement === first || document.activeElement === sheet)) { e.preventDefault(); last.focus(); }
-    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    // Wrap when nothing comes next (or before), rather than only from the
+    // first or last control: focus can sit on something in the sheet that
+    // isn't in the list, such as a list Chromium lets Tab reach because it scrolls.
+    const at = document.activeElement instanceof HTMLElement && sheet.contains(document.activeElement) ? document.activeElement : sheet;
+    const ahead = (el: HTMLElement) => (at.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    const behind = (el: HTMLElement) => (at.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
+    if (e.shiftKey && !all.some(behind)) { e.preventDefault(); all[all.length - 1].focus(); }
+    else if (!e.shiftKey && !all.some(ahead)) { e.preventDefault(); all[0].focus(); }
   }
 </script>
 

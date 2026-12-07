@@ -283,7 +283,7 @@
             {#if c.day === chosen}<rect x={x0 + slot * i} y={cy1} width={slot} height={cy0 - cy1} rx={3 * k} fill="var(--select)" />{/if}
             {@const said = `${shortDate(c.day, today)}: ${c.t.len ? `${pct(c.share)} of ${c.t.len - c.t.none} planned min lost` : "no time blocks"}`}
             <!-- A button by keyboard too: Tab reaches each Day, Enter or Space picks it. -->
-            <g class="col pressdim" role="button" tabindex={c.future ? -1 : 0} aria-label={said} aria-pressed={c.day === chosen} aria-disabled={c.future}
+            <g class="col pressdim" role="button" tabindex={c.future ? undefined : 0} aria-label={said} aria-pressed={c.day === chosen} aria-disabled={c.future || undefined}
               onclick={() => !c.future && pick(c.day)} onkeydown={(e) => pickByKey(e, c.future ? null : c.day)}>
               <rect x={x0 + slot * i} y={cy1} width={slot} height={cy0 - cy1} fill="transparent"><title>{said}</title></rect>
               {#if c.share && lostParts.length}
