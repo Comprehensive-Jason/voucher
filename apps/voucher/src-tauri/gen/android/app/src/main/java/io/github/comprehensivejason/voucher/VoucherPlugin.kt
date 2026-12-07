@@ -98,9 +98,16 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
-    /** Android's notifications prompt was answered; the interface looks at protection again. */
+    /**
+     * Android's notifications prompt was answered; the interface looks at
+     * protection again. Allowed, a pass now posts what was held back (the
+     * Bank notification, Moments, questions) instead of in up to 30 seconds.
+     */
     @PermissionCallback
-    private fun notificationsAnswered(invoke: Invoke) = invoke.resolve()
+    private fun notificationsAnswered(invoke: Invoke) {
+        if (Permissions.notifications(activity)) EnforcerService.start(activity)
+        invoke.resolve()
+    }
 
     /** Apps with a launcher icon, for adding Focused time sources and blocklist entries. */
     @Command
