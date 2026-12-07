@@ -9,7 +9,9 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.util.SizeF
 import android.util.TypedValue
+import android.os.SystemClock
 import android.text.SpannableString
+import android.text.format.DateUtils
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.RelativeSizeSpan
@@ -183,7 +185,7 @@ class VoucherWidget : AppWidgetProvider() {
             val fill: Int, val ink: Int, val perforation: Int, val deep: List<Int>,
             val text: String, val short: String, val icon: Int = 0, val arrow: Boolean = false,
             val tiny: String = short,
-            val tear: Boolean = false, val time: String? = null, val stubIcon: Int = 0,
+            val tear: Boolean = false, val time: String? = null, val endsAt: Long = 0, val stubIcon: Int = 0,
         )
 
         private val GREEN_DEEP = listOf(0xFF2F9F61.toInt(), 0xFF226541.toInt())
@@ -202,8 +204,9 @@ class VoucherWidget : AppWidgetProvider() {
                 d.unlockEndsAt != null -> {
                     val left = (d.unlockEndsAt - System.currentTimeMillis() / 1000).coerceAtLeast(0)
                     // The torn Voucher, in use: the wash card alone, the Bank's count still on its stub.
+                    // [time] is the countdown as it reads now, for sizing; the Chronometer ticks it down.
                     Look(VoucherColors.VOUCHER_WASH, VoucherColors.VOUCHER, VoucherColors.LINE_STRONG, emptyList(),
-                        "locks ${hm(d.unlockEndsAt)}", "", time = "%02d:%02d".format(left / 60, left % 60))
+                        "locks ${hm(d.unlockEndsAt)}", "", time = DateUtils.formatElapsedTime(left), endsAt = d.unlockEndsAt)
                 }
                 full -> Look(VoucherColors.GOAL, VoucherColors.VOUCHER_ON, PERFORATION_ON_LIGHT, GOLD_DEEP, "Bank full", "Full", arrow = true, tear = true)
                 d.bank == 0 -> {
@@ -324,7 +327,14 @@ class VoucherWidget : AppWidgetProvider() {
             }
             v.tint(R.id.tear_arrow, l.ink)
             l.time?.let {
-                v.setTextViewText(R.id.tear_time, it)
+                // A Chronometer counting down to the Unlock's end, so it ticks every
+                // second on its own, as the notification's does, instead of moving
+                // only when the Enforcer next redraws the widget. Its base is on the
+                // elapsed-realtime clock. The Enforcer's pass a second after the end
+                // redraws the widget locked, so it never reads below zero for long.
+                val left = l.endsAt * 1000 - System.currentTimeMillis()
+                v.setChronometer(R.id.tear_time, SystemClock.elapsedRealtime() + left, null, left > 0)
+                v.setChronometerCountDown(R.id.tear_time, true)
                 v.setTextColor(R.id.tear_time, l.ink)
                 v.sp(R.id.tear_time, minOf(size.height * 0.32f, (body - 14) / (0.6f * it.length + 0.2f)))
             }
