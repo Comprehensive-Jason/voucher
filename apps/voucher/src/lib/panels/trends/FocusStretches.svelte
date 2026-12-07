@@ -141,6 +141,8 @@
 
 
 <style>
+  /* A chart that still reads in a short slot: the line under it gives way first (TrendCard). */
+  :global(.fit) div.plot { min-height: 90px; }
   /* Values on the chart: a halo in the card's colour keeps them readable
      where they cross a grid line or a column. */
   svg.chart text.tag { paint-order: stroke; stroke: var(--surface); stroke-width: calc(3px * var(--k, 1)); stroke-linejoin: round; }

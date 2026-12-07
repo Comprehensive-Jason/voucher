@@ -79,8 +79,10 @@
 <style>
   .table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; gap: 6px 14px; align-items: center; font-size: 13.5px; }
   /* In a tablet slot (a third to two thirds high) the table takes the spare
-     height and scrolls, rather than being cut off at the card's edge. */
-  .table.fit { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
+     height and scrolls, rather than being cut off at the card's edge. Its
+     heading and four rows always show: in a short slot the summary under it gives way
+     first (TrendCard). */
+  .table.fit { flex: 1 1 0; min-height: 118px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
   .table.fit::-webkit-scrollbar { display: none; }
   .h { text-align: right; color: var(--muted); }
   .name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
