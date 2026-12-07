@@ -51,6 +51,12 @@
     const host = back?.closest<HTMLElement>(".sheet");
     const fallback = host ? openers.get(host) ?? null : null;
     openers.set(sheet, back);
+    // Where the opener sat, for when the sheet's action removes it (an
+    // Experiment started from its Insights row): the nearest place still
+    // there takes focus instead, at its first control.
+    const trail: HTMLElement[] = [];
+    for (let el = (host ? fallback : back)?.parentElement; el && el !== document.body; el = el.parentElement) trail.push(el);
+    const nearest = () => trail.find((el) => el.isConnected && !el.closest(".sheet"))?.querySelector<HTMLElement>(FOCUSABLE) ?? null;
     // Once the layer has moved to <body>: moving it drops any focus inside.
     queueMicrotask(() => { if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); });
     // A control that removes itself (a step's answer, a Cancel) drops focus to
@@ -69,8 +75,11 @@
     return () => {
       document.removeEventListener("keydown", stray);
       const now = document.activeElement;
-      const to = back?.isConnected ? back : fallback?.isConnected ? fallback : null;
-      if (to && (!now || now === document.body || sheet.contains(now))) to.focus({ preventScroll: true });
+      if (now && now !== document.body && !sheet.contains(now)) return;
+      const to = back?.isConnected ? back : fallback?.isConnected ? fallback : nearest();
+      to?.focus({ preventScroll: true });
+      // The opener may still be sliding out as the sheet goes: look again once it has.
+      if (to) setTimeout(() => { if (!to.isConnected && document.activeElement === document.body) nearest()?.focus({ preventScroll: true }); }, ms("move") + 100);
     };
   }
   const onkeydown = (e: KeyboardEvent) => keys(e, e.currentTarget as HTMLElement);
