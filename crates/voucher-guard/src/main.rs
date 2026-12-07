@@ -80,6 +80,9 @@ struct State {
     last_closed: Option<Closed>,
     /// When the guard last heard from the Ledger, Unix seconds.
     ledger_seen: Option<i64>,
+    /// The public key of the Ledger it's pointed at, so the app can tell
+    /// whether that's its own Ledger. Public, like the key itself.
+    ledger_key: Option<String>,
     /// The Ledger's current Day, and how many times each program was closed in it.
     day: String,
     closes: std::collections::BTreeMap<String, u32>,
@@ -193,6 +196,7 @@ pub fn run(stop: Arc<Mutex<bool>>) {
                 s.closes.clear();
             }
             s.connected = connection.is_some();
+            s.ledger_key = connection.as_ref().map(|c| c.key.clone());
             s.decision = decision;
             if fresh.is_some() {
                 s.ledger_seen = Some(now.as_second());
