@@ -41,11 +41,11 @@ fun WatchApp() {
     var answered by remember { mutableStateOf(true) }
     /** After a tear the phone didn't answer, the Glance from before it. The
      *  phone sends only changes, and a tear that landed changes the Bank, so
-     *  tearing waits until a different Glance arrives, or a minute passes
-     *  (then the tear didn't land). */
+     *  tearing here waits until a different Glance arrives: time passing
+     *  doesn't prove it didn't land. (Tearing on the phone still works, and
+     *  any change it makes releases this; so does reopening the watch app.) */
     var unsureOf by remember { mutableStateOf<Glance?>(null) }
     val checking = unsureOf != null && glance == unsureOf
-    LaunchedEffect(unsureOf) { if (unsureOf != null) { delay(60_000); unsureOf = null } }
 
     fun go(route: String) {
         if (nav.currentDestination?.route == HOME) nav.navigate(route)

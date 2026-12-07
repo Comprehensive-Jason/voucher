@@ -46,17 +46,25 @@
     .sort((a, b) => b.fraction - a.fraction)
     .slice(0, 4));
 
+  // Reads and tears are numbered as they're asked: an answer asked before
+  // the latest tear (or read) is dropped, so it can't put back a spent Voucher.
+  let asked = 0;
+  function read() {
+    const n = ++asked;
+    today().then((t) => { if (n === asked) data = t; }).catch((e) => { if (n === asked) error = String(e); });
+  }
   async function onTear(count: number) {
     let torn = false;
+    const n = ++asked;
     try {
       const after = await tear(count);
       torn = true;
       // Torn, but the Ledger didn't answer after: the Bank shown drops by
       // the tear until it does, and ask again.
-      if (after) data = after;
+      if (after) { if (n === asked) data = after; }
       else {
         if (data) data = { ...data, bank: Math.max(0, data.bank - count) };
-        today().then((t) => (data = t)).catch((e) => (error = String(e)));
+        read();
       }
       if (pkg) await device("openApp", { pkg });
     } catch (e) { error = String(e); }
@@ -68,7 +76,7 @@
   $effect(() => {
     const p = pkg;
     icon = null;
-    today().then((t) => (data = t)).catch((e) => (error = String(e)));
+    read();
     deviceUsage().then((u) => (usage = u));
     if (p) appIcon(p).then((i) => { if (pkg === p) icon = i; });
   });
