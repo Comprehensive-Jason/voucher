@@ -434,7 +434,8 @@ fn watch_blocks(app: AppHandle) {
 /// isn't a profile when it names a search engine ("Buscar con Google"). An
 /// Edge profile whose own name holds " - " can't be told from a page's part,
 /// so its tabs are missed: the browser still blocks them, without Voucher's
-/// window to explain.
+/// window to explain; so are those of a profile named like a search engine
+/// ("Google Workspace").
 fn site_in_title(title: &str, sites: &[String]) -> Option<String> {
     const SEARCH: [&str; 13] = ["search", "suche", "recherche", "google", "bing", "ecosia", "duckduckgo", "startpage", "yahoo", "kagi", "qwant", "yandex", "baidu"];
     let title = title.replace(" \u{2014} ", " - ");
