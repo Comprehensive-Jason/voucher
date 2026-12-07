@@ -57,6 +57,7 @@ import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.ceil
 
 /** How far right the body has to go, as a share of its width, before letting go tears it. */
@@ -155,7 +156,7 @@ private fun Away(grid: Grid, g: Glance, lastSeen: Long) {
     Slip(grid, top = 148, bank = g.bank, cap = "ALL DISTRACTIONS", big = "${g.unlockMinutes} min",
         fill = Ink.raised, ink = Ink.muted, tearable = false, tearing = false, onTear = {})
     Line(grid, 318) { Text("Tearing needs your phone", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
-    if (lastSeen > 0) Line(grid, 360) { Text("As of ${clock(lastSeen)}", color = Ink.faint, fontSize = grid.t(24), fontFamily = FontFamily.Monospace) }
+    if (lastSeen > 0) Line(grid, 360) { Text("As of ${asOf(lastSeen)}", color = Ink.faint, fontSize = grid.t(24), fontFamily = FontFamily.Monospace) }
 }
 
 /** "Today 5 of 16", and a chevron below it with room between. A tap goes down to Today. */
@@ -352,6 +353,18 @@ fun timeLeft(seconds: Long): String {
 /** A time of day, "14:05". */
 fun clock(millis: Long): String =
     DateTimeFormatter.ofPattern("HH:mm").format(Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()))
+
+/** When the phone was last in reach: "14:05" today, "Thu 14:05" this past week, "Nov 28 14:05" before that. */
+fun asOf(millis: Long, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
+    val at = Instant.ofEpochMilli(millis).atZone(zone)
+    val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+    val pattern = when {
+        at.toLocalDate() == today -> "HH:mm"
+        at.toLocalDate() > today.minusDays(7) -> "EEE HH:mm"
+        else -> "MMM d HH:mm"
+    }
+    return DateTimeFormatter.ofPattern(pattern, Locale.US).format(at)
+}
 
 /** Before the phone has sent anything. */
 @Composable

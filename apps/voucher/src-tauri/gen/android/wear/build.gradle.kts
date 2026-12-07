@@ -77,4 +77,5 @@ dependencies {
     implementation("androidx.wear.compose:compose-material3:1.7.2")
     implementation("androidx.wear.compose:compose-foundation:1.7.2")
     implementation("androidx.wear.compose:compose-navigation:1.7.2")
+    testImplementation("junit:junit:4.13.2")
 }
