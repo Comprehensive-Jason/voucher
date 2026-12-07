@@ -43,6 +43,8 @@
   }
 
   const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+  /** Reachable by Tab: a control with `tabindex="-1"` (a hidden scroll cue) isn't. */
+  const tabbable = (el: HTMLElement) => el.tabIndex >= 0 && !el.closest("[aria-hidden=true]");
   /** Takes focus as the sheet opens and hands it back once it's gone,
    *  unless focus has since moved somewhere else (another sheet). */
   function holdFocus(sheet: HTMLElement) {
@@ -62,7 +64,7 @@
     const nearest = () => {
       for (const el of trail) {
         if (!el.isConnected || el.closest(".sheet")) continue;
-        const hit = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].find(reachable);
+        const hit = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].find((c) => tabbable(c) && reachable(c));
         if (hit) return hit;
       }
       return null;
@@ -97,7 +99,7 @@
       if (above && !(to && above.contains(to))) to = above;
       to?.focus({ preventScroll: true });
       // The opener may still be sliding out as the sheet goes: look again once it has.
-      if (to && !above) setTimeout(() => { if (!onTop(sheet) && !reachable(to) && document.activeElement === document.body) nearest()?.focus({ preventScroll: true }); }, ms("move") + 100);
+      if (to && !above) setTimeout(() => { if (handed && !onTop(sheet) && !reachable(to) && document.activeElement === document.body) nearest()?.focus({ preventScroll: true }); }, ms("move") + 100);
     };
     // Opened again while it was still sliding away: it takes focus again.
     const reopen = () => { handed = false; if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); };
@@ -133,7 +135,7 @@
     if (e.defaultPrevented) return;
     if (e.key === "Escape") { e.preventDefault(); onclose(); return; }
     if (e.key !== "Tab") return;
-    const all = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length);
+    const all = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => tabbable(el) && el.getClientRects().length);
     if (!all.length) { e.preventDefault(); return; }
     // Wrap when nothing comes next (or before), rather than only from the
     // first or last control: focus can sit on something in the sheet that
