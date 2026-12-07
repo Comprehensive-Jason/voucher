@@ -1,6 +1,7 @@
 <script lang="ts" module>
   /** What each open sheet hands focus back to, for a sheet opened from inside another. */
-  const openers = new WeakMap<HTMLElement, HTMLElement | null>();
+  type Focusable = HTMLElement | SVGElement;
+  const openers = new WeakMap<HTMLElement, Focusable | null>();
 </script>
 
 <script lang="ts">
@@ -45,7 +46,9 @@
   /** Takes focus as the sheet opens and hands it back once it's gone,
    *  unless focus has since moved somewhere else (another sheet). */
   function holdFocus(sheet: HTMLElement) {
-    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // An SVG control (a chart's Day) is an opener too.
+    const active = document.activeElement;
+    const back: Focusable | null = active instanceof HTMLElement || active instanceof SVGElement ? active : null;
     // Opened from a button in another sheet (an insight's "Try…"), which
     // closes and takes that button with it: fall back to what opened that sheet.
     const host = back?.closest<HTMLElement>(".sheet");
@@ -73,8 +76,7 @@
       // Only keys sent to <body> itself: a key sent to a control that then
       // removed itself (MarkerChips' field on Escape) was that control's.
       if (e.defaultPrevented || e.target !== document.body) return;
-      const open = document.querySelectorAll<HTMLElement>(".sheet[role=dialog]:not([inert])");
-      if (open[open.length - 1] !== sheet) return;
+      if (topmost() !== sheet) return;
       sheet.focus({ preventScroll: true });
       keys(e, sheet);
     };
@@ -109,10 +111,24 @@
     };
   }
   /** Somewhere focus can actually go: on the page, shown, and not under an inert sheet. */
-  const reachable = (el: HTMLElement | null): el is HTMLElement => !!el && el.isConnected && !el.closest("[inert]") && el.getClientRects().length > 0;
+  const reachable = (el: Focusable | null): el is Focusable => !!el && el.isConnected && !el.closest("[inert]") && el.getClientRects().length > 0;
   /** The open sheet on top, other than this one. */
   const onTop = (sheet: HTMLElement) => [...document.querySelectorAll<HTMLElement>(".sheet[role=dialog]:not([inert])")].filter((s) => s !== sheet).pop() ?? null;
-  const onkeydown = (e: KeyboardEvent) => keys(e, e.currentTarget as HTMLElement);
+  /** The open sheet on top of all the others. */
+  const topmost = () => [...document.querySelectorAll<HTMLElement>(".sheet[role=dialog]:not([inert])")].pop() ?? null;
+  const onkeydown = (e: KeyboardEvent) => {
+    const sheet = e.currentTarget as HTMLElement;
+    // A taller sheet under another shows above its edge and can take a
+    // click: its Escape and Tab belong to the sheet on top.
+    const top = topmost();
+    if (top && top !== sheet && !e.defaultPrevented && (e.key === "Escape" || e.key === "Tab")) {
+      e.preventDefault();
+      top.focus({ preventScroll: true });
+      if (e.key === "Escape") top.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      return;
+    }
+    keys(e, sheet);
+  };
   function keys(e: KeyboardEvent, sheet: HTMLElement) {
     if (e.defaultPrevented) return;
     if (e.key === "Escape") { e.preventDefault(); onclose(); return; }
