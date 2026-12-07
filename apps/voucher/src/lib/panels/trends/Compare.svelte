@@ -52,7 +52,6 @@
 
 {#snippet summary()}
   Left out {settled} to settle in.
-  {#if luckNow}<span class="luck" class:unusual={luckNow.share <= 10}>{#if luckNow.share <= 10}<b>Likely real</b>: a swing this big shows up in only {luckNow.share}% of other stretches.{:else}<b>Could be chance</b>: swings this big show up in {luckNow.share}% of other stretches.{/if}</span>{/if}
 {/snippet}
 
 <TrendCard title="Before and after" nav={choices.length ? { label: marker ? label(marker) : "", back: pos >= 0 && pos < choices.length - 1, forward: pos > 0, onback: () => (pickedAt = choices[pos + 1].at), onforward: () => (pickedAt = choices[pos - 1].at) } : undefined} foot={compared ? summary : undefined}>
@@ -73,6 +72,8 @@
         <span class="arrow" class:good={good === true} class:bad={good === false} class:neutral={!same && good === null}>{same ? "=" : up ? "▲" : "▼"}</span>
       {/each}
     </div>
+    <!-- The card's conclusion: under the table, not in the summary line, so a short slot keeps it. -->
+    {#if luckNow}<p class="foot verdict" class:unusual={luckNow.share <= 10}>{#if luckNow.share <= 10}<b>Likely real</b>: a swing this big shows up in only {luckNow.share}% of other stretches.{:else}<b>Could be chance</b>: swings this big show up in {luckNow.share}% of other stretches.{/if}</p>{/if}
   {/if}
 </TrendCard>
 
@@ -80,9 +81,10 @@
   .table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; gap: 6px 14px; align-items: center; font-size: 13.5px; }
   /* In a tablet slot (a third to two thirds high) the table takes the spare
      height and scrolls, rather than being cut off at the card's edge. Its
-     heading and four rows always show: in a short slot the summary under it gives way
-     first (TrendCard). */
-  .table.fit { flex: 1 1 0; min-height: 118px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
+     heading and two rows always show, leaving the verdict under it room
+     at a third's height; in a shorter slot the summary gives way first
+     (TrendCard). */
+  .table.fit { flex: 1 1 0; min-height: 66px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
   .table.fit::-webkit-scrollbar { display: none; }
   .h { text-align: right; color: var(--muted); }
   .name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -93,8 +95,7 @@
   .arrow.bad { color: var(--worse-text); }
   /* A change that's neither good nor bad (events): its arrow in ink. */
   .arrow.neutral { color: var(--ink); }
-  /* The luck sentence gets a line of its own under the first. */
-  .luck { display: block; margin-top: 4px; }
+  .verdict { flex: none; }
   /* Beats the foot's own bold colour. */
-  :global(.foot) .luck.unusual b { color: var(--voucher); }
+  .verdict.unusual b { color: var(--voucher); }
 </style>
