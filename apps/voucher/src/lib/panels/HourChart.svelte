@@ -290,9 +290,11 @@
   // Whatever Day and span another card picks, this one shows (selection.svelte.ts);
   // what's picked or scrolled to here, the others show.
   const me = $derived(measure);
+  // Opened again (back on Trends, say), it shows them too, even when the last change was its own.
+  let opened = false;
   $effect(() => {
     selection.seq;
-    untrack(() => { if (selection.from !== me) follow(); });
+    untrack(() => { if (!opened || selection.from !== me) follow(); opened = true; });
   });
   async function follow() {
     const want = selection.day ?? today.day;
