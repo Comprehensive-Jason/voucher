@@ -10,6 +10,7 @@
   import { ledger, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
   import Sheet from "$core/components/Sheet.svelte";
   import { describe, hhmm, until } from "../rules";
+  import { clock } from "$core/time";
   import { POLL_MS } from "../live.svelte";
   import type { Status } from "$core/types";
   import { reveal } from "$core/motion";
@@ -54,11 +55,20 @@
     for (let j = 0; j < reviewList.length; j++) if (!cancelled[j]) await cancelListed(j);
   }
 
+  /** The soonest a waiting change applies: a Daily goal waits for Curfew's
+   *  end rather than the morning boundary. */
+  const soonest = (list: Status["pending"]) => list.reduce((a, [, at]) => (Date.parse(at) < Date.parse(a) ? at : a), list[0][1]);
+
   onMount(() => {
     // Fresh answers once a page sliding in has landed ($core/sheet.svelte.ts).
     const cancel = sheet.afterSlide(load);
-    // At the morning boundary the changes apply, and the card goes.
-    const poll = setInterval(load, POLL_MS);
+    // At the morning boundary the changes apply, and the card goes. Rules'
+    // panels hear of it too, so they show the new values.
+    const poll = setInterval(async () => {
+      const before = status?.settings;
+      await load();
+      if (before && status && !sameAnswer(before, status.settings)) window.dispatchEvent(new Event(RULES_CHANGED));
+    }, POLL_MS);
     window.addEventListener(RULES_CHANGED, load);
     return () => { cancel(); clearInterval(poll); window.removeEventListener(RULES_CHANGED, load); };
   });
@@ -70,7 +80,7 @@
   {#if status.pending.length}
     <div class="notice" transition:reveal={{ axis }}>
       <div class="ntext">
-        <span class="cap">Waiting for {hhmm(s.morning_boundary)}, {until(status.pending[0][1])}</span>
+        <span class="cap">Waiting for {clock(soonest(status.pending), s.time_zone)}, {until(soonest(status.pending))}</span>
         <span>{status.pending.length === 1 ? describe(status.pending[0], s) : `${status.pending.length} Loosenings`}</span>
       </div>
       {#if status.pending.length === 1}
@@ -84,7 +94,7 @@
     {@const left = cancelled.filter((c) => !c).length}
     <Sheet onclose={() => (reviewing = false)} label="waiting-title">
       <div class="shead">
-        <div class="stitle"><h2 id="waiting-title">Loosenings</h2><span class="cap">Waiting for {hhmm(s.morning_boundary)}{reviewList.length ? `, ${until(reviewList[0][1])}` : ""}</span></div>
+        <div class="stitle"><h2 id="waiting-title">Loosenings</h2><span class="cap">Waiting for {reviewList.length ? `${clock(soonest(reviewList), s.time_zone)}, ${until(soonest(reviewList))}` : hhmm(s.morning_boundary)}</span></div>
         <div class="sactions">
           {#if left > 1}<button class="btn small" onclick={cancelAll}>Cancel all {left}</button>{/if}
           <button class="btn small primary" onclick={() => (reviewing = false)}>Done</button>
