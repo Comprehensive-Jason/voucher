@@ -32,6 +32,8 @@
 
   /** The Ledger keeps half a year of entries; older Days have totals only. */
   const OLDEST = 183;
+  /** How far back the arrows go: not past the first Day with any history. */
+  let oldest = $state(OLDEST);
 
   let today = $state<string | null>(kept.today);
   let timeZone = $state(kept.timeZone);
@@ -93,13 +95,14 @@
     const n = ++asked;
     try {
       // Asked every time, so the Log moves on when a new Day starts.
-      const status = await ledger<{ today: DaySummary; settings: { time_zone: string } }>("GET", "/status");
+      const status = await ledger<{ today: DaySummary; settings: { time_zone: string }; first_day?: string }>("GET", "/status");
       const d = shiftDay(status.today.day, -back);
       const answer = await ledger<DaySummary>("GET", `/day?date=${d}`);
       if (n < drawn) return;
       drawn = n;
       today = status.today.day;
       timeZone = status.settings.time_zone;
+      if (status.first_day) oldest = Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${status.first_day}T12:00:00Z`)) / 86_400_000)));
       shown = answer;
       if (d === today) Object.assign(kept, { today, timeZone, shown });
       error = null;
@@ -109,7 +112,7 @@
   }
 
   function step(by: number) {
-    back = Math.min(OLDEST, Math.max(0, back + by));
+    back = Math.min(oldest, Math.max(0, back + by));
     load();
     share();
   }
@@ -123,7 +126,7 @@
     untrack(() => {
       if (selection.from === "log" || !today) return;
       const want = selection.day ?? today;
-      const next = Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${want}T12:00:00Z`)) / 86_400_000)));
+      const next = Math.min(oldest, Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${want}T12:00:00Z`)) / 86_400_000)));
       if (next !== back) { back = next; load(); }
     });
   });
@@ -154,7 +157,7 @@
 <div class="log" class:compact>
   <!-- The date switcher is the card's title; the name "Log" is on its tab. -->
   <CardHead title="Log"
-    nav={{ label: day && today ? dayLabel(day, today) : "", back: back < OLDEST, forward: back > 0, onback: () => step(1), onforward: () => step(-1) }}
+    nav={{ label: day && today ? dayLabel(day, today) : "", back: back < oldest, forward: back > 0, onback: () => step(1), onforward: () => step(-1) }}
     today={{ show: back > 0, onclick: () => { back = 0; load(); share(); } }} />
 
   {#if error && !shownByNotice(error)}
