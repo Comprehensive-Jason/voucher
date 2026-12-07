@@ -6,6 +6,7 @@
   // its changes follow the usual waits.
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { ledger } from "$core/api";
   import { connect, connection, device, fixProtection, onWindows, openAppInfo, protection, protectionParts, requestHealth } from "$lib/device";
   import Switch from "$core/components/Switch.svelte";
@@ -18,7 +19,8 @@
   const STEPS = 5;
   /** Each step's name, under its bar on a wide screen. */
   const NAMES = ["Welcome", "Ledger", "Protection", "Sources", "Blocklists"];
-  let step = $state(1);
+  // "Finish setup" (lib/components/SetupNotice.svelte) opens at Protection, with ?step=3.
+  let step = $state(Number(page.url.searchParams.get("step")) || 1);
   let status = $state<Status | null>(null);
   let guard = $state<Protection | null>(null);
   let health = $state(false);
