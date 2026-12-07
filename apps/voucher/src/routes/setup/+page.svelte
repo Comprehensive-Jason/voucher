@@ -33,8 +33,9 @@
   let connectedWith = $state<{ url: string; code: string } | null>(null);
   /** The fields as connect() sends them: an address without its last slash. */
   const typed = $derived({ url: url.trim().replace(/\/+$/, ""), code: code.trim() });
+  let busy = $state(false);
   /** The fields still say what this device is connected with: Continue, not Connect. */
-  const connected = $derived(!!status && !!connectedWith && typed.url === connectedWith.url && typed.code === connectedWith.code);
+  const connected = $derived(!busy && !!status && !!connectedWith && typed.url === connectedWith.url && typed.code === connectedWith.code);
   let error = $state<string | null>(null);
   /** Why a switch on Sources or Blocklists didn't change, shown under it. */
   let changeError = $state<string | null>(null);
@@ -44,19 +45,24 @@
   const intoView = (node: HTMLElement) => node.scrollIntoView({ block: "nearest" });
   /** Why connecting the guard failed, shown on the Protection step only. */
   let guardError = $state<string | null>(null);
-  let busy = $state(false);
   let tokenFor = $state<string | null>(null);
   // Step 5's limits, edited here and sent with "Start Voucher".
   let limits = $state({ unlock: 10, bank: 24, goal: 16, start: 22 * 60, end: 6 * 60 });
 
   const settingUp = $derived(!!status && !status.setup_complete);
+  /** Joining a Ledger already set up: whether a loosening waits, which it doesn't in the first two Days. */
+  const setUpNote = $derived(status?.grace_until
+    ? "This Ledger was set up recently: for now every change still applies at once."
+    : "This Ledger is already set up: anything that loosens a rule waits for 06:00.");
 
   /** Reads the Ledger's answer; false when it couldn't. */
-  async function load() {
+  /** Reads the Ledger's answer, and with [fresh] its limits into step 5's
+   *  fields; a switch's refresh keeps what's been typed there. */
+  async function load(fresh = true) {
     try {
       status = await ledger<Status>("GET", "/status");
       const s = status.settings;
-      limits = { unlock: s.unlock_minutes, bank: s.bank_limit, goal: s.daily_goal, start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
+      if (fresh) limits = { unlock: s.unlock_minutes, bank: s.bank_limit, goal: s.daily_goal, start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
       error = null;
       return true;
     } catch (e) { error = String(e); return false; }
@@ -71,7 +77,7 @@
     }
     let queued = false;
     for (const c of changes) if ((await ledger<"Now" | { At: string }>("POST", "/change", c)) !== "Now") queued = true;
-    await load();
+    await load(false);
     return queued;
   }
 
@@ -79,8 +85,12 @@
   async function toggle(change: Record<string, unknown>) {
     changeError = null;
     changeWaits = false;
+    switching++;
     try { changeWaits = await apply([change]); } catch (e) { changeError = String(e); }
+    switching--;
   }
+  /** Switches still waiting for the Ledger: the step holds until they answer, so a refusal shows beside them. */
+  let switching = $state(0);
 
   async function doConnect() {
     busy = true;
@@ -247,7 +257,7 @@
     </div>
     {#if guardError && !guard?.blocking}<p class="error">{guardError}</p>{/if}
     <!-- Opened from "Finish setup" while the Ledger can't answer: Continue waits for it. -->
-    {#if !status && error}<p class="error">{error} <button class="link" onclick={load}>Try again</button></p>{/if}
+    {#if !status && error}<p class="error">{error} <button class="link" onclick={() => load()}>Try again</button></p>{/if}
     {#if !onWindows && guard && !guard.blocking}
       <p class="note">Is Voucher's switch greyed out under Accessibility? Android does that for apps installed from a file. Open <button class="link" onclick={openAppInfo}>Voucher's App info</button>, tap the ⋮ menu, then Allow restricted settings, and try again.</p>
     {/if}
@@ -288,8 +298,8 @@
     {/each}
     {#if changeError}<p class="error" use:intoView>{changeError}</p>{:else if changeWaits}<p class="hint" use:intoView>That change waits for 06:00. Until then the switch shows the rule in force.</p>{/if}
     <div class="foot">
-      {#if !settingUp}<div class="hint">This Ledger is already set up: anything that loosens a rule waits for 06:00.</div>{/if}
-      <div class="actions"><button class="back" onclick={() => (step = 3)}>Back</button><button class="pri" onclick={() => (step = 5)}>Continue</button></div>
+      {#if !settingUp}<div class="hint">{setUpNote}</div>{/if}
+      <div class="actions"><button class="back" disabled={switching > 0} onclick={() => (step = 3)}>Back</button><button class="pri" disabled={switching > 0} onclick={() => (step = 5)}>Continue</button></div>
     </div>
 
   {:else if step === 5 && status}
@@ -325,8 +335,8 @@
     {#if changeError}<p class="error" use:intoView>{changeError}</p>{:else if changeWaits}<p class="hint" use:intoView>That change waits for 06:00. Until then the switch shows the rule in force.</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="foot">
-      <div class="hint">{settingUp ? "Set these freely now. For two days after setup every change still applies at once; then anything that loosens a rule waits for 06:00." : "This Ledger is already set up: anything that loosens a rule waits for 06:00."}</div>
-      <div class="actions"><button class="back" onclick={() => (step = 4)}>Back</button><button class="pri" disabled={busy} onclick={start}>Start Voucher</button></div>
+      <div class="hint">{settingUp ? "Set these freely now. For two days after setup every change still applies at once; then anything that loosens a rule waits for 06:00." : setUpNote}</div>
+      <div class="actions"><button class="back" disabled={switching > 0} onclick={() => (step = 4)}>Back</button><button class="pri" disabled={busy || switching > 0} onclick={start}>Start Voucher</button></div>
     </div>
   {/if}
 </main>
