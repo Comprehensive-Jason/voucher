@@ -88,6 +88,19 @@ class GlanceTest {
     }
 
     @Test
+    fun uncoloredSourcesTakeTheAppsDefaults() {
+        val g = Glance.of(status(source("readwise", 30, 6)), null, curfew = false, released = false)
+        // An id from before groups keeps its shipped color (Light olive), not grey.
+        assertEquals(0xFFC1D58A.toInt(), g.rings[0].color)
+        assertEquals(0xFF8BA60C.toInt(), VoucherColors.defaultOf("moonreader"))
+        // A group the person made takes a spare by its id's hash, as sources.ts
+        // does: "learning" sums to 848, 848 % 7 = 1, Light olive; "chinese" to
+        // 735, 735 % 7 = 0, Light cyan.
+        assertEquals(0xFFC1D58A.toInt(), VoucherColors.defaultOf("learning"))
+        assertEquals(0xFF7DD9FB.toInt(), VoucherColors.defaultOf("chinese"))
+    }
+
+    @Test
     fun aBankWithoutALimitUsesTheAppsFallback() {
         assertEquals(24, Glance.of(status(limit = null), null, curfew = false, released = false).limit)
         assertEquals(12, Glance.of(status(limit = 12), null, curfew = false, released = false).limit)

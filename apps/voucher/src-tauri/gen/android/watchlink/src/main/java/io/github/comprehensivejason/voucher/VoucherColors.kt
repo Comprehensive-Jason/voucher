@@ -36,15 +36,36 @@ object VoucherColors {
     const val NIGHT_RAISED = 0xFF1F2440.toInt()  // --night-raised
     const val NIGHT_BRIGHT = 0xFFE8EBFF.toInt()  // --night-bright
 
-    /** Default colors for the sources Voucher ships with (sources.ts SOURCES). */
+    /** Default colors for the sources Voucher ships with, and for the ones from
+     *  before groups that a Ledger may still hold (sources.ts SOURCES). */
     val SOURCE_DEFAULTS: Map<String, Int> = mapOf(
-        "tasks" to 0xFF289FFB.toInt(),    // Blue
-        "obsidian" to 0xFFB57AE2.toInt(), // Violet
-        "workout" to 0xFFE2781F.toInt(),  // Orange
-        "reading" to 0xFFC1D58A.toInt(),  // Light olive
-        "anki" to 0xFFF4B3EC.toInt(),     // Light purple
-        "steps" to 0xFF05AFA5.toInt(),    // Teal
+        "tasks" to 0xFF289FFB.toInt(),      // Blue
+        "obsidian" to 0xFFB57AE2.toInt(),   // Violet
+        "workout" to 0xFFE2781F.toInt(),    // Orange
+        "reading" to 0xFFC1D58A.toInt(),    // Light olive
+        "readwise" to 0xFFC1D58A.toInt(),   // Light olive
+        "moonreader" to 0xFF8BA60C.toInt(), // Olive
+        "anki" to 0xFFF4B3EC.toInt(),       // Light purple
+        "steps" to 0xFF05AFA5.toInt(),      // Teal
     )
+
+    /** Colors for groups the person makes, taken by the id's hash (sources.ts SPARE). */
+    val SPARE: List<Int> = listOf(
+        0xFF7DD9FB.toInt(), // Light cyan
+        0xFFC1D58A.toInt(), // Light olive
+        0xFFF4B3EC.toInt(), // Light purple
+        0xFFF698FE.toInt(), // Light orchid
+        0xFFACD6FF.toInt(), // Light blue
+        0xFF76E0D6.toInt(), // Light teal
+        0xFFE3CBB1.toInt(), // Pale orange
+    )
+
+    /** The color a source is drawn in before any choice on Rules, as the
+     *  app's defaultColorOf picks it: the shipped default, or a spare by the
+     *  sum of the id's characters. JavaScript's [...id] with charCodeAt(0)
+     *  counts only the first half of a surrogate pair, so this skips the second. */
+    fun defaultOf(id: String): Int =
+        SOURCE_DEFAULTS[id] ?: SPARE[id.sumOf { if (it.isLowSurrogate()) 0 else it.code } % SPARE.size]
 
     /** Old colors a Ledger may still hold, and the swatch each became (palette.ts LEGACY). */
     private val LEGACY: Map<String, String> = mapOf(
@@ -56,10 +77,10 @@ object VoucherColors {
     )
 
     /** A source's colour: the one chosen on Rules (a swatch that moved in a
-     *  retheme shows as the one it became), or the shipped default. The
+     *  retheme shows as the one it became), or the app's default for it. The
      *  Ledger sends each source's name, and its colour once one is chosen. */
     fun source(s: org.json.JSONObject): Int =
-        parse(s.optString("color")) ?: SOURCE_DEFAULTS[s.optString("id")] ?: INK_SOFT
+        parse(s.optString("color")) ?: defaultOf(s.optString("id"))
 
     /** A saved "#rrggbb" as an opaque color, through LEGACY; null when it isn't one. */
     fun parse(hex: String): Int? {
