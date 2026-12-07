@@ -677,9 +677,21 @@ fn guard_needs_connecting(app: &AppHandle, guard: &Value) -> bool {
     if guard["connected"] != true {
         return true;
     }
+    // Pointed at another Ledger than this app's, as when Voucher reconnects
+    // to a new one and the administrator prompt was cancelled.
+    let mine = crate::connection::load(app);
+    if mine.as_ref().is_some_and(|c| on_another_ledger(guard, &c.key)) {
+        return true;
+    }
     let seen = guard["ledger_seen"].as_i64();
     out_of_touch(seen, jiff::Timestamp::now().as_second())
         && crate::connection::load(app).and_then(|c| ledger_request(&c, "GET", "/status", None)).is_some()
+}
+
+/// Whether the guard says it's pointed at a Ledger other than the one whose
+/// public key is `mine`. A guard too old to say is taken at its word.
+fn on_another_ledger(guard: &Value, mine: &str) -> bool {
+    guard["ledger_key"].as_str().is_some_and(|theirs| theirs.trim() != mine.trim())
 }
 
 /// Whether a guard last hearing from the Ledger at `seen` (Unix seconds,
@@ -854,7 +866,7 @@ fn running_programs() -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::{out_of_touch, site_in_title};
+    use super::{on_another_ledger, out_of_touch, site_in_title};
 
     #[test]
     fn a_blocked_page_is_found_by_its_host_in_the_title() {
@@ -884,6 +896,16 @@ mod tests {
         assert_eq!(found("youtube.com at DuckDuckGo - Brave"), None);
         assert_eq!(found("notyoutube.com - Google Chrome"), None);
         assert_eq!(found("How to download from youtube.com - Google Chrome"), None);
+    }
+
+    #[test]
+    fn a_guard_pointed_at_another_ledger_needs_connecting() {
+        let guard = |key: Option<&str>| serde_json::json!({ "connected": true, "ledger_key": key });
+        assert!(!on_another_ledger(&guard(Some("KEY-A")), "KEY-A"));
+        assert!(!on_another_ledger(&guard(Some("KEY-A")), " KEY-A\n"));
+        assert!(on_another_ledger(&guard(Some("KEY-B")), "KEY-A"));
+        // A guard too old to say which Ledger it has.
+        assert!(!on_another_ledger(&guard(None), "KEY-A"));
     }
 
     #[test]
