@@ -35,7 +35,8 @@ object Moments {
                         post(ctx, "Streak ended at $ended ${if (ended == 1) "day" else "days"}",
                             "Yesterday: ${yesterday.optInt("earned")} of ${yesterday.optInt("goal")}. Today starts a new one.", tear = false)
                     }
-                }
+                    // The Ledger didn't answer: look again next time, not never.
+                }.onFailure { Store.again(ctx, "lost-check-${d.day}") }
             }.start()
         }
     }

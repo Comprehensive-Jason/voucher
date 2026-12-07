@@ -49,7 +49,8 @@ object Questions {
             runCatching {
                 val answered = LedgerClient.getArray(c, "/history?days=1").optJSONObject(0)?.let { !it.isNull("verdict") } ?: false
                 if (!answered) postVerdict(ctx, d.day)
-            }
+                // The Ledger didn't answer: ask again next time, not never.
+            }.onFailure { Store.again(ctx, "verdict-${d.day}") }
         }.start()
     }
 
