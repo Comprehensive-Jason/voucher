@@ -55,16 +55,20 @@
    *  knob goes first on its own and the waiting knob is asked for again. */
   async function curfew(start: number, end: number, moved: "start" | "end") {
     const p = curfewPending, s = status!.settings;
+    const now = { start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
     // Minutes since 18:00 on the slider's track, so a knob past midnight still sorts after one before it.
     const along = (m: number) => (m - 18 * 60 + 1440) % 1440;
     const merged = moved === "start" ? { start, end: p?.end ?? end } : { start: p?.start ?? start, end };
-    if (!p || along(merged.start) >= along(merged.end) || (merged.start === start && merged.end === end)) {
-      await change({ Curfew: { start: timeOf(start), end: timeOf(end) } });
+    const alone = moved === "start" ? { start, end: now.end } : { start: now.start, end };
+    const widened = moved === "start" ? along(start) < along(now.start) : along(end) > along(now.end);
+    const send = (c: { start: number; end: number }) => change({ Curfew: { start: timeOf(c.start), end: timeOf(c.end) } });
+    if (along(merged.start) >= along(merged.end)) return send({ start, end });
+    if (p && widened) {
+      await send(alone);
+      if (merged.start !== alone.start || merged.end !== alone.end) await send(merged);
       return;
     }
-    const widened = moved === "start" ? along(start) < along(minutesOf(s.curfew_start)) : along(end) > along(minutesOf(s.curfew_end));
-    if (widened) await change({ Curfew: { start: timeOf(start), end: timeOf(end) } });
-    await change({ Curfew: { start: timeOf(merged.start), end: timeOf(merged.end) } });
+    await send(merged);
   }
 
   onMount(() => {
