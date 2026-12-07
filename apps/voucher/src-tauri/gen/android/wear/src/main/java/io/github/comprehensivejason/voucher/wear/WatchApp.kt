@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.wear.compose.material3.AppScaffold
@@ -44,26 +45,31 @@ fun WatchApp() {
     /** Whether the phone answered the last tear that didn't go through. */
     var answered by remember { mutableStateOf(true) }
     /** A tear the phone didn't answer, and when it was first asked. It may
-     *  still land (waiting its turn on the phone), so the next tear for a
-     *  while asks about it again by its id, and the phone answers for that
-     *  one instead of tearing another. */
-    var pending by remember { mutableStateOf<Pair<String, Long>?>(null) }
+     *  still land (waiting its turn on the phone), so Try again, and the
+     *  next drag for a while, ask about it again by its id, and the phone
+     *  answers for that one instead of tearing another. Kept if the activity
+     *  is recreated (the elapsed-time clock runs on across that). */
+    var pending by rememberSaveable { mutableStateOf<Pair<String, Long>?>(null) }
 
     fun go(route: String) {
         if (nav.currentDestination?.route == HOME) nav.navigate(route)
     }
-    fun tear() {
+    /** `retry`: Try again on the failed screen, which always asks about the
+     *  tear it failed on; a drag from the slip does only within PENDING_MS. */
+    fun tear(retry: Boolean = false) {
         if (tearing) return
         tearing = true
         val now = SystemClock.elapsedRealtime()
-        val unanswered = pending?.takeIf { now - it.second < PENDING_MS }
+        val unanswered = pending?.takeIf { retry || now - it.second < PENDING_MS }
         val id = unanswered?.first ?: UUID.randomUUID().toString()
         scope.launch {
             val answer = Phone.ask(ctx, Glance.TEAR, id.toByteArray())
             tearing = false
-            // Never sent (no phone in reach), it didn't land, so the next is a new one.
-            answered = answer != null
-            pending = if (answer == null) id to (unanswered?.second ?: now) else null
+            // Never sent (no phone in reach), a new tear didn't land; one asked
+            // about again still may have, the first time it was sent.
+            val unknown = answer == null || (answer == Phone.UNSENT && unanswered != null)
+            answered = !unknown
+            pending = if (unknown) id to (unanswered?.second ?: now) else null
             go(if (answer == Glance.TORN) TORN else FAILED)
         }
     }
@@ -97,7 +103,7 @@ fun WatchApp() {
                     ScreenScaffold {
                         Failed(glance, answered) {
                             nav.popBackStack()
-                            tear()
+                            tear(retry = true)
                         }
                     }
                 }

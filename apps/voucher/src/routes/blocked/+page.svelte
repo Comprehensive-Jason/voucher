@@ -49,9 +49,10 @@
   // Reads and tears are numbered as they're asked: an answer asked before
   // the latest tear (or read) is dropped, so it can't put back a spent Voucher.
   let asked = 0;
-  function read() {
+  /** `quiet`: after a tear, whose outcome the page says instead of the read's failure. */
+  function read(quiet = false) {
     const n = ++asked;
-    today().then((t) => { if (n === asked) data = t; }).catch((e) => { if (n === asked) error = String(e); });
+    today().then((t) => { if (n === asked) data = t; }).catch((e) => { if (n === asked && !quiet) error = String(e); });
   }
   // One tear at a time: a second starts from the Bank the first left.
   let tearing: Promise<unknown> = Promise.resolve();
@@ -72,7 +73,7 @@
     if (after) data = after;
     else {
       if (data) data = { ...data, bank: Math.max(0, Math.min(data.bank, (before ?? data.bank) - count)) };
-      read();
+      read(true);
     }
     try { if (pkg) await device("openApp", { pkg }); }
     catch (e) { error = after ? String(e) : "Torn, but the Ledger hasn't confirmed it yet. Open the app again in a moment."; }
