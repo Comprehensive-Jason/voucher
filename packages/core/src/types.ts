@@ -303,6 +303,8 @@ export interface Protection {
   usageAccess: boolean;
   /** Battery optimization off, so Android doesn't stop Voucher in the background. */
   battery: boolean;
+  /** Android: notifications allowed, for the Bank's notification and its Unlock button, Moments, questions, and Verdicts. Optional. */
+  notifications?: boolean;
   /** Windows: the guard runs but has no Ledger yet, and an administrator can connect it from here. */
   unconnected?: boolean;
 }

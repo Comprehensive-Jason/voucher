@@ -60,7 +60,7 @@
         {:else if p.part === "blocking" && onWindows}
           <span class="warnsm">Reinstall Voucher as an administrator</span>
         {:else}
-          <button class="btn small primary" onclick={() => fixProtection(p.part)}>Turn on</button>
+          <button class="btn small {p.optional ? '' : 'primary'}" onclick={() => fixProtection(p.part).then(load)}>Turn on</button>
         {/if}
       </div>
     {/each}
