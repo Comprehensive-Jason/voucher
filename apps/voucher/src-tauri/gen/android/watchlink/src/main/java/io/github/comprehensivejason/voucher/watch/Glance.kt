@@ -4,6 +4,10 @@ import io.github.comprehensivejason.voucher.VoucherColors
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.NumberFormat
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
 import java.util.Locale
 
 /**
@@ -12,7 +16,8 @@ import java.util.Locale
  * Streak). The phone works it out from the Ledger's last answer and sends it
  * over Wear OS's own phone-to-watch link, so the watch never talks to the
  * Ledger and holds no access code. Only a change is sent, so nothing here may
- * change on its own (no clock).
+ * change on its own (no clock): times are sent as moments, and the watch
+ * compares them with its own clock.
  */
 data class Glance(
     val bank: Int,
@@ -31,7 +36,18 @@ data class Glance(
     val streak: Int,
     /** Every switched-on source, closest to its next Voucher first. */
     val sources: List<Source>,
+    /**
+     * When the running or next Curfew starts and ends, in seconds since 1970,
+     * so the watch keeps time with the phone asleep. Null from a phone older
+     * than these, when [curfew] is all there is.
+     */
+    val curfewStartsAt: Long? = null,
+    val curfewEndsAt: Long? = null,
 ) {
+    /** Whether it's Curfew at [now] (seconds since 1970), by the watch's own clock when it can. */
+    fun curfewAt(now: Long): Boolean =
+        if (curfewStartsAt != null && curfewEndsAt != null) now in curfewStartsAt until curfewEndsAt else curfew
+
     /** One source and how far along it is to its next Voucher. */
     data class Source(
         val name: String,
@@ -74,6 +90,7 @@ data class Glance(
             JSONObject().put("name", it.name).put("color", it.color).put("kind", it.kind)
                 .put("progress", it.progress).put("every", it.every).put("earned", it.earned)
         }))
+        .apply { if (curfewStartsAt != null && curfewEndsAt != null) put("curfewStartsAt", curfewStartsAt).put("curfewEndsAt", curfewEndsAt) }
 
     companion object {
         /** Where the phone puts the Glance in the Wear OS data layer. */
@@ -93,9 +110,34 @@ data class Glance(
         /** The Bank's size when the Ledger doesn't say (the app's own fallback). */
         private const val DEFAULT_LIMIT = 24
 
-        /** From the Ledger's `/status` answer. */
-        fun of(status: JSONObject, unlockEndsAt: Long?, curfew: Boolean, released: Boolean): Glance {
+        /**
+         * The running Curfew at [now] (seconds since 1970), or the next one,
+         * from Rules' start and end in the Ledger's time zone, as the phone
+         * works Curfew out; null when start and end are the same (no Curfew).
+         */
+        fun curfewAround(settings: JSONObject, now: Long): Pair<Long, Long>? {
+            fun time(key: String, fallback: String) =
+                runCatching { LocalTime.parse(settings.optString(key).take(5)) }.getOrElse { LocalTime.parse(fallback) }
+            val start = time("curfew_start", "22:00")
+            val end = time("curfew_end", "06:00")
+            if (start == end) return null
+            val zone = runCatching { ZoneId.of(settings.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
+            val local = Instant.ofEpochSecond(now).atZone(zone)
+            // The last start at or before now, and the end after it.
+            var date = local.toLocalDate().let { if (it.atTime(start).atZone(zone) > local) it.minusDays(1) else it }
+            fun window(d: LocalDate): Pair<Long, Long> {
+                val from = d.atTime(start).atZone(zone)
+                val to = (if (end > start) d else d.plusDays(1)).atTime(end).atZone(zone)
+                return from.toEpochSecond() to to.toEpochSecond()
+            }
+            if (window(date).second <= now) date = date.plusDays(1)
+            return window(date)
+        }
+
+        /** From the Ledger's `/status` answer; with [now], the Glance carries Curfew's clock too. */
+        fun of(status: JSONObject, unlockEndsAt: Long?, curfew: Boolean, released: Boolean, now: Long? = null): Glance {
             val settings = status.optJSONObject("settings") ?: JSONObject()
+            val window = now?.let { curfewAround(settings, it) }
             val today = status.optJSONObject("today") ?: JSONObject()
             val list = today.optJSONArray("sources") ?: JSONArray()
             val sources = (0 until list.length()).map { list.getJSONObject(it) }
@@ -125,6 +167,8 @@ data class Glance(
                 goalTarget = today.optInt("goal"),
                 streak = today.optInt("streak"),
                 sources = sources,
+                curfewStartsAt = window?.first,
+                curfewEndsAt = window?.second,
             )
         }
 
@@ -145,6 +189,8 @@ data class Glance(
                     Source(it.optString("name"), it.optInt("color"), it.optString("kind"),
                         it.optDouble("progress"), it.optInt("every"), it.optInt("earned"))
                 },
+                curfewStartsAt = if (j.has("curfewStartsAt")) j.optLong("curfewStartsAt") else null,
+                curfewEndsAt = if (j.has("curfewEndsAt")) j.optLong("curfewEndsAt") else null,
             )
         }
     }

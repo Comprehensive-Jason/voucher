@@ -71,13 +71,25 @@ object Verdicts {
         ctx.getSystemService(NotificationManager::class.java).notify(BASE_ID + id, b.build())
     }
 
-    /** Keep it or Go back, tapped: tells the Ledger and clears the notification. */
+    /**
+     * Keep it or Go back, tapped: tells the Ledger and clears the
+     * notification. A short note says when the Ledger turned it down, and
+     * when it couldn't be reached the notification stays for another try.
+     */
     fun answer(ctx: Context, intent: Intent) {
         val c = Store.connection(ctx) ?: return
         val id = intent.getIntExtra("id", -1).takeIf { it >= 0 } ?: return
         val keep = intent.action == KEEP
-        runCatching { LedgerClient.post(c, "/experiment/end", JSONObject().put("id", id).put("keep", keep)) }
-        ctx.getSystemService(NotificationManager::class.java).cancel(BASE_ID + id)
+        val code = runCatching { LedgerClient.post(c, "/experiment/end", JSONObject().put("id", id).put("keep", keep)) }.getOrNull()
+        val refused = code != null && code in 400..499
+        if (code == 200 || refused) ctx.getSystemService(NotificationManager::class.java).cancel(BASE_ID + id)
+        // No answer leaves it unknown: the Ledger may have ended it, so a
+        // second try's 409 (no longer waiting) says that, not "turned down".
+        when {
+            code == 409 -> Surfaces.failed(ctx, "No verdict needed", "Your Ledger is no longer waiting for this verdict.")
+            refused -> Surfaces.failed(ctx, "Experiment not ended", "Your Ledger turned it down. It's in Insights.")
+            code != 200 -> Surfaces.failed(ctx, "Couldn't confirm", "Your Ledger didn't answer, so it may not have ended. Try again once it's in reach.")
+        }
     }
 }
 

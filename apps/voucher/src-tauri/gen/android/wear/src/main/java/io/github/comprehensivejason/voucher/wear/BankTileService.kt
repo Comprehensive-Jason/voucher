@@ -19,7 +19,9 @@ import androidx.wear.protolayout.ModifiersBuilders.Clickable
 import androidx.wear.protolayout.ModifiersBuilders.Modifiers
 import androidx.wear.protolayout.ModifiersBuilders.Padding
 import androidx.wear.protolayout.ResourceBuilders
+import androidx.wear.protolayout.TimelineBuilders.TimeInterval
 import androidx.wear.protolayout.TimelineBuilders.Timeline
+import androidx.wear.protolayout.TimelineBuilders.TimelineEntry
 import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
@@ -37,8 +39,32 @@ class BankTileService : TileService() {
         val glance = Glances.last(this)
         if (glance == null) Glances.fetch(this)
         val size = request.deviceConfiguration.screenWidthDp.toFloat()
+        val now = System.currentTimeMillis() / 1000
+        // The Tile holds both rings: the daytime one as its default, and the
+        // Curfew one for the window the Glance names, so the ring changes at
+        // both edges on time even with the phone away.
+        val timeline = Timeline.Builder()
+        for ((at, valid) in entries(glance, now)) timeline.addTimelineEntry(entry(layout(glance, size, at),
+            valid?.let { TimeInterval.Builder().setStartMillis(it.first * 1000).setEndMillis((it.last + 1) * 1000).build() }))
+        val window = glance?.let { curfewWindow(it, now) }
+        val tile = TileBuilders.Tile.Builder()
+            .setResourcesVersion(RESOURCES)
+            .setTileTimeline(timeline.build())
+        // And asked for again at the next edge, for the window after that.
+        window?.let { tile.setFreshnessIntervalMillis(((if (now < it.first) it.first else it.last + 1) - now) * 1000) }
+        return done(tile.build())
+    }
+
+    /** `valid` null: the default, drawn whenever no other entry is valid. */
+    private fun entry(root: LayoutElement, valid: TimeInterval?) = TimelineEntry.Builder()
+        .setLayout(LayoutElementBuilders.Layout.Builder().setRoot(root).build())
+        .apply { valid?.let { setValidity(it) } }
+        .build()
+
+    /** The Tile as it is at `at` (seconds since 1970). */
+    private fun layout(glance: Glance?, size: Float, at: Long): LayoutElement {
         // A tap anywhere on the Tile opens the app.
-        val open = Box.Builder().setWidth(expand()).setHeight(expand())
+        return Box.Builder().setWidth(expand()).setHeight(expand())
             .setModifiers(Modifiers.Builder().setClickable(
                 Clickable.Builder().setId("open").setOnClick(
                     ActionBuilders.LaunchAction.Builder().setAndroidActivity(
@@ -49,25 +75,34 @@ class BankTileService : TileService() {
                     ).build()
                 ).build()
             ).build())
-            .addContent(if (glance == null) waiting(size) else rings(glance, size))
+            .addContent(if (glance == null) waiting(size) else rings(glance, size, at))
             .build()
-        val layout: LayoutElement = open
-        return done(
-            TileBuilders.Tile.Builder()
-                .setResourcesVersion(RESOURCES)
-                .setTileTimeline(Timeline.fromLayoutElement(layout))
-                .build()
-        )
     }
 
     override fun onTileResourcesRequest(request: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
         done(ResourceBuilders.Resources.Builder().setVersion(RESOURCES).build())
 
-    private companion object {
+    internal companion object {
         const val RESOURCES = "1"
 
         /** The preview's drawing is 200 across; this scales it to the watch. */
         const val DRAWN = 200f
+
+        /** The running or next Curfew, in seconds since 1970 (its last
+         *  second included), when the Glance names one that hasn't ended. */
+        fun curfewWindow(g: Glance, now: Long): LongRange? {
+            val start = g.curfewStartsAt ?: return null
+            val end = g.curfewEndsAt ?: return null
+            return if (end > now && end > start) start until end else null
+        }
+
+        /** The Tile's entries: the moment each is drawn as of, and the
+         *  seconds it's valid for (null: the default, drawn whenever no
+         *  other entry is valid). */
+        fun entries(g: Glance?, now: Long): List<Pair<Long, LongRange?>> {
+            val window = g?.let { curfewWindow(it, now) } ?: return listOf(now to null)
+            return listOf(window.last + 1 to null, window.first to window)
+        }
 
         fun <T> done(value: T): ListenableFuture<T> = CallbackToFutureAdapter.getFuture { it.set(value); "tile" }
 
@@ -108,12 +143,12 @@ class BankTileService : TileService() {
             )
             .build()
 
-        fun rings(g: Glance, size: Float): LayoutElement {
+        fun rings(g: Glance, size: Float, at: Long): LayoutElement {
             val scale = size / DRAWN
             val box = Box.Builder().setWidth(expand()).setHeight(expand())
             // The Bank, the outer ring.
             box.addContent(ring(scale, 88f, 12f, VoucherColors.VOUCHER_WASH,
-                if (g.curfew) VoucherColors.NIGHT else VoucherColors.VOUCHER, g.bank.toDouble() / g.limit))
+                if (g.curfewAt(at)) VoucherColors.NIGHT else VoucherColors.VOUCHER, g.bank.toDouble() / g.limit))
             // The three sources closest to their next Voucher, inside it.
             g.rings.forEachIndexed { i, s ->
                 box.addContent(ring(scale, 68f - i * 15, 9f, faded(s.color, 0.22f), s.color, s.share))

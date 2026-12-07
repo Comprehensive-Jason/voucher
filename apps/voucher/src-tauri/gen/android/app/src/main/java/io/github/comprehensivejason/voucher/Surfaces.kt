@@ -16,7 +16,10 @@ import android.service.quicksettings.TileService
 object Surfaces {
     const val STATUS = "status"
     const val MOMENTS = "moments"
+    const val NOTICES = "notices"
     const val STATUS_ID = 1
+    /** Moments use 2, the questions 3 and 4. */
+    private const val FAILED_ID = 5
     @Volatile var last: Decision? = null
 
     fun channels(ctx: Context) {
@@ -27,6 +30,9 @@ object Surfaces {
         })
         nm.createNotificationChannel(NotificationChannel(MOMENTS, "Moments", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Daily goal met, Bank full, and Streak ended"
+        })
+        nm.createNotificationChannel(NotificationChannel(NOTICES, "Taps that didn't go through", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "A tear or an answer from outside the app that the Ledger didn't confirm"
         })
     }
 
@@ -71,6 +77,31 @@ object Surfaces {
         b.addAction(Notification.Action.Builder(null, "Open", openIntent(ctx)).build())
         return b.build()
     }
+
+    /**
+     * A short note that something tapped outside the app (a tear, an answer)
+     * didn't reach the Ledger, so the tap doesn't look done. A tap opens the
+     * app; it goes by itself after a minute.
+     */
+    fun failed(ctx: Context, title: String, text: String) {
+        channels(ctx)
+        // Its own channel, heard: on the silent Bank channel it would sit
+        // collapsed, unseen, after a tap that looked done.
+        val b = Notification.Builder(ctx, NOTICES)
+            .setSmallIcon(R.drawable.ic_voucher)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setColor(VoucherColors.VOUCHER)
+            .setContentIntent(openIntent(ctx))
+            .setAutoCancel(true)
+            .setTimeoutAfter(60 * 1000L)
+        ctx.getSystemService(NotificationManager::class.java).notify(FAILED_ID, b.build())
+    }
+
+    /** After a tear from the notification, a widget, or the tile that the Ledger didn't confirm. */
+    fun tearFailed(ctx: Context) =
+        failed(ctx, "Tear not confirmed", "Your Ledger didn't confirm it, so it may not have gone through. Open Voucher to see your Bank.")
 
     fun refresh(ctx: Context, d: Decision) {
         last = d

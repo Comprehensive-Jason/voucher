@@ -12,6 +12,10 @@ class GlanceListener : WearableListenerService() {
         events.filter { it.type == DataEvent.TYPE_CHANGED && it.dataItem.uri.path == Glance.PATH }
             .mapNotNull { DataMapItem.fromDataItem(it.dataItem).dataMap.getString(Glance.KEY) }
             .lastOrNull()
-            ?.let { Glances.keep(this, it) }
+            ?.let {
+                Glances.keep(this, it)
+                // The phone just sent it, so it's current now, app open or not.
+                Glances.seen(this)
+            }
     }
 }

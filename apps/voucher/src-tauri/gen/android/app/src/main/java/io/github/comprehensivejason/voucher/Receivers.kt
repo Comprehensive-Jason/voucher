@@ -35,7 +35,9 @@ class ActionReceiver : BroadcastReceiver() {
         if (intent.action != TEAR) return
         val pending = goAsync()
         Thread {
-            try { if (Enforcer.tear(context)) Questions.askReason(context) } finally { pending.finish() }
+            try {
+                if (Enforcer.tear(context)) Questions.askReason(context) else Surfaces.tearFailed(context)
+            } finally { pending.finish() }
         }.start()
     }
 

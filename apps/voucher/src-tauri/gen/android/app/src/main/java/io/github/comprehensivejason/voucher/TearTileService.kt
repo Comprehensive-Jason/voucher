@@ -29,7 +29,7 @@ class TearTileService : TileService() {
         val d = Surfaces.last ?: return
         if (d.curfew || d.bank == 0) return
         Thread {
-            if (Enforcer.tear(this)) Questions.askReason(this)
+            if (Enforcer.tear(this)) Questions.askReason(this) else Surfaces.tearFailed(this)
             onStartListening()
         }.start()
     }

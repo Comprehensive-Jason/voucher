@@ -53,12 +53,18 @@ object Questions {
         }.start()
     }
 
-    private fun postVerdict(ctx: Context, day: String) {
+    /** The Curfew question; [failed] when the Ledger didn't confirm an answer ([refused] when it turned it down), so it's asked again. */
+    private fun postVerdict(ctx: Context, day: String, failed: Boolean = false, refused: Boolean = false) {
         channel(ctx)
         val b = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_voucher)
             .setContentTitle("Did today go the way you wanted?")
-            .setContentText("One tap, or let it go.")
+            .setContentText(when {
+                refused -> "Not saved: your Ledger didn't take it. Try again, or let it go."
+                failed -> "Not confirmed: your Ledger didn't answer. Try again, or let it go."
+                else -> "One tap, or let it go."
+            })
+            .setOnlyAlertOnce(true)
             .setColor(NIGHT)
             .setContentIntent(openSheet(ctx, "verdict", 13))
             .setAutoCancel(true)
@@ -121,8 +127,10 @@ object Questions {
         val answer = intent.getStringExtra("answer") ?: return
         when (intent.action) {
             VERDICT -> {
-                runCatching { LedgerClient.post(c, "/verdict", JSONObject().put("day", intent.getStringExtra("day")).put("verdict", answer)) }
-                askMarker(ctx)
+                val day = intent.getStringExtra("day") ?: return
+                val code = runCatching { LedgerClient.post(c, "/verdict", JSONObject().put("day", day).put("verdict", answer)) }.getOrNull()
+                // "Kept" only once the Ledger kept it; otherwise the question stays.
+                if (code == 200) askMarker(ctx) else postVerdict(ctx, day, failed = true, refused = code != null && code in 400..499)
             }
             REASON -> reason(ctx, answer)
         }

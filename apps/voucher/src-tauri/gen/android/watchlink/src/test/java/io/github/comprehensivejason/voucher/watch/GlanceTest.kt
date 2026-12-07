@@ -4,8 +4,12 @@ import io.github.comprehensivejason.voucher.VoucherColors
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
 
 class GlanceTest {
     private fun source(id: String, every: Int, progress: Int, on: Boolean = true, color: String? = null) =
@@ -95,5 +99,61 @@ class GlanceTest {
         assertEquals(sent, Glance.fromJson(JSONObject(sent.toJson().toString())))
         val none = sent.copy(unlockEndsAt = null)
         assertNull(Glance.fromJson(JSONObject(none.toJson().toString())).unlockEndsAt)
+        val timed = Glance.of(status(source("reading", 30, 15)), null, curfew = false, released = false, now = 1_800_000_000L)
+        assertEquals(timed, Glance.fromJson(JSONObject(timed.toJson().toString())))
+    }
+
+    private val la = ZoneId.of("America/Los_Angeles")
+    private fun at(day: Int, hour: Int, minute: Int = 0) =
+        ZonedDateTime.of(2026, 12, day, hour, minute, 0, 0, la).toEpochSecond()
+    private fun rules(start: String, end: String) =
+        JSONObject().put("curfew_start", start).put("curfew_end", end).put("time_zone", la.id)
+
+    @Test
+    fun curfewIsTheRunningOneOrTheNext() {
+        val night = rules("22:00", "06:00")
+        // Afternoon: tonight's.
+        assertEquals(at(6, 22) to at(7, 6), Glance.curfewAround(night, at(6, 15)))
+        // Before midnight and after it: the one that began last night.
+        assertEquals(at(6, 22) to at(7, 6), Glance.curfewAround(night, at(6, 23)))
+        assertEquals(at(5, 22) to at(6, 6), Glance.curfewAround(night, at(6, 3)))
+        // The moment it ends, the next one.
+        assertEquals(at(6, 22) to at(7, 6), Glance.curfewAround(night, at(6, 6)))
+        // A Curfew that starts after midnight.
+        val late = rules("01:00", "07:00")
+        assertEquals(at(7, 1) to at(7, 7), Glance.curfewAround(late, at(6, 12)))
+        assertEquals(at(6, 1) to at(6, 7), Glance.curfewAround(late, at(6, 2)))
+        // The same start and end: no Curfew.
+        assertNull(Glance.curfewAround(rules("06:00", "06:00"), at(6, 12)))
+    }
+
+    @Test
+    fun theWatchKeepsCurfewsTimeWithThePhoneAsleep() {
+        val s = status(source("reading", 30, 15))
+        s.getJSONObject("settings").put("curfew_start", "22:00").put("curfew_end", "06:00").put("time_zone", la.id)
+        // Sent in the afternoon, so the flag says no Curfew.
+        val g = Glance.fromJson(JSONObject(Glance.of(s, null, curfew = false, released = false, now = at(6, 15)).toJson().toString()))
+        assertFalse(g.curfewAt(at(6, 21, 59)))
+        assertTrue(g.curfewAt(at(6, 22)))
+        assertTrue(g.curfewAt(at(7, 5, 59)))
+        assertFalse(g.curfewAt(at(7, 6)))
+    }
+
+    @Test
+    fun aGlanceFromAnOlderPhoneFallsBackToTheFlag() {
+        val old = JSONObject(Glance.of(status(), null, curfew = true, released = false).toJson().toString())
+        assertFalse(old.has("curfewStartsAt"))
+        val g = Glance.fromJson(old)
+        assertNull(g.curfewStartsAt)
+        assertTrue(g.curfewAt(at(6, 15)))
+    }
+
+    @Test
+    fun anOlderWatchStillReadsTheFlag() {
+        val s = status()
+        s.getJSONObject("settings").put("curfew_start", "22:00").put("curfew_end", "06:00").put("time_zone", la.id)
+        val sent = JSONObject(Glance.of(s, null, curfew = true, released = false, now = at(6, 23)).toJson().toString())
+        assertTrue(sent.getBoolean("curfew"))
+        assertEquals("06:00", sent.getString("curfewEnd"))
     }
 }
