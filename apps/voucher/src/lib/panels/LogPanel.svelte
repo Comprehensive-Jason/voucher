@@ -85,18 +85,26 @@
     return out;
   });
 
+  // Answers can come back out of order (a step, then another, or a poll
+  // meanwhile), and a late one would show a Day already left. So each is
+  // numbered by when it was asked, and one asked before the answer shown is dropped.
+  let asked = 0, drawn = 0;
   async function load() {
+    const n = ++asked;
     try {
       // Asked every time, so the Log moves on when a new Day starts.
       const status = await ledger<{ today: DaySummary; settings: { time_zone: string } }>("GET", "/status");
+      const d = shiftDay(status.today.day, -back);
+      const answer = await ledger<DaySummary>("GET", `/day?date=${d}`);
+      if (n < drawn) return;
+      drawn = n;
       today = status.today.day;
       timeZone = status.settings.time_zone;
-      const d = day!;
-      shown = await ledger<DaySummary>("GET", `/day?date=${d}`);
-      if (back === 0) Object.assign(kept, { today, timeZone, shown });
+      shown = answer;
+      if (d === today) Object.assign(kept, { today, timeZone, shown });
       error = null;
     } catch (e) {
-      error = String(e);
+      if (n >= drawn) error = String(e);
     }
   }
 
@@ -121,7 +129,15 @@
   });
 
   // Markers are added from the Marker button beside the status card; the Log
-  // lists them among the entries and can remove one written by hand.
+  // lists them among the entries and can remove one written by hand. One
+  // added shows here at once, not at the next poll.
+  let markers = notes.markers;
+  $effect(() => {
+    const now = notes.markers;
+    if (now === markers) return;
+    markers = now;
+    untrack(load);
+  });
   async function removeMarker(at: string) {
     await notes.remove(at);
     await load();
