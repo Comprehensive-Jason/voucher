@@ -98,6 +98,8 @@
   .verdict { flex: none; }
   /* The summary under the verdict reads on as the same block, with no second rule. */
   .verdict + :global(.foot) { border-top: 0; padding-top: 0; margin-top: -8px; }
+  /* The summary shows only where a third row of the table fits too. */
+  .table.fit:has(~ .verdict + :global(.foot:not([hidden]))) { min-height: 92px; }
   /* Beats the foot's own bold colour. */
   .verdict.unusual b { color: var(--voucher); }
 </style>
