@@ -147,7 +147,7 @@
 </script>
 
 {#snippet row(f: Finding, first: boolean, more: number)}
-  <div class="row" class:first class:more={more > 0} data-more="{more} more" role="button" tabindex="0" aria-label="Open the proof"
+  <div class="row" class:first class:more={more > 0} data-more="{more} more" role="button" tabindex="0" aria-label={f.sentence.map((r) => r.text).join("")}
     onclick={() => (open = f)} onkeydown={keyOn(() => (open = f))} out:reveal>
     <div class="text">
       <p class="sent"><AboutText parts={f.sentence} /></p>
@@ -176,7 +176,7 @@
 
 {#snippet trying(e: Experiment)}
   {@const p = progress(e, today)}
-  <div class="row running" role="button" tabindex="0" aria-label="This Experiment" onclick={() => actions?.experiment(e)} onkeydown={keyOn(() => actions?.experiment(e))} out:reveal>
+  <div class="row running" role="button" tabindex="0" aria-label={sayRunning(e, p.waiting ? 0 : p.day)[0].text} onclick={() => actions?.experiment(e)} onkeydown={keyOn(() => actions?.experiment(e))} out:reveal>
     <div class="text">
       <p class="sent">{sayRunning(e, p.waiting ? 0 : p.day)[0].text}</p>
       <div class="meta"><Marker kind="rule" color="var(--marker)" size={11} /><span class="when">{runningWhen(e, today, p.waiting)}</span></div>
