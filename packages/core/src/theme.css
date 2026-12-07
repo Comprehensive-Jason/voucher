@@ -35,6 +35,10 @@
   --shadow: rgb(0 0 0 / .5);   /* under a floating pill, toast, or cue */
   --shadow-lift: rgb(0 0 0 / .6); /* under a card being dragged */
 
+  /* Text on a solid source or blocklist swatch: the deep row only reaches
+     4.5:1 with pure black. */
+  --source-on: #000000;
+
   /* Voucher green: Vouchers, and good news. Every green is the token plus a rule. */
   --voucher: #3ddc84;
   --voucher-text: var(--voucher);

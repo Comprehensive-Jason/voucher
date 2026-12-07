@@ -1,20 +1,22 @@
 <script lang="ts">
   // "Toward the next Voucher": each switched-on source's progress, one row
   // per source group, closest to its next Voucher first, with Tasks pinned on
-  // top. Tasks fill by the minutes planned for each finished task.
+  // top. Tasks fill by the minutes planned for each finished task. Each row's
+  // badge counts the Vouchers that source earned today, so a bar that keeps
+  // refilling still shows how often it filled.
   //
   // Rows slide to their new places as progress changes; a row moving up is
   // raised onto a card until it lands, so you can see which one moved. When a
   // source earns, its row plays it out (see celebrate.svelte.ts): the list
   // scrolls to it, the bar fills, the marker pings once and flashes with the
   // bar, and its count crossfades to "+1 Voucher" as the Bank counts it. Then
-  // the bar empties to what's left over and the row slides to its new place.
+  // the bar empties to what's left over, the badge counts up, and the row
+  // slides to its new place.
   import { onDestroy, tick, untrack } from "svelte";
   import { flip } from "svelte/animate";
   import { styleOf, unitOf } from "$core/sources";
   import { WIN_HOLD_MS, wins } from "../celebrate.svelte";
   import { MOTION, easeOut } from "$core/motion";
-  import Marker from "$core/components/Marker.svelte";
   import ProgressFill from "$core/components/ProgressFill.svelte";
   import ScrollCue from "$core/components/ScrollCue.svelte";
   import type { SourceProgress } from "$core/types";
@@ -157,12 +159,13 @@
       {#each order.filter((k) => byKey[k]) as key (key)}
         {@const s = byKey[key]}
         {@const held = key in frozen}
+        <!-- Held at the count from before while a Voucher plays out, so it counts up with the Bank. -->
+        {@const today = held ? frozen[key] : s.earned}
         <div class="src" class:lift={lifted[key]} class:won={won[key]} data-key={key} style="--c: {s.color}" animate:flip={{ duration: MOVE_MS, easing: easeOut }}>
-          <span class="mk"><Marker kind="source" color={s.color} /><span class="ring"></span></span>
+          <span class="mk"><span class="badge mono" class:none={!today} aria-label="{today} today">{#key today}<span class="num">{today}</span>{/key}<span class="ring"></span></span></span>
           <span class="name">{s.name}</span>
           <span class="mono detail"><span class="cnt">{held ? s.full : s.detail}</span><span class="plus" class:lostit={lost[key]}>{lost[key] ? "Bank full" : (plus[key] ?? 1) > 1 ? `+${plus[key]} Vouchers` : "+1 Voucher"}</span></span>
-          <span></span>
-          <div class="bar wide"><ProgressFill value={held ? 1 : s.fraction} laps={held ? frozen[key] : s.earned} color={s.color} /></div>
+          <div class="bar wide"><ProgressFill value={held ? 1 : s.fraction} laps={today} color={s.color} /></div>
         </div>
       {/each}
     </div>
@@ -173,8 +176,9 @@
   section { display: flex; flex-direction: column; gap: 10px; }
   .frame { position: relative; display: flex; flex-direction: column; min-height: 0; flex: 1; }
   .list { position: relative; display: flex; flex-direction: column; }
-  .mk { position: relative; display: flex; align-items: center; justify-content: center; }
-  .src { position: relative; isolation: isolate; display: grid; grid-template-columns: 22px 1fr auto; column-gap: 10px; row-gap: 5px; align-items: center; padding: 5px 0; transition: scale var(--t-base) var(--ease-out); }
+  /* The badge spans both lines, centered between the name and the bar. */
+  .mk { position: relative; grid-row: 1 / 3; grid-column: 1; display: flex; align-items: center; justify-content: center; }
+  .src { position: relative; isolation: isolate; display: grid; grid-template-columns: 30px 1fr auto; column-gap: 10px; row-gap: 5px; align-items: center; padding: 5px 0; transition: scale var(--t-base) var(--ease-out); }
   /* A backdrop 6 px past the row on each side, as much room as above and below. */
   .src::before { content: ""; position: absolute; inset: 0 -6px; border-radius: 12px; z-index: -1; transition: background-color var(--t-base), box-shadow var(--t-base); }
   /* Raised while it moves up past the others. */
@@ -188,13 +192,21 @@
   .plus.lostit { color: var(--goal); }
   .won .cnt { opacity: 0; transform: translateY(-7px); }
   .won .plus { opacity: 1; transform: none; }
-  /* One ring off the marker; the marker and the bar flash together. */
-  .ring { position: absolute; width: 12px; height: 12px; border-radius: 4px; border: 2px solid var(--c); opacity: 0; pointer-events: none; }
+  /* Vouchers this source earned today, in the source's color. None yet is a
+     faint tile, so it can't be mistaken for the Log's hollow lost-Voucher square. */
+  .badge { position: relative; display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 4px; border-radius: 9px;
+    background: var(--c); color: var(--source-on); font-size: 15px; font-weight: 700; line-height: 1; }
+  .badge.none { background: color-mix(in srgb, var(--c) 18%, transparent); color: var(--muted); }
+  /* A new count settles in from below as "+1 Voucher" fades. */
+  .num { animation: count var(--t-base) var(--ease-out); }
+  @keyframes count { from { transform: translateY(5px); opacity: 0; } }
+  /* One ring off the badge; the badge and the bar flash together. */
+  .ring { position: absolute; inset: -2px; border-radius: 11px; border: 2px solid var(--c); opacity: 0; pointer-events: none; }
   .won .ring { animation: ring var(--t-emphasis) var(--ease-out); }
-  @keyframes ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(3.2); opacity: 0; } }
-  .won .mk :global(.marker), .won .bar :global(i) { animation: flash var(--t-emphasis) ease; }
+  @keyframes ring { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(2); opacity: 0; } }
+  .won .badge, .won .bar :global(i) { animation: flash var(--t-emphasis) ease; }
   @keyframes flash { 25% { filter: brightness(1.9) drop-shadow(0 0 6px var(--c)); } }
-  .wide { grid-column: 2 / 4; }
+  .wide { grid-column: 2 / 4; grid-row: 2; }
   /* Visible, so the flash's glow isn't cut off at the track. */
   .bar { height: 6px; border-radius: 3px; background: var(--line); position: relative; overflow: visible; }
   .bar :global(i) { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }

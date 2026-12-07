@@ -2,7 +2,7 @@
 // Checks the color system's rules (packages/core/src/theme.css and
 // palette.ts), since the repo has no JS test runner:
 //   - every swatch reads at 3:1 on --raised, and sits in its row's OKLCH
-//     lightness band;
+//     lightness band, and --source-on reads at 4.5:1 on it (bar listed exceptions);
 //   - every swatch is at least 15 ΔE2000 from the hard set (Voucher green,
 //     gold, salmon, crimson, danger, and the Activity steps), which share
 //     shapes with sources;
@@ -101,13 +101,21 @@ const f1 = (n) => n.toFixed(1), f2 = (n) => n.toFixed(2);
 // ---- Swatches ----
 ok(rows.length === 3 && rows.every((r) => r.length === 9), `palette.ts has 3 rows of 9 swatches (found ${rows.map((r) => r.length).join(", ")})`);
 const notes = [];
-let worstBox = Infinity, worstHard = Infinity, worstSoft = Infinity;
+// Swatches whose count badge (black on the swatch) may sit just under 4.5:1.
+const ON_EXCEPTIONS = { "Deep purple": "white fails five other deep swatches; the digits are bold" };
+let worstBox = Infinity, worstHard = Infinity, worstSoft = Infinity, worstOn = Infinity;
+const sourceOn = need("source-on");
 rows.forEach((row, i) => {
   const [band, L0, tol] = BANDS[i];
   for (const s of row) {
     const box = contrast(s.color, raised);
     worstBox = Math.min(worstBox, box);
     ok(box >= 3, `${s.name} ${s.color} is ${f2(box)}:1 on --raised, under 3:1`);
+    const on = contrast(s.color, sourceOn);
+    worstOn = Math.min(worstOn, on);
+    const floor = ON_EXCEPTIONS[s.name] ? 4.4 : 4.5;
+    ok(on >= floor, `--source-on ${sourceOn} is ${f2(on)}:1 on ${s.name} ${s.color}, under ${floor}:1`);
+    if (on < 4.5 && ON_EXCEPTIONS[s.name]) notes.push(`${s.name}/--source-on ${f2(on)}:1 (${ON_EXCEPTIONS[s.name]})`);
     const L = oklab(s.color)[0];
     ok(Math.abs(L - L0) <= tol, `${s.name} ${s.color} has OKLCH lightness ${f2(L)}, outside the ${band} band ${L0} ± ${tol}`);
     for (const [name, hex] of Object.entries(HARD)) {
@@ -162,7 +170,7 @@ for (const [, value, token] of kotlin.matchAll(/= 0xFF([0-9A-F]{6})\.toInt\(\)\s
 }
 ok(mirrored >= 15, `VoucherColors.kt mirrors ${mirrored} tokens; expected at least 15`);
 
-console.log(`Swatches: worst ${f2(worstBox)}:1 on --raised; nearest hard ${f1(worstHard)} ΔE00; nearest soft ${f1(worstSoft)} ΔE00.`);
+console.log(`Swatches: worst ${f2(worstBox)}:1 on --raised, ${f2(worstOn)}:1 under --source-on; nearest hard ${f1(worstHard)} ΔE00; nearest soft ${f1(worstSoft)} ΔE00.`);
 console.log(`Text tokens: worst ${f2(worstText)}:1.`);
 if (notes.length) console.log("Soft pairs under 15, as listed: " + notes.join("; ") + ".");
 console.log(`${checks - failures} of ${checks} checks passed.`);
