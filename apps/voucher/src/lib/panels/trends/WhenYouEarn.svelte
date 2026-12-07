@@ -39,6 +39,8 @@
   const lastDay = $derived(history.at(-1)?.day ?? "");
   const chosenKey = $derived.by(() => {
     const d = selection.day ?? lastDay;
+    // No Day yet (the history still on its way): nothing to group.
+    if (!d) return "";
     return by === "day" ? d : by === "week" ? mondayOf(d) : d.slice(0, 7);
   });
   $effect(() => {

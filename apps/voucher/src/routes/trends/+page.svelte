@@ -18,7 +18,7 @@
   // resize, and hide (PhoneArrange). The arrangement is the phone's own.
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
   import { LEDGER_NOTICE } from "$lib/notices";
-  import { shownByNotice } from "$core/health.svelte";
+  import { health, shownByNotice } from "$core/health.svelte";
   import { onMount, tick } from "svelte";
   import { ledger, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
   import { POLL_MS } from "$lib/live.svelte";
@@ -143,17 +143,25 @@
     phonePages.set(page, page);
   }
 
-  // Loads can overlap (a poll and a return to the app): only the latest one
-  // asked draws or fails, so an older answer can't put back an earlier Day
-  // or clear a newer failure.
-  let asked = 0;
+  // One load at a time: one asked while another is on its way (a poll, a
+  // return to the app) runs once that one is done. So an older answer can't
+  // put back an earlier Day or clear a newer failure, and a slow Ledger
+  // still gets each load through to the cards.
+  let loading = false;
+  let again = false;
   async function load() {
-    const n = ++asked;
+    if (loading) { again = true; return; }
+    loading = true;
+    try { await loadOnce(); } finally {
+      loading = false;
+      if (again) { again = false; load(); }
+    }
+  }
+  async function loadOnce() {
     try {
       const s = await ledger<Status>("GET", "/status");
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
       const u = await deviceUsage();
-      if (n !== asked) return;
       setCurfew(s.settings.curfew_start, s.settings.curfew_end);
       // An answer that hasn't changed keeps what's drawn, so the cards don't redraw for nothing.
       if (!sameAnswer(s, status)) status = s;
@@ -164,7 +172,7 @@
       // Cards already drawn stay through a failed poll, as on the tablet's
       // dashboard; only a first load with nothing drawn shows the error here.
       // The Ledger's notice still shows above them.
-      if (!status && n === asked) error = String(e);
+      if (!status) error = String(e);
     }
   }
 </script>
@@ -173,7 +181,7 @@
 <main>
   {#if error}
     <!-- The Ledger's notice says what's wrong in words; any other failure shows as it is. -->
-    {#if shownByNotice(error)}<div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>{:else}<p class="error">{error}</p>{/if}
+    {#if shownByNotice(error) && health.problem}<div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>{:else}<p class="error">{error}</p>{/if}
   {:else if phonePages.arranging}
     <PhoneArrange about={ABOUT} focus={held} ondone={done} />
   {:else}
