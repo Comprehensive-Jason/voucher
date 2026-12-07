@@ -1,6 +1,7 @@
 package io.github.comprehensivejason.voucher.wear
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -82,10 +83,12 @@ fun WatchApp() {
                     ScreenScaffold {
                         Failed(glance, answered) {
                             nav.popBackStack()
-                            // Unanswered, the tear may have landed: look at the phone's latest Glance instead.
-                            if (answered) tear() else Glances.fetch(ctx)
+                            // Unanswered, the tear may have landed: the slip looks at the phone's latest Glance instead.
+                            if (answered) tear()
                         }
                     }
+                    // However the screen is left (the button or a swipe), an unanswered tear re-reads the Bank.
+                    DisposableEffect(Unit) { onDispose { if (!answered) Glances.fetch(ctx) } }
                 }
             }
         }
