@@ -42,8 +42,6 @@ fun WatchApp() {
     val nav = rememberSwipeDismissableNavController()
     val scope = rememberCoroutineScope()
     var tearing by remember { mutableStateOf(false) }
-    /** Whether the phone answered the last tear that didn't go through. */
-    var answered by remember { mutableStateOf(true) }
     /** A tear the phone didn't answer, and when it was first asked. It may
      *  still land (waiting its turn on the phone), so Try again, and the
      *  next drag for a while, ask about it again by its id, and the phone
@@ -68,7 +66,6 @@ fun WatchApp() {
             // Never sent (no phone in reach), a new tear didn't land; one asked
             // about again still may have, the first time it was sent.
             val unknown = answer == null || (answer == Phone.UNSENT && unanswered != null)
-            answered = !unknown
             pending = if (unknown) id to (unanswered?.second ?: now) else null
             go(if (answer == Glance.TORN) TORN else FAILED)
         }
@@ -101,7 +98,7 @@ fun WatchApp() {
                 }
                 composable(FAILED) {
                     ScreenScaffold {
-                        Failed(glance, answered) {
+                        Failed(glance, answered = pending == null) {
                             nav.popBackStack()
                             tear(retry = true)
                         }

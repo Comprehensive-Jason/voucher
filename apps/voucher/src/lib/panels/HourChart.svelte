@@ -611,7 +611,7 @@
             {@const marks = marksAt(day, hourOfColumn(i))}
             <button class="col pressdim" style="--i: {i}" class:faded={here && pick !== null && pick !== i} class:picked={here && pick === i} class:goal={i === goalCol} class:night={inCurfew(hourOfColumn(i))} class:silent={quiet}
               title={[quiet ? "Voucher wasn't watching for part of this hour, so its minutes may be missing" : "", ...markTitle(marks)].filter(Boolean).join("\n") || undefined}
-              aria-label="{String(hourOfColumn(i)).padStart(2, '0')}:00, {c.total} earned" aria-pressed={here && pick === i}
+              aria-label="{String(hourOfColumn(i)).padStart(2, '0')}:00, {c.total} {minutes ? "min used" : "earned"}" aria-pressed={here && pick === i}
               onclick={() => (pick = pick === i || (!c.total && !c.unlocked) ? null : i)}>
               {#if minutes && c.unlocked}<i class="allow" style="height: {c.unlocked * unit}px"></i>{/if}
               {#if c.total}
@@ -662,7 +662,7 @@
               {@const picked = here && periodPick === i}
               {@const counted = n <= 7 || picked || ((!here || periodPick === null) && c.total === busiest)}
               <button class="col pressdim" class:faded={here && periodPick !== null && periodPick !== i} class:picked class:future={c.future} class:goal={c.goal}
-                style="--i: {i}" aria-label="{c.day}, {c.total} earned" aria-pressed={picked} disabled={c.future}
+                style="--i: {i}" aria-label="{c.day}, {c.total} {minutes ? "min used" : "earned"}" aria-pressed={picked} disabled={c.future}
                 title={c.marks.length ? markTitle(c.marks).join("\n") : undefined}
                 onclick={() => { periodPick = periodPick === i || (!c.total && !c.unlocked) ? null : i; share(c.day, periodPick !== null); }}>
                 {#if minutes && c.unlocked}<i class="allow" style="height: {c.unlocked * unit}px"></i>{/if}

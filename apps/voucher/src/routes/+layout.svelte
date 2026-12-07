@@ -45,8 +45,10 @@
   }
 
   onMount(() => {
-    // A device that hasn't connected to a Ledger starts with setup.
-    connection().then((c) => { address = c; if (!c && !setup) goto("/setup", { replaceState: true }); });
+    // A device that hasn't connected to a Ledger starts with setup. Not in a
+    // window of its own (the tray pop-up, a blocked screen): the tray offers
+    // Setup in the main window instead.
+    connection().then((c) => { address = c; if (!c && !alone) goto("/setup", { replaceState: true }); });
     followDevice();
     const onVisible = () => document.visibilityState === "visible" && followDevice();
     document.addEventListener("visibilitychange", onVisible);

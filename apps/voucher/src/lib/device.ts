@@ -139,7 +139,7 @@ async function checkProtection(): Promise<Protection | null> {
   if (!inTauri) {
     const p = new URLSearchParams(location.search).get("protection");
     return { blocking: p !== "off" && p !== "unconnected", admin: p !== "off", usageAccess: p !== "off", battery: p !== "off" && p !== "partial",
-      unconnected: p === "unconnected" };
+      notifications: p !== "off", unconnected: p === "unconnected" };
   }
   try {
     return await device<Protection>("protection");
@@ -148,7 +148,7 @@ async function checkProtection(): Promise<Protection | null> {
   }
 }
 
-/** Opens the system screen that turns on one protection part. */
+/** Opens the system screen that turns on one protection part (for notifications, Android's own prompt). */
 export async function fixProtection(part: keyof Protection): Promise<void> {
   if (inTauri) await device("openSettings", { part });
 }
@@ -243,8 +243,8 @@ export async function installUpdate(): Promise<void> {
 /** Running on Windows, where the guard service replaces Android's protection parts. */
 export const onWindows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
 
-/** What each protection part is called and does on this platform. */
-export function protectionParts(): { part: keyof Protection; name: string; what: string }[] {
+/** What each protection part is called and does on this platform. An optional part isn't needed to continue Setup. */
+export function protectionParts(): { part: keyof Protection; name: string; what: string; optional?: boolean }[] {
   if (onWindows) {
     return [
       { part: "blocking", name: "Voucher guard", what: "A Windows service that closes paused programs and blocks sites. Installed with Voucher." },
@@ -255,6 +255,7 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
     { part: "admin", name: "Uninstall protection", what: "Stops Voucher being uninstalled until you release this device" },
     { part: "usageAccess", name: "Usage access", what: "Counts focused time in your apps" },
     { part: "battery", name: "Keep running", what: "Stops Android pausing Voucher to save battery" },
+    { part: "notifications", name: "Notifications", what: "Shows your Bank with an Unlock button, and the questions and Moments Voucher sends", optional: true },
   ];
 }
 

@@ -9,7 +9,11 @@
 //!   in it (`stretches`),
 //! - the `device` commands the interface also asks of the phone.
 
-use std::{sync::Mutex, thread, time::Duration};
+use std::{
+    sync::Mutex,
+    thread,
+    time::{Duration, Instant},
+};
 
 use serde_json::{Value, json};
 use tauri::{
@@ -285,6 +289,11 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// When the tray pop-up last hid for losing focus. Clicking the tray icon
+/// takes focus from it before the click arrives, so a click just after is
+/// the one that closed it, and leaves it closed.
+static TRAY_HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
+
 /// The tray pop-up: shown just above the tray icon, hidden when it loses focus.
 fn toggle_tray_window(app: &AppHandle, icon: PhysicalPosition<f64>) {
     const WIDTH: f64 = 380.0;
@@ -308,6 +317,7 @@ fn toggle_tray_window(app: &AppHandle, icon: PhysicalPosition<f64>) {
             w.on_window_event(move |event| {
                 if let WindowEvent::Focused(false) = event {
                     let _ = hide.hide();
+                    *TRAY_HIDDEN_AT.lock().unwrap() = Some(Instant::now());
                 }
             });
             w
@@ -315,6 +325,10 @@ fn toggle_tray_window(app: &AppHandle, icon: PhysicalPosition<f64>) {
     };
     if window.is_visible().unwrap_or(false) {
         let _ = window.hide();
+        return;
+    }
+    // Taken, so only the click that closed it is swallowed, not a quick reopen after.
+    if TRAY_HIDDEN_AT.lock().unwrap().take().is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
         return;
     }
     let scale = window.scale_factor().unwrap_or(1.0);
@@ -382,23 +396,72 @@ fn watch_blocks(app: AppHandle) {
             }
         }
         if decision["allowed"].as_bool() == Some(false) {
+            // Voucher's own window in front (the blocked window itself) says
+            // nothing about the browser: keep what was seen, or closing that
+            // window, or tearing in it while the guard catches up, would find
+            // the blocked page again and reopen it.
+            if voucher_in_front() {
+                continue;
+            }
             let sites: Vec<String> = decision["sites"]
                 .as_array()
                 .into_iter()
                 .flatten()
                 .filter_map(|s| s.as_str().map(String::from))
                 .collect();
-            let site = foreground_title().and_then(|title| {
-                sites.into_iter().find(|s| title.to_lowercase().starts_with(&format!("{s} ")) || title.to_lowercase() == *s)
-            });
+            let site = foreground_title().and_then(|title| site_in_title(&title, &sites));
             if site.is_some() && site != seen_site {
                 let s = site.clone().unwrap();
                 *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true }));
                 open_blocked_window(&app, format!("label={}&site=1", encode(&s)));
             }
             seen_site = site;
+        } else {
+            // Unlocked: a tab still on the site is blocked again when it ends.
+            seen_site = None;
         }
     }
+}
+
+/// The blocked site a browser's window title shows, if any. On a blocked
+/// page the tab's title is the host alone: "www.youtube.com - Google
+/// Chrome", or "m.youtube.com and 2 more pages - Personal - Microsoft Edge".
+/// The tab's part must be a bare host, so a page about the site ("youtube.com
+/// and online privacy") or another program showing an address
+/// ("support@youtube.com - Notepad") isn't one. The last part is always the
+/// browser's own name (Yandex Browser's is "Yandex"). Only Edge puts a part
+/// between them, its profile, so any other middle part is the page's own
+/// (a search: "youtube.com - Google-Suche - Google Chrome"), and Edge's
+/// isn't a profile when it names a search engine ("Buscar con Google"). An
+/// Edge profile whose own name holds " - " can't be told from a page's part,
+/// so its tabs are missed: the browser still blocks them, without Voucher's
+/// window to explain; so are those of a profile named like a search engine
+/// ("Google Workspace").
+fn site_in_title(title: &str, sites: &[String]) -> Option<String> {
+    const SEARCH: [&str; 13] = ["search", "suche", "recherche", "google", "bing", "ecosia", "duckduckgo", "startpage", "yahoo", "kagi", "qwant", "yandex", "baidu"];
+    let title = title.replace(" \u{2014} ", " - ");
+    let parts: Vec<&str> = title.split(" - ").collect();
+    let mut tab = *parts.first()?;
+    // Edge: "m.youtube.com and 2 more pages".
+    if let Some((head, tail)) = tab.split_once(" and ") {
+        let mut words = tail.split(' ');
+        let counted = words.next().is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
+        if counted && words.next() == Some("more") && words.next().is_some_and(|w| w == "page" || w == "pages") && words.next().is_none() {
+            tab = head;
+        }
+    }
+    if tab.is_empty() || !tab.chars().all(|c| c.is_alphanumeric() || c == '.' || c == '-') {
+        return None;
+    }
+    if parts.len() > 2 {
+        let edge = parts[parts.len() - 1].replace('\u{200b}', "").to_lowercase().contains("microsoft edge");
+        let middle = parts[1].to_lowercase();
+        if parts.len() > 3 || !edge || SEARCH.iter().any(|engine| middle.contains(engine)) {
+            return None;
+        }
+    }
+    let host = sites::host_of(tab)?;
+    sites.iter().find(|s| sites::domain(s).is_some_and(|d| sites::matches(&host, &d))).cloned()
 }
 
 fn encode(text: &str) -> String {
@@ -423,6 +486,22 @@ fn foreground_title() -> Option<String> {
 #[cfg(not(windows))]
 fn foreground_title() -> Option<String> {
     None
+}
+
+/// Whether one of Voucher's own windows is in front. Asked of Windows, not
+/// of the window: once WebView2 holds the keyboard, Tauri's `is_focused`
+/// says false for a window that is in front.
+#[cfg(windows)]
+fn voucher_in_front() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(GetForegroundWindow(), Some(&mut pid)) };
+    pid == std::process::id()
+}
+
+#[cfg(not(windows))]
+fn voucher_in_front() -> bool {
+    false
 }
 
 /// Closes the browser tab in front (Ctrl+W), for "Close this tab".
@@ -740,7 +819,37 @@ fn running_programs() -> Value {
 
 #[cfg(test)]
 mod tests {
-    use super::out_of_touch;
+    use super::{out_of_touch, site_in_title};
+
+    #[test]
+    fn a_blocked_page_is_found_by_its_host_in_the_title() {
+        let sites = vec!["youtube.com".to_string(), "reddit.com".to_string()];
+        let found = |title: &str| site_in_title(title, &sites);
+        assert_eq!(found("youtube.com - Google Chrome").as_deref(), Some("youtube.com"));
+        assert_eq!(found("www.youtube.com - Google Chrome").as_deref(), Some("youtube.com"));
+        assert_eq!(found("m.youtube.com - Brave").as_deref(), Some("youtube.com"));
+        assert_eq!(found("old.reddit.com and 2 more pages - Personal - Microsoft\u{200b} Edge").as_deref(), Some("reddit.com"));
+        assert_eq!(found("www.reddit.com \u{2014} Mozilla Firefox").as_deref(), Some("reddit.com"));
+        assert_eq!(found("youtube.com").as_deref(), Some("youtube.com"));
+        // The browser's own name last, even one named like a search engine.
+        assert_eq!(found("www.youtube.com - Yandex").as_deref(), Some("youtube.com"));
+        assert_eq!(found("youtube.com - Ecosia").as_deref(), Some("youtube.com"));
+        // Searching for the site, other sites, and pages about it are not its blocked page.
+        assert_eq!(found("youtube.com - Google Search - Google Chrome"), None);
+        assert_eq!(found("youtube.com - Search - Microsoft\u{200b} Edge"), None);
+        assert_eq!(found("youtube.com - Bing - Microsoft\u{200b} Edge"), None);
+        assert_eq!(found("youtube.com - Ecosia - Brave"), None);
+        assert_eq!(found("youtube.com - Startpage - Mozilla Firefox"), None);
+        assert_eq!(found("www.youtube.com - Google-Suche - Google Chrome"), None);
+        assert_eq!(found("www.youtube.com - Google-Suche - Microsoft\u{200b} Edge"), None);
+        assert_eq!(found("www.youtube.com and online privacy - Google Chrome"), None);
+        assert_eq!(found("support@youtube.com - Notepad"), None);
+        assert_eq!(found("www.youtube.com - Buscar con Google - Microsoft\u{200b} Edge"), None);
+        assert_eq!(found("www.youtube.com and 2 more pageviews - Google Chrome"), None);
+        assert_eq!(found("youtube.com at DuckDuckGo - Brave"), None);
+        assert_eq!(found("notyoutube.com - Google Chrome"), None);
+        assert_eq!(found("How to download from youtube.com - Google Chrome"), None);
+    }
 
     #[test]
     fn a_guard_that_stopped_hearing_from_the_ledger_is_out_of_touch() {

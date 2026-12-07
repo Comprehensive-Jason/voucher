@@ -10,6 +10,7 @@
   import NextVoucher from "../components/NextVoucher.svelte";
   import MarkerButton from "$core/components/MarkerButton.svelte";
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
+  import SetupNotice from "../components/SetupNotice.svelte";
   import { LEDGER_NOTICE } from "../notices";
   import { shownByNotice } from "$core/health.svelte";
   import MomentSheet from "../components/MomentSheet.svelte";
@@ -24,8 +25,9 @@
   } = $props();
 </script>
 
-<!-- The phone's Today has no Rules notices, so the Ledger's own notice opens it. -->
-{#if !wide}<LedgerNotice {...LEDGER_NOTICE} />{/if}
+<!-- The phone's Today has no Rules notices, so the Ledger's own notice opens
+     it, then Setup's if it was never finished. -->
+{#if !wide}<LedgerNotice {...LEDGER_NOTICE} /><SetupNotice />{/if}
 {#if live.data}
   {@const data = live.data}
   <BankMeter mode={live.mode} bank={data.bank} limit={data.bankLimit} goalDone={data.goalDone} goalTarget={data.goalTarget} streakDays={data.streakDays} />
