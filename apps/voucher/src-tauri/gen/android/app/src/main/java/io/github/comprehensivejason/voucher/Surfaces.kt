@@ -25,7 +25,7 @@ object Surfaces {
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(STATUS, "Bank and Unlock", NotificationManager.IMPORTANCE_LOW).apply {
-            description = "Always shown while Voucher is protecting this device"
+            description = "Your Bank and its Unlock button. Hiding it doesn't stop blocking"
             setShowBadge(false)
         })
         nm.createNotificationChannel(NotificationChannel(MOMENTS, "Moments", NotificationManager.IMPORTANCE_DEFAULT).apply {
