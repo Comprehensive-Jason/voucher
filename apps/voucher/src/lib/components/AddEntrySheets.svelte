@@ -43,6 +43,8 @@
   const domain = $derived(domainOf(site));
   const owner = $derived(taken[`site:${domain}`]);
   const valid = $derived(isDomain(domain) && !owner);
+  /** The Add button, or Enter in the field. */
+  const addSite = () => { if (valid) { onsite?.(domain); site = ""; } };
 </script>
 
 {#if mode === "app"}
@@ -84,8 +86,8 @@
   <Sheet {onclose} label="add-site-title">
     <h2 id="add-site-title">Add a site</h2>
     <p class="body">{counting ? "Counts time on the site and all its subdomains in your browser." : "Blocks the site and all its subdomains in your browsers."}</p>
-    <input class="mono" placeholder="example.com" autocapitalize="off" autocomplete="off" bind:value={site} />
-    <button class="btn primary wide" disabled={!valid} onclick={() => { onsite?.(domain); site = ""; }}>{owner ? `Already in ${owner}` : `Add ${valid ? domain : "site"}`}</button>
+    <input class="mono" placeholder="example.com" autocapitalize="off" autocomplete="off" bind:value={site} onkeydown={(e) => { if (e.key === "Enter") addSite(); }} />
+    <button class="btn primary wide" disabled={!valid} onclick={addSite}>{owner ? `Already in ${owner}` : `Add ${valid ? domain : "site"}`}</button>
   </Sheet>
 {/if}
 
