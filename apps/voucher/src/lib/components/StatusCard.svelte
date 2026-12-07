@@ -25,13 +25,14 @@
   });
   const lost = $derived(data.log.filter((e) => e.kind === "earned" && !e.kept));
   const lastLost = $derived(lost.length ? new Date(lost[0].at).toTimeString().slice(0, 5) : null);
-  // The source closest to its next Voucher, for the empty Bank.
+  // The source closest to its next Voucher, for the empty Bank, by its short
+  // name so the line fits its two lines on a phone.
   const closest = $derived.by(() => {
     const ticking = data.sources.filter((s) => s.on && s.progress > 0);
     if (!ticking.length) return null;
     // By share done, as NextVoucher ranks them: steps and minutes don't compare.
     const best = ticking.reduce((a, b) => (b.progress / b.every > a.progress / a.every ? b : a));
-    return { name: styleOf(best.id).name, color: styleOf(best.id).color, remaining: best.every - best.progress,
+    return { name: styleOf(best.id).short, color: styleOf(best.id).color, remaining: best.every - best.progress,
       unit: { tasks: "planned minutes", workout: "zone minutes", steps: "steps", focus: "minutes" }[best.kind], fraction: best.progress / best.every };
   });
 </script>
@@ -51,7 +52,7 @@
   {:else if mode === "full"}
     <div class="row"><span class="cap" style="color: var(--goal)">Bank full</span>
       <span class="mono small">{lastLost ? `${lost.length} lost at ${lastLost}` : `Curfew at ${data.curfewStart}`}</span></div>
-    <div class="line">Anything you earn now is lost. A good moment for a break: tear one off.</div>
+    <div class="line">What you earn now is lost. Take a break: tear one off.</div>
     <div class="bar"><i style="width: 100%; background: var(--goal)"></i></div>
   {:else if mode === "empty"}
     <div class="row"><span class="cap" style="color: var(--ink)">Bank empty</span><span class="mono small">Curfew at {data.curfewStart}</span></div>

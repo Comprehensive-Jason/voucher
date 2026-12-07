@@ -51,11 +51,38 @@
   /** Done with this block: Voucher leaves this screen too, so opening
    *  Voucher later shows Today, not this block again. */
   const leave = () => goto("/", { replaceState: true });
-  async function onTear(count: number) {
-    try {
-      data = await tear(count);
-      if (pkg) { await device("openApp", { pkg }); leave(); }
-    } catch (e) { error = String(e); }
+  // Reads and tears are numbered as they're asked: an answer asked before
+  // the latest tear (or read) is dropped, so it can't put back a spent Voucher.
+  let asked = 0;
+  /** `quiet`: after a tear, whose outcome the page says instead of the read's failure. */
+  function read(quiet = false) {
+    const n = ++asked;
+    today().then((t) => { if (n === asked) data = t; }).catch((e) => { if (n === asked && !quiet) error = String(e); });
+  }
+  // One tear at a time: a second starts from the Bank the first left.
+  let tearing: Promise<unknown> = Promise.resolve();
+  function onTear(count: number): Promise<boolean> {
+    const run = tearing.then(() => tearOne(count));
+    tearing = run;
+    return run;
+  }
+  async function tearOne(count: number) {
+    const before = data?.bank;
+    let after: Today | null;
+    try { after = await tear(count); } catch (e) { error = String(e); return false; }
+    // The tear's answer is the newest there is: reads asked before it are
+    // dropped. Torn, but the Ledger didn't answer after: the Bank shown
+    // drops by the tear (from the Bank before it, so a read that already
+    // shows it spent isn't debited twice) until a read asked now answers.
+    ++asked;
+    if (after) data = after;
+    else {
+      if (data) data = { ...data, bank: Math.max(0, Math.min(data.bank, (before ?? data.bank) - count)) };
+      read(true);
+    }
+    try { if (pkg) { await device("openApp", { pkg }); leave(); } }
+    catch (e) { error = after ? String(e) : "Torn, but the Ledger hasn't confirmed it yet. Open the app again in a moment."; }
+    return true;
   }
   const close = (closed: boolean) => device("goHome", { closed }).then(leave, () => history.back());
 
@@ -82,13 +109,13 @@
   // site in the same browser keeps the browser's pkg and changes the label.
   // Only the latest block's answers are drawn, so a slow one for the block
   // before can't land over it.
-  let asked = 0;
+  let block = 0;
   $effect(() => {
     void page.url.search;
-    const n = ++asked;
+    const n = ++block;
     error = null;
-    today().then((t) => { if (n === asked) data = t; }).catch((e) => { if (n === asked) error = String(e); });
-    deviceUsage().then((u) => { if (n === asked) usage = u; });
+    read();
+    deviceUsage().then((u) => { if (n === block) usage = u; });
   });
 
   onMount(() => {

@@ -39,4 +39,14 @@
   /* Extras holds two rows, so it gets less width than the rules beside it. */
   .cols { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, .75fr); gap: 24px; }
   .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  /* Narrower and upright (an upright tablet, a narrow Windows window): three columns,
+     with Extras under Limits, so the rules' sliders keep a usable width.
+     Extras keeps its height and Limits scrolls in what's left above it;
+     Sources and Distractions run the window's full height. */
+  @media (max-width: 1199px) and (orientation: portrait) {
+    .cols { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: minmax(0, max-content) min-content auto; }
+    /* Sources and Distractions run the full height; their length mustn't size the rows. */
+    .col:nth-child(2), .col:nth-child(3) { grid-row: 1 / -1; contain: size; }
+    .col:nth-child(4) { grid-column: 1; grid-row: 2; }
+  }
 </style>

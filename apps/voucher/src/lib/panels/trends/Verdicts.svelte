@@ -61,7 +61,7 @@
   {:else}
     <div class="table" class:fit role="table" aria-label="Curfew answers on goal Days and missed Days, last 8 weeks">
       <span class="cap corner">Last 8 weeks</span><span class="q">"Did today go the way you wanted?"</span>
-      <span></span>{#each ["yes", "mostly", "no"] as v}<span class="cap h">{LABEL[v as Verdict]}</span>{/each}
+      <span class="blank"></span>{#each ["yes", "mostly", "no"] as v}<span class="cap h">{LABEL[v as Verdict]}</span>{/each}
       <span class="cap row gold">Goal met</span>{#each ["yes", "mostly", "no"] as v}<b class="n {v}">{count(true, v as Verdict)}</b>{/each}
       <span class="cap row">Goal missed</span>{#each ["yes", "mostly", "no"] as v}<b class="n {v}">{count(false, v as Verdict)}</b>{/each}
     </div>
@@ -84,11 +84,20 @@
 
 <style>
   .table { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 6px 8px; align-items: center; }
-  .table.fit { flex: 1; min-height: 0; align-content: center; }
+  /* It keeps its rows' height: in a short slot the line under the card gives way instead (TrendCard). */
+  .table.fit { flex: 1; align-content: center; row-gap: 4px; }
+  .table.fit .n { padding-block: 5px; }
   .h { text-align: center; color: var(--muted); }
   /* The question over the answer columns, so the counts say what they count. */
   .q { grid-column: 2 / -1; text-align: center; font-size: 12px; color: var(--muted); }
   .table .corner { color: var(--muted); align-self: end; }
+  /* A phone-wide card: the question on a line of its own, so it fits on one,
+     and the span beside the answers' heads. */
+  @container card (max-width: 440px) {
+    .q { grid-row: 1; grid-column: 1 / -1; }
+    .table .corner { grid-row: 2; grid-column: 1; }
+    .blank { display: none; }
+  }
   .days { display: flex; flex-direction: column; gap: 4px; }
   .ends { display: flex; justify-content: space-between; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); }
   .row { color: var(--muted); }

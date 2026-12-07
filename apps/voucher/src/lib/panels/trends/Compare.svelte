@@ -52,12 +52,11 @@
 
 {#snippet summary()}
   Left out {settled} to settle in.
-  {#if luckNow}<span class="luck" class:unusual={luckNow.share <= 10}>{#if luckNow.share <= 10}<b>Likely real</b>: a swing this big shows up in only {luckNow.share}% of other stretches.{:else}<b>Could be chance</b>: swings this big show up in {luckNow.share}% of other stretches.{/if}</span>{/if}
 {/snippet}
 
 <TrendCard title="Before and after" nav={choices.length ? { label: marker ? label(marker) : "", back: pos >= 0 && pos < choices.length - 1, forward: pos > 0, onback: () => (pickedAt = choices[pos + 1].at), onforward: () => (pickedAt = choices[pos - 1].at) } : undefined} foot={compared ? summary : undefined}>
   {#if !choices.length}
-    <p class="empty">Add a Marker in the Log (a new term, a dose change), or change a rule, and this compares the two weeks either side of it.</p>
+    <p class="empty">Add a Marker with Today's Add Marker button (a new term, a dose change), or change a rule, and this compares the two weeks either side of it.</p>
   {:else if after.length < 5}
     <p class="empty">Too soon after "{marker?.text}": the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
   {:else}
@@ -73,14 +72,19 @@
         <span class="arrow" class:good={good === true} class:bad={good === false} class:neutral={!same && good === null}>{same ? "=" : up ? "▲" : "▼"}</span>
       {/each}
     </div>
+    <!-- The card's conclusion: under the table, not in the summary line, so a short slot keeps it. -->
+    {#if luckNow}<p class="foot verdict" class:unusual={luckNow.share <= 10}>{#if luckNow.share <= 10}<b>Likely real</b>: a swing this big shows up in only {luckNow.share}% of other stretches.{:else}<b>Could be chance</b>: swings this big show up in {luckNow.share}% of other stretches.{/if}</p>{/if}
   {/if}
 </TrendCard>
 
 <style>
   .table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; gap: 6px 14px; align-items: center; font-size: 13.5px; }
   /* In a tablet slot (a third to two thirds high) the table takes the spare
-     height and scrolls, rather than being cut off at the card's edge. */
-  .table.fit { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
+     height and scrolls, rather than being cut off at the card's edge. Its
+     heading and two rows always show, leaving the verdict under it room
+     at a third's height; in a shorter slot the summary gives way first
+     (TrendCard). */
+  .table.fit { flex: 1 1 0; min-height: 66px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
   .table.fit::-webkit-scrollbar { display: none; }
   .h { text-align: right; color: var(--muted); }
   .name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -91,8 +95,11 @@
   .arrow.bad { color: var(--worse-text); }
   /* A change that's neither good nor bad (events): its arrow in ink. */
   .arrow.neutral { color: var(--ink); }
-  /* The luck sentence gets a line of its own under the first. */
-  .luck { display: block; margin-top: 4px; }
+  .verdict { flex: none; }
+  /* The summary under the verdict reads on as the same block, with no second rule. */
+  .verdict + :global(.foot) { border-top: 0; padding-top: 0; margin-top: -8px; }
+  /* The summary shows only where a third row of the table fits too. */
+  .table.fit:has(~ .verdict + :global(.foot:not([hidden]))) { min-height: 92px; }
   /* Beats the foot's own bold colour. */
-  :global(.foot) .luck.unusual b { color: var(--voucher); }
+  .verdict.unusual b { color: var(--voucher); }
 </style>

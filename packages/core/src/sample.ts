@@ -195,10 +195,18 @@ const settings = {
 };
 /** The next 06:00 in Los Angeles (13:00 UTC while on daylight time). */
 function nextMorning(): string {
-  const d = new Date();
-  d.setUTCHours(13, 0, 0, 0);
-  if (d.getTime() <= Date.now()) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString();
+  // 06:00 in Los Angeles: 13:00 UTC in summer time, 14:00 in winter, worked
+  // out on the day it falls (so the night of a clock change gets it right).
+  const hourThere = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "America/Los_Angeles" }).format(d));
+  for (const ahead of [0, 1, 2]) {
+    for (const h of [13, 14]) {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + ahead);
+      d.setUTCHours(h, 0, 0, 0);
+      if (hourThere(d) === 6 && d.getTime() > Date.now()) return d.toISOString();
+    }
+  }
+  return new Date(Date.now() + 86_400_000).toISOString();
 }
 let pending: [Record<string, unknown>, string][] = [[{ UnlockMinutes: 15 }, nextMorning()]];
 
@@ -269,7 +277,10 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   if (route === "/export/days.csv") return "day,goal,earned\n2026-10-07,16,11\n";
   if (route === "/export.json") return { days: history(30), markers };
   if (route === "/cancel") {
-    pending = pending.filter((_, i) => i !== Number(params.get("index")));
+    const index = Number(params.get("index"));
+    // Named with the change too, only that change goes, as on the Ledger.
+    if (body != null && JSON.stringify(pending[index]?.[0]) !== JSON.stringify(body)) throw new Error("that change isn't waiting there any more");
+    pending = pending.filter((_, i) => i !== index);
     return sampleLedger("GET", "/status", null);
   }
   if (route === "/setup") return sampleLedger("GET", "/status", null);
@@ -291,15 +302,24 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     const c = body as { RenameSource?: { id: string; name: string }; DeleteSource?: string; SourceApps?: { id: string; packages: string[]; labels?: Record<string, string> } };
     if (c.RenameSource) { settings.sources[c.RenameSource.id].name = c.RenameSource.name; return "Now"; }
     if (c.DeleteSource) { delete settings.sources[c.DeleteSource]; return "Now"; }
+    // A newer change replaces one still waiting for the same setting, and
+    // goes last, as on the Ledger.
+    const key = settingOf(body as Record<string, unknown>);
+    pending = pending.filter(([c]) => settingOf(c) !== key);
     const group = c.SourceApps && settings.sources[c.SourceApps.id];
     if (group && c.SourceApps!.packages.every((p) => group.packages.includes(p))) {
       group.packages = c.SourceApps!.packages;
       return "Now";
     }
-    // A newer Daily goal replaces one still waiting, as on the Ledger.
-    if ("DailyGoal" in (body as object)) pending = pending.filter(([c]) => !("DailyGoal" in c));
     pending = [...pending, [body as Record<string, unknown>, nextMorning()]];
     return { At: nextMorning() };
   }
   throw new Error(`no sample for ${method} ${path}`);
+}
+
+/** Roughly what the Ledger's same_setting compares: the kind of change and what it's for. */
+function settingOf(change: Record<string, unknown>): string {
+  const [kind, v] = Object.entries(change)[0] as [string, any];
+  if (typeof v !== "object" || v === null) return typeof v === "string" ? `${kind} ${v}` : kind;
+  return `${kind} ${v.id ?? v.list ?? ""} ${v.package ?? v.app?.package ?? v.site?.site ?? (typeof v.site === "string" ? v.site : "")}`;
 }

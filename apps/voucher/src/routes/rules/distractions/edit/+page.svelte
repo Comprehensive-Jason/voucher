@@ -6,6 +6,7 @@
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { page } from "$app/state";
+  import { goto } from "$app/navigation";
   import { ledger } from "$core/api";
   import Tag from "$core/components/Tag.svelte";
   import EntryList from "$lib/components/EntryList.svelte";
@@ -27,6 +28,7 @@
   let error = $state<string | null>(null);
   let note = $state<string | null>(null);
   let coloring = $state(false);
+  let confirming = $state(false);
 
   const list = $derived(status?.settings.blocklists[id] ?? null);
   const morning = $derived(status ? hhmm(status.settings.morning_boundary) : "06:00");
@@ -50,12 +52,20 @@
       error = null;
     } catch (e) { error = String(e); }
   }
-  async function send(change: Record<string, unknown>) {
+  /** Sends one change; its effect, or null if the Ledger turned it down. */
+  async function send(change: Record<string, unknown>): Promise<"Now" | { At: string } | null> {
     try {
       const effect = await ledger<"Now" | { At: string }>("POST", "/change", change);
       note = effect === "Now" ? "Applied now." : `Waits for ${morning}.`;
       await load();
-    } catch (e) { actionFailed(e, "The Ledger turned this change down."); }
+      return effect;
+    } catch (e) { actionFailed(e, "The Ledger turned this change down."); return null; }
+  }
+  /** Deleting a list that unblocks nothing applies now, and there's nothing left here to show. */
+  async function remove() {
+    const effect = await send({ DeleteBlocklist: id });
+    confirming = false;
+    if (effect === "Now") goto("/rules/distractions");
   }
   function rename() {
     if (list && name.trim() && name.trim() !== list.name) send({ RenameBlocklist: { id, name: name.trim() } });
@@ -105,8 +115,11 @@
         <div class="actions">
           {#if list.premade}
             <button class="btn wide" onclick={() => send({ ResetBlocklist: id })}>Reset to the premade list</button>
+          {:else if confirming}
+            <button class="btn wide danger" onclick={remove}>Delete {list.name}</button>
+            <div class="footnote">If this unblocks anything, deleting waits for {morning}. Otherwise it applies now.</div>
           {:else}
-            <button class="btn wide danger" onclick={async () => { await send({ DeleteBlocklist: id }); }}>Delete blocklist at {morning}</button>
+            <button class="btn wide danger" onclick={() => (confirming = true)}>Delete blocklist</button>
           {/if}
         </div>
       </div>

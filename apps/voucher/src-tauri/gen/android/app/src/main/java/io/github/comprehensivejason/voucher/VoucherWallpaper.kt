@@ -82,7 +82,10 @@ class VoucherWallpaper : WallpaperService() {
                 if (streak > 0) append("  ·  $streak day streak")
                 if (curfew) append("  ·  Curfew")
             }
-            c.drawText(line, w * 0.06f, top - h * 0.015f, text)
+            // Narrowed to fit between the margins, and never lower than the gesture bar's top.
+            val wide = text.measureText(line)
+            if (wide > w * 0.88f) text.textSize = text.textSize * w * 0.88f / wide
+            c.drawText(line, w * 0.06f, minOf(top - h * 0.015f, h * 0.95f), text)
         }
     }
 }

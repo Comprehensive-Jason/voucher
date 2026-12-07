@@ -66,8 +66,13 @@
   }
   const rate = rateText;
   function pendingFor(id: string): { on: boolean; every: number; at: string } | null {
-    const hit = status?.pending.find(([c]) => (c as any).Source?.id === id);
+    const hit = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
     return hit ? { ...(hit[0] as any).Source, at: hit[1] } : null;
+  }
+  /** A lower maximum heart rate waiting for the morning. */
+  function waitingHeartRate(): { bpm: number; at: string } | null {
+    const hit = [...(status?.pending ?? [])].reverse().find(([c]) => "MaxHeartRate" in c);
+    return hit ? { bpm: Number(hit[0].MaxHeartRate), at: hit[1] } : null;
   }
   /** The task services in this group that need a new token (not one just saved here), and why. */
   const brokenServices = (s: Source): TokenNeed[] => s.kind === "tasks"
@@ -89,12 +94,14 @@
   async function load() {
     try { { const s = await ledger<Status>("GET", "/status"); if (!sameAnswer(s, status)) status = s; } error = null; } catch (e) { error = String(e); }
   }
-  async function set(id: string, on: boolean, every: number) {
+  /** Sends a source's switch and rate; false when the Ledger didn't take it. */
+  async function set(id: string, on: boolean, every: number): Promise<boolean> {
     try {
       const effect = await ledger<"Now" | { At: string }>("POST", "/change", { Source: { id, on, every } });
       note = effect === "Now" ? "Applied now." : `Waits for ${hhmm(status!.settings.morning_boundary)}.`;
       await load();
-    } catch (e) { actionFailed(e, "The Ledger turned this change down."); }
+      return true;
+    } catch (e) { actionFailed(e, "The Ledger turned this change down."); return false; }
   }
   /** Higher is stricter and applies now; lower waits for 06:00. */
   async function maxHeartRate(bpm: number) {
@@ -141,18 +148,24 @@
         {#if s.on && (s.kind !== "tasks" || broken.length < s.packages.length)}
           <div class="rate">
             <div class="mono rtext" class:preview={ratePreview[id] != null && ratePreview[id] !== s.every}>{rate(s.kind, ratePreview[id] ?? s.every)}</div>
-            <RuleSlider small strict="right" {...RANGE[s.kind]} value={s.every} onpreview={(v) => (ratePreview[id] = v)}
+            <RuleSlider small strict="right" label="{style.name}: to earn a Voucher" {...RANGE[s.kind]} value={s.every} onpreview={(v) => (ratePreview[id] = v)}
               pending={waiting && waiting.on ? waiting.every : null} onchange={(v) => set(id, true, v)} />
           </div>
         {/if}
         {#if s.kind === "workout" && s.on}
           {@const hr = s.max_heart_rate ?? 195}
+          {@const hrWaiting = waitingHeartRate()}
+          <!-- The buttons step from a lower rate already waiting, so tapping − again lowers it further. -->
+          {@const from = hrWaiting?.bpm ?? hr}
           <div class="hr">
             <span class="hrlabel">Max heart rate</span>
-            <button class="iconbtn small" aria-label="Lower maximum heart rate" onclick={() => maxHeartRate(hr - 1)}>−</button>
+            <button class="iconbtn small" aria-label="Lower maximum heart rate" onclick={() => maxHeartRate(from - 1)}>−</button>
             <span class="mono hrval">{hr}</span>
-            <button class="iconbtn small" aria-label="Higher maximum heart rate" onclick={() => maxHeartRate(hr + 1)}>+</button>
+            <button class="iconbtn small" aria-label="Higher maximum heart rate" onclick={() => maxHeartRate(from + 1)}>+</button>
           </div>
+          {#if hrWaiting}
+            <div class="waiting">Max heart rate {hrWaiting.bpm} at {hhmm(status.settings.morning_boundary)}, {until(hrWaiting.at)}</div>
+          {/if}
         {/if}
         {#if waiting}
           <div class="waiting">{waiting.on ? (s.on ? `${rate(s.kind, waiting.every)}` : "On") : "Off"} at {hhmm(status.settings.morning_boundary)}, {until(waiting.at)}</div>
@@ -209,7 +222,9 @@
   .line { display: flex; align-items: center; gap: 10px; min-height: 40px; }
   .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
   /* The color dot opens the color picker; its tap area is bigger than it looks. */
-  .dot { width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; border: 0; padding: 0; cursor: pointer; box-shadow: 0 0 0 7px transparent; }
+  .dot { position: relative; width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; border: 0; padding: 0; cursor: pointer; }
+  /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
+  button.dot::before { content: ""; position: absolute; inset: -8px; }
   .dot.static { cursor: default; }
   .dot:focus-visible { outline: 2px solid var(--voucher); outline-offset: 3px; }
   .label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

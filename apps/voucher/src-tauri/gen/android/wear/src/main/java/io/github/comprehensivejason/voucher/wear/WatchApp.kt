@@ -1,5 +1,6 @@
 package io.github.comprehensivejason.voucher.wear
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -8,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.wear.compose.material3.AppScaffold
@@ -17,10 +19,14 @@ import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import io.github.comprehensivejason.voucher.watch.Glance
+import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val HOME = "home"
+/** How long an unanswered tear is asked about again rather than torn anew:
+ *  long past any wait on the phone, short of a deliberate second tear. */
+private const val PENDING_MS = 2 * 60_000L
 private const val TORN = "torn"
 private const val FAILED = "failed"
 
@@ -36,16 +42,31 @@ fun WatchApp() {
     val nav = rememberSwipeDismissableNavController()
     val scope = rememberCoroutineScope()
     var tearing by remember { mutableStateOf(false) }
+    /** A tear the phone didn't answer, and when it was first asked. It may
+     *  still land (waiting its turn on the phone), so Try again, and the
+     *  next drag for a while, ask about it again by its id, and the phone
+     *  answers for that one instead of tearing another. Kept if the activity
+     *  is recreated (the elapsed-time clock runs on across that). */
+    var pending by rememberSaveable { mutableStateOf<Pair<String, Long>?>(null) }
 
     fun go(route: String) {
         if (nav.currentDestination?.route == HOME) nav.navigate(route)
     }
-    fun tear() {
+    /** `retry`: Try again on the failed screen, which always asks about the
+     *  tear it failed on; a drag from the slip does only within PENDING_MS. */
+    fun tear(retry: Boolean = false) {
         if (tearing) return
         tearing = true
+        val now = SystemClock.elapsedRealtime()
+        val unanswered = pending?.takeIf { retry || now - it.second < PENDING_MS }
+        val id = unanswered?.first ?: UUID.randomUUID().toString()
         scope.launch {
-            val answer = Phone.ask(ctx, Glance.TEAR)
+            val answer = Phone.ask(ctx, Glance.TEAR, id.toByteArray())
             tearing = false
+            // Never sent (no phone in reach), a new tear didn't land; one asked
+            // about again still may have, the first time it was sent.
+            val unknown = answer == null || (answer == Phone.UNSENT && unanswered != null)
+            pending = if (unknown) id to (unanswered?.second ?: now) else null
             go(if (answer == Glance.TORN) TORN else FAILED)
         }
     }
@@ -77,9 +98,9 @@ fun WatchApp() {
                 }
                 composable(FAILED) {
                     ScreenScaffold {
-                        Failed(glance) {
+                        Failed(glance, answered = pending == null) {
                             nav.popBackStack()
-                            tear()
+                            tear(retry = true)
                         }
                     }
                 }

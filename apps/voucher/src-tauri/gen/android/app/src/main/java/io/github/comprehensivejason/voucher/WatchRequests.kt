@@ -15,10 +15,21 @@ import java.util.concurrent.Executors
 class WatchRequests : WearableListenerService() {
     override fun onRequest(nodeId: String, path: String, data: ByteArray): Task<ByteArray>? = when (path) {
         Glance.TEAR -> Tasks.call(work) {
+            // A watch that got no answer asks again with the same id: it gets
+            // the first ask's answer, so one drag never spends two Vouchers.
+            val id = String(data).takeIf { it.isNotEmpty() }
+            id?.let { answers[it] }?.let { return@call it.toByteArray() }
             // Refused here only when the phone already knows it can't; else the Ledger decides.
             val d = Surfaces.last
-            val torn = !(d != null && (d.curfew || d.bank == 0)) && Enforcer.tear(this)
-            (if (torn) Glance.TORN else "no").toByteArray()
+            val app = applicationContext
+            val torn = if (d != null && (d.curfew || d.bank == 0)) null else Enforcer.redeem(app)
+            // The watch gets its answer as soon as the Ledger gives one; the
+            // pass that applies the tear runs next, on its own thread, so
+            // the watch's next ask isn't kept waiting behind it either.
+            if (torn != null) ticks.execute { runCatching { Enforcer.tick(app) } }
+            val answer = if (torn == true) Glance.TORN else "no"
+            if (id != null) answers[id] = answer
+            answer.toByteArray()
         }
         Glance.REASON -> Tasks.call(work) {
             val answer = String(data).takeIf { it in Glance.REASONS }
@@ -30,5 +41,10 @@ class WatchRequests : WearableListenerService() {
     private companion object {
         /** The Ledger is reached over the network, so off the main thread. */
         val work = Executors.newSingleThreadExecutor()
+        val ticks = Executors.newSingleThreadExecutor()
+        /** The last answers to the watch's tears, by id; only `work` touches it. */
+        val answers = object : LinkedHashMap<String, String>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>) = size > 32
+        }
     }
 }

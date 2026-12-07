@@ -41,7 +41,12 @@
   const goal = $derived(summary?.goal ?? today.goal);
 
   // The Day's Vouchers in the order they came.
-  const todayTimes = $derived((summary?.log ?? []).filter((e) => e.kind === "earned").map((e) => hoursAt(e.at)).sort((a, b) => a - b));
+  /** A moment's hour on the Day shown, held to the chart's 6 to 30 (a
+   *  Curfew ending after 06:00 keeps earlier Vouchers on the Day before),
+   *  worked out as now's is, so a Voucher earned this minute is never just
+   *  past now. */
+  const dayHour = (at: string) => Math.min(END, Math.max(START, START + minutesIntoDay(at, chosen, timeZone) / 60));
+  const todayTimes = $derived((summary?.log ?? []).filter((e) => e.kind === "earned").map((e) => dayHour(e.at)).sort((a, b) => a - b));
   // Each past Day's running total at the end of each hour, and when its k-th Voucher came (spread evenly within its hour).
   const past = $derived(history.filter((d) => d.day < chosen && d.hours && d.hours.length).slice(-30));
   const perDay = $derived(past.map((d) => {
@@ -59,8 +64,19 @@
   /** Your usual time for the k-th Voucher: the middle of the Days that reached it. */
   const usualTime = (k: number) => median(perDay.map((d) => d.times[k - 1]).filter((t) => t !== undefined));
   const usualGoal = $derived(usualTime(goal));
-  // Today runs up to now; a past Day to its end.
-  const nowH = $derived(isToday ? hoursAt(new Date().toISOString()) : END);
+  // Today runs up to now; a past Day to its end. Now moves on every minute,
+  // with each new answer, and on coming back to the app, so Vouchers earned
+  // since this opened count. It's measured from the Day shown, so past
+  // 06:00, before the new Day's answer, it stays at that Day's end.
+  let now = $state(Date.now());
+  $effect(() => { today; now = Date.now(); });
+  $effect(() => {
+    const timer = setInterval(() => (now = Date.now()), 60_000);
+    const onVisible = () => { if (document.visibilityState === "visible") now = Date.now(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+  });
+  const nowH = $derived(isToday ? dayHour(new Date(now).toISOString()) : END);
   const soFar = $derived(todayTimes.filter((t) => t <= nowH).length);
   /** The usual band at now, read off the drawn band between its hour ends. */
   const usualNow = $derived.by(() => {

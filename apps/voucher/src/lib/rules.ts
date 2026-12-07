@@ -1,6 +1,7 @@
 // Plain-language descriptions of the Ledger's settings changes.
 import type { Pending, Settings } from "$core/types";
 import { isSite, memberName, styleOf, unitOf } from "$core/sources";
+import { minute } from "./minute.svelte";
 
 /** "22:00:00" → minutes after midnight. */
 export const minutesOf = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -58,8 +59,8 @@ export function pendingValue(pending: Pending[], kind: string): any {
   return found ? found[0][kind] : null;
 }
 
-/** "in 10 h 18 min" until a moment. */
-export function until(at: string, now = Date.now()): string {
+/** "in 10 h 18 min" until a moment. Read on a page, it counts down by itself (minute.svelte.ts). */
+export function until(at: string, now = minute.now): string {
   const mins = Math.max(0, Math.round((new Date(at).getTime() - now) / 60000));
   const h = Math.floor(mins / 60), m = mins % 60;
   return h ? `in ${h} h ${m} min` : `in ${m} min`;

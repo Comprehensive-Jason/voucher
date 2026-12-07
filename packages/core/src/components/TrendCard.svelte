@@ -13,12 +13,35 @@
   type Nav = { label: string; back: boolean; forward: boolean; onback: () => void; onforward: () => void };
   let { title, date, nav, tools, children, foot }: { title: string; date?: DateProps; nav?: Nav; tools?: Snippet; children: Snippet; foot?: Snippet } = $props();
   const step = $derived(date ? stepper(date) : null);
+
+  // Filling a slot too short for everything (a third on a phone or a
+  // Windows window), the line under the chart gives way rather than the
+  // chart or table being squeezed under it. Checked whenever the slot
+  // changes size or anything in the card is redrawn; the line is put back
+  // and measured, then hidden again if it doesn't fit, all before the
+  // screen is drawn.
+  let card = $state<HTMLElement>();
+  let line = $state<HTMLElement>();
+  $effect(() => {
+    const el = card, p = line;
+    if (!fit || !el || !p) return;
+    const check = () => {
+      p.hidden = false;
+      p.hidden = el.scrollHeight > el.clientHeight + 1;
+    };
+    check();
+    const resized = new ResizeObserver(check);
+    resized.observe(el);
+    const changed = new MutationObserver(check);
+    changed.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => { resized.disconnect(); changed.disconnect(); p.hidden = false; };
+  });
 </script>
 
-<section class="card tile" class:fit>
+<section class="card tile" class:fit bind:this={card}>
   <CardHead {title} nav={nav ?? step?.nav} today={step?.today} {tools} />
   {@render children()}
-  {#if foot}<p class="foot">{@render foot()}</p>{/if}
+  {#if foot}<p class="foot" bind:this={line}>{@render foot()}</p>{/if}
 </section>
 
 <style>
