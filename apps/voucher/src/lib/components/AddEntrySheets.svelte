@@ -92,8 +92,10 @@
 <style>
   h2 { margin: 0; font-size: 22px; }
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .head h2 { flex: 1; min-width: 0; }
-  .head .btn { flex: none; max-width: 60%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* The heading keeps its one line; a long "Add <app>" shortens instead. */
+  .head h2 { flex: 1 0 auto; white-space: nowrap; }
+  .head .btn { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head .btn.primary { flex: 0 1 auto; min-width: 0; display: block; line-height: 42px; }
   .body { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
   input { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); padding: 0 14px; font: 500 15px var(--font); }
   input.mono { font-family: var(--mono); }

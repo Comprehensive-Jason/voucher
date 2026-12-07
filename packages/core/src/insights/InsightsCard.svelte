@@ -143,7 +143,7 @@
     e.stopPropagation();
     actions?.tryIt(f);
   }
-  const keyOn = (fn: () => void) => (e: KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
+  const keyOn = (fn: () => void) => (e: KeyboardEvent) => { if (e.target !== e.currentTarget) return; /* a nested button handles its own keys */ if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } };
 </script>
 
 {#snippet row(f: Finding, first: boolean, more: number)}

@@ -43,16 +43,28 @@
     const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     // Once the layer has moved to <body>: moving it drops any focus inside.
     queueMicrotask(() => { if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); });
+    // A control that removes itself (a step's answer, a Cancel) drops focus to
+    // <body>, out of reach of the sheet's own keys. Catch those keys there,
+    // for the sheet on top only, and handle them as if the sheet had focus.
+    const stray = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || (document.activeElement && document.activeElement !== document.body)) return;
+      const open = document.querySelectorAll<HTMLElement>(".sheet[role=dialog]:not([inert])");
+      if (open[open.length - 1] !== sheet) return;
+      sheet.focus({ preventScroll: true });
+      keys(e, sheet);
+    };
+    document.addEventListener("keydown", stray);
     return () => {
+      document.removeEventListener("keydown", stray);
       const now = document.activeElement;
       if (back?.isConnected && (!now || now === document.body || sheet.contains(now))) back.focus({ preventScroll: true });
     };
   }
-  function onkeydown(e: KeyboardEvent) {
+  const onkeydown = (e: KeyboardEvent) => keys(e, e.currentTarget as HTMLElement);
+  function keys(e: KeyboardEvent, sheet: HTMLElement) {
     if (e.defaultPrevented) return;
     if (e.key === "Escape") { e.preventDefault(); onclose(); return; }
     if (e.key !== "Tab") return;
-    const sheet = e.currentTarget as HTMLElement;
     const all = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length);
     if (!all.length) { e.preventDefault(); return; }
     const first = all[0], last = all[all.length - 1];
