@@ -357,17 +357,47 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 }),
             ),
         },
-        (Method::Post, "/cancel") => match number(query, "index") {
-            Some(Some(index)) if ledger.cancel_pending(index as usize, now) => {
-                (200, status_json(&mut ledger, now))
+        // With the change as its body, only that change is cancelled: one
+        // that has moved or gone is a 409, so the app looks again.
+        // A body that can't be read or isn't a change cancels nothing.
+        (Method::Post, "/cancel") => {
+            let mut body = String::new();
+            let expected = match request.as_reader().read_to_string(&mut body) {
+                Err(_) => Err(()),
+                Ok(_) if body.trim().is_empty() => Ok(None),
+                Ok(_) => serde_json::from_str::<Change>(&body)
+                    .map(Some)
+                    .map_err(|_| ()),
+            };
+            match (number(query, "index"), expected) {
+                (_, Err(())) => (
+                    400,
+                    json(&Message {
+                        message: "the body isn't a change",
+                    }),
+                ),
+                (Some(Some(index)), Ok(Some(change)))
+                    if ledger.cancel_pending_of(index as usize, &change, now) =>
+                {
+                    (200, status_json(&mut ledger, now))
+                }
+                (Some(Some(_)), Ok(Some(_))) => (
+                    409,
+                    json(&Message {
+                        message: "that change isn't waiting there any more",
+                    }),
+                ),
+                (Some(Some(index)), Ok(None)) if ledger.cancel_pending(index as usize, now) => {
+                    (200, status_json(&mut ledger, now))
+                }
+                _ => (
+                    404,
+                    json(&Message {
+                        message: "no pending change at that index",
+                    }),
+                ),
             }
-            _ => (
-                404,
-                json(&Message {
-                    message: "no pending change at that index",
-                }),
-            ),
-        },
+        }
         // Ends the grace period after setup early. Only ever stricter.
         (Method::Post, "/grace/end") => {
             ledger.end_grace();

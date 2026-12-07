@@ -8,12 +8,19 @@
   // `kind="goal"` draws a plain amber fill instead, with no strict or loose side.
   // `strict="right"` flips the sides, for rates where a bigger number is
   // stricter (more minutes per Voucher). `small` is the compact source slider.
-  let { min, max, step = 1, value, pending = null, kind = "limit", strict = "left", small = false, onpreview, onchange }: {
+  // A swipe up or down that starts on the track scrolls the page and changes
+  // nothing. The arrow keys, Home, and End move the knob, from the waiting
+  // value if there is one, and the change is sent when the key is let go.
+  let { min, max, step = 1, value, pending = null, kind = "limit", strict = "left", small = false, label, onpreview, onchange }: {
     min: number; max: number; step?: number; value: number; pending?: number | null;
     kind?: "limit" | "unlock" | "goal"; strict?: "left" | "right"; small?: boolean;
+    /** What the slider sets, for screen readers ("Unlock length"). */
+    label: string;
     /** Told the value the knob is snapped to while dragging, for the label to show; null when let go. */
     onpreview?: (value: number | null) => void;
-    onchange: (value: number) => void;
+    /** Sends a value, resolving once the answer is in `value` and
+     *  `pending`; false (or a promise of it) when the Ledger didn't take it. */
+    onchange: (value: number) => unknown;
   } = $props();
 
   let track: HTMLDivElement;
@@ -27,18 +34,72 @@
     const raw = min + ((e.clientX - r.left) / r.width) * (max - min);
     return Math.min(max, Math.max(min, Math.round(raw / step) * step));
   }
-  function down(e: PointerEvent) { track.setPointerCapture(e.pointerId); dragging = at(e); onpreview?.(dragging); }
+  /** The value last sent: quick presses go on from it rather than from an
+   *  answer that hasn't caught up, and sends go out in order. It's dropped
+   *  when the Ledger turns it down, or, once its send is done, when `value`
+   *  and `pending` show it (at once, or with a later answer if the read
+   *  after the send failed). */
+  let sent = $state<number | null>(null);
+  /** Once the last send is done: what `value` and `pending` showed then.
+   *  The first answer after that (it shows the send, or something since
+   *  changed it elsewhere) lets `sent` go. */
+  let settled = $state<{ on: number } | null>(null);
+  let sends = 0;
+  let sending: Promise<unknown> = Promise.resolve();
+  function send(v: number) {
+    sent = v;
+    settled = null;
+    const mine = ++sends;
+    sending = sending.then(() => onchange(v)).then((took) => took !== false, () => false).then((took) => {
+      if (sends !== mine) return;
+      if (took) settled = { on: pending ?? value };
+      else sent = null;
+    });
+  }
+  $effect(() => {
+    const shown = pending ?? value;
+    if (settled && sent !== null && (shown === sent || shown !== settled.on)) { sent = null; settled = null; }
+  });
+  /** Whether a pointer is pressed on the track, as opposed to keys moving the knob. */
+  let pressed = false;
+  function down(e: PointerEvent) { track.setPointerCapture(e.pointerId); pressed = true; dragging = at(e); onpreview?.(dragging); }
   function move(e: PointerEvent) {
-    if (dragging === null) return;
+    if (!pressed || dragging === null) return;
     const v = at(e);
     if (v !== dragging) { dragging = v; onpreview?.(v); }
   }
   function up() {
     if (dragging === null) return;
     const v = dragging;
+    dragging = null; pressed = false;
+    onpreview?.(null);
+    if (v !== value) send(v);
+  }
+  /** The browser took the touch for scrolling: put the knob back, change nothing. */
+  function cancel() {
+    if (dragging === null) return;
+    dragging = null; pressed = false;
+    onpreview?.(null);
+  }
+  const KEYS: Record<string, (v: number) => number> = {
+    ArrowLeft: (v) => v - step, ArrowDown: (v) => v - step, ArrowRight: (v) => v + step, ArrowUp: (v) => v + step,
+    Home: () => min, End: () => max,
+  };
+  function key(e: KeyboardEvent) {
+    const to = KEYS[e.key];
+    // Alt+Left and the like belong to the window, not the slider.
+    if (!to || e.altKey || e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const v = Math.min(max, Math.max(min, to(dragging ?? sent ?? pending ?? value)));
+    if (v !== dragging) { dragging = v; onpreview?.(v); }
+  }
+  /** Sends what the keys chose. Back at the current value, it clears what waits. */
+  function keysDone() {
+    if (pressed || dragging === null) return;
+    const v = dragging;
     dragging = null;
     onpreview?.(null);
-    if (v !== value) onchange(v);
+    if (v !== (sent ?? pending ?? value)) send(v);
   }
 </script>
 
@@ -50,9 +111,13 @@
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
-  onpointercancel={up}
+  onpointercancel={cancel}
+  onkeydown={key}
+  onkeyup={(e) => e.key in KEYS && keysDone()}
+  onblur={keysDone}
   role="slider"
   tabindex="0"
+  aria-label={label}
   aria-valuemin={min}
   aria-valuemax={max}
   aria-valuenow={shown}
@@ -72,7 +137,9 @@
 </div>
 
 <style>
-  .track { position: relative; height: 28px; touch-action: none; cursor: pointer; }
+  /* Sideways drags are the slider's; up and down stay the page's scroll. */
+  .track { position: relative; height: 28px; touch-action: pan-y; cursor: pointer; border-radius: 14px; }
+  .track:focus-visible { outline: 2px solid var(--voucher); outline-offset: 4px; }
   .rail { position: absolute; top: 11px; height: 6px; border-radius: 3px; }
   .strictness { background: var(--voucher); }
   .room { background: repeating-linear-gradient(135deg, var(--line-strong) 0 4px, var(--well) 4px 8px); }

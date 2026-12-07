@@ -82,9 +82,9 @@
     if (id && group && name.trim() && name.trim() !== group.name) send({ RenameSource: { id, name: name.trim() } });
   }
   /** Sends the whole member list, with names for each. */
-  function setMembers(packages: string[], extra: Record<string, string> = {}) {
+  function setMembers(packages: string[], extra: Record<string, string> = {}): Promise<boolean> {
     const labels = Object.fromEntries(packages.map((p) => [p, extra[p] ?? labelOf(p)]));
-    send({ SourceApps: { id, packages, labels } });
+    return send({ SourceApps: { id, packages, labels } });
   }
 
   /** The first spare color no source is drawn in yet, for a new group. */
@@ -102,12 +102,12 @@
   const every = $derived(group?.every ?? draftEvery);
   /** A faster rate waiting for the morning. */
   const waitingRate = $derived.by(() => {
-    const hit = (status?.pending ?? []).find(([c]) => (c as any).Source?.id === id);
+    const hit = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
     return hit && (hit[0] as any).Source.on ? { every: (hit[0] as any).Source.every as number, at: hit[1] } : null;
   });
   function setRate(v: number) {
     if (!id) draftEvery = v;
-    else if (group) send({ Source: { id, on: group.on, every: v } });
+    else if (group) return send({ Source: { id, on: group.on, every: v } });
   }
 
   /** Sites and the app picker sit beside the group on a wide screen; sources that aren't apps have neither. */
@@ -125,16 +125,28 @@
   const rowsOf = (list: string[]) => list.map((p) => ({ key: p, name: labelOf(p), on: true, added: true,
     note: isSite(p) ? null : p.startsWith("win:") ? "Windows" : p,
     waiting: !id || group?.packages.includes(p) ? null : `Counts from ${morning}, ${until(queued!.at)}` }));
-  function remove(key: string) {
-    if (!id) draft = draft.filter((a) => a.package !== key);
-    else setMembers(members.filter((p) => p !== key));
+  async function remove(key: string) {
+    if (!id) { draft = draft.filter((a) => a.package !== key); return; }
+    const left = members.filter((p) => p !== key);
+    // Sent with an app still waiting to join, taking one out would wait too.
+    // So it goes first on its own, applying now, and the waiting ones are
+    // asked for again, with the names they had.
+    if (group && group.packages.includes(key) && left.some((p) => !group.packages.includes(p))) {
+      const names = Object.fromEntries(left.map((p) => [p, labelOf(p)]));
+      if (await setMembers(group.packages.filter((p) => p !== key))) await setMembers(left, names);
+      return;
+    }
+    await setMembers(left);
   }
 
-  // A new group's id comes from its name; a clash gets a number.
-  const newId = $derived(name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+  // A new group's id comes from its name; a clash, with a group or with one
+  // still waiting to start, gets a number. A name with no Latin letters or
+  // digits (中文) gets a plain one.
+  const newId = $derived(name.trim() ? name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "source" : "");
   async function save() {
     if (!status || !newId || !draft.length) return;
-    const ids = new Set(Object.keys(status.settings.sources));
+    const ids = new Set([...Object.keys(status.settings.sources),
+      ...status.pending.flatMap(([c]) => (c as any).AddSource ? [(c as any).AddSource.id as string] : [])]);
     let key = newId, n = 2;
     while (ids.has(key)) key = `${newId}-${n++}`;
     const source: Source = { name: name.trim(), kind: "focus", on: true, every: draftEvery, color,
@@ -173,7 +185,7 @@
           <span class="cap">To earn a Voucher</span>
           <div class="rate">
             <div class="mono rtext" class:preview={ratePreview != null && ratePreview !== every}>{rateText(kind, ratePreview ?? every)}</div>
-            <RuleSlider small strict="right" {...RATE_RANGE[kind]} value={every} onpreview={(v) => (ratePreview = v)}
+            <RuleSlider small strict="right" label="To earn a Voucher" {...RATE_RANGE[kind]} value={every} onpreview={(v) => (ratePreview = v)}
               pending={waitingRate?.every ?? null} onchange={setRate} />
           </div>
           {#if waitingRate}<div class="waiting">{rateText(kind, waitingRate.every)} at {morning}, {until(waitingRate.at)}</div>{/if}
@@ -195,7 +207,7 @@
             <EntryList title="Services" empty="No services"
               rows={["todoist", "clickup"].map((p) => ({ key: p, name: p === "todoist" ? "Todoist" : "ClickUp", note: null, on: members.includes(p), added: false,
                 waiting: !group.packages.includes(p) && members.includes(p) ? `Counts from ${morning}` : null }))}
-              ontoggle={(key, on) => setMembers(on ? [...members, key] : members.filter((p) => p !== key), { todoist: "Todoist", clickup: "ClickUp" })} />
+              ontoggle={(key, on) => on ? setMembers([...members, key], { todoist: "Todoist", clickup: "ClickUp" }) : remove(key)} />
             <div class="footnote">Each finished task counts the minutes planned for it: its Todoist duration or ClickUp time estimate. A task with none counts nothing.</div>
             <div class="footnote">Switching a service off: now. On: at {morning}.</div>
           {:else}

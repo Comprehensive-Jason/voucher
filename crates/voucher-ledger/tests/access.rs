@@ -244,6 +244,31 @@ mod over_http {
     }
 
     #[test]
+    fn a_cancel_with_a_body_that_isnt_a_change_cancels_nothing() {
+        let ledger = start(None);
+        let p = ledger.port;
+        assert_eq!(
+            call(p, "POST", "/change", CODE, r#"{"UnlockMinutes":30}"#),
+            200
+        );
+        let waiting = |p| {
+            answer(p, "GET", "/status", CODE, "")
+                .1
+                .contains("UnlockMinutes")
+        };
+        assert!(waiting(p), "the change should be waiting");
+
+        assert_eq!(call(p, "POST", "/cancel?index=0", CODE, "{not json"), 400);
+        assert_eq!(
+            call(p, "POST", "/cancel?index=0", CODE, r#"{"BankLimit":40}"#),
+            409
+        );
+        assert!(waiting(p), "nothing should have been cancelled");
+        assert_eq!(call(p, "POST", "/cancel?index=0", CODE, ""), 200);
+        assert!(!waiting(p));
+    }
+
+    #[test]
     fn an_empty_coach_file_gets_a_fresh_code_and_no_file_means_no_coach() {
         let ledger = start(Some(""));
         let made = std::fs::read_to_string(ledger._dir.0.join("access.coach.code")).unwrap();

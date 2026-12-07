@@ -469,6 +469,30 @@ fn a_site_member_round_trips_and_only_one_group_can_count_it() {
 }
 
 #[test]
+fn a_replaced_waiting_group_change_doesnt_jump_an_earlier_claim() {
+    let mut ledger = fresh();
+    let apps = |id: &str, packages: &[&str]| Change::SourceApps {
+        id: id.into(),
+        packages: packages.iter().map(|p| p.to_string()).collect(),
+        labels: BTreeMap::new(),
+    };
+    let obsidian = ledger.settings(at("2026-10-07T10:00-07:00")).sources["obsidian"].packages.clone();
+    let reading = ledger.settings(at("2026-10-07T10:00-07:00")).sources["reading"].packages.clone();
+    fn with<'a>(base: &'a [String], more: &[&'a str]) -> Vec<&'a str> {
+        base.iter().map(String::as_str).chain(more.iter().copied()).collect()
+    }
+    // Obsidian asks for X, then Reading for Y, then Obsidian for X and Y.
+    ledger.request(apps("obsidian", &with(&obsidian, &["app.x"])), at("2026-10-07T10:00-07:00"));
+    ledger.request(apps("reading", &with(&reading, &["app.y"])), at("2026-10-07T10:01-07:00"));
+    ledger.request(apps("obsidian", &with(&obsidian, &["app.x", "app.y"])), at("2026-10-07T10:02-07:00"));
+
+    let settings = ledger.settings(at("2026-10-08T06:00-07:00"));
+    assert!(settings.sources["obsidian"].packages.contains(&"app.x".to_string()));
+    assert!(!settings.sources["obsidian"].packages.contains(&"app.y".to_string()));
+    assert!(settings.sources["reading"].packages.contains(&"app.y".to_string()));
+}
+
+#[test]
 fn renaming_or_deleting_a_group_applies_now() {
     let mut ledger = fresh();
     let now = at("2026-10-07T10:00-07:00");

@@ -1914,6 +1914,14 @@ impl Ledger {
         }
         if self.loosens(&change) {
             let effective_at = self.next_local(now, self.state.settings.morning_boundary);
+            // The newest request replaces one still waiting for the same
+            // setting, so cancelling it leaves nothing older to apply. It
+            // goes last, as the newest, so an earlier request from another
+            // group keeps its claim to an app; a Review that hasn't seen the
+            // move is caught by cancel_pending_of.
+            self.state
+                .pending
+                .retain(|(queued, _)| !same_setting(queued, &change));
             self.state.pending.push((change, effective_at));
             Effect::At(effective_at)
         } else {
@@ -2105,6 +2113,18 @@ impl Ledger {
     pub fn cancel_pending(&mut self, index: usize, now: Timestamp) -> bool {
         self.settle(now);
         if index >= self.state.pending.len() {
+            return false;
+        }
+        self.state.pending.remove(index);
+        true
+    }
+
+    /// Cancels the waiting change at `index` only if it is still `expected`,
+    /// so a Review that hasn't seen the queue change (a replacement moved
+    /// one, or one applied) can't cancel a different rule.
+    pub fn cancel_pending_of(&mut self, index: usize, expected: &Change, now: Timestamp) -> bool {
+        self.settle(now);
+        if self.state.pending.get(index).is_none_or(|(change, _)| change != expected) {
             return false;
         }
         self.state.pending.remove(index);

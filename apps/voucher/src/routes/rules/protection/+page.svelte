@@ -17,7 +17,7 @@
 
   const PARTS = protectionParts();
   const released = $derived(!!status?.settings.released_devices.includes(device));
-  const releasing = $derived(status?.pending.find(([c]) => (c as any).ReleaseDevice === device) ?? null);
+  const releasing = $derived([...(status?.pending ?? [])].reverse().find(([c]) => (c as any).ReleaseDevice === device) ?? null);
 
   async function load() {
     try {
