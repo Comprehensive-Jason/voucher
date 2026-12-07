@@ -4,7 +4,8 @@
   // Tearing here opens the app (or the site's browser) straight away.
   import { onMount } from "svelte";
   import { page } from "$app/state";
-  import { ledger } from "$core/api";
+  import { onBackButtonPress } from "@tauri-apps/api/app";
+  import { inTauri, ledger } from "$core/api";
   import { appIcon, device, deviceUsage, tear, today } from "$lib/device";
   import { blocklistColorOf, blocklistOf } from "$core/blocklists";
   import VoucherStack from "$lib/components/VoucherStack.svelte";
@@ -53,6 +54,17 @@
     } catch (e) { error = String(e); }
   }
   const close = (closed: boolean) => device("goHome", { closed }).catch(() => history.back());
+
+  // Over a blocked app, Back goes home: the app sits right under this screen
+  // (it isn't sent home first, ADR 0012), so leaving Voucher, or going back
+  // to Today in it, would hand it back. Tauri gives Back to the page while
+  // the page listens. A blocked site's browser has already gone back, so
+  // there Back stays Voucher's own.
+  $effect(() => {
+    if (!inTauri || page.url.searchParams.has("site")) return;
+    const listening = onBackButtonPress(() => close(false));
+    return () => { listening.then((l) => l.unregister()).catch(() => {}); };
+  });
 
   // Each block: its app's icon, and the counts that now include it.
   $effect(() => {

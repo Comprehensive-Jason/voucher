@@ -16,6 +16,7 @@ import android.service.quicksettings.TileService
 object Surfaces {
     const val STATUS = "status"
     const val MOMENTS = "moments"
+    const val NOTICES = "notices"
     const val STATUS_ID = 1
     /** Moments use 2, the questions 3 and 4. */
     private const val FAILED_ID = 5
@@ -29,6 +30,9 @@ object Surfaces {
         })
         nm.createNotificationChannel(NotificationChannel(MOMENTS, "Moments", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "Daily goal met, Bank full, and Streak ended"
+        })
+        nm.createNotificationChannel(NotificationChannel(NOTICES, "Taps that didn't go through", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "A tear or an answer from outside the app that the Ledger didn't confirm"
         })
     }
 
@@ -81,7 +85,9 @@ object Surfaces {
      */
     fun failed(ctx: Context, title: String, text: String) {
         channels(ctx)
-        val b = Notification.Builder(ctx, STATUS)
+        // Its own channel, heard: on the silent Bank channel it would sit
+        // collapsed, unseen, after a tap that looked done.
+        val b = Notification.Builder(ctx, NOTICES)
             .setSmallIcon(R.drawable.ic_voucher)
             .setContentTitle(title)
             .setContentText(text)

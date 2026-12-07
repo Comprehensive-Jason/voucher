@@ -151,6 +151,9 @@ class VoucherAccessibilityService : AccessibilityService() {
         // The app sits right under the blocked screen, so leaving that screen
         // brings it back at once: cover it every time, and count it once.
         val repeat = recentlyBlocked(pkg)
+        // A late event from an app Voucher already covers: asking again would
+        // leave a blocked screen waiting for Voucher's next ordinary opening.
+        if (repeat && rootInActiveWindow?.packageName?.toString() == packageName) return
         val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
         if (!repeat) Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), pkg)
         showBlocked("/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}", after = 0)
