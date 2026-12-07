@@ -35,6 +35,8 @@
   /** The fields still say what this device is connected with: Continue, not Connect. */
   const connected = $derived(!!status && !!connectedWith && typed.url === connectedWith.url && typed.code === connectedWith.code);
   let error = $state<string | null>(null);
+  /** Why a switch on Sources or Blocklists didn't change, shown under it. */
+  let changeError = $state<string | null>(null);
   /** Why connecting the guard failed, shown on the Protection step only. */
   let guardError = $state<string | null>(null);
   let busy = $state(false);
@@ -61,6 +63,12 @@
       for (const c of changes) await ledger("POST", "/change", c);
       await load();
     }
+  }
+
+  /** A switch on Sources or Blocklists: says why when the Ledger turns it down. */
+  async function toggle(change: Record<string, unknown>) {
+    changeError = null;
+    try { await apply([change]); } catch (e) { changeError = String(e); }
   }
 
   async function doConnect() {
@@ -117,10 +125,12 @@
     return () => document.removeEventListener("visibilitychange", recheck);
   });
 
-  // Each step opens at its top, not where the last one was scrolled to.
+  // Each step opens at its top, not where the last one was scrolled to, and
+  // without the last step's refused switch.
   let top: HTMLElement;
   $effect(() => {
     void step;
+    changeError = null;
     for (let el: HTMLElement | null = top; el; el = el.parentElement) el.scrollTop = 0;
   });
 </script>
@@ -230,7 +240,7 @@
           <div class="li">
             <span class="dot" style="background: {style.color}"></span>
             <span class="lt"><b>{style.name}</b>{#if kind === "focus"}<small>{s.packages.filter((p) => !p.startsWith("win:")).map((p) => memberName(p, s.labels)).join(", ")}</small>{/if}</span>
-            <Switch on={s.on} label={style.name} onchange={(on) => apply([{ Source: { id, on, every: s.every } }])} />
+            <Switch on={s.on} label={style.name} onchange={(on) => toggle({ Source: { id, on, every: s.every } })} />
           </div>
           <!-- Each task service in the group signs in on its own. -->
           {#if kind === "tasks"}
@@ -246,7 +256,11 @@
         {/each}
       </div>
     {/each}
-    <div class="foot"><div class="actions"><button class="back" onclick={() => (step = 3)}>Back</button><button class="pri" onclick={() => (step = 5)}>Continue</button></div></div>
+    {#if changeError}<p class="error">{changeError}</p>{/if}
+    <div class="foot">
+      {#if !settingUp}<div class="hint">This Ledger is already set up: anything that loosens a rule waits for 06:00.</div>{/if}
+      <div class="actions"><button class="back" onclick={() => (step = 3)}>Back</button><button class="pri" onclick={() => (step = 5)}>Continue</button></div>
+    </div>
 
   {:else if step === 5 && status}
     <div class="intro">
@@ -258,7 +272,7 @@
         <div class="li">
           <span class="dot" style="background: {list.color}"></span>
           <span class="lt"><b>{list.name}</b><small>{summary(list)}</small></span>
-          <Switch on={list.on} label={list.name} onchange={(on) => apply([{ BlocklistOn: { id, on } }])} />
+          <Switch on={list.on} label={list.name} onchange={(on) => toggle({ BlocklistOn: { id, on } })} />
         </div>
       {/each}
     </div>
@@ -278,6 +292,7 @@
         </div>
       {/each}
     </div>
+    {#if changeError}<p class="error">{changeError}</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="foot">
       <div class="hint">{settingUp ? "Set these freely now. For two days after setup every change still applies at once; then anything that loosens a rule waits for 06:00." : "This Ledger is already set up: anything that loosens a rule waits for 06:00."}</div>
