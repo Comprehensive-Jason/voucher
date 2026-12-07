@@ -151,11 +151,12 @@
   });
 
   // Each step opens at its top, not where the last one was scrolled to, and
-  // without the last step's refused switch.
+  // without the last step's note about a switch.
   let top: HTMLElement;
   $effect(() => {
     void step;
     changeError = null;
+    changeWaits = false;
     for (let el: HTMLElement | null = top; el; el = el.parentElement) el.scrollTop = 0;
   });
 </script>
@@ -248,8 +249,8 @@
     {/if}
     <div class="foot">
       <div class="hint">{requiredLeft ? `${requiredLeft} required permission${requiredLeft === 1 ? "" : "s"} still to grant` : "All set"}</div>
-      <div class="actions"><button class="back" onclick={() => (step = 2)}>Back</button><button class="pri" disabled={requiredLeft > 0} onclick={() => (step = 4)}>Continue</button></div>
-      {#if requiredLeft > 0}<button class="skip" onclick={() => (step = 4)}>Continue without blocking for now</button>{/if}
+      <div class="actions"><button class="back" onclick={() => (step = 2)}>Back</button><button class="pri" disabled={requiredLeft > 0 || !status} onclick={() => (step = 4)}>Continue</button></div>
+      {#if requiredLeft > 0}<button class="skip" disabled={!status} onclick={() => (step = 4)}>Continue without blocking for now</button>{/if}
     </div>
 
   {:else if step === 4 && status}
