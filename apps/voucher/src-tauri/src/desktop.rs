@@ -525,10 +525,12 @@ fn blocked_tab_in_front() -> bool {
         return false;
     };
     // The same browser window it was blocked in, still on the site: another
-    // window whose title names the site is left alone.
+    // window whose title names the site is left alone, and so is a window
+    // that isn't a browser's ("youtube.com - Notepad").
     let window = last.as_ref().and_then(|b| b["window"].as_i64());
     window.is_some()
         && foreground_window().map(|w| w as i64) == window
+        && window.and_then(|w| sites::program_of_window(w as isize)).is_some_and(|p| sites::BROWSERS.contains(&p.as_str()))
         && foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()]).is_some())
 }
 

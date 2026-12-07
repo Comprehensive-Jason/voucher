@@ -388,6 +388,17 @@ pub fn start(file: Option<PathBuf>) {
 #[cfg(not(windows))]
 pub fn start(_file: Option<PathBuf>) {}
 
+/// The lowercased file name of the program that owns a window, by its handle.
+#[cfg(windows)]
+pub fn program_of_window(window: isize) -> Option<String> {
+    sampler::program_of_window(window)
+}
+
+#[cfg(not(windows))]
+pub fn program_of_window(_window: isize) -> Option<String> {
+    None
+}
+
 /// The Windows part: the window in front, its program, whether the user is
 /// present, and the address bar read through UI Automation.
 #[cfg(windows)]
@@ -437,6 +448,10 @@ mod sampler {
     const SAVE_EVERY: Duration = Duration::from_secs(60);
     /// Store apps' windows belong to this host; the app is a child window.
     const FRAME_HOST: &str = "applicationframehost.exe";
+
+    pub fn program_of_window(window: isize) -> Option<String> {
+        name_of(pid_of(HWND(window as _))?)
+    }
 
     pub fn run(file: Option<&Path>) {
         // UI Automation is COM; this thread is its own apartment.

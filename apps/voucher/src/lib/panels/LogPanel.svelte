@@ -32,8 +32,9 @@
 
   /** The Ledger keeps half a year of entries; older Days have totals only. */
   const OLDEST = 183;
-  /** How far back the arrows go: not past the first Day with any history. */
-  let oldest = $state(OLDEST);
+  /** How far back the arrows go: not past the first Day with any history.
+   *  None until the Ledger has said where that is. */
+  let oldest = $state(0);
 
   let today = $state<string | null>(kept.today);
   let timeZone = $state(kept.timeZone);
@@ -98,7 +99,7 @@
       const status = await ledger<{ today: DaySummary; settings: { time_zone: string }; first_day?: string }>("GET", "/status");
       // The first Day bounds the arrows before this Day is asked for, so a
       // step taken before it was known lands on it rather than before it.
-      if (status.first_day) oldest = Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${status.today.day}T12:00:00Z`) - Date.parse(`${status.first_day}T12:00:00Z`)) / 86_400_000)));
+      oldest = !status.first_day ? OLDEST : Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${status.today.day}T12:00:00Z`) - Date.parse(`${status.first_day}T12:00:00Z`)) / 86_400_000)));
       back = Math.min(back, oldest);
       const d = shiftDay(status.today.day, -back);
       const answer = await ledger<DaySummary>("GET", `/day?date=${d}`);
@@ -129,7 +130,7 @@
     untrack(() => {
       if (selection.from === "log" || !today) return;
       const want = selection.day ?? today;
-      const next = Math.min(oldest, Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${want}T12:00:00Z`)) / 86_400_000)));
+      const next = Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${want}T12:00:00Z`)) / 86_400_000)));
       if (next !== back) { back = next; load(); }
     });
   });
