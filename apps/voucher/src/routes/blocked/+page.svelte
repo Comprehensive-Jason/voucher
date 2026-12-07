@@ -51,8 +51,13 @@
     try {
       const after = await tear(count);
       torn = true;
-      // Torn, but the Ledger didn't answer after: ask again.
-      if (after) data = after; else today().then((t) => (data = t)).catch((e) => (error = String(e)));
+      // Torn, but the Ledger didn't answer after: the Bank shown drops by
+      // the tear until it does, and ask again.
+      if (after) data = after;
+      else {
+        if (data) data = { ...data, bank: Math.max(0, data.bank - count) };
+        today().then((t) => (data = t)).catch((e) => (error = String(e)));
+      }
       if (pkg) await device("openApp", { pkg });
     } catch (e) { error = String(e); }
     return torn;

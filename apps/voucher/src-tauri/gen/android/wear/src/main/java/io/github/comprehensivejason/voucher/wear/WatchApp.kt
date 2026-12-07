@@ -39,17 +39,25 @@ fun WatchApp() {
     var tearing by remember { mutableStateOf(false) }
     /** Whether the phone answered the last tear that didn't go through. */
     var answered by remember { mutableStateOf(true) }
+    /** After a tear the phone didn't answer, the Glance from before it. The
+     *  phone sends only changes, and a tear that landed changes the Bank, so
+     *  tearing waits until a different Glance arrives, or a minute passes
+     *  (then the tear didn't land). */
+    var unsureOf by remember { mutableStateOf<Glance?>(null) }
+    val checking = unsureOf != null && glance == unsureOf
+    LaunchedEffect(unsureOf) { if (unsureOf != null) { delay(60_000); unsureOf = null } }
 
     fun go(route: String) {
         if (nav.currentDestination?.route == HOME) nav.navigate(route)
     }
     fun tear() {
-        if (tearing) return
+        if (tearing || checking) return
         tearing = true
         scope.launch {
             val answer = Phone.ask(ctx, Glance.TEAR)
             tearing = false
             answered = answer != null
+            if (answer == null) unsureOf = glance
             go(if (answer == Glance.TORN) TORN else FAILED)
         }
     }
@@ -63,7 +71,7 @@ fun WatchApp() {
                     else Pages(
                         slip = { toToday ->
                             ScreenScaffold {
-                                Home(g, now, inReach, Glances.lastSeen(ctx), tearing, onTear = ::tear, onToday = toToday)
+                                Home(g, now, inReach, Glances.lastSeen(ctx), tearing, onTear = ::tear, onToday = toToday, checking = checking)
                             }
                         },
                         today = { list -> Today(g, list) },

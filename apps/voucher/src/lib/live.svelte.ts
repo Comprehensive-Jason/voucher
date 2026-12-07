@@ -46,8 +46,15 @@ export class Live {
       const data = await tear(count);
       // A tear's answer is the newest there is: polls still on their way were
       // asked before it landed, so they're dropped. Torn but with no answer
-      // after it, the tear still counts; ask again.
-      if (data) { this.#shown = ++this.#asked; this.data = lastData = data; this.error = null; } else this.refresh();
+      // after it, the tear still counts: the Bank shown drops by it (so the
+      // stack can't offer the same Voucher again once its own count lets go)
+      // until an answer asked after it comes back.
+      this.#shown = ++this.#asked;
+      if (data) { this.data = lastData = data; this.error = null; }
+      else {
+        if (this.data) this.data = lastData = { ...this.data, bank: Math.max(0, this.data.bank - count) };
+        this.refresh();
+      }
       this.tornAt = Date.now();
       return true;
     } catch (e) {

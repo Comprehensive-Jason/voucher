@@ -77,6 +77,8 @@ fun Home(
     tearing: Boolean,
     onTear: () -> Unit,
     onToday: () -> Unit,
+    /** A tear the phone didn't answer may have landed: no tearing until a newer Glance says. */
+    checking: Boolean = false,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
         val grid = Grid(maxWidth.value)
@@ -84,27 +86,27 @@ fun Home(
         when {
             !inReach -> Away(grid, g, lastSeen)
             g.curfew -> Curfew(grid, g)
-            running -> Running(grid, g, g.unlockEndsAt!! - now, tearing, onTear)
+            running -> Running(grid, g, g.unlockEndsAt!! - now, tearing, checking, onTear)
             g.bank == 0 -> Empty(grid, g)
-            else -> Ready(grid, g, tearing, onTear, onToday)
+            else -> Ready(grid, g, tearing, checking, onTear, onToday)
         }
     }
 }
 
 @Composable
-private fun Ready(grid: Grid, g: Glance, tearing: Boolean, onTear: () -> Unit, onToday: () -> Unit) {
+private fun Ready(grid: Grid, g: Glance, tearing: Boolean, checking: Boolean, onTear: () -> Unit, onToday: () -> Unit) {
     EdgeRing(Ink.voucherLine, Ink.voucher, g.bank.toFloat() / g.limit)
     Slip(grid, top = 148, bank = g.bank, cap = "ALL DISTRACTIONS", big = "${g.unlockMinutes} min",
-        fill = Ink.voucher, ink = Ink.voucherOn, tearable = true, tearing = tearing, onTear = onTear)
+        fill = Ink.voucher, ink = Ink.voucherOn, tearable = true, tearing = tearing || checking, onTear = onTear)
     Line(grid, 318) {
-        Text(if (tearing) "Tearing…" else "Drag right to tear", color = Ink.muted, fontSize = grid.t(26), fontWeight = FontWeight.Medium)
-        if (!tearing) Chevrons(grid, Ink.muted)
+        Text(if (checking) "Checking the Bank…" else if (tearing) "Tearing…" else "Drag right to tear", color = Ink.muted, fontSize = grid.t(26), fontWeight = FontWeight.Medium)
+        if (!tearing && !checking) Chevrons(grid, Ink.muted)
     }
     TodayCue(grid, g, onToday)
 }
 
 @Composable
-private fun Running(grid: Grid, g: Glance, left: Long, tearing: Boolean, onTear: () -> Unit) {
+private fun Running(grid: Grid, g: Glance, left: Long, tearing: Boolean, checking: Boolean, onTear: () -> Unit) {
     val length = g.unlockMinutes * 60L
     EdgeRing(Ink.spendLine, Ink.spend, left.toFloat() / maxOf(length, left))
     Line(grid, 76) {
@@ -112,8 +114,8 @@ private fun Running(grid: Grid, g: Glance, left: Long, tearing: Boolean, onTear:
     }
     if (g.bank > 0) {
         Slip(grid, top = 152, bank = g.bank, cap = "EXTEND", big = "+${g.unlockMinutes} min",
-            fill = Ink.voucher, ink = Ink.voucherOn, tearable = true, tearing = tearing, onTear = onTear)
-        Line(grid, 320) { Text(if (tearing) "Tearing…" else "Drag right to tear another", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
+            fill = Ink.voucher, ink = Ink.voucherOn, tearable = true, tearing = tearing || checking, onTear = onTear)
+        Line(grid, 320) { Text(if (checking) "Checking the Bank…" else if (tearing) "Tearing…" else "Drag right to tear another", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
     } else {
         Dashed(grid, 152, "No Vouchers to add", null)
     }
