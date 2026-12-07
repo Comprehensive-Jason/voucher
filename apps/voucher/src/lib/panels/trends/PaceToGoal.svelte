@@ -41,8 +41,11 @@
   const goal = $derived(summary?.goal ?? today.goal);
 
   // The Day's Vouchers in the order they came.
-  /** A moment's hour on the Day shown (6 to 30), worked out as now's is, so a Voucher earned this minute is never just past now. */
-  const dayHour = (at: string) => START + minutesIntoDay(at, chosen, timeZone) / 60;
+  /** A moment's hour on the Day shown, held to the chart's 6 to 30 (a
+   *  Curfew ending after 06:00 keeps earlier Vouchers on the Day before),
+   *  worked out as now's is, so a Voucher earned this minute is never just
+   *  past now. */
+  const dayHour = (at: string) => Math.min(END, Math.max(START, START + minutesIntoDay(at, chosen, timeZone) / 60));
   const todayTimes = $derived((summary?.log ?? []).filter((e) => e.kind === "earned").map((e) => dayHour(e.at)).sort((a, b) => a - b));
   // Each past Day's running total at the end of each hour, and when its k-th Voucher came (spread evenly within its hour).
   const past = $derived(history.filter((d) => d.day < chosen && d.hours && d.hours.length).slice(-30));
@@ -73,7 +76,7 @@
     document.addEventListener("visibilitychange", onVisible);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   });
-  const nowH = $derived(isToday ? Math.min(END, Math.max(START, dayHour(new Date(now).toISOString()))) : END);
+  const nowH = $derived(isToday ? dayHour(new Date(now).toISOString()) : END);
   const soFar = $derived(todayTimes.filter((t) => t <= nowH).length);
   /** The usual band at now, read off the drawn band between its hour ends. */
   const usualNow = $derived.by(() => {
