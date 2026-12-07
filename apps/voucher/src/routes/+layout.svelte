@@ -82,6 +82,11 @@
     });
   });
 
+  // Trends is the phone's page; on a wide screen its cards are on the
+  // dashboard, and there's no tab bar to leave it by. So a window widened
+  // while on Trends goes to the dashboard (opened on it, trends/+page.ts does).
+  $effect(() => { if (wide.on && page.url.pathname.startsWith("/trends")) goto("/", { replaceState: true }); });
+
   const active = $derived((page.url.pathname.split("/")[1] || "today") as "today" | "trends" | "rules");
   // Today (and on the tablet, the dashboard) lives here, not in the route: on
   // the tablet it stays mounted under Rules and its editors, so leaving them
