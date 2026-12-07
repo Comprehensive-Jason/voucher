@@ -126,6 +126,9 @@
      it's long. */
   :global(.wide > .today > section.next) { flex: 1 1 0; min-height: 0; }
   :global(.wide > .today section.next .frame) { flex: 1; min-height: 0; }
+  /* Rules' notices give way too, once the list is down to its heading, and
+     scroll (RulesNotices), so the page bar stays in the window. */
+  :global(.wide > .today > .noticeframe) { flex: 0 1 auto; }
   /* 16 px of room at the sides (and 4 at the ends), so a raised row's card
      is never clipped by the scrolling edge. */
   :global(.wide > .today section.next .list) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; margin: 0 -16px; padding: 4px 16px; }

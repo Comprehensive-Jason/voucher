@@ -18,10 +18,13 @@
   import type { Protection } from "$core/types";
   import { reveal } from "$core/motion";
   import { POLL_MS } from "../live.svelte";
+  import ScrollCue from "$core/components/ScrollCue.svelte";
 
   let { row = false }: { row?: boolean } = $props();
   /** Notices open out in a column, and fade in place in a row. */
   const axis = $derived(row ? "x" as const : "y" as const);
+  /** The stack of notices, which scrolls when the dashboard's Today column has no room for all of them. */
+  let list = $state<HTMLDivElement>();
 
   // Starts from the last check, so the warning is in place before Rules slides up.
   let guard = $state<Protection | null>(protectionNow());
@@ -50,7 +53,8 @@
 <!-- Most serious first: the Ledger can't be reached, Protection off, tasks
      not counting, then the grace period (everything applies at once), then
      Loosenings waiting for the morning. -->
-<div class="notices" class:row>
+<div class="noticeframe" class:row>
+<div class="notices" class:row bind:this={list}>
   <LedgerNotice {...LEDGER_NOTICE} {axis} />
   {#if missing}
     <div class="notice {missing.level === 'off' ? 'danger' : 'goal'}" transition:reveal={{ axis }}>
@@ -66,9 +70,18 @@
   <GraceBanner {axis} />
   <WaitingChanges {axis} />
 </div>
+{#if !row}<ScrollCue target={list} />{/if}
+</div>
 
 <style>
-  .notices { display: flex; flex-direction: column; gap: 10px; }
+  /* Stacked, they keep their height unless the column they're in is too
+     short for them all (the dashboard's Today column on Windows), and then
+     scroll, under "N below", so the page bar below them stays in the window. */
+  .noticeframe { position: relative; display: flex; flex-direction: column; min-height: 0; }
+  .noticeframe:not(:has(.notices > *)) { display: none; }
+  .notices { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+  .notices:not(.row) { overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  .notices::-webkit-scrollbar { display: none; }
   .shieldline { display: inline-flex; align-items: center; gap: 6px; }
   .shieldline svg { flex: none; margin-block: -3px; }
   .notices:not(:has(> *)) { display: none; }
