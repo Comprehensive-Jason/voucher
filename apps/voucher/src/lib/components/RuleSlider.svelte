@@ -8,9 +8,14 @@
   // `kind="goal"` draws a plain amber fill instead, with no strict or loose side.
   // `strict="right"` flips the sides, for rates where a bigger number is
   // stricter (more minutes per Voucher). `small` is the compact source slider.
-  let { min, max, step = 1, value, pending = null, kind = "limit", strict = "left", small = false, onpreview, onchange }: {
+  // A swipe up or down that starts on the track scrolls the page and changes
+  // nothing. The arrow keys, Home, and End move the knob, and the change is
+  // sent when the key is let go.
+  let { min, max, step = 1, value, pending = null, kind = "limit", strict = "left", small = false, label, onpreview, onchange }: {
     min: number; max: number; step?: number; value: number; pending?: number | null;
     kind?: "limit" | "unlock" | "goal"; strict?: "left" | "right"; small?: boolean;
+    /** What the slider sets, for screen readers ("Unlock length"). */
+    label: string;
     /** Told the value the knob is snapped to while dragging, for the label to show; null when let go. */
     onpreview?: (value: number | null) => void;
     onchange: (value: number) => void;
@@ -27,18 +32,37 @@
     const raw = min + ((e.clientX - r.left) / r.width) * (max - min);
     return Math.min(max, Math.max(min, Math.round(raw / step) * step));
   }
-  function down(e: PointerEvent) { track.setPointerCapture(e.pointerId); dragging = at(e); onpreview?.(dragging); }
+  /** Whether a pointer is pressed on the track, as opposed to keys moving the knob. */
+  let pressed = false;
+  function down(e: PointerEvent) { track.setPointerCapture(e.pointerId); pressed = true; dragging = at(e); onpreview?.(dragging); }
   function move(e: PointerEvent) {
-    if (dragging === null) return;
+    if (!pressed || dragging === null) return;
     const v = at(e);
     if (v !== dragging) { dragging = v; onpreview?.(v); }
   }
   function up() {
     if (dragging === null) return;
     const v = dragging;
-    dragging = null;
+    dragging = null; pressed = false;
     onpreview?.(null);
     if (v !== value) onchange(v);
+  }
+  /** The browser took the touch for scrolling: put the knob back, change nothing. */
+  function cancel() {
+    if (dragging === null) return;
+    dragging = null; pressed = false;
+    onpreview?.(null);
+  }
+  const KEYS: Record<string, (v: number) => number> = {
+    ArrowLeft: (v) => v - step, ArrowDown: (v) => v - step, ArrowRight: (v) => v + step, ArrowUp: (v) => v + step,
+    Home: () => min, End: () => max,
+  };
+  function key(e: KeyboardEvent) {
+    const to = KEYS[e.key];
+    if (!to) return;
+    e.preventDefault();
+    const v = Math.min(max, Math.max(min, to(dragging ?? value)));
+    if (v !== dragging) { dragging = v; onpreview?.(v); }
   }
 </script>
 
@@ -50,9 +74,13 @@
   onpointerdown={down}
   onpointermove={move}
   onpointerup={up}
-  onpointercancel={up}
+  onpointercancel={cancel}
+  onkeydown={key}
+  onkeyup={(e) => e.key in KEYS && up()}
+  onblur={up}
   role="slider"
   tabindex="0"
+  aria-label={label}
   aria-valuemin={min}
   aria-valuemax={max}
   aria-valuenow={shown}
@@ -72,7 +100,9 @@
 </div>
 
 <style>
-  .track { position: relative; height: 28px; touch-action: none; cursor: pointer; }
+  /* Sideways drags are the slider's; up and down stay the page's scroll. */
+  .track { position: relative; height: 28px; touch-action: pan-y; cursor: pointer; border-radius: 14px; }
+  .track:focus-visible { outline: 2px solid var(--voucher); outline-offset: 4px; }
   .rail { position: absolute; top: 11px; height: 6px; border-radius: 3px; }
   .strictness { background: var(--voucher); }
   .room { background: repeating-linear-gradient(135deg, var(--line-strong) 0 4px, var(--well) 4px 8px); }

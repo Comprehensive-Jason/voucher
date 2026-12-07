@@ -173,7 +173,7 @@
           <span class="cap">To earn a Voucher</span>
           <div class="rate">
             <div class="mono rtext" class:preview={ratePreview != null && ratePreview !== every}>{rateText(kind, ratePreview ?? every)}</div>
-            <RuleSlider small strict="right" {...RATE_RANGE[kind]} value={every} onpreview={(v) => (ratePreview = v)}
+            <RuleSlider small strict="right" label="To earn a Voucher" {...RATE_RANGE[kind]} value={every} onpreview={(v) => (ratePreview = v)}
               pending={waitingRate?.every ?? null} onchange={setRate} />
           </div>
           {#if waitingRate}<div class="waiting">{rateText(kind, waitingRate.every)} at {morning}, {until(waitingRate.at)}</div>{/if}
