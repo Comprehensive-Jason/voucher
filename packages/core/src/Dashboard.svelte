@@ -438,6 +438,8 @@
   .arranging .tab { z-index: 6; }
   .slot > :global(*:not(.tools)) { transition: opacity var(--t-base); }
   @keyframes jiggle { from { rotate: -0.3deg; } to { rotate: 0.3deg; } }
+  /* With reduced motion they sit still; the buttons over them still say they can move. */
+  @media (prefers-reduced-motion: reduce) { .arranging .slot { animation: none; } }
   /* Where a drop would land: a dashed outline of the panel's place. */
   .dropghost { position: absolute; z-index: 4; border-radius: 18px; border: 2px dashed var(--voucher); background: var(--voucher-wash); pointer-events: none; transition: left var(--t-quick) var(--ease-out), top var(--t-quick) var(--ease-out), height var(--t-quick) var(--ease-out); }
   .slot.lifted { z-index: 10; animation: none; filter: drop-shadow(0 14px 28px var(--shadow-lift)); }
