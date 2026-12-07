@@ -143,11 +143,17 @@
     phonePages.set(page, page);
   }
 
+  // Loads can overlap (a poll and a return to the app): an answer older than
+  // the one drawn is dropped, so it can't put back an earlier Day.
+  let asked = 0, drawn = 0;
   async function load() {
+    const n = ++asked;
     try {
       const s = await ledger<Status>("GET", "/status");
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
       const u = await deviceUsage();
+      if (n < drawn) return;
+      drawn = n;
       setCurfew(s.settings.curfew_start, s.settings.curfew_end);
       // An answer that hasn't changed keeps what's drawn, so the cards don't redraw for nothing.
       if (!sameAnswer(s, status)) status = s;
@@ -157,6 +163,7 @@
     } catch (e) {
       // Cards already drawn stay through a failed poll, as on the tablet's
       // dashboard; only a first load with nothing drawn shows the error here.
+      // The Ledger's notice still shows above them.
       if (!status) error = String(e);
     }
   }
@@ -170,6 +177,7 @@
   {:else if phonePages.arranging}
     <PhoneArrange about={ABOUT} focus={held} ondone={done} />
   {:else}
+    <div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>
     <div class="strip" role="group" aria-label="Charts" bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} style="--rows: {ROWS}"
       onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}>
       {#each columns as column, i (column.join())}
@@ -200,6 +208,8 @@
   .error { margin: 20px; color: var(--goal); }
   /* The cards' side margins, so the notice doesn't run to the screen's edges. */
   .notice-room { padding: 12px 16px; }
+  /* Nothing to say: no room. */
+  .notice-room:empty { display: none; }
   .strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .strip::-webkit-scrollbar { display: none; }
   /* A page: the phone's full width, three equal thirds, stopping one at a time. */
