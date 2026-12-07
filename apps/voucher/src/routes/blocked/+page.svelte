@@ -47,10 +47,15 @@
     .slice(0, 4));
 
   async function onTear(count: number) {
+    let torn = false;
     try {
-      data = await tear(count);
+      const after = await tear(count);
+      torn = true;
+      // Torn, but the Ledger didn't answer after: ask again.
+      if (after) data = after; else today().then((t) => (data = t)).catch((e) => (error = String(e)));
       if (pkg) await device("openApp", { pkg });
     } catch (e) { error = String(e); }
+    return torn;
   }
   const close = (closed: boolean) => device("goHome", { closed }).catch(() => history.back());
 

@@ -22,8 +22,10 @@ export async function today(): Promise<Today> {
   return t;
 }
 
-export function tear(count: number): Promise<Today> {
-  if (inTauri) return watched(() => invoke<Today>("tear", { count }));
+/** Tears `count` Vouchers; the Today after it, or null when the tear went
+ *  through but the Ledger didn't answer the read after it. */
+export function tear(count: number): Promise<Today | null> {
+  if (inTauri) return watched(() => invoke<Today | null>("tear", { count }));
   return watched(() => {
     const t = sampleToday();
     const now = Math.floor(Date.now() / 1000);

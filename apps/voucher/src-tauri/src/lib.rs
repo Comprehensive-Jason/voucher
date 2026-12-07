@@ -79,15 +79,11 @@ async fn today(app: tauri::AppHandle) -> Result<Today, String> {
     blocking(move || client(&app)?.today()).await
 }
 
-/// Redeems `count` Vouchers at once; together they extend the Unlock.
+/// Redeems `count` Vouchers at once; together they extend the Unlock. None
+/// when the tear went through but the Ledger didn't answer the read after it.
 #[tauri::command]
-async fn tear(app: tauri::AppHandle, count: u32) -> Result<Today, String> {
-    blocking(move || {
-        let client = client(&app)?;
-        client.redeem(count)?;
-        client.today()
-    })
-    .await
+async fn tear(app: tauri::AppHandle, count: u32) -> Result<Option<Today>, String> {
+    blocking(move || client(&app)?.tear(count)).await
 }
 
 /// Any other Ledger request: a Day's log, the history, a settings change.
