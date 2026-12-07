@@ -49,6 +49,7 @@
   <Sheet {onclose} from="top" label="add-app-title">
     <div class="head">
       <h2 id="add-app-title">Add apps</h2>
+      <button class="btn ghost" onclick={onclose}>Close</button>
       <button class="btn primary" disabled={!picked.length} onclick={confirm}>
         {picked.length === 1 ? `Add ${picked[0].label}` : picked.length ? `Add ${picked.length}` : "Add"}
       </button>

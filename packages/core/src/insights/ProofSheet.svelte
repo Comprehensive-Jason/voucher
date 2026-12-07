@@ -67,8 +67,9 @@
   </dl>
   {#if f.proof.note}<p class="note">{f.proof.note}</p>{/if}
 
-  <div class="actions">
+  <div class="actions" class:three={!!(experiment && ondecide)}>
     {#if experiment && ondecide}
+      <button class="btn ghost" onclick={onclose}>Close</button>
       <button class="btn ghost" onclick={() => ondecide(experiment, false)}>{experiment.verdict?.back ?? "Go back"}</button>
       <button class="btn primary" onclick={() => ondecide(experiment, true)}>Keep it</button>
     {:else if f.suggestion && ontry}
@@ -92,6 +93,7 @@
   .verdict b { color: var(--ink); }
   .note { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); }
   .actions { display: grid; grid-template-columns: auto 1fr; gap: 10px; margin-top: 2px; }
+  .actions.three { grid-template-columns: auto auto 1fr; }
 
   /* The ratio scale, as on What goes with a good Day's two-thirds rows. */
   .axis { position: relative; height: 14px; }
