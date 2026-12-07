@@ -196,7 +196,9 @@ const settings = {
 /** The next 06:00 in Los Angeles (13:00 UTC while on daylight time). */
 function nextMorning(): string {
   const d = new Date();
-  d.setUTCHours(13, 0, 0, 0);
+  // 06:00 in Los Angeles: 13:00 UTC in summer time, 14:00 in winter.
+  const hourThere = (h: number) => { d.setUTCHours(h, 0, 0, 0); return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "America/Los_Angeles" }).format(d)); };
+  if (hourThere(13) !== 6) hourThere(14);
   if (d.getTime() <= Date.now()) d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString();
 }
