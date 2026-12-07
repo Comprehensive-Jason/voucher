@@ -6,14 +6,19 @@ import android.content.Context
 /**
  * Recognises the settings pages that could switch Voucher off: its App info
  * (Force stop, Uninstall, Clear data), its Accessibility page, its device
- * admin page, and the uninstall prompt. Only those are guarded; the rest of
- * Settings stays usable (ADR 0012, option B). It goes by the words on screen,
- * in English and in whatever Settings itself calls its buttons.
+ * admin page, and the prompt to uninstall it (not the one to update it).
+ * Only those are guarded; the rest of Settings stays usable (ADR 0012,
+ * option B). It goes by the words on screen, in English and in whatever
+ * Settings itself calls its buttons.
  */
 object Guard {
-    /** Where those pages live: Settings (Samsung's too) and the package installer. */
+    /**
+     * Where those pages live: Settings (Samsung's too), One UI's own
+     * Accessibility settings, and the package installer.
+     */
     val PACKAGES = setOf(
         "com.android.settings",
+        "com.samsung.accessibility",
         "com.google.android.packageinstaller",
         "com.android.packageinstaller",
     )
@@ -33,6 +38,8 @@ object Guard {
         val admin: Set<String>,
         /** The start of the Accessibility service's description, shown on its page. */
         val accessibility: String,
+        /** A word only the installer's uninstall prompt has, so an update prompt stays open. */
+        val uninstall: Set<String>,
     )
 
     fun words(ctx: Context): Words {
@@ -44,6 +51,7 @@ object Guard {
             admin = setOfNotNull("Deactivate this device admin app", "allows the app $label to perform",
                 settingsString(ctx, "remove_device_admin"), settingsUpTo(ctx, "device_admin_status", label)),
             accessibility = ctx.getString(R.string.accessibility_description).take(40),
+            uninstall = setOfNotNull("uninstall", settingsString(ctx, "uninstall_text")),
         )
     }
 
@@ -55,7 +63,8 @@ object Guard {
      */
     fun isOwnPage(pkg: String, texts: List<String>, w: Words): Boolean {
         val named = texts.any { it.trim().equals(w.label, ignoreCase = true) }
-        if (pkg in INSTALLERS) return texts.any { it.contains(w.label, ignoreCase = true) }
+        if (pkg in INSTALLERS) return texts.any { it.contains(w.label, ignoreCase = true) } &&
+            texts.any { t -> w.uninstall.any { t.contains(it, ignoreCase = true) } }
         if (w.accessibility.isNotBlank() && texts.any { it.startsWith(w.accessibility) }) return true
         val switchOff = setOf("Use ${w.label}", "Stop ${w.label}?", "Turn off ${w.label}?")
         if (texts.any { t -> switchOff.any { t.trim().equals(it, ignoreCase = true) } }) return true
