@@ -431,9 +431,12 @@ fn watch_blocks(app: AppHandle) {
 /// browser's own name (Yandex Browser's is "Yandex"). Only Edge puts a part
 /// between them, its profile, so any other middle part is the page's own
 /// (a search: "youtube.com - Google-Suche - Google Chrome"), and Edge's
-/// isn't a profile when it names a search engine.
+/// isn't a profile when it names a search engine ("Buscar con Google"). An
+/// Edge profile whose own name holds " - " can't be told from a page's part,
+/// so its tabs are missed: the browser still blocks them, without Voucher's
+/// window to explain.
 fn site_in_title(title: &str, sites: &[String]) -> Option<String> {
-    const SEARCH: [&str; 12] = ["search", "suche", "recherche", "bing", "ecosia", "duckduckgo", "startpage", "yahoo", "kagi", "qwant", "yandex", "baidu"];
+    const SEARCH: [&str; 13] = ["search", "suche", "recherche", "google", "bing", "ecosia", "duckduckgo", "startpage", "yahoo", "kagi", "qwant", "yandex", "baidu"];
     let title = title.replace(" \u{2014} ", " - ");
     let parts: Vec<&str> = title.split(" - ").collect();
     let mut tab = *parts.first()?;
@@ -441,7 +444,7 @@ fn site_in_title(title: &str, sites: &[String]) -> Option<String> {
     if let Some((head, tail)) = tab.split_once(" and ") {
         let mut words = tail.split(' ');
         let counted = words.next().is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()));
-        if counted && words.next() == Some("more") && words.next().is_some_and(|w| w.starts_with("page")) && words.next().is_none() {
+        if counted && words.next() == Some("more") && words.next().is_some_and(|w| w == "page" || w == "pages") && words.next().is_none() {
             tab = head;
         }
     }
@@ -839,6 +842,8 @@ mod tests {
         assert_eq!(found("www.youtube.com - Google-Suche - Microsoft\u{200b} Edge"), None);
         assert_eq!(found("www.youtube.com and online privacy - Google Chrome"), None);
         assert_eq!(found("support@youtube.com - Notepad"), None);
+        assert_eq!(found("www.youtube.com - Buscar con Google - Microsoft\u{200b} Edge"), None);
+        assert_eq!(found("www.youtube.com and 2 more pageviews - Google Chrome"), None);
         assert_eq!(found("youtube.com at DuckDuckGo - Brave"), None);
         assert_eq!(found("notyoutube.com - Google Chrome"), None);
         assert_eq!(found("How to download from youtube.com - Google Chrome"), None);
