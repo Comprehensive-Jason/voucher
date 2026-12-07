@@ -14,8 +14,8 @@ import android.view.accessibility.AccessibilityNodeInfo
 /**
  * Voucher's blocking on Android (ADR 0012, in place of Device Owner).
  *
- * - **Apps:** when a blocked app comes to the front, it goes home and opens
- *   Voucher's blocked screen for that app.
+ * - **Apps:** when a blocked app comes to the front, Voucher's blocked
+ *   screen opens over it for that app.
  * - **Sites:** it reads the address bar of Chrome and Brave. A blocked site is
  *   left (Back) and the blocked screen opens; any other change of host is
  *   logged for site time (see Sites).
@@ -141,13 +141,16 @@ class VoucherAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Sends a blocked app home and opens Voucher's blocked screen for it. */
+    /**
+     * Opens Voucher's blocked screen over a blocked app. Not by pressing Home
+     * first: a video app takes Home as leaving and keeps playing in
+     * picture-in-picture, where it's never the window in front again.
+     */
     private fun blockApp(pkg: String) {
         if (recentlyBlocked(pkg)) return
         val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
         Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), pkg)
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        showBlocked("/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}")
+        showBlocked("/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}", after = 0)
     }
 
     /** Leaves a blocked site (Back keeps the browser usable) and opens the blocked screen for it. */
@@ -169,15 +172,18 @@ class VoucherAccessibilityService : AccessibilityService() {
     /**
      * Opens Voucher at [route], once the Home or Back just pressed has landed:
      * Android carries those out a moment later, and opened at once, Voucher's
-     * screen ends up behind the home screen (seen on the emulator).
+     * screen ends up behind the home screen (seen on the emulator). With
+     * nothing pressed, [after] is 0. It opens as no tap of the person's, so
+     * the app it covers isn't told they're leaving (which starts
+     * picture-in-picture).
      */
-    private fun showBlocked(route: String) {
+    private fun showBlocked(route: String, after: Long = 400) {
         Store.setPendingRoute(this, route)
         main.postDelayed({
             startActivity(Intent(this, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
                 .putExtra("route", route))
-        }, 400)
+        }, after)
     }
 
     /**
