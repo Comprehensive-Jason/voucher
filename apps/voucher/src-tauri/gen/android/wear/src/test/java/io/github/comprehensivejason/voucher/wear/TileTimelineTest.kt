@@ -23,10 +23,10 @@ class TileTimelineTest {
     /** Whether the Tile, built at [builtAt], shows the Curfew ring at [shownAt]. */
     private fun night(builtAt: Long, shownAt: Long): Boolean {
         val g = glance()
-        val window = BankTileService.curfewWindow(g, builtAt)!!
-        val (from, to) = window.first * 1000 to (window.last + 1) * 1000
-        val drawnAt = if (shownAt * 1000 in from until to) window.first else window.last + 1
-        return g.curfewAt(drawnAt)
+        val entries = BankTileService.entries(g, builtAt)
+        val drawn = entries.filter { (_, valid) -> valid != null && shownAt in valid }.minByOrNull { it.second!!.count() }
+            ?: entries.single { it.second == null }
+        return g.curfewAt(drawn.first)
     }
 
     @Test
