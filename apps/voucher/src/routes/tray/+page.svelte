@@ -17,6 +17,8 @@
   let connected = $state<boolean | null>(null);
   // Setup and reconnecting happen in the main window, not in this small pop-up.
   const openSetup = () => device("showMain", { route: "/setup" });
+  /** "Reconnect" opens Setup at the Ledger step: Welcome is for a first run. */
+  const reconnect = () => device("showMain", { route: "/setup?step=2" });
   onMount(() => {
     let stop = () => {};
     // Shown again (the pop-up stays loaded while hidden): ask the Ledger now
@@ -114,7 +116,7 @@
   {:else if connected}
     <!-- The Ledger down: before its first answer, in place of the Bank; later,
          above the last answer, which may be out of date. -->
-    <LedgerNotice app={LEDGER_NOTICE.app} unreachable={LEDGER_NOTICE.unreachable} reconnect={openSetup} />
+    <LedgerNotice app={LEDGER_NOTICE.app} unreachable={LEDGER_NOTICE.unreachable} {reconnect} />
     {#if live.error && !shownByNotice(live.error)}<p class="error">{live.error}</p>{/if}
     {#if d}
       <div class="bank">

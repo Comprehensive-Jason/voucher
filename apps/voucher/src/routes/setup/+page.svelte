@@ -19,7 +19,8 @@
   const STEPS = 5;
   /** Each step's name, under its bar on a wide screen. */
   const NAMES = ["Welcome", "Ledger", "Protection", "Sources", "Blocklists"];
-  // "Finish setup" (lib/components/SetupNotice.svelte) opens at Protection, with ?step=3.
+  // "Finish setup" (lib/components/SetupNotice.svelte) opens at Protection, with ?step=3,
+  // and the Ledger notice's "Reconnect" at the Ledger, with ?step=2.
   // Only as far as Protection: later steps need the Ledger's answer first.
   let step = $state(Math.min(3, Math.max(1, Math.trunc(Number(page.url.searchParams.get("step"))) || 1)));
   let status = $state<Status | null>(null);
