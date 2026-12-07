@@ -102,7 +102,7 @@
       if (to && !above) setTimeout(() => { if (handed && !onTop(sheet) && !reachable(to) && document.activeElement === document.body) nearest()?.focus({ preventScroll: true }); }, ms("move") + 100);
     };
     // Opened again while it was still sliding away: it takes focus again.
-    const reopen = () => { handed = false; if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); };
+    const reopen = () => { handed = false; if (topmost() === sheet && !sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); };
     sheet.addEventListener("outrostart", handBack);
     sheet.addEventListener("introstart", reopen);
     return () => {
@@ -140,7 +140,8 @@
     // Wrap when nothing comes next (or before), rather than only from the
     // first or last control: focus can sit on something in the sheet that
     // isn't in the list, such as a list Chromium lets Tab reach because it scrolls.
-    const at = document.activeElement instanceof HTMLElement && sheet.contains(document.activeElement) ? document.activeElement : sheet;
+    const active = document.activeElement;
+    const at = (active instanceof HTMLElement || active instanceof SVGElement) && sheet.contains(active) ? active : sheet;
     const ahead = (el: HTMLElement) => (at.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     const behind = (el: HTMLElement) => (at.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) !== 0;
     if (e.shiftKey && !all.some(behind)) { e.preventDefault(); all[all.length - 1].focus(); }
