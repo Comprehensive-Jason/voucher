@@ -56,13 +56,18 @@
     : "This Ledger is already set up: anything that loosens a rule waits for 06:00.");
 
   /** Reads the Ledger's answer; false when it couldn't. */
-  /** Reads the Ledger's answer, and with [fresh] its limits into step 5's
-   *  fields; a switch's refresh keeps what's been typed there. */
+  /** Step 5's limits as the Ledger last gave them, to tell a field edited here from one left alone. */
+  let given = { ...limits };
+  /** Reads the Ledger's answer and its limits into step 5's fields. Not
+   *  [fresh] (a switch's refresh), a field edited here keeps its edit. */
   async function load(fresh = true) {
     try {
       status = await ledger<Status>("GET", "/status");
       const s = status.settings;
-      if (fresh) limits = { unlock: s.unlock_minutes, bank: s.bank_limit, goal: s.daily_goal, start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
+      const now = { unlock: s.unlock_minutes, bank: s.bank_limit, goal: s.daily_goal, start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
+      const keys = Object.keys(now) as (keyof typeof now)[];
+      limits = fresh ? now : Object.fromEntries(keys.map((k) => [k, limits[k] === given[k] ? now[k] : limits[k]])) as typeof now;
+      given = now;
       error = null;
       return true;
     } catch (e) { error = String(e); return false; }
@@ -83,10 +88,11 @@
 
   /** A switch on Sources or Blocklists: says why when the Ledger turns it down. */
   async function toggle(change: Record<string, unknown>) {
-    changeError = null;
-    changeWaits = false;
+    // A new round of switches clears the last round's note; switches tapped
+    // while others still wait add to it, whichever answers last.
+    if (!switching) { changeError = null; changeWaits = false; }
     switching++;
-    try { changeWaits = await apply([change]); } catch (e) { changeError = String(e); }
+    try { if (await apply([change])) changeWaits = true; } catch (e) { changeError = String(e); }
     switching--;
   }
   /** Switches still waiting for the Ledger: the step holds until they answer, so a refusal shows beside them. */
