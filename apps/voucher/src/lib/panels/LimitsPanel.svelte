@@ -31,14 +31,17 @@
     }
   }
 
-  async function change(body: Record<string, unknown>) {
+  /** Sends a change; false when the Ledger didn't take it. */
+  async function change(body: Record<string, unknown>, then = ""): Promise<boolean> {
     try {
       const effect = await ledger<"Now" | { At: string }>("POST", "/change", body);
       // A Daily goal waits for the next Day, at Curfew's end, not for the morning boundary.
-      note = effect === "Now" ? "Applied now." : `Waits for ${clock(effect.At, status!.settings.time_zone)}.`;
+      note = effect === "Now" ? "Applied now." : `${then || "Waits"} for ${clock(effect.At, status!.settings.time_zone)}.`;
       await load();
+      return true;
     } catch (e) {
       actionFailed(e, "The Ledger turned this change down.");
+      return false;
     }
   }
 
@@ -61,14 +64,14 @@
     const merged = moved === "start" ? { start, end: p?.end ?? end } : { start: p?.start ?? start, end };
     const alone = moved === "start" ? { start, end: now.end } : { start: now.start, end };
     const widened = moved === "start" ? along(start) < along(now.start) : along(end) > along(now.end);
-    const send = (c: { start: number; end: number }) => change({ Curfew: { start: timeOf(c.start), end: timeOf(c.end) } });
+    const send = (c: { start: number; end: number }, then = "") => change({ Curfew: { start: timeOf(c.start), end: timeOf(c.end) } }, then);
     if (along(merged.start) >= along(merged.end)) return send({ start, end });
     if (p && widened) {
-      await send(alone);
-      if (merged.start !== alone.start || merged.end !== alone.end) await send(merged);
-      return;
+      // The widening applied now, so the note says so beside when the rest waits for.
+      if (await send(alone) && (merged.start !== alone.start || merged.end !== alone.end)) return send(merged, "Widened now. The rest waits");
+      return true;
     }
-    await send(merged);
+    return send(merged);
   }
 
   onMount(() => {

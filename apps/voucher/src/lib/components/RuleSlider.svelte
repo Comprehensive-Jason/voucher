@@ -18,7 +18,8 @@
     label: string;
     /** Told the value the knob is snapped to while dragging, for the label to show; null when let go. */
     onpreview?: (value: number | null) => void;
-    onchange: (value: number) => void;
+    /** Sends a value; false (or a promise of it) when the Ledger didn't take it. */
+    onchange: (value: number) => unknown;
   } = $props();
 
   let track: HTMLDivElement;
@@ -31,6 +32,16 @@
     const r = track.getBoundingClientRect();
     const raw = min + ((e.clientX - r.left) / r.width) * (max - min);
     return Math.min(max, Math.max(min, Math.round(raw / step) * step));
+  }
+  /** The value last sent, until the Ledger's answer shows it (or turns it
+   *  down): quick presses go on from it rather than from an answer that
+   *  hasn't caught up, and are sent in order. */
+  let sent = $state<number | null>(null);
+  $effect(() => { if (sent !== null && (pending ?? value) === sent) sent = null; });
+  let sending: Promise<unknown> = Promise.resolve();
+  function send(v: number) {
+    sent = v;
+    sending = sending.then(async () => { if ((await onchange(v)) === false && sent === v) sent = null; }).catch(() => { if (sent === v) sent = null; });
   }
   /** Whether a pointer is pressed on the track, as opposed to keys moving the knob. */
   let pressed = false;
@@ -45,7 +56,7 @@
     const v = dragging;
     dragging = null; pressed = false;
     onpreview?.(null);
-    if (v !== value) onchange(v);
+    if (v !== value) send(v);
   }
   /** The browser took the touch for scrolling: put the knob back, change nothing. */
   function cancel() {
@@ -62,7 +73,7 @@
     // Alt+Left and the like belong to the window, not the slider.
     if (!to || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    const v = Math.min(max, Math.max(min, to(dragging ?? pending ?? value)));
+    const v = Math.min(max, Math.max(min, to(dragging ?? sent ?? pending ?? value)));
     if (v !== dragging) { dragging = v; onpreview?.(v); }
   }
   /** Sends what the keys chose. Back at the current value, it clears what waits. */
@@ -71,7 +82,7 @@
     const v = dragging;
     dragging = null;
     onpreview?.(null);
-    if (v !== (pending ?? value)) onchange(v);
+    if (v !== (sent ?? pending ?? value)) send(v);
   }
 </script>
 

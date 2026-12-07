@@ -195,12 +195,18 @@ const settings = {
 };
 /** The next 06:00 in Los Angeles (13:00 UTC while on daylight time). */
 function nextMorning(): string {
-  const d = new Date();
-  // 06:00 in Los Angeles: 13:00 UTC in summer time, 14:00 in winter.
-  const hourThere = (h: number) => { d.setUTCHours(h, 0, 0, 0); return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "America/Los_Angeles" }).format(d)); };
-  if (hourThere(13) !== 6) hourThere(14);
-  if (d.getTime() <= Date.now()) d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString();
+  // 06:00 in Los Angeles: 13:00 UTC in summer time, 14:00 in winter, worked
+  // out on the day it falls (so the night of a clock change gets it right).
+  const hourThere = (d: Date) => Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "America/Los_Angeles" }).format(d));
+  for (const ahead of [0, 1, 2]) {
+    for (const h of [13, 14]) {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() + ahead);
+      d.setUTCHours(h, 0, 0, 0);
+      if (hourThere(d) === 6 && d.getTime() > Date.now()) return d.toISOString();
+    }
+  }
+  return new Date(Date.now() + 86_400_000).toISOString();
 }
 let pending: [Record<string, unknown>, string][] = [[{ UnlockMinutes: 15 }, nextMorning()]];
 
@@ -293,15 +299,18 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     const c = body as { RenameSource?: { id: string; name: string }; DeleteSource?: string; SourceApps?: { id: string; packages: string[]; labels?: Record<string, string> } };
     if (c.RenameSource) { settings.sources[c.RenameSource.id].name = c.RenameSource.name; return "Now"; }
     if (c.DeleteSource) { delete settings.sources[c.DeleteSource]; return "Now"; }
-    // A newer change replaces one still waiting for the same setting, as on the Ledger.
+    // A newer change replaces one still waiting for the same setting, in
+    // its place, as on the Ledger (Cancel names a waiting change by place).
     const key = settingOf(body as Record<string, unknown>);
-    pending = pending.filter(([c]) => settingOf(c) !== key);
+    const slot = pending.findIndex(([c]) => settingOf(c) === key);
+    pending = pending.filter(([c], i) => i !== slot && settingOf(c) !== key);
     const group = c.SourceApps && settings.sources[c.SourceApps.id];
     if (group && c.SourceApps!.packages.every((p) => group.packages.includes(p))) {
       group.packages = c.SourceApps!.packages;
       return "Now";
     }
-    pending = [...pending, [body as Record<string, unknown>, nextMorning()]];
+    const entry: [Record<string, unknown>, string] = [body as Record<string, unknown>, nextMorning()];
+    pending = slot >= 0 ? [...pending.slice(0, slot), entry, ...pending.slice(slot)] : [...pending, entry];
     return { At: nextMorning() };
   }
   throw new Error(`no sample for ${method} ${path}`);

@@ -1915,11 +1915,20 @@ impl Ledger {
         if self.loosens(&change) {
             let effective_at = self.next_local(now, self.state.settings.morning_boundary);
             // The newest request replaces one still waiting for the same
-            // setting, so cancelling it leaves nothing older to apply.
-            self.state
-                .pending
-                .retain(|(queued, _)| !same_setting(queued, &change));
-            self.state.pending.push((change, effective_at));
+            // setting, so cancelling it leaves nothing older to apply. It
+            // takes that one's place, so the others keep their positions
+            // (Cancel names a waiting change by its position).
+            match self.state.pending.iter().position(|(queued, _)| same_setting(queued, &change)) {
+                Some(at) => {
+                    self.state.pending[at] = (change.clone(), effective_at);
+                    let mut i = 0;
+                    self.state.pending.retain(|(queued, _)| {
+                        i += 1;
+                        i - 1 <= at || !same_setting(queued, &change)
+                    });
+                }
+                None => self.state.pending.push((change, effective_at)),
+            }
             Effect::At(effective_at)
         } else {
             // Whatever is queued for this setting would undo this decision.

@@ -131,7 +131,7 @@
     // Sent with an app still waiting to join, taking one out would wait too.
     // So it goes first on its own, applying now, and the waiting ones are
     // asked for again, with the names they had.
-    if (group && left.some((p) => !group.packages.includes(p))) {
+    if (group && group.packages.includes(key) && left.some((p) => !group.packages.includes(p))) {
       const names = Object.fromEntries(left.map((p) => [p, labelOf(p)]));
       if (await setMembers(group.packages.filter((p) => p !== key))) await setMembers(left, names);
       return;
