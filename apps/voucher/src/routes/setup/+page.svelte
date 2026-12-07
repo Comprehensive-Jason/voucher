@@ -179,7 +179,7 @@
           {:else if p.part === "blocking" && onWindows}
             <span class="hintsm">Reinstall Voucher as an administrator</span>
           {:else}
-            <button class={p.optional ? "sm out" : "sm"} onclick={() => fixProtection(p.part as keyof Protection)}>Grant</button>
+            <button class={p.optional ? "sm out" : "sm"} onclick={() => fixProtection(p.part as keyof Protection).then(checkGuard)}>Grant</button>
           {/if}
         </div>
       {/each}
