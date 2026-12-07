@@ -122,10 +122,17 @@
       <div class="ends"><span>Wider: now</span><span>Narrower: at {hhmm(s.morning_boundary)}</span></div>
     </RulesCard>
 
-    {#if guard && !missing}
-      <RulesCard href="/rules/protection" row tone="good">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--voucher)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
-        <span class="ptitle"><b>Protection on</b><small>{onWindows ? "Voucher guard" : "App blocking, usage access, blocked-app screen"}</small></span>
+    <!-- With a part off, the notice above says how to fix it; this still leads
+         to each part, and to releasing this device. -->
+    {#if guard}
+      <RulesCard href="/rules/protection" row tone={missing ? "plain" : "good"}>
+        {#if missing}
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M12.5 6.5l-2 4.5h3l-2 5" /></svg>
+          <span class="ptitle"><b>{missing.title}</b><small>Each part, and releasing this device</small></span>
+        {:else}
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--voucher)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
+          <span class="ptitle"><b>Protection on</b><small>{onWindows ? "Voucher guard" : "App blocking, usage access, blocked-app screen"}</small></span>
+        {/if}
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
       </RulesCard>
     {/if}
