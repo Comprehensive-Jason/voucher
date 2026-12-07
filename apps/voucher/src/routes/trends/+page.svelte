@@ -98,6 +98,7 @@
     window.addEventListener(RULES_CHANGED, load);
     return () => {
       clearInterval(poll); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(RULES_CHANGED, load);
+      again = false;
       if (phonePages.go === go) phonePages.go = null; phonePages.arranging = false;
     };
   });
