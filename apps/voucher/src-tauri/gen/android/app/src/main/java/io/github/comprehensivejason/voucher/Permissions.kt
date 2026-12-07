@@ -1,6 +1,7 @@
 package io.github.comprehensivejason.voucher
 
 import android.app.AppOpsManager
+import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.PowerManager
@@ -28,4 +29,11 @@ object Permissions {
     /** Battery optimization off, so Android doesn't stop Voucher in the background. */
     fun battery(ctx: Context): Boolean =
         ctx.getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(ctx.packageName)
+
+    /**
+     * Notifications allowed, so the Bank's notification and its Unlock button
+     * show, and Moments, questions, and Verdicts can arrive. Optional.
+     */
+    fun notifications(ctx: Context): Boolean =
+        ctx.getSystemService(NotificationManager::class.java).areNotificationsEnabled()
 }

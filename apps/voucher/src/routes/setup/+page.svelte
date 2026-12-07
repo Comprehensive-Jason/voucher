@@ -93,7 +93,7 @@
     busy = false;
   }
 
-  const requiredLeft = $derived(guard ? protectionParts().filter((p) => !guard![p.part]).length : protectionParts().length);
+  const requiredLeft = $derived(protectionParts().filter((p) => !p.optional && !guard?.[p.part]).length);
   const wrap = (m: number) => (m + 1440) % 1440;
 
   onMount(() => {
@@ -166,7 +166,7 @@
   {:else if step === 3}
     <div class="intro">
       <h1>Let Voucher do its job</h1>
-      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. The fifth is only for workouts."}</p>
+      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. Notifications are optional, and Health Connect is only for workouts."}</p>
     </div>
     <div class="list">
       {#each protectionParts() as p (p.part)}
@@ -179,7 +179,7 @@
           {:else if p.part === "blocking" && onWindows}
             <span class="hintsm">Reinstall Voucher as an administrator</span>
           {:else}
-            <button class="sm" onclick={() => fixProtection(p.part as keyof Protection)}>Grant</button>
+            <button class={p.optional ? "sm out" : "sm"} onclick={() => fixProtection(p.part as keyof Protection)}>Grant</button>
           {/if}
         </div>
       {/each}
