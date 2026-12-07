@@ -52,12 +52,14 @@ class BankTileService : TileService() {
             .addContent(if (glance == null) waiting(size) else rings(glance, size))
             .build()
         val layout: LayoutElement = open
-        return done(
-            TileBuilders.Tile.Builder()
-                .setResourcesVersion(RESOURCES)
-                .setTileTimeline(Timeline.fromLayoutElement(layout))
-                .build()
-        )
+        val tile = TileBuilders.Tile.Builder()
+            .setResourcesVersion(RESOURCES)
+            .setTileTimeline(Timeline.fromLayoutElement(layout))
+        // Redrawn when Curfew starts or ends, even with the phone asleep.
+        val now = System.currentTimeMillis() / 1000
+        listOfNotNull(glance?.curfewStartsAt, glance?.curfewEndsAt).filter { it > now }.minOrNull()
+            ?.let { tile.setFreshnessIntervalMillis((it - now) * 1000) }
+        return done(tile.build())
     }
 
     override fun onTileResourcesRequest(request: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
@@ -113,7 +115,7 @@ class BankTileService : TileService() {
             val box = Box.Builder().setWidth(expand()).setHeight(expand())
             // The Bank, the outer ring.
             box.addContent(ring(scale, 88f, 12f, VoucherColors.VOUCHER_WASH,
-                if (g.curfew) VoucherColors.NIGHT else VoucherColors.VOUCHER, g.bank.toDouble() / g.limit))
+                if (g.curfewAt(System.currentTimeMillis() / 1000)) VoucherColors.NIGHT else VoucherColors.VOUCHER, g.bank.toDouble() / g.limit))
             // The three sources closest to their next Voucher, inside it.
             g.rings.forEachIndexed { i, s ->
                 box.addContent(ring(scale, 68f - i * 15, 9f, faded(s.color, 0.22f), s.color, s.share))

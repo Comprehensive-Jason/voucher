@@ -16,7 +16,7 @@ object WatchLink {
 
     fun send(ctx: Context, d: Decision) {
         val status = d.status ?: return
-        val json = Glance.of(status, d.unlockEndsAt, d.curfew, d.released).toJson().toString()
+        val json = Glance.of(status, d.unlockEndsAt, d.curfew, d.released, TrustedClock.nowSeconds(ctx)).toJson().toString()
         if (json == sent) return
         runCatching {
             val request = PutDataMapRequest.create(Glance.PATH)

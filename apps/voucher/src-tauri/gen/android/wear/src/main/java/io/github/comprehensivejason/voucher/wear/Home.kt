@@ -81,10 +81,11 @@ fun Home(
 ) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
         val grid = Grid(maxWidth.value)
-        val running = !g.curfew && (g.unlockEndsAt ?: 0) > now
+        val curfew = g.curfewAt(now)
+        val running = !curfew && (g.unlockEndsAt ?: 0) > now
         when {
             !inReach -> Away(grid, g, lastSeen)
-            g.curfew -> Curfew(grid, g)
+            curfew -> Curfew(grid, g)
             running -> Running(grid, g, g.unlockEndsAt!! - now, tearing, onTear)
             g.bank == 0 -> Empty(grid, g)
             else -> Ready(grid, g, tearing, onTear, onToday)
