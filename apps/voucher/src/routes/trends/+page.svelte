@@ -155,7 +155,10 @@
       if (!sameAnswer(u, usage)) usage = kept.usage = u;
       error = null;
     } catch (e) {
-      error = String(e);
+      // Cards already drawn stay through a failed poll (the Ledger notice
+      // says it's unreachable); only a first load with nothing drawn shows
+      // the error here.
+      if (!status) error = String(e);
     }
   }
 </script>

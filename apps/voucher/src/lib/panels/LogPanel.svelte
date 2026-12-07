@@ -138,9 +138,9 @@
     markers = now;
     untrack(load);
   });
+  /** Removing one changes notes.markers, which asks for the Day again below. */
   async function removeMarker(at: string) {
     await notes.remove(at);
-    await load();
   }
 
   // Today's Log keeps itself current; a past Day doesn't change.
