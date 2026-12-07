@@ -56,14 +56,18 @@
   async function onTear(count: number) {
     let torn = false;
     const n = ++asked;
+    const before = data?.bank;
     try {
       const after = await tear(count);
       torn = true;
       // Torn, but the Ledger didn't answer after: the Bank shown drops by
-      // the tear until it does, and ask again.
-      if (after) { if (n === asked) data = after; }
+      // the tear (from the Bank before it, so a read that already shows it
+      // spent isn't debited twice) until it does, and ask again. An answer
+      // overtaken by a read asked meanwhile, which may predate the tear, asks
+      // again too.
+      if (after) { if (n === asked) data = after; else read(); }
       else {
-        if (data) data = { ...data, bank: Math.max(0, data.bank - count) };
+        if (data) data = { ...data, bank: Math.max(0, Math.min(data.bank, (before ?? data.bank) - count)) };
         read();
       }
       if (pkg) await device("openApp", { pkg });

@@ -40,18 +40,24 @@ fun WatchApp() {
     /** Whether the phone answered the last tear that didn't go through. */
     var answered by remember { mutableStateOf(true) }
     /** After a tear the phone didn't answer, the Glance from before it. The
-     *  phone sends only changes, and a tear that landed changes the Bank, so
-     *  tearing here waits until a different Glance arrives: time passing
-     *  doesn't prove it didn't land. (Tearing on the phone still works, and
-     *  any change it makes releases this; so does reopening the watch app.) */
+     *  phone sends only changes, and a tear that landed changes the Bank or
+     *  the Unlock, so tearing here waits until a Glance with a different one
+     *  arrives: time passing doesn't prove it didn't land, and nor does a
+     *  change to the rest (steps counting while the tear waits its turn on
+     *  the phone). Tearing on the phone still works, and its change releases
+     *  this; so does reopening the watch app. */
     var unsureOf by remember { mutableStateOf<Glance?>(null) }
-    val checking = unsureOf != null && glance == unsureOf
+    fun checking(): Boolean {
+        val unsure = unsureOf ?: return false
+        val g = glance ?: return true
+        return g.bank == unsure.bank && g.unlockEndsAt == unsure.unlockEndsAt
+    }
 
     fun go(route: String) {
         if (nav.currentDestination?.route == HOME) nav.navigate(route)
     }
     fun tear() {
-        if (tearing || checking) return
+        if (tearing || checking()) return
         tearing = true
         // The Glance from before the tear: one arriving while the phone is
         // slow to answer is already the tear's.
@@ -59,6 +65,7 @@ fun WatchApp() {
         scope.launch {
             val answer = Phone.ask(ctx, Glance.TEAR)
             tearing = false
+            // Never sent, it certainly didn't land, so it can be tried again.
             answered = answer != null
             if (answer == null) unsureOf = before
             go(if (answer == Glance.TORN) TORN else FAILED)
@@ -74,7 +81,7 @@ fun WatchApp() {
                     else Pages(
                         slip = { toToday ->
                             ScreenScaffold {
-                                Home(g, now, inReach, Glances.lastSeen(ctx), tearing, onTear = ::tear, onToday = toToday, checking = checking)
+                                Home(g, now, inReach, Glances.lastSeen(ctx), tearing, onTear = ::tear, onToday = toToday, checking = checking())
                             }
                         },
                         today = { list -> Today(g, list) },

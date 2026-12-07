@@ -42,17 +42,19 @@ export class Live {
    *  down says so by the stack, as a short message ($core/toast.svelte.ts);
    *  connection trouble is the Ledger notice's, and stays in `error`. */
   tear = async (count: number): Promise<boolean> => {
+    const before = this.data?.bank;
     try {
       const data = await tear(count);
       // A tear's answer is the newest there is: polls still on their way were
       // asked before it landed, so they're dropped. Torn but with no answer
       // after it, the tear still counts: the Bank shown drops by it (so the
       // stack can't offer the same Voucher again once its own count lets go)
-      // until an answer asked after it comes back.
+      // until an answer asked after it comes back. A poll may already show
+      // it spent, so it drops from the Bank before the tear, not twice.
       this.#shown = ++this.#asked;
       if (data) { this.data = lastData = data; this.error = null; }
       else {
-        if (this.data) this.data = lastData = { ...this.data, bank: Math.max(0, this.data.bank - count) };
+        if (this.data) this.data = lastData = { ...this.data, bank: Math.max(0, Math.min(this.data.bank, (before ?? this.data.bank) - count)) };
         this.refresh();
       }
       this.tornAt = Date.now();
