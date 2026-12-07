@@ -1,0 +1,291 @@
+package io.github.comprehensivejason.voucher
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.ProgressBar
+import android.widget.RemoteViews
+import android.widget.TextView
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.json.JSONObject
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import kotlin.math.ceil
+import kotlin.math.roundToInt
+
+/**
+ * Draws the home-screen widget at every size a launcher can give it (110 to
+ * 420 dp wide, 110 to 460 tall, as voucher_widget.xml allows), in each state,
+ * laid out for that exact size as launchers that report sizes get it. Fails on
+ * any size where content spills out of the widget, text other than a source's
+ * name is cut short, or a blank band is taller than [MAX_GAP_DP].
+ *
+ * Run on an emulator or phone:
+ *   ./gradlew :app:connectedX86_64DebugAndroidTest
+ * It also saves contact sheets to the app's external files folder
+ * (Android/data/io.github.comprehensivejason.voucher/files/widget-sizes) to look at.
+ */
+@RunWith(AndroidJUnit4::class)
+class WidgetSizesTest {
+    private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
+    private val density = ctx.resources.displayMetrics.density
+
+    private fun status(bank: Int, limit: Int = 24, sources: Int = 8, goal: Int = 12, earned: Int = 5) = JSONObject("""{
+        "bank": $bank,
+        "settings": {"bank_limit": $limit, "time_zone": "America/Los_Angeles"},
+        "today": {"earned": $earned, "goal": $goal, "streak": 4, "sources": [
+            {"id": "tasks", "name": "Tasks", "on": ${sources > 0}, "progress": 22, "every": 30, "kind": "tasks"},
+            {"id": "obsidian", "name": "Obsidian", "on": ${sources > 1}, "progress": 12, "every": 30, "kind": "minutes"},
+            {"id": "reading", "name": "Reading", "on": ${sources > 2}, "progress": 5, "every": 30, "kind": "minutes"},
+            {"id": "steps", "name": "Steps", "on": ${sources > 3}, "progress": 900, "every": 3000, "kind": "steps"},
+            {"id": "workout", "name": "Workout", "on": ${sources > 4}, "progress": 3, "every": 30, "kind": "minutes"},
+            {"id": "anki", "name": "Anki", "on": ${sources > 5}, "progress": 2, "every": 30, "kind": "minutes"},
+            {"id": "duolingo", "name": "Duolingo", "on": ${sources > 6}, "progress": 1, "every": 30, "kind": "minutes"},
+            {"id": "music", "name": "Practice", "on": ${sources > 7}, "progress": 0, "every": 30, "kind": "minutes"},
+            {"id": "journal", "name": "Journal", "on": ${sources > 8}, "progress": 0, "every": 30, "kind": "minutes"},
+            {"id": "sleep", "name": "Sleep", "on": ${sources > 9}, "progress": 0, "every": 30, "kind": "minutes"}
+        ]}
+    }""")
+
+    private val now get() = System.currentTimeMillis() / 1000
+
+    init {
+        // A week for the chart, and no fetch from a Ledger the emulator may know.
+        val today = java.time.LocalDate.of(2026, 12, 6)
+        Week.cached = listOf(12 to 10, 9 to 8, 14 to 12, 6 to 5, 11 to 9, 15 to 13, 5 to 2)
+            .mapIndexed { i, (e, s) -> Week.Day(today.minusDays(6L - i), e, s) }
+        Week.fetchedAt = Long.MAX_VALUE / 2
+    }
+    private val states = linkedMapOf(
+        "locked" to Decision(status(7), null, false, false, "2026-12-06", "07:00"),
+        "running" to Decision(status(6), now + 540, false, false, "2026-12-06", "07:00"),
+        "curfew" to Decision(status(7), null, true, false, "2026-12-06", "07:00"),
+        "full" to Decision(status(24), null, false, false, "2026-12-06", "07:00"),
+        "empty" to Decision(status(0), null, false, false, "2026-12-06", "07:00"),
+        "sparse" to Decision(status(5, 12, 1), null, false, false, "2026-12-06", "07:00"),
+        "few" to Decision(status(7, 24, 2), null, false, false, "2026-12-06", "07:00"),
+        "many" to Decision(status(7, 24, 10), null, false, false, "2026-12-06", "07:00"),
+        // The most segments: two rows of 15, or the ring where they'd be slivers.
+        "goal-30" to Decision(status(2, 24, 8, goal = 30, earned = 24), null, false, false, "2026-12-06", "07:00"),
+        // Past the segments (Counterfoil allows up to 100): the ring at every width.
+        "goal-40" to Decision(status(7, 24, 8, goal = 40, earned = 30), null, false, false, "2026-12-06", "07:00"),
+        // Connected, before the first week arrives: the chart keeps its place, blank.
+        "cold" to Decision(status(7), null, false, false, "2026-12-06", "07:00"),
+        // An empty Bank whose next Voucher is over 100 minutes away: the longest words a narrow body takes.
+        "empty-far" to Decision(status(0).apply {
+            val sources = getJSONObject("today").getJSONArray("sources")
+            for (i in 0 until sources.length()) sources.getJSONObject(i).put("every", 150)
+        }, null, false, false, "2026-12-06", "07:00"),
+        "not-connected" to Decision(null, null, false, false, "2026-12-06", "07:00"),
+    )
+
+    private fun pick(d: Decision, w: Float, h: Float) = VoucherWidget.fitFor(w, h, VoucherWidget.sourcesIn(d))
+
+    private fun weekOf(d: Decision) = if (d === states["cold"]) emptyList() else Week.cached
+
+    private fun render(d: Decision, w: Int, h: Int): View {
+        var view: View? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val v = VoucherWidget.build(ctx, d, pick(d, w.toFloat(), h.toFloat()), weekOf(d)).apply(ctx, FrameLayout(ctx))
+            val wp = (w * density).roundToInt(); val hp = (h * density).roundToInt()
+            v.measure(View.MeasureSpec.makeMeasureSpec(wp, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hp, View.MeasureSpec.EXACTLY))
+            v.layout(0, 0, wp, hp)
+            view = v
+        }
+        return view!!
+    }
+
+    /** What a person sees: text, cells, bars, and the button, in widget pixels. */
+    private fun marks(root: View): List<RectF> {
+        val out = mutableListOf<RectF>()
+        fun walk(v: View, x: Float, y: Float) {
+            if (v.visibility != View.VISIBLE) return
+            val left = x + v.left; val top = y + v.top
+            when {
+                // A Voucher, a gridline: drawn shapes count as marks.
+                v !== root && v.background != null && v !is TextView -> out += RectF(left, top, left + v.width, top + v.height)
+                v is TextView && v.background != null -> out += RectF(left, top, left + v.width, top + v.height)
+                v is TextView -> if (v.text.isNotEmpty() && v.layout != null) {
+                    val tw = (0 until v.layout.lineCount).maxOf { v.layout.getLineMax(it) }
+                    val tl = left + v.paddingLeft + (0 until v.layout.lineCount).minOf { v.layout.getLineLeft(it) }
+                    out += RectF(tl, top + v.paddingTop, tl + tw, top + v.paddingTop + v.layout.height)
+                }
+                v is ImageView || v is ProgressBar -> out += RectF(left, top, left + v.width, top + v.height)
+                v is ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i), left, top)
+            }
+        }
+        walk(root, -root.left.toFloat(), -root.top.toFloat())
+        return out
+    }
+
+    /** [spill] is content outside the widget; [cut] is text other than a source's
+     *  name cut short with an ellipsis. Both fail the test. */
+    private data class Check(val gapDp: Float, val spill: String?, val cut: String?)
+
+    /** The tallest blank band in either half of the widget, and anything that spills or is cut short. */
+    private fun check(root: View, columns: Int): Check {
+        val m = marks(root)
+        val top = root.paddingTop.toFloat(); val bottom = (root.height - root.paddingBottom).toFloat()
+        var gap = 0f
+        val halves = if (columns == 2) listOf(0f to root.width / 2f, root.width / 2f to root.width.toFloat()) else listOf(0f to root.width.toFloat())
+        for ((x0, x1) in halves) {
+            val ys = m.filter { it.right > x0 && it.left < x1 }.map { it.top to it.bottom }.sortedBy { it.first }
+            var reach = top
+            for ((t, b) in ys) { gap = maxOf(gap, t - reach); reach = maxOf(reach, b) }
+            gap = maxOf(gap, bottom - reach)
+        }
+        val spill = m.firstOrNull { it.bottom > root.height - root.paddingBottom + 1 || it.right > root.width - root.paddingRight + 1 }
+        var cut: String? = null
+        // Text or a bar cut off by a part it sits in, short of the widget's edge:
+        // each view's box against the boxes of everything around it.
+        var clipped: String? = null
+        fun clip(v: View, x: Float, y: Float, box: RectF) {
+            if (v.visibility != View.VISIBLE) return
+            val l = x + v.left; val t = y + v.top
+            val me = RectF(l, t, l + v.width, t + v.height)
+            if (clipped == null && (v is TextView || v is ProgressBar) && v.width > 0 &&
+                (me.bottom > box.bottom + 1 || me.right > box.right + 1 || me.top < box.top - 1 || me.left < box.left - 1)) {
+                clipped = "clips ${(v as? TextView)?.text ?: ctx.resources.getResourceEntryName(v.id)}"
+            }
+            if (v is ViewGroup) {
+                // Layouts clip their children at their padding.
+                val pad = if (v.clipToPadding) RectF(l + v.paddingLeft, t + v.paddingTop, me.right - v.paddingRight, me.bottom - v.paddingBottom) else me
+                val inner = RectF(maxOf(box.left, pad.left), maxOf(box.top, pad.top), minOf(box.right, pad.right), minOf(box.bottom, pad.bottom))
+                for (i in 0 until v.childCount) clip(v.getChildAt(i), l, t, inner)
+            }
+        }
+        clip(root, -root.left.toFloat(), -root.top.toFloat(), RectF(0f, 0f, root.width.toFloat(), root.height.toFloat()))
+        fun walk(v: View) {
+            if (v.visibility != View.VISIBLE) return
+            // A source's name may end in an ellipsis; nothing else may be cut.
+            val name = if (v.id != View.NO_ID) ctx.resources.getResourceEntryName(v.id) else ""
+            if (v is TextView && v.layout != null && v.text.isNotEmpty() && !(name.startsWith("src") && name.endsWith("_name"))) {
+                val l = v.layout
+                if ((0 until l.lineCount).any { l.getEllipsisCount(it) > 0 } || (l.lineCount > 1 && l.height > v.height - v.paddingTop - v.paddingBottom + 1)) cut = "cut: \"${v.text}\""
+            }
+            if (v is ViewGroup) for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+        walk(root)
+        return Check(gap / density, spill?.let { "spills to ${(it.right / density).roundToInt()}x${(it.bottom / density).roundToInt()}dp" } ?: clipped, cut)
+    }
+
+    private fun bitmap(v: View): Bitmap {
+        val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { v.draw(Canvas(b)) }
+        return b
+    }
+
+    private fun name(f: VoucherWidget.Companion.Fit) = ctx.resources.getResourceEntryName(f.layout).removePrefix("widget_") +
+        " t${f.ticket.height.toInt()} s${f.sources}${if (f.names) "n" else ""}${if (f.chart != 0f) " chart" else ""}"
+
+    /** Side and split have two columns, and a blank in either one shows. */
+    private fun columns(f: VoucherWidget.Companion.Fit) = if (f.layout == R.layout.widget_side || f.layout == R.layout.widget_split) 2 else 1
+
+    @Test
+    fun androidTakesEverySize() {
+        // RemoteViews refuses more than 16 sizes; this is the call updateAll makes
+        // for a launcher that doesn't report a widget's sizes.
+        RemoteViews(VoucherWidget.FALLBACK.associateWith { VoucherWidget.build(ctx, states.getValue("locked"), VoucherWidget.fitFor(it.width, it.height)) })
+    }
+
+    /** A launcher applies an update onto the views of the last one when the
+     *  layout is the same, so nothing one state sets may stick in the next. */
+    @Test
+    fun connectingRepaintsTheBlankWidget() {
+        val fit = VoucherWidget.fitFor(180f, 340f, 8)
+        assertTrue("this size shows names", fit.names)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val blank = VoucherWidget.build(ctx, states.getValue("not-connected"), fit).apply(ctx, FrameLayout(ctx))
+            VoucherWidget.build(ctx, states.getValue("locked"), fit).reapply(ctx, blank)
+            val gold = VoucherColors.GOAL
+            assertTrue("star stays grey", blank.findViewById<ImageView>(R.id.star).imageTintList?.defaultColor == gold)
+            assertTrue("flame stays grey", blank.findViewById<ImageView>(R.id.flame).imageTintList?.defaultColor == gold)
+            assertTrue("streak stays faint", blank.findViewById<TextView>(R.id.streak).currentTextColor == gold)
+            assertTrue("a source's name stays hidden", blank.findViewById<TextView>(R.id.src0_name).visibility == View.VISIBLE)
+            // And back: disconnecting greys it all again and hides the names.
+            VoucherWidget.build(ctx, states.getValue("not-connected"), fit).reapply(ctx, blank)
+            val grey = VoucherColors.LINE_STRONG
+            assertTrue("star stays gold", blank.findViewById<ImageView>(R.id.star).imageTintList?.defaultColor == grey)
+            assertTrue("a source's name stays shown", blank.findViewById<TextView>(R.id.src0_name).visibility == View.INVISIBLE)
+            assertTrue("a source's description stays", blank.findViewById<View>(R.id.src0).contentDescription == null)
+        }
+        // Where the goal is a ring: connecting shows the count, and a Daily goal
+        // of 0 brings the star back rather than leaving the last ring.
+        val narrow = VoucherWidget.fitFor(110f, 170f, 8)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val v = VoucherWidget.build(ctx, states.getValue("not-connected"), narrow).apply(ctx, FrameLayout(ctx))
+            assertTrue("no ring at 110 wide", v.findViewById<View>(R.id.goalring).visibility == View.VISIBLE)
+            assertTrue("a count while blank", v.findViewById<View>(R.id.goalcount).visibility != View.VISIBLE)
+            VoucherWidget.build(ctx, states.getValue("locked"), narrow).reapply(ctx, v)
+            assertTrue("no count once connected", v.findViewById<View>(R.id.goalcount).visibility == View.VISIBLE)
+            VoucherWidget.build(ctx, Decision(status(7, goal = 0), null, false, false, "2026-12-06", "07:00"), narrow).reapply(ctx, v)
+            assertTrue("the last ring stays at goal 0", v.findViewById<View>(R.id.goalring).visibility != View.VISIBLE)
+            assertTrue("the star stays hidden at goal 0", v.findViewById<View>(R.id.star).visibility == View.VISIBLE)
+        }
+    }
+
+    @Test
+    fun everySizeFits() {
+        val dir = File(ctx.getExternalFilesDir(null), "widget-sizes").apply { deleteRecursively(); mkdirs() }
+        val problems = mutableListOf<String>()
+        val report = StringBuilder("state,w,h,layout,gap_dp,spill,cut\n")
+        for ((state, d) in states) for (w in 110..420 step 10) for (h in 110..460 step 10) {
+            val f = pick(d, w.toFloat(), h.toFloat())
+            val c = check(render(d, w, h), columns(f))
+            val layout = name(f)
+            report.append("$state,$w,$h,$layout,${c.gapDp.roundToInt()},${c.spill ?: ""},${c.cut ?: ""}\n")
+            // With one source or no Ledger there's little to show, so only spills count there.
+            if ((c.gapDp > MAX_GAP_DP && state !in SPARSE) || c.spill != null || c.cut != null) problems += "$state ${w}x$h ($layout): gap ${c.gapDp.roundToInt()}dp ${c.spill ?: ""} ${c.cut ?: ""}"
+        }
+        File(dir, "report.csv").writeText(report.toString())
+        for ((state, d) in states) sheet(state, d, File(dir, "$state.png"))
+        assertTrue("${problems.size} sizes look wrong:\n" + problems.take(60).joinToString("\n"), problems.isEmpty())
+    }
+
+    /** One picture per state: the widget at a grid of sizes, drawn to scale. */
+    private fun sheet(state: String, d: Decision, out: File) {
+        val ws = SHEET_WIDTHS; val hs = SHEET_HEIGHTS
+        val scale = SHEET_PX_PER_DP; val label = 50f; val pad = 20f
+        val colW = ws.map { it * scale + pad }; val rowH = hs.map { it * scale + label + pad }
+        val sheet = Bitmap.createBitmap(colW.sum().roundToInt() + pad.toInt(), rowH.sum().roundToInt() + pad.toInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet).apply { drawColor(Color.rgb(70, 86, 110)) }
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 20f }
+        val warn = Paint(text).apply { color = Color.rgb(255, 120, 120) }
+        var y = pad
+        for ((j, h) in hs.withIndex()) {
+            var x = pad
+            for ((i, w) in ws.withIndex()) {
+                val v = render(d, w, h)
+                val f = pick(d, w.toFloat(), h.toFloat())
+                val c = check(v, columns(f))
+                val bad = (c.gapDp > MAX_GAP_DP && state !in SPARSE) || c.spill != null || c.cut != null
+                // The size on one line, and the layout Android picks for it on the next.
+                canvas.drawText("${w}x$h", x, y + 20f, if (bad) warn else text)
+                canvas.drawText(name(f), x, y + 42f, if (bad) warn else text)
+                val b = bitmap(v)
+                canvas.drawBitmap(Bitmap.createScaledBitmap(b, (w * scale).roundToInt(), (h * scale).roundToInt(), true), x, y + label, null)
+                x += colW[i]
+            }
+            y += rowH[j]
+        }
+        out.outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    companion object {
+        /** The tallest blank band that still reads as breathing room, not a hole. */
+        const val MAX_GAP_DP = 48f
+        val SPARSE = setOf("sparse", "few")  // blank rows on purpose: fewer sources than rows the size reserves
+        val SHEET_WIDTHS = listOf(110, 150, 180, 230, 270, 320, 370, 420)
+        val SHEET_HEIGHTS = listOf(110, 140, 170, 200, 230, 260, 300, 340, 400, 460)
+        const val SHEET_PX_PER_DP = 1.5f
+    }
+}
