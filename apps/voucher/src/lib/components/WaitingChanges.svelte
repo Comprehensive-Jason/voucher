@@ -34,7 +34,7 @@
       return true;
     } catch (e) {
       // A 409 here is the Ledger saying that change has moved or gone.
-      const moved = /Refused by the Ledger|isn't waiting there/.test(String(e));
+      const moved = /\(409\)|isn't waiting there/.test(String(e));
       actionFailed(e, moved ? "The waiting changes moved. Review them and try again." : "Couldn't cancel: the Ledger said no.");
       await load();
       return false;

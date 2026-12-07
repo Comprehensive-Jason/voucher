@@ -40,21 +40,26 @@
    *  and `pending` show it (at once, or with a later answer if the read
    *  after the send failed). */
   let sent = $state<number | null>(null);
-  /** Whether the last send is done, so the answer it was compared with is its own. */
-  let settled = $state(false);
+  /** Once the last send is done: what `value` and `pending` showed then.
+   *  The first answer after that (it shows the send, or something since
+   *  changed it elsewhere) lets `sent` go. */
+  let settled = $state<{ on: number } | null>(null);
   let sends = 0;
   let sending: Promise<unknown> = Promise.resolve();
   function send(v: number) {
     sent = v;
-    settled = false;
+    settled = null;
     const mine = ++sends;
     sending = sending.then(() => onchange(v)).then((took) => took !== false, () => false).then((took) => {
       if (sends !== mine) return;
-      if (took) settled = true;
+      if (took) settled = { on: pending ?? value };
       else sent = null;
     });
   }
-  $effect(() => { if (settled && sent !== null && (pending ?? value) === sent) { sent = null; settled = false; } });
+  $effect(() => {
+    const shown = pending ?? value;
+    if (settled && sent !== null && (shown === sent || shown !== settled.on)) { sent = null; settled = null; }
+  });
   /** Whether a pointer is pressed on the track, as opposed to keys moving the knob. */
   let pressed = false;
   function down(e: PointerEvent) { track.setPointerCapture(e.pointerId); pressed = true; dragging = at(e); onpreview?.(dragging); }
