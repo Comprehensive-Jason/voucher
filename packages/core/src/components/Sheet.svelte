@@ -47,7 +47,9 @@
     // <body>, out of reach of the sheet's own keys. Catch those keys there,
     // for the sheet on top only, and handle them as if the sheet had focus.
     const stray = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || (document.activeElement && document.activeElement !== document.body)) return;
+      // Only keys sent to <body> itself: a key sent to a control that then
+      // removed itself (MarkerChips' field on Escape) was that control's.
+      if (e.defaultPrevented || e.target !== document.body) return;
       const open = document.querySelectorAll<HTMLElement>(".sheet[role=dialog]:not([inert])");
       if (open[open.length - 1] !== sheet) return;
       sheet.focus({ preventScroll: true });
