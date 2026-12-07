@@ -120,6 +120,13 @@
     busy = false;
   }
 
+  /** Enter in the address or the code does what the step's main button would: Connect, or Continue once connected. */
+  function onEnter(e: KeyboardEvent) {
+    if (e.key !== "Enter") return;
+    if (connected) step = 3;
+    else if (!busy && url.trim()) doConnect();
+  }
+
   /** Windows: asks an administrator again to connect the guard. */
   async function connectGuard() {
     busy = true;
@@ -222,11 +229,11 @@
     <div class="fields">
     <label class="field">
       <span class="cap">Ledger address</span>
-      <input class="mono" placeholder="http://100.x.y.z:8787" autocapitalize="off" autocomplete="off" bind:value={url} />
+      <input class="mono" placeholder="http://100.x.y.z:8787" autocapitalize="off" autocomplete="off" bind:value={url} onkeydown={onEnter} />
     </label>
     <label class="field">
       <span class="cap">Access code</span>
-      <input class="mono" placeholder="VCHR-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" bind:value={code} />
+      <input class="mono" placeholder="VCHR-XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" bind:value={code} onkeydown={onEnter} />
       <span class="fieldhint">In the Ledger's data folder as access.code, or its first-run log. Leave empty if your Ledger has none.</span>
     </label>
     </div>
