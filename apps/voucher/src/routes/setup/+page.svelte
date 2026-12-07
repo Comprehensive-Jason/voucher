@@ -11,7 +11,7 @@
   import { connect, connection, device, fixProtection, onWindows, openAppInfo, protection, protectionParts, requestHealth } from "$lib/device";
   import Switch from "$core/components/Switch.svelte";
   import TokenSheet from "$lib/components/TokenSheet.svelte";
-  import { compareSources, memberName, needsToken, serviceOf, styleOf } from "$core/sources";
+  import { compareSources, isSite, memberName, needsToken, serviceOf, styleOf } from "$core/sources";
   import { hhmm, minutesOf, timeOf } from "$lib/rules";
   import { summary } from "$core/blocklists";
   import type { Protection, Status } from "$core/types";
@@ -303,7 +303,7 @@
           {@const style = styleOf(id)}
           <div class="li">
             <span class="dot" style="background: {style.color}"></span>
-            <span class="lt"><b>{style.name}</b>{#if kind === "focus"}<small>{s.packages.filter((p) => !p.startsWith("win:")).map((p) => memberName(p, s.labels)).join(", ")}</small>{/if}</span>
+            <span class="lt"><b>{style.name}</b><!-- What counts on this device: its own apps or programs, and sites. -->{#if kind === "focus"}<small>{s.packages.filter((p) => isSite(p) || p.startsWith("win:") === onWindows).map((p) => memberName(p, s.labels)).join(", ")}</small>{/if}</span>
             <Switch on={s.on} label={style.name} onchange={(on) => toggle({ Source: { id, on, every: s.every } })} />
           </div>
           <!-- Each task service in the group signs in on its own. -->
