@@ -102,7 +102,7 @@
   const every = $derived(group?.every ?? draftEvery);
   /** A faster rate waiting for the morning. */
   const waitingRate = $derived.by(() => {
-    const hit = (status?.pending ?? []).find(([c]) => (c as any).Source?.id === id);
+    const hit = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
     return hit && (hit[0] as any).Source.on ? { every: (hit[0] as any).Source.every as number, at: hit[1] } : null;
   });
   function setRate(v: number) {

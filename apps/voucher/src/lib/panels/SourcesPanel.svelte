@@ -66,7 +66,7 @@
   }
   const rate = rateText;
   function pendingFor(id: string): { on: boolean; every: number; at: string } | null {
-    const hit = status?.pending.find(([c]) => (c as any).Source?.id === id);
+    const hit = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
     return hit ? { ...(hit[0] as any).Source, at: hit[1] } : null;
   }
   /** The task services in this group that need a new token (not one just saved here), and why. */

@@ -291,15 +291,23 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     const c = body as { RenameSource?: { id: string; name: string }; DeleteSource?: string; SourceApps?: { id: string; packages: string[]; labels?: Record<string, string> } };
     if (c.RenameSource) { settings.sources[c.RenameSource.id].name = c.RenameSource.name; return "Now"; }
     if (c.DeleteSource) { delete settings.sources[c.DeleteSource]; return "Now"; }
+    // A newer change replaces one still waiting for the same setting, as on the Ledger.
+    const key = settingOf(body as Record<string, unknown>);
+    pending = pending.filter(([c]) => settingOf(c) !== key);
     const group = c.SourceApps && settings.sources[c.SourceApps.id];
     if (group && c.SourceApps!.packages.every((p) => group.packages.includes(p))) {
       group.packages = c.SourceApps!.packages;
       return "Now";
     }
-    // A newer Daily goal replaces one still waiting, as on the Ledger.
-    if ("DailyGoal" in (body as object)) pending = pending.filter(([c]) => !("DailyGoal" in c));
     pending = [...pending, [body as Record<string, unknown>, nextMorning()]];
     return { At: nextMorning() };
   }
   throw new Error(`no sample for ${method} ${path}`);
+}
+
+/** Roughly what the Ledger's same_setting compares: the kind of change and what it's for. */
+function settingOf(change: Record<string, unknown>): string {
+  const [kind, v] = Object.entries(change)[0] as [string, any];
+  if (typeof v !== "object" || v === null) return typeof v === "string" ? `${kind} ${v}` : kind;
+  return `${kind} ${v.id ?? v.list ?? ""} ${v.package ?? v.app?.package ?? v.site?.site ?? (typeof v.site === "string" ? v.site : "")}`;
 }
