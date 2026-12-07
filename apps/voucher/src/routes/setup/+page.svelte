@@ -106,6 +106,8 @@
         changes.push({ Curfew: { start: timeOf(limits.start), end: timeOf(limits.end) } });
       }
       await apply(changes, true);
+      // Read the finished setup once more, so Today's notices start from it.
+      await load();
       goto("/", { replaceState: true });
     } catch (e) { error = String(e); }
     busy = false;
