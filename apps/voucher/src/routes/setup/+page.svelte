@@ -116,9 +116,16 @@
     document.addEventListener("visibilitychange", recheck);
     return () => document.removeEventListener("visibilitychange", recheck);
   });
+
+  // Each step opens at its top, not where the last one was scrolled to.
+  let top: HTMLElement;
+  $effect(() => {
+    void step;
+    for (let el: HTMLElement | null = top; el; el = el.parentElement) el.scrollTop = 0;
+  });
 </script>
 
-<main>
+<main bind:this={top}>
   <header>
     <div class="brand">
       <svg width="22" height="22" viewBox="0 0 24 22" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" fill="var(--voucher)" /><path d="M8.2 7.6l3.8 6.8 3.8-6.8" fill="none" stroke="var(--ground)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
