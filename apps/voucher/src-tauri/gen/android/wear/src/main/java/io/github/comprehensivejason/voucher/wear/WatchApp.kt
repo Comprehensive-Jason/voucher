@@ -82,7 +82,8 @@ fun WatchApp() {
                     ScreenScaffold {
                         Failed(glance, answered) {
                             nav.popBackStack()
-                            tear()
+                            // Unanswered, the tear may have landed: look at the phone's latest Glance instead.
+                            if (answered) tear() else Glances.fetch(ctx)
                         }
                     }
                 }

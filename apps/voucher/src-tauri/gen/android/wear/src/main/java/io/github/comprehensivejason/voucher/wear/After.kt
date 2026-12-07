@@ -54,12 +54,14 @@ fun Torn(g: Glance, onAnswer: (String) -> Unit) {
 }
 
 /** The tear didn't go through, or the phone didn't answer (`answered` false):
- *  then it may have gone through after all, so the Bank isn't promised. */
+ *  then it may have gone through after all, so the Bank isn't drawn or
+ *  promised, and the button goes back to the slip to check it rather than
+ *  tearing again. */
 @Composable
 fun Failed(g: Glance?, answered: Boolean, onRetry: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
         val grid = Grid(maxWidth.value)
-        if (g != null) EdgeRing(Ink.voucherLine, Ink.voucher, g.bank.toFloat() / g.limit)
+        if (g != null && answered) EdgeRing(Ink.voucherLine, Ink.voucher, g.bank.toFloat() / g.limit)
         Column(
             Modifier.offset(grid.d(77), grid.d(96)).width(grid.d(300)),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -81,7 +83,7 @@ fun Failed(g: Glance?, answered: Boolean, onRetry: () -> Unit) {
                 .clickable(role = Role.Button) { onRetry() },
             contentAlignment = Alignment.Center,
         ) {
-            Text("Try again", color = Ink.voucherOn, fontSize = grid.t(26), fontWeight = FontWeight.Bold)
+            Text(if (answered) "Try again" else "Check the Bank", color = Ink.voucherOn, fontSize = grid.t(26), fontWeight = FontWeight.Bold)
         }
     }
 }
