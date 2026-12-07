@@ -46,8 +46,9 @@
     if (!sites.some((x) => x.site === s)) sites = [...sites, { site: s, note: null, on: true, added: true }];
   };
 
-  const id = $derived(name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
-  const valid = $derived(!!id && (apps.some((a) => a.on) || sites.some((s) => s.on)));
+  // The id comes from the name; a name with no Latin letters or digits (游戏) gets a plain one.
+  const id = $derived(name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "list");
+  const valid = $derived(!!name.trim() && (apps.some((a) => a.on) || sites.some((s) => s.on)));
 
   async function save() {
     try {

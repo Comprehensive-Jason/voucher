@@ -139,11 +139,14 @@
     await setMembers(left);
   }
 
-  // A new group's id comes from its name; a clash gets a number.
-  const newId = $derived(name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
+  // A new group's id comes from its name; a clash, with a group or with one
+  // still waiting to start, gets a number. A name with no Latin letters or
+  // digits (中文) gets a plain one.
+  const newId = $derived(name.trim() ? name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "source" : "");
   async function save() {
     if (!status || !newId || !draft.length) return;
-    const ids = new Set(Object.keys(status.settings.sources));
+    const ids = new Set([...Object.keys(status.settings.sources),
+      ...status.pending.flatMap(([c]) => (c as any).AddSource ? [(c as any).AddSource.id as string] : [])]);
     let key = newId, n = 2;
     while (ids.has(key)) key = `${newId}-${n++}`;
     const source: Source = { name: name.trim(), kind: "focus", on: true, every: draftEvery, color,
