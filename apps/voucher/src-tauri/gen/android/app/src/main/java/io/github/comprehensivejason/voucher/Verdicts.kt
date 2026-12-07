@@ -69,13 +69,20 @@ object Verdicts {
         ctx.getSystemService(NotificationManager::class.java).notify(BASE_ID + id, b.build())
     }
 
-    /** Keep it or Go back, tapped: tells the Ledger and clears the notification. */
+    /**
+     * Keep it or Go back, tapped: tells the Ledger and clears the
+     * notification. A short note says when the Ledger turned it down, and
+     * when it couldn't be reached the notification stays for another try.
+     */
     fun answer(ctx: Context, intent: Intent) {
         val c = Store.connection(ctx) ?: return
         val id = intent.getIntExtra("id", -1).takeIf { it >= 0 } ?: return
         val keep = intent.action == KEEP
-        runCatching { LedgerClient.post(c, "/experiment/end", JSONObject().put("id", id).put("keep", keep)) }
-        ctx.getSystemService(NotificationManager::class.java).cancel(BASE_ID + id)
+        val code = runCatching { LedgerClient.post(c, "/experiment/end", JSONObject().put("id", id).put("keep", keep)) }.getOrNull()
+        val refused = code != null && code in 400..499
+        if (code == 200 || refused) ctx.getSystemService(NotificationManager::class.java).cancel(BASE_ID + id)
+        if (refused) Surfaces.failed(ctx, "Experiment not ended", "Your Ledger turned it down. It's in Insights.")
+        else if (code != 200) Surfaces.failed(ctx, "Experiment not ended", "Couldn't reach your Ledger. Try again once it's in reach.")
     }
 }
 

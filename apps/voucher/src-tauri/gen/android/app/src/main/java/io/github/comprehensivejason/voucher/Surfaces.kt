@@ -17,6 +17,8 @@ object Surfaces {
     const val STATUS = "status"
     const val MOMENTS = "moments"
     const val STATUS_ID = 1
+    /** Moments use 2, the questions 3 and 4. */
+    private const val FAILED_ID = 5
     @Volatile var last: Decision? = null
 
     fun channels(ctx: Context) {
@@ -71,6 +73,29 @@ object Surfaces {
         b.addAction(Notification.Action.Builder(null, "Open", openIntent(ctx)).build())
         return b.build()
     }
+
+    /**
+     * A short note that something tapped outside the app (a tear, an answer)
+     * didn't reach the Ledger, so the tap doesn't look done. A tap opens the
+     * app; it goes by itself after a minute.
+     */
+    fun failed(ctx: Context, title: String, text: String) {
+        channels(ctx)
+        val b = Notification.Builder(ctx, STATUS)
+            .setSmallIcon(R.drawable.ic_voucher)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setColor(VoucherColors.VOUCHER)
+            .setContentIntent(openIntent(ctx))
+            .setAutoCancel(true)
+            .setTimeoutAfter(60 * 1000L)
+        ctx.getSystemService(NotificationManager::class.java).notify(FAILED_ID, b.build())
+    }
+
+    /** After a tear from the notification, a widget, or the tile that the Ledger didn't confirm. */
+    fun tearFailed(ctx: Context) =
+        failed(ctx, "Couldn't tear a Voucher", "Your Ledger didn't confirm it. Open Voucher to see your Bank.")
 
     fun refresh(ctx: Context, d: Decision) {
         last = d
