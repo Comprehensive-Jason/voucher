@@ -98,7 +98,8 @@
     const left = i < 0 || day === today ? scroller.scrollWidth : i * (CELL + GAP) - scroller.clientWidth / 2;
     scroller.scrollTo({ left: Math.max(0, left), behavior: smooth ? "smooth" : "instant" });
   }
-  $effect(() => { dates.length; if (scroller) untrack(() => reveal(chosen, false)); });
+  // Again when Activity resizes the squares (after this has opened), which moves the end.
+  $effect(() => { dates.length; CELL; GAP; if (scroller) untrack(() => reveal(chosen, false)); });
   $effect(() => {
     selection.seq;
     const day = chosen;

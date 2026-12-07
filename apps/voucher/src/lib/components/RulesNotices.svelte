@@ -1,6 +1,6 @@
 <script lang="ts">
-  // The notices that concern all of Rules: Protection off or partly on, a
-  // task service that needs a new token, the Loosenings waiting for the
+  // The notices that concern all of Rules: Setup never finished, Protection
+  // off or partly on, a task service that needs a new token, the Loosenings waiting for the
   // morning (one card, or a Review sheet for several), and the grace period
   // after setup. `row` lays them side by side for the tablet's Rules header;
   // otherwise they stack, as on the phone's Rules and at the foot of the
@@ -11,6 +11,7 @@
   import { actionFailed } from "$core/toast.svelte";
   import { fixProtection, missingProtection, protection, protectionNow } from "$lib/device";
   import GraceBanner from "./GraceBanner.svelte";
+  import SetupNotice from "./SetupNotice.svelte";
   import WaitingChanges from "./WaitingChanges.svelte";
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
   import { LEDGER_NOTICE } from "../notices";
@@ -50,12 +51,13 @@
   });
 </script>
 
-<!-- Most serious first: the Ledger can't be reached, Protection off, tasks
-     not counting, then the grace period (everything applies at once), then
-     Loosenings waiting for the morning. -->
+<!-- Most serious first: the Ledger can't be reached, Setup never finished,
+     Protection off, tasks not counting, then the grace period (everything
+     applies at once), then Loosenings waiting for the morning. -->
 <div class="noticeframe" class:row>
 <div class="notices" class:row bind:this={list}>
   <LedgerNotice {...LEDGER_NOTICE} {axis} />
+  <SetupNotice {axis} />
   {#if missing}
     <div class="notice {missing.level === 'off' ? 'danger' : 'goal'}" transition:reveal={{ axis }}>
       <div class="ntext">

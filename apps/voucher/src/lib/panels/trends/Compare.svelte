@@ -56,7 +56,7 @@
 
 <TrendCard title="Before and after" nav={choices.length ? { label: marker ? label(marker) : "", back: pos >= 0 && pos < choices.length - 1, forward: pos > 0, onback: () => (pickedAt = choices[pos + 1].at), onforward: () => (pickedAt = choices[pos - 1].at) } : undefined} foot={compared ? summary : undefined}>
   {#if !choices.length}
-    <p class="empty">Add a Marker in the Log (a new term, a dose change), or change a rule, and this compares the two weeks either side of it.</p>
+    <p class="empty">Add a Marker with Today's Add Marker button (a new term, a dose change), or change a rule, and this compares the two weeks either side of it.</p>
   {:else if after.length < 5}
     <p class="empty">Too soon after "{marker?.text}": the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
   {:else}

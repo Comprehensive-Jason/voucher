@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One bar of the week's chart: a ProgressBar whose fill grows up from 0. Tinted by VoucherWidget.kt. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape><solid android:color="#00000000" /></shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <scale android:scaleHeight="100%" android:scaleGravity="bottom">
+            <shape><solid android:color="#FFFFFFFF" /><corners android:topLeftRadius="2dp" android:topRightRadius="2dp" /></shape>
+        </scale>
+    </item>
+</layer-list>

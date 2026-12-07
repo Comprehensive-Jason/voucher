@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Today's goal: the Marker's star. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="13dp" android:height="13dp" android:viewportWidth="12" android:viewportHeight="12">
+    <path android:fillColor="#FFB547" android:pathData="M6,0.6l1.6,3.4 3.7,0.4 -2.8,2.5 0.8,3.7L6,8.8 2.7,10.6l0.8,-3.7L0.7,4.4l3.7,-0.4z" />
+</vector>

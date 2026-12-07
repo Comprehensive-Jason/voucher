@@ -4,6 +4,7 @@
   // Tearing here opens the app (or the site's browser) straight away.
   import { onMount } from "svelte";
   import { page } from "$app/state";
+  import { goto } from "$app/navigation";
   import { ledger } from "$core/api";
   import { appIcon, device, deviceUsage, tear, today } from "$lib/device";
   import { blocklistColorOf, blocklistOf } from "$core/blocklists";
@@ -46,21 +47,61 @@
     .sort((a, b) => b.fraction - a.fraction)
     .slice(0, 4));
 
-  async function onTear(count: number) {
-    try {
-      data = await tear(count);
-      if (pkg) await device("openApp", { pkg });
-    } catch (e) { error = String(e); }
+  /** Done with this block: Voucher leaves this screen too, so opening
+   *  Voucher later shows Today, not this block again. */
+  const leave = () => goto("/", { replaceState: true });
+  // Reads and tears are numbered as they're asked: an answer asked before
+  // the latest tear (or read) is dropped, so it can't put back a spent Voucher.
+  let asked = 0;
+  /** `quiet`: after a tear, whose outcome the page says instead of the read's failure. */
+  function read(quiet = false) {
+    const n = ++asked;
+    today().then((t) => { if (n === asked) data = t; }).catch((e) => { if (n === asked && !quiet) error = String(e); });
   }
-  const close = (closed: boolean) => device("goHome", { closed }).catch(() => history.back());
+  // One tear at a time: a second starts from the Bank the first left.
+  let tearing: Promise<unknown> = Promise.resolve();
+  function onTear(count: number): Promise<boolean> {
+    const run = tearing.then(() => tearOne(count));
+    tearing = run;
+    return run;
+  }
+  async function tearOne(count: number) {
+    const before = data?.bank;
+    let after: Today | null;
+    try { after = await tear(count); } catch (e) { error = String(e); return false; }
+    // The tear's answer is the newest there is: reads asked before it are
+    // dropped. Torn, but the Ledger didn't answer after: the Bank shown
+    // drops by the tear (from the Bank before it, so a read that already
+    // shows it spent isn't debited twice) until a read asked now answers.
+    ++asked;
+    if (after) data = after;
+    else {
+      if (data) data = { ...data, bank: Math.max(0, Math.min(data.bank, (before ?? data.bank) - count)) };
+      read(true);
+    }
+    try { if (pkg) { await device("openApp", { pkg }); leave(); } }
+    catch (e) { error = after ? String(e) : "Torn, but the Ledger hasn't confirmed it yet. Open the app again in a moment."; }
+    return true;
+  }
+  const close = (closed: boolean) => device("goHome", { closed }).then(leave, () => history.back());
 
-  // Each block: its app's icon, and the counts that now include it.
+  // Each block: its app's icon.
   $effect(() => {
     const p = pkg;
     icon = null;
-    today().then((t) => (data = t)).catch((e) => (error = String(e)));
-    deviceUsage().then((u) => (usage = u));
     if (p) appIcon(p).then((i) => { if (pkg === p) icon = i; });
+  });
+  // And the counts that now include it. Keyed on the whole address: a second
+  // site in the same browser keeps the browser's pkg and changes the label.
+  // Only the latest block's answers are drawn, so a slow one for the block
+  // before can't land over it.
+  let block = 0;
+  $effect(() => {
+    void page.url.search;
+    const n = ++block;
+    error = null;
+    read();
+    deviceUsage().then((u) => { if (n === block) usage = u; });
   });
 
   onMount(() => {
@@ -134,7 +175,8 @@
 {/if}
 
 <style>
-  main { min-height: 100%; padding: calc(40px + env(safe-area-inset-top)) 20px 28px; display: flex; flex-direction: column; gap: 22px; }
+  /* On the tablet, a phone-width column in the middle, as on /locked. */
+  main { min-height: 100%; max-width: 520px; margin: 0 auto; padding: calc(40px + env(safe-area-inset-top)) 20px 28px; display: flex; flex-direction: column; gap: 22px; }
   .head { display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
   /* Not `.tile`, the shared card shell, whose padding would squeeze the icon. */
   .appicon { width: 76px; height: 76px; border-radius: 22px; background: var(--line); display: flex; align-items: center; justify-content: center; color: var(--ink); font: 700 34px var(--font); overflow: hidden; }
@@ -152,9 +194,10 @@
   .foot { margin-top: auto; display: flex; flex-direction: column; gap: 10px; width: 100%; }
   .hint { font-size: 13px; color: var(--muted); text-align: center; }
   .error { color: var(--goal); }
-  main.night { background: var(--night-ground); color: var(--night-bright); padding: calc(120px + env(safe-area-inset-top)) 28px 28px; align-items: center; text-align: center; gap: 18px; }
+  main.night { max-width: none; background: var(--night-ground); color: var(--night-bright); padding: calc(120px + env(safe-area-inset-top)) 28px 28px; align-items: center; text-align: center; gap: 18px; }
   .bigclock { font-size: 72px; font-weight: 700; line-height: 1; letter-spacing: -2px; }
   .night h1 { font-size: 30px; }
   .night p { margin: 0; font-size: 16px; color: var(--night-muted); line-height: 1.45; max-width: 300px; }
+  .night .foot { max-width: 520px; }
   .btn.night { background: var(--night); border-color: transparent; color: var(--night-on); }
 </style>

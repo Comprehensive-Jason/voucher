@@ -24,7 +24,8 @@
   let { history }: { history: DayTotal[] } = $props();
   const fit = fitsSlot();
   type Span = "week" | "month" | "year";
-  let span = $state<Span>("week");
+  // Opened again, on the span the cards share, when it's Week or Month (even when this card picked it).
+  let span = $state<Span>(selection.span === "month" ? "month" : "week");
   // Follows the shared Week or Month (Day leaves it as it is). Year is this
   // card's own: no other card shows a year, so it isn't shared.
   $effect(() => {

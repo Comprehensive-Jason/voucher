@@ -15,7 +15,8 @@ object Moments {
     private const val ID = 2
 
     fun check(ctx: Context, d: Decision) {
-        if (d.status == null) return
+        // Not while notifications are off, so a moment isn't spent unseen.
+        if (d.status == null || !Permissions.notifications(ctx)) return
         if (d.goal > 0 && d.earned >= d.goal && Store.once(ctx, "goal-${d.day}")) {
             post(ctx, "Daily goal met", "${d.earned} of ${d.goal} today. Your streak is now ${d.streak} ${if (d.streak == 1) "day" else "days"}.", tear = false)
         } else if (d.bankLimit > 0 && d.bank >= d.bankLimit && !d.curfew && Store.once(ctx, "full-${d.day}")) {

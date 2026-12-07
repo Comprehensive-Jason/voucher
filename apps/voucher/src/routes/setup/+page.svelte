@@ -6,6 +6,7 @@
   // its changes follow the usual waits.
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { ledger } from "$core/api";
   import { connect, connection, device, fixProtection, onWindows, openAppInfo, protection, protectionParts, requestHealth } from "$lib/device";
   import Switch from "$core/components/Switch.svelte";
@@ -18,45 +19,102 @@
   const STEPS = 5;
   /** Each step's name, under its bar on a wide screen. */
   const NAMES = ["Welcome", "Ledger", "Protection", "Sources", "Blocklists"];
-  let step = $state(1);
+  // "Finish setup" (lib/components/SetupNotice.svelte) opens at Protection, with ?step=3.
+  // Only as far as Protection: later steps need the Ledger's answer first.
+  let step = $state(Math.min(3, Math.max(1, Math.trunc(Number(page.url.searchParams.get("step"))) || 1)));
   let status = $state<Status | null>(null);
   let guard = $state<Protection | null>(null);
   let health = $state(false);
   let url = $state("");
   let code = $state("");
   let keyStart = $state<string | null>(null);
+  /** The address and code this device last connected with. Its saved code
+   *  isn't shown, so after a restart the code field is empty. */
+  let connectedWith = $state<{ url: string; code: string } | null>(null);
+  /** The fields as connect() sends them: an address without its last slash. */
+  const typed = $derived({ url: url.trim().replace(/\/+$/, ""), code: code.trim() });
+  let busy = $state(false);
+  /** The fields still say what this device is connected with: Continue, not Connect. */
+  const connected = $derived(!busy && !!status && !!connectedWith && typed.url === connectedWith.url && typed.code === connectedWith.code);
   let error = $state<string | null>(null);
+  /** Why a switch on Sources or Blocklists didn't change, shown under it. */
+  let changeError = $state<string | null>(null);
+  /** The last switch's change waits for 06:00, so the switch still shows what applies until then. */
+  let changeWaits = $state(false);
+  /** Brings a refusal shown below a long list into view, so a switch near the top doesn't look silent. */
+  const intoView = (node: HTMLElement) => node.scrollIntoView({ block: "nearest" });
   /** Why connecting the guard failed, shown on the Protection step only. */
   let guardError = $state<string | null>(null);
-  let busy = $state(false);
   let tokenFor = $state<string | null>(null);
   // Step 5's limits, edited here and sent with "Start Voucher".
-  let limits = $state({ unlock: 10, bank: 24, goal: 16, start: 22 * 60, end: 6 * 60 });
+  const DEFAULTS = { unlock: 10, bank: 24, goal: 16, start: 22 * 60, end: 6 * 60 };
+  let limits = $state({ ...DEFAULTS });
 
   const settingUp = $derived(!!status && !status.setup_complete);
+  /** Joining a Ledger already set up: whether a loosening waits, which it doesn't in the first two Days. */
+  const setUpNote = $derived(status?.grace_until
+    ? "This Ledger was set up recently: for now every change still applies at once."
+    : "This Ledger is already set up: anything that loosens a rule waits for 06:00.");
 
-  async function load() {
+  /** Reads the Ledger's answer; false when it couldn't. */
+  /** Step 5's limits as the Ledger last gave them, to tell a field edited here from one left alone. */
+  let given = { ...DEFAULTS };
+  /** Reads the Ledger's answer and its limits into step 5's fields. Not
+   *  [fresh] (a switch's refresh), a field edited here keeps its edit. */
+  async function load(fresh = true) {
     try {
-      status = await ledger<Status>("GET", "/status");
-      const s = status.settings;
-      limits = { unlock: s.unlock_minutes, bank: s.bank_limit, goal: s.daily_goal, start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
+      take(await ledger<Status>("GET", "/status"), fresh);
       error = null;
-    } catch (e) { error = String(e); }
+      return true;
+    } catch (e) { error = String(e); return false; }
   }
 
-  /** Applies changes: at once during setup, otherwise as ordinary requests. */
+  /** Takes a Ledger answer, and its limits into step 5's fields: every
+   *  field when [fresh], otherwise only those not edited here. */
+  function take(answer: Status, fresh: boolean) {
+    status = answer;
+    const s = answer.settings;
+    const now = { unlock: s.unlock_minutes, bank: s.bank_limit, goal: s.daily_goal, start: minutesOf(s.curfew_start), end: minutesOf(s.curfew_end) };
+    const keys = Object.keys(now) as (keyof typeof now)[];
+    limits = fresh ? now : Object.fromEntries(keys.map((k) => [k, limits[k] === given[k] ? now[k] : limits[k]])) as typeof now;
+    given = now;
+  }
+
+  /** Applies changes: at once during setup, otherwise as ordinary requests.
+   *  True when the Ledger queued any of them for 06:00. */
   async function apply(changes: Record<string, unknown>[], finish = false) {
     if (settingUp) {
-      status = await ledger<Status>("POST", "/setup", { changes, finish });
-    } else {
-      for (const c of changes) await ledger("POST", "/change", c);
-      await load();
+      take(await ledger<Status>("POST", "/setup", { changes, finish }), false);
+      return false;
     }
+    let queued = false;
+    for (const c of changes) if ((await ledger<"Now" | { At: string }>("POST", "/change", c)) !== "Now") queued = true;
+    await load(false);
+    return queued;
   }
+
+  /** A switch on Sources or Blocklists: says why when the Ledger turns it down. */
+  async function toggle(change: Record<string, unknown>) {
+    // A new round of switches clears the last round's note; switches tapped
+    // while others still wait add to it, whichever answers last.
+    if (!switching) { changeError = null; changeWaits = false; }
+    switching++;
+    try { if (await apply([change])) changeWaits = true; } catch (e) { changeError = String(e); }
+    switching--;
+  }
+  /** Switches still waiting for the Ledger: the step holds until they answer, so a refusal shows beside them. */
+  let switching = $state(0);
 
   async function doConnect() {
     busy = true;
-    try { keyStart = await connect(url, code); await load(); } catch (e) { error = String(e); }
+    error = null;
+    const sent = typed;
+    try {
+      keyStart = await connect(url, code);
+      // Only this Ledger's answer may enable Continue, never the last one's.
+      status = null;
+      if (await load()) connectedWith = sent;
+    } catch (e) { error = String(e); }
     // On Windows connecting also asked an administrator to connect the guard.
     await checkGuard();
     busy = false;
@@ -77,6 +135,8 @@
   }
 
   async function start() {
+    // Curfew's ends edited here and on another device can meet: never send a Curfew that never ends.
+    if (curfewMeets) return;
     busy = true;
     try {
       const s = status!.settings;
@@ -88,27 +148,49 @@
         changes.push({ Curfew: { start: timeOf(limits.start), end: timeOf(limits.end) } });
       }
       await apply(changes, true);
+      // Read the finished setup once more, so Today's notices start from it.
+      await load();
       goto("/", { replaceState: true });
     } catch (e) { error = String(e); }
     busy = false;
   }
 
-  const requiredLeft = $derived(guard ? protectionParts().filter((p) => !guard![p.part]).length : protectionParts().length);
+  const requiredLeft = $derived(protectionParts().filter((p) => !p.optional && !guard?.[p.part]).length);
   const wrap = (m: number) => (m + 1440) % 1440;
+  /** A Curfew edge moved by `by` minutes, unless that lands on the other
+   *  edge: like Rules' Curfew slider, Curfew keeps at least 30 minutes rather
+   *  than closing into a whole day with nothing ever unlocking. */
+  /** Curfew's ends edited here and on another device can meet: a Curfew that never ends isn't sent. */
+  const curfewMeets = $derived(limits.start === limits.end);
+  const curfewEdge = (m: number, by: number, other: number) => (wrap(m + by) === other ? m : wrap(m + by));
 
   onMount(() => {
-    connection().then(async (existing) => {
-      if (existing) { url = existing; await load(); }
-      await checkGuard();
+    // The permissions don't wait for the Ledger, which may be slow or down.
+    connection().then((existing) => {
+      if (existing) { url = existing; connectedWith = typed; load(); }
     });
+    checkGuard();
     // Coming back from a system settings screen: check the permissions again.
+    // Some dialogs (Keep running's battery prompt) never hide the page; the
+    // window only loses and regains focus, so check then too.
     const recheck = () => document.visibilityState === "visible" && checkGuard();
     document.addEventListener("visibilitychange", recheck);
-    return () => document.removeEventListener("visibilitychange", recheck);
+    window.addEventListener("focus", recheck);
+    return () => { document.removeEventListener("visibilitychange", recheck); window.removeEventListener("focus", recheck); };
+  });
+
+  // Each step opens at its top, not where the last one was scrolled to, and
+  // without the last step's note about a switch.
+  let top: HTMLElement;
+  $effect(() => {
+    void step;
+    changeError = null;
+    changeWaits = false;
+    for (let el: HTMLElement | null = top; el; el = el.parentElement) el.scrollTop = 0;
   });
 </script>
 
-<main>
+<main bind:this={top}>
   <header>
     <div class="brand">
       <svg width="22" height="22" viewBox="0 0 24 22" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" fill="var(--voucher)" /><path d="M8.2 7.6l3.8 6.8 3.8-6.8" fill="none" stroke="var(--ground)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
@@ -148,14 +230,14 @@
       <span class="fieldhint">In the Ledger's data folder as access.code, or its first-run log. Leave empty if your Ledger has none.</span>
     </label>
     </div>
-    {#if keyStart}
+    {#if keyStart && connected}
       <div class="okline"><span class="ok">Connected</span><span class="muted">Key starts <span class="mono">{keyStart}</span>: it should match the start of the Ledger's public.key.</span></div>
     {/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="foot">
       <div class="actions">
         <button class="back" onclick={() => (step = 1)}>Back</button>
-        {#if status}
+        {#if connected}
           <button class="pri" onclick={() => (step = 3)}>Continue</button>
         {:else}
           <button class="pri" disabled={busy || !url.trim()} onclick={doConnect}>{busy ? "Connecting" : "Connect"}</button>
@@ -166,7 +248,7 @@
   {:else if step === 3}
     <div class="intro">
       <h1>Let Voucher do its job</h1>
-      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. The fifth is only for workouts."}</p>
+      <p>{onWindows ? "One part keeps Voucher working on this PC." : "Four permissions are needed. Notifications are optional, and Health Connect is only for workouts."}</p>
     </div>
     <div class="list">
       {#each protectionParts() as p (p.part)}
@@ -179,7 +261,7 @@
           {:else if p.part === "blocking" && onWindows}
             <span class="hintsm">Reinstall Voucher as an administrator</span>
           {:else}
-            <button class="sm" onclick={() => fixProtection(p.part as keyof Protection)}>Grant</button>
+            <button class={p.optional ? "sm out" : "sm"} onclick={() => fixProtection(p.part as keyof Protection).then(checkGuard)}>Grant</button>
           {/if}
         </div>
       {/each}
@@ -191,13 +273,15 @@
       {/if}
     </div>
     {#if guardError && !guard?.blocking}<p class="error">{guardError}</p>{/if}
+    <!-- Opened from "Finish setup" while the Ledger can't answer: Continue waits for it. -->
+    {#if !status && error}<p class="error">{error} <button class="link" onclick={() => load()}>Try again</button></p>{/if}
     {#if !onWindows && guard && !guard.blocking}
       <p class="note">Is Voucher's switch greyed out under Accessibility? Android does that for apps installed from a file. Open <button class="link" onclick={openAppInfo}>Voucher's App info</button>, tap the ⋮ menu, then Allow restricted settings, and try again.</p>
     {/if}
     <div class="foot">
       <div class="hint">{requiredLeft ? `${requiredLeft} required permission${requiredLeft === 1 ? "" : "s"} still to grant` : "All set"}</div>
-      <div class="actions"><button class="back" onclick={() => (step = 2)}>Back</button><button class="pri" disabled={requiredLeft > 0} onclick={() => (step = 4)}>Continue</button></div>
-      {#if requiredLeft > 0}<button class="skip" onclick={() => (step = 4)}>Continue without blocking for now</button>{/if}
+      <div class="actions"><button class="back" onclick={() => (step = 2)}>Back</button><button class="pri" disabled={requiredLeft > 0 || !status} onclick={() => (step = 4)}>Continue</button></div>
+      {#if requiredLeft > 0}<button class="skip" disabled={!status} onclick={() => (step = 4)}>Continue without blocking for now</button>{/if}
     </div>
 
   {:else if step === 4 && status}
@@ -213,7 +297,7 @@
           <div class="li">
             <span class="dot" style="background: {style.color}"></span>
             <span class="lt"><b>{style.name}</b>{#if kind === "focus"}<small>{s.packages.filter((p) => !p.startsWith("win:")).map((p) => memberName(p, s.labels)).join(", ")}</small>{/if}</span>
-            <Switch on={s.on} label={style.name} onchange={(on) => apply([{ Source: { id, on, every: s.every } }])} />
+            <Switch on={s.on} label={style.name} onchange={(on) => toggle({ Source: { id, on, every: s.every } })} />
           </div>
           <!-- Each task service in the group signs in on its own. -->
           {#if kind === "tasks"}
@@ -229,7 +313,11 @@
         {/each}
       </div>
     {/each}
-    <div class="foot"><div class="actions"><button class="back" onclick={() => (step = 3)}>Back</button><button class="pri" onclick={() => (step = 5)}>Continue</button></div></div>
+    {#if changeError}<p class="error" use:intoView>{changeError}</p>{:else if changeWaits}<p class="hint" use:intoView>That change waits for 06:00. Until then the switch shows the rule in force.</p>{/if}
+    <div class="foot">
+      {#if !settingUp}<div class="hint">{setUpNote}</div>{/if}
+      <div class="actions"><button class="back" disabled={switching > 0} onclick={() => (step = 3)}>Back</button><button class="pri" disabled={switching > 0} onclick={() => (step = 5)}>Continue</button></div>
+    </div>
 
   {:else if step === 5 && status}
     <div class="intro">
@@ -241,7 +329,7 @@
         <div class="li">
           <span class="dot" style="background: {list.color}"></span>
           <span class="lt"><b>{list.name}</b><small>{summary(list)}</small></span>
-          <Switch on={list.on} label={list.name} onchange={(on) => apply([{ BlocklistOn: { id, on } }])} />
+          <Switch on={list.on} label={list.name} onchange={(on) => toggle({ BlocklistOn: { id, on } })} />
         </div>
       {/each}
     </div>
@@ -250,8 +338,8 @@
         { name: "Unlock length", value: `${limits.unlock} min`, down: () => (limits.unlock = Math.max(5, limits.unlock - 5)), up: () => (limits.unlock = Math.min(30, limits.unlock + 5)) },
         { name: "Bank limit", value: `${limits.bank}`, down: () => (limits.bank = Math.max(1, limits.bank - 1)), up: () => (limits.bank = Math.min(48, limits.bank + 1)) },
         { name: "Daily goal", value: `${limits.goal}`, down: () => (limits.goal = Math.max(1, limits.goal - 1)), up: () => (limits.goal = Math.min(30, limits.goal + 1)) },
-        { name: "Curfew starts", value: hhmm(timeOf(limits.start)), down: () => (limits.start = wrap(limits.start - 30)), up: () => (limits.start = wrap(limits.start + 30)) },
-        { name: "Curfew ends", value: hhmm(timeOf(limits.end)), down: () => (limits.end = wrap(limits.end - 30)), up: () => (limits.end = wrap(limits.end + 30)) },
+        { name: "Curfew starts", value: hhmm(timeOf(limits.start)), down: () => (limits.start = curfewEdge(limits.start, -30, limits.end)), up: () => (limits.start = curfewEdge(limits.start, 30, limits.end)) },
+        { name: "Curfew ends", value: hhmm(timeOf(limits.end)), down: () => (limits.end = curfewEdge(limits.end, -30, limits.start)), up: () => (limits.end = curfewEdge(limits.end, 30, limits.start)) },
       ] as row (row.name)}
         <div class="li">
           <span class="lt"><b>{row.name}</b></span>
@@ -261,16 +349,18 @@
         </div>
       {/each}
     </div>
+    {#if changeError}<p class="error" use:intoView>{changeError}</p>{:else if changeWaits}<p class="hint" use:intoView>That change waits for 06:00. Until then the switch shows the rule in force.</p>{/if}
+    {#if curfewMeets}<p class="error">Curfew can't start when it ends. Move one end.</p>{/if}
     {#if error}<p class="error">{error}</p>{/if}
     <div class="foot">
-      <div class="hint">{settingUp ? "Set these freely now. For two days after setup every change still applies at once; then anything that loosens a rule waits for 06:00." : "This Ledger is already set up: anything that loosens a rule waits for 06:00."}</div>
-      <div class="actions"><button class="back" onclick={() => (step = 4)}>Back</button><button class="pri" disabled={busy} onclick={start}>Start Voucher</button></div>
+      <div class="hint">{settingUp ? "Set these freely now. For two days after setup every change still applies at once; then anything that loosens a rule waits for 06:00." : setUpNote}</div>
+      <div class="actions"><button class="back" disabled={switching > 0} onclick={() => (step = 4)}>Back</button><button class="pri" disabled={busy || switching > 0 || curfewMeets} onclick={start}>Start Voucher</button></div>
     </div>
   {/if}
 </main>
 
 {#if tokenFor}
-  <TokenSheet source={tokenFor} onclose={() => (tokenFor = null)} onsaved={() => { tokenFor = null; load(); }} />
+  <TokenSheet source={tokenFor} onclose={() => (tokenFor = null)} onsaved={() => { tokenFor = null; load(false); }} />
 {/if}
 
 <style>

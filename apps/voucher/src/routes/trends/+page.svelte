@@ -18,9 +18,10 @@
   // resize, and hide (PhoneArrange). The arrangement is the phone's own.
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
   import { LEDGER_NOTICE } from "$lib/notices";
-  import { shownByNotice } from "$core/health.svelte";
+  import { health, shownByNotice } from "$core/health.svelte";
   import { onMount, tick } from "svelte";
-  import { ledger, sameAnswer, statusNow } from "$core/api";
+  import { ledger, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
+  import { POLL_MS } from "$lib/live.svelte";
   import { wheelScroll } from "$core/wheel";
   import { deviceUsage } from "$lib/device";
   import Card from "$lib/Card.svelte";
@@ -87,8 +88,19 @@
     const page = Math.min(phonePages.a, phonePages.count - 1);
     if (strip) strip.scrollLeft = page * strip.clientWidth;
     phonePages.set(page, page);
+    // Asked again now and then, as the dashboard is, so a failed first
+    // answer is tried again and a new Day shows; and at once when Voucher
+    // comes back to the front, or the Ledger notice's Retry gets through.
     load();
-    return () => { if (phonePages.go === go) phonePages.go = null; phonePages.arranging = false; };
+    const poll = setInterval(load, import.meta.env.DEV ? POLL_MS : 60_000);
+    const onVisible = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener(RULES_CHANGED, load);
+    return () => {
+      clearInterval(poll); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(RULES_CHANGED, load);
+      again = false;
+      if (phonePages.go === go) phonePages.go = null; phonePages.arranging = false;
+    };
   });
 
   // ---- Arranging ----
@@ -132,7 +144,21 @@
     phonePages.set(page, page);
   }
 
+  // One load at a time: one asked while another is on its way (a poll, a
+  // return to the app) runs once that one is done. So an older answer can't
+  // put back an earlier Day or clear a newer failure, and a slow Ledger
+  // still gets each load through to the cards.
+  let loading = false;
+  let again = false;
   async function load() {
+    if (loading) { again = true; return; }
+    loading = true;
+    try { await loadOnce(); } finally {
+      loading = false;
+      if (again) { again = false; load(); }
+    }
+  }
+  async function loadOnce() {
     try {
       const s = await ledger<Status>("GET", "/status");
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
@@ -144,7 +170,10 @@
       if (!sameAnswer(u, usage)) usage = kept.usage = u;
       error = null;
     } catch (e) {
-      error = String(e);
+      // Cards already drawn stay through a failed poll, as on the tablet's
+      // dashboard; only a first load with nothing drawn shows the error here.
+      // The Ledger's notice still shows above them.
+      if (!status) error = String(e);
     }
   }
 </script>
@@ -153,10 +182,11 @@
 <main>
   {#if error}
     <!-- The Ledger's notice says what's wrong in words; any other failure shows as it is. -->
-    {#if shownByNotice(error)}<div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>{:else}<p class="error">{error}</p>{/if}
+    {#if shownByNotice(error) && health.problem}<div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>{:else}<p class="error">{error}</p>{/if}
   {:else if phonePages.arranging}
     <PhoneArrange about={ABOUT} focus={held} ondone={done} />
   {:else}
+    <div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>
     <div class="strip" role="group" aria-label="Charts" bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} style="--rows: {ROWS}"
       onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}>
       {#each columns as column, i (column.join())}
@@ -187,6 +217,8 @@
   .error { margin: 20px; color: var(--goal); }
   /* The cards' side margins, so the notice doesn't run to the screen's edges. */
   .notice-room { padding: 12px 16px; }
+  /* Nothing to say: no room. */
+  .notice-room:empty { display: none; }
   .strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .strip::-webkit-scrollbar { display: none; }
   /* A page: the phone's full width, three equal thirds, stopping one at a

@@ -15,16 +15,28 @@ export function device<T>(command: string, args?: Record<string, unknown>): Prom
   return invoke<T>("device", { command, args: args ?? null });
 }
 
+/** The browser preview's `?fault=no-read`: a tear goes through, and the
+ *  Ledger stops answering right after it (to see how a torn Voucher shows
+ *  when no answer follows). */
+const noRead = !inTauri && typeof location !== "undefined" && new URLSearchParams(location.search).get("fault") === "no-read";
+let silent = false;
+
 export async function today(): Promise<Today> {
-  const t = await watched(() => (inTauri ? invoke<Today>("today") : sampleToday()), "GET", "today");
+  const t = await watched(() => {
+    if (silent) throw new Error("Can't reach the Ledger: the preview's no-read fault");
+    return inTauri ? invoke<Today>("today") : sampleToday();
+  }, "GET", "today");
   // Today names each source and carries its colour; older desktop builds send only colours.
   rememberSources(t.sources?.some((s) => s.name) ? t.sources : t.sourceColors ?? {});
   return t;
 }
 
-export function tear(count: number): Promise<Today> {
-  if (inTauri) return watched(() => invoke<Today>("tear", { count }));
+/** Tears `count` Vouchers; the Today after it, or null when the tear went
+ *  through but the Ledger didn't answer the read after it. */
+export function tear(count: number): Promise<Today | null> {
+  if (inTauri) return watched(() => invoke<Today | null>("tear", { count }));
   return watched(() => {
+    if (noRead) { silent = true; return null; }
     const t = sampleToday();
     const now = Math.floor(Date.now() / 1000);
     const from = t.unlockEndsAt && t.unlockEndsAt > now ? t.unlockEndsAt : now;
@@ -127,7 +139,7 @@ async function checkProtection(): Promise<Protection | null> {
   if (!inTauri) {
     const p = new URLSearchParams(location.search).get("protection");
     return { blocking: p !== "off" && p !== "unconnected", admin: p !== "off", usageAccess: p !== "off", battery: p !== "off" && p !== "partial",
-      unconnected: p === "unconnected" };
+      notifications: p !== "off", unconnected: p === "unconnected" };
   }
   try {
     return await device<Protection>("protection");
@@ -136,7 +148,7 @@ async function checkProtection(): Promise<Protection | null> {
   }
 }
 
-/** Opens the system screen that turns on one protection part. */
+/** Opens the system screen that turns on one protection part (for notifications, Android's own prompt). */
 export async function fixProtection(part: keyof Protection): Promise<void> {
   if (inTauri) await device("openSettings", { part });
 }
@@ -231,8 +243,8 @@ export async function installUpdate(): Promise<void> {
 /** Running on Windows, where the guard service replaces Android's protection parts. */
 export const onWindows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
 
-/** What each protection part is called and does on this platform. */
-export function protectionParts(): { part: keyof Protection; name: string; what: string }[] {
+/** What each protection part is called and does on this platform. An optional part isn't needed to continue Setup. */
+export function protectionParts(): { part: keyof Protection; name: string; what: string; optional?: boolean }[] {
   if (onWindows) {
     return [
       { part: "blocking", name: "Voucher guard", what: "A Windows service that closes paused programs and blocks sites. Installed with Voucher." },
@@ -243,6 +255,7 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
     { part: "admin", name: "Uninstall protection", what: "Stops Voucher being uninstalled until you release this device" },
     { part: "usageAccess", name: "Usage access", what: "Counts focused time in your apps" },
     { part: "battery", name: "Keep running", what: "Stops Android pausing Voucher to save battery" },
+    { part: "notifications", name: "Notifications", what: "Shows your Bank with an Unlock button, and the questions and Moments Voucher sends", optional: true },
   ];
 }
 

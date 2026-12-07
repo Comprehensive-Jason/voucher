@@ -19,8 +19,8 @@
   const retired = $derived(nearSpend(now) ? "salmon, which means Unlock" : nearGoal(now) ? "gold, which means the Daily goal" : null);
 </script>
 
-<Sheet {onclose}>
-  <div class="head"><h2>{title}</h2><span class="now" style="background: {now}"></span></div>
+<Sheet {onclose} label="color-title">
+  <div class="head"><h2 id="color-title">{title}</h2><span class="now" style="background: {now}"></span></div>
   {#if retired}<p class="lead">This color is too close to {retired}, so it's no longer offered. Pick another.</p>{/if}
   <div class="grid" style="--cols: {PALETTE[0].length}" role="radiogroup" aria-label="Colors">
     {#each PALETTE.flat() as swatch}
@@ -29,9 +29,12 @@
         onclick={() => onpick(swatch.color)}></button>
     {/each}
   </div>
-  {#if fallback}
-    <button class="btn small reset" onclick={() => onpick(null)}><span class="now small" style="background: {fallback}"></span>Default color</button>
-  {/if}
+  <div class="actions">
+    {#if fallback}
+      <button class="btn small reset" onclick={() => onpick(null)}><span class="now small" style="background: {fallback}"></span>Default color</button>
+    {/if}
+    <button class="btn ghost close" onclick={onclose}>Close</button>
+  </div>
 </Sheet>
 
 <style>
@@ -43,5 +46,6 @@
   .swatch { aspect-ratio: 1; min-height: 28px; border-radius: 50%; border: 0; padding: 0; cursor: pointer; }
   .swatch.on { outline: 3px solid var(--ink); outline-offset: 2px; }
   .swatch:focus-visible { outline: 3px solid var(--voucher); outline-offset: 2px; }
-  .reset { align-self: flex-start; }
+  .actions { display: flex; align-items: center; gap: 10px; max-width: 440px; }
+  .close { margin-left: auto; }
 </style>
