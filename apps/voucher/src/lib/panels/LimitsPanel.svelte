@@ -68,8 +68,9 @@
     if (along(merged.start) >= along(merged.end)) return send({ start, end });
     if (p && widened) {
       // The widening applied now, so the note says so beside when the rest waits for.
-      if (await send(alone) && (merged.start !== alone.start || merged.end !== alone.end)) return send(merged, "Widened now. The rest waits");
-      return true;
+      const took = await send(alone);
+      if (took && (merged.start !== alone.start || merged.end !== alone.end)) return send(merged, "Widened now. The rest waits");
+      return took;
     }
     return send(merged);
   }
