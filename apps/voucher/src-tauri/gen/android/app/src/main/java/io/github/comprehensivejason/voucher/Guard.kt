@@ -54,7 +54,7 @@ object Guard {
 
     /** The update flow's lines in English, for when the installer's own strings can't be read. */
     val ENGLISH_UPDATE = setOf("Update", "Do you want to update this app?", "Do you want to install this update",
-        "Installing", "App installed", "App not installed")
+        "Installing", "Updating", "App installed", "App updated", "App not installed")
 
     fun words(ctx: Context): Words {
         val label = ctx.applicationInfo.loadLabel(ctx.packageManager).toString()
@@ -66,9 +66,9 @@ object Guard {
                 settingsString(ctx, "remove_device_admin"), settingsUpTo(ctx, "device_admin_status", label)),
             accessibility = ctx.getString(R.string.accessibility_description).take(40),
             uninstall = setOfNotNull("uninstall", settingsString(ctx, "uninstall_text")) +
-                installerStrings(ctx, "uninstall_application_text", "uninstall_application_text_all_users", "uninstall_application_text_user"),
+                installerStrings(ctx, "uninstall_application_text", "uninstall_application_text_all_users"),
             update = ENGLISH_UPDATE +
-                installerStrings(ctx, "install_confirm_question_update", "install_confirm_question_update_owner_reminder",
+                installerStrings(ctx, "install_confirm_question_update",
                     "update_anyway", "installing", "install_done", "install_failed",
                     // A failed update shows its reason instead of install_failed.
                     "install_failed_blocked", "install_failed_conflict", "install_failed_incompatible", "install_failed_invalid_apk"),
@@ -111,8 +111,9 @@ object Guard {
     }.getOrNull()
 
     /**
-     * The package installer's own strings, in the phone's language, each cut
-     * before its first placeholder ("Update this app from %1$s?"). Empty if
+     * The package installer's own strings, in the phone's language. One with
+     * a placeholder is left out: cut short, it can become a phrase as
+     * general as "this app", which begins other prompts too. Empty if
      * neither installer has them.
      */
     @SuppressLint("DiscouragedApi")
@@ -121,7 +122,7 @@ object Guard {
             val res = ctx.packageManager.getResourcesForApplication(pkg)
             names.mapNotNull { name ->
                 val id = res.getIdentifier(name, "string", pkg)
-                if (id == 0) null else res.getString(id).substringBefore('%').trim().takeIf { it.length >= 4 }
+                if (id == 0) null else res.getString(id).trim().takeIf { it.length >= 4 && !it.contains('%') }
             }
         }.getOrDefault(emptyList())
     }.toSet()
