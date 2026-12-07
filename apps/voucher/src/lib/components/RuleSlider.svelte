@@ -59,7 +59,8 @@
   };
   function key(e: KeyboardEvent) {
     const to = KEYS[e.key];
-    if (!to) return;
+    // Alt+Left and the like belong to the window, not the slider.
+    if (!to || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     const v = Math.min(max, Math.max(min, to(dragging ?? pending ?? value)));
     if (v !== dragging) { dragging = v; onpreview?.(v); }

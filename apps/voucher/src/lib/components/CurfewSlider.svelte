@@ -70,7 +70,8 @@
   };
   function key(knob: "start" | "end", e: KeyboardEvent) {
     const to = KEYS[e.key];
-    if (!to) return;
+    // Alt+Left and the like belong to the window, not the slider.
+    if (!to || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
     const d = drag ?? { start: pending?.start ?? start, end: pending?.end ?? end };
     // Keep at least 30 minutes of Curfew, start before end.
