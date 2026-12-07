@@ -13,6 +13,11 @@
   // Today stays inside the dashboard's own layer (.home's isolation), and
   // anything later on the page with a position of its own, such as the
   // phone's Trends tab, paints over it.
+  //
+  // By keyboard it acts as a dialog: opening moves focus into the sheet
+  // (onto the sheet itself, unless something in it took focus first, so a
+  // phone's keyboard doesn't pop up), Tab and Shift+Tab stay inside it,
+  // Escape closes it, and closing puts focus back where it was.
   import { fade, fly } from "svelte/transition";
   import { easeIn, easeOut, ms } from "../motion";
   let { onclose, tone = "default", from = "bottom", label, children }: {
@@ -30,11 +35,35 @@
     document.body.appendChild(node);
     return () => node.remove();
   }
+
+  const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
+  /** Takes focus as the sheet opens and hands it back once it's gone,
+   *  unless focus has since moved somewhere else (another sheet). */
+  function holdFocus(sheet: HTMLElement) {
+    const back = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Once the layer has moved to <body>: moving it drops any focus inside.
+    queueMicrotask(() => { if (!sheet.contains(document.activeElement)) sheet.focus({ preventScroll: true }); });
+    return () => {
+      const now = document.activeElement;
+      if (back?.isConnected && (!now || now === document.body || sheet.contains(now))) back.focus({ preventScroll: true });
+    };
+  }
+  function onkeydown(e: KeyboardEvent) {
+    if (e.defaultPrevented) return;
+    if (e.key === "Escape") { e.preventDefault(); onclose(); return; }
+    if (e.key !== "Tab") return;
+    const sheet = e.currentTarget as HTMLElement;
+    const all = [...sheet.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.getClientRects().length);
+    if (!all.length) { e.preventDefault(); return; }
+    const first = all[0], last = all[all.length - 1];
+    if (e.shiftKey && (document.activeElement === first || document.activeElement === sheet)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
 </script>
 
 <div class="layer" {@attach toBody}>
 <div class="scrim" role="presentation" onclick={onclose} transition:fade|global={{ duration: ms("base") }}></div>
-<div class="sheet {tone} {from}" role="dialog" aria-modal="true" aria-labelledby={label}
+<div class="sheet {tone} {from}" role="dialog" aria-modal="true" aria-labelledby={label} tabindex="-1" {onkeydown} {@attach holdFocus}
   in:fly|global={{ y: from === "top" ? "-100%" : "100%", opacity: 1, duration: ms("move"), easing: easeOut }}
   out:fly|global={{ y: from === "top" ? "-100%" : "100%", opacity: 1, duration: ms("move"), easing: easeIn }}>{@render children()}</div>
 </div>
@@ -42,6 +71,7 @@
 <style>
   .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 10; }
   .sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 11; max-width: 640px; margin: 0 auto; max-height: 80vh; overflow-y: auto; border-radius: 24px 24px 0 0; background: var(--surface); border: 1px solid var(--line); border-bottom: 0; padding: 24px 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 14px; }
+  .sheet:focus { outline: none; }
   .sheet.top { top: 0; bottom: auto; border-radius: 0 0 24px 24px; border-bottom: 1px solid var(--line); border-top: 0; padding: calc(16px + env(safe-area-inset-top)) 20px 20px; }
   .sheet.goal { border-color: var(--goal-line); }
   .sheet.night { background: var(--night-bg); border-color: var(--night-voucher); }
