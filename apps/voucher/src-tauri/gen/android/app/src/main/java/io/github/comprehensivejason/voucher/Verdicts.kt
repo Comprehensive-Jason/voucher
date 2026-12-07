@@ -36,6 +36,8 @@ object Verdicts {
     /** Raises a notification for each judged Experiment this device hasn't shown yet. */
     fun check(ctx: Context, d: Decision) {
         val list = d.status?.optJSONArray("experiments") ?: return
+        // Not while notifications are off, so a verdict waits until they're allowed.
+        if (!Permissions.notifications(ctx)) return
         for (i in 0 until list.length()) {
             val e = list.optJSONObject(i) ?: continue
             val verdict = e.optJSONObject("verdict") ?: continue

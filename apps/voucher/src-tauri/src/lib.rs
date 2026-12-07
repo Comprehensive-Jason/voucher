@@ -79,15 +79,11 @@ async fn today(app: tauri::AppHandle) -> Result<Today, String> {
     blocking(move || client(&app)?.today()).await
 }
 
-/// Redeems `count` Vouchers at once; together they extend the Unlock.
+/// Redeems `count` Vouchers at once; together they extend the Unlock. None
+/// when the tear went through but the Ledger didn't answer the read after it.
 #[tauri::command]
-async fn tear(app: tauri::AppHandle, count: u32) -> Result<Today, String> {
-    blocking(move || {
-        let client = client(&app)?;
-        client.redeem(count)?;
-        client.today()
-    })
-    .await
+async fn tear(app: tauri::AppHandle, count: u32) -> Result<Option<Today>, String> {
+    blocking(move || client(&app)?.tear(count)).await
 }
 
 /// Any other Ledger request: a Day's log, the history, a settings change.
@@ -109,11 +105,18 @@ fn connection(app: tauri::AppHandle) -> Option<String> {
 async fn connect(app: tauri::AppHandle, url: String, code: Option<String>) -> Result<String, String> {
     blocking(move || {
         let url = url.trim().trim_end_matches('/').to_string();
-        let code = code.map(|c| c.trim().to_uppercase()).filter(|c| !c.is_empty());
         let key = ledger::Client::fetch_key(&url)?;
-        ledger::Client::new(&url, &key, code.as_deref())?
-            .call("GET", "/status", None)
-            .map_err(|e| if e.contains("access code") { "That access code isn't right.".to_string() } else { e })?;
+        let mut tried = codes_to_try(code).into_iter();
+        let code = loop {
+            let Some(code) = tried.next() else {
+                return Err("That access code isn't right.".to_string());
+            };
+            match ledger::Client::new(&url, &key, code.as_deref())?.call("GET", "/status", None) {
+                Ok(_) => break code,
+                Err(e) if e.contains("access code") => continue,
+                Err(e) => return Err(e),
+            }
+        };
         connection::save(&app, &connection::Connection { url: url.clone(), key: key.clone(), code: code.clone() })?;
         // On Windows the guard service gets the same Ledger, if an
         // administrator approves. Without one, setup still finishes, and
@@ -123,6 +126,18 @@ async fn connect(app: tauri::AppHandle, url: String, code: Option<String>) -> Re
         Ok(key.chars().take(8).collect())
     })
     .await
+}
+
+/// The access codes `connect` tries, in order: as typed (trimmed), then in
+/// capitals if that differs. The Ledger compares codes exactly; the codes it
+/// makes are all capitals, so one typed in lowercase still connects, and a
+/// hand-written code with lowercase letters is tried as written first.
+fn codes_to_try(code: Option<String>) -> Vec<Option<String>> {
+    let Some(code) = code.map(|c| c.trim().to_string()).filter(|c| !c.is_empty()) else {
+        return vec![None];
+    };
+    let upper = code.to_uppercase();
+    if upper == code { vec![Some(code)] } else { vec![Some(code), Some(upper)] }
 }
 
 /// Anything the phone itself must do, forwarded to the Kotlin `VoucherPlugin`:
@@ -204,4 +219,18 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![today, tear, ledger, connection, connect, device])
         .run(tauri::generate_context!())
         .expect("error while running the Voucher app");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::codes_to_try;
+
+    #[test]
+    fn a_code_is_tried_as_typed_then_in_capitals() {
+        let some = |c: &str| Some(c.to_string());
+        assert_eq!(codes_to_try(None), vec![None]);
+        assert_eq!(codes_to_try(some("  ")), vec![None]);
+        assert_eq!(codes_to_try(some(" VCHR-7K2M-QX9P ")), vec![some("VCHR-7K2M-QX9P")]);
+        assert_eq!(codes_to_try(some("vchr-7k2m-qx9p")), vec![some("vchr-7k2m-qx9p"), some("VCHR-7K2M-QX9P")]);
+    }
 }

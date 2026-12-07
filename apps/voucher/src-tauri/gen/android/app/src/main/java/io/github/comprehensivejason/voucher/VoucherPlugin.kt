@@ -1,5 +1,6 @@
 package io.github.comprehensivejason.voucher
 
+import android.Manifest
 import android.app.Activity
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -9,6 +10,8 @@ import android.net.Uri
 import android.provider.Settings
 import app.tauri.annotation.Command
 import app.tauri.annotation.InvokeArg
+import app.tauri.annotation.Permission
+import app.tauri.annotation.PermissionCallback
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
 import app.tauri.plugin.JSArray
@@ -32,7 +35,7 @@ class ShareArgs { var title: String = ""; var text: String = "" }
  * What the interface asks of the phone itself. Reached from Rust's `device`
  * command; everything slow runs off the main thread.
  */
-@TauriPlugin
+@TauriPlugin(permissions = [Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications")])
 class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
     private fun background(invoke: Invoke, work: () -> Any?) {
         Thread {
@@ -62,7 +65,8 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
             .put("blocking", blocking)
             .put("admin", admin)
             .put("usageAccess", usage)
-            .put("battery", battery))
+            .put("battery", battery)
+            .put("notifications", Permissions.notifications(activity)))
     }
 
     @Command
@@ -78,10 +82,30 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
                 .putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION, "While this is on, Voucher can't be uninstalled. Releasing this device in Rules, Protection turns it off at the Morning boundary.")
             "battery" -> Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${activity.packageName}"))
             "appInfo" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${activity.packageName}"))
+            // Android's own prompt the first time, and again after one refusal;
+            // after a second refusal Android stops showing it, so Voucher's
+            // notification settings open instead. Answers once the prompt does.
+            "notifications" ->
+                if (activity.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) || Store.once(activity, "asked-notifications")) {
+                    return requestPermissionForAlias("notifications", invoke, "notificationsAnswered")
+                } else {
+                    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
+                }
             else -> Intent(Settings.ACTION_SETTINGS)
         }
         val opened = runCatching { activity.startActivity(intent) }.isSuccess
         if (!opened && part == "blocking") runCatching { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        invoke.resolve()
+    }
+
+    /**
+     * Android's notifications prompt was answered; the interface looks at
+     * protection again. Allowed, a pass now posts what was held back (the
+     * Bank notification, Moments, questions) instead of in up to 30 seconds.
+     */
+    @PermissionCallback
+    private fun notificationsAnswered(invoke: Invoke) {
+        if (Permissions.notifications(activity)) EnforcerService.start(activity)
         invoke.resolve()
     }
 

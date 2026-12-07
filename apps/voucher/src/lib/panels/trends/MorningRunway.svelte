@@ -181,7 +181,7 @@
         </svg>
       {/if}
       <div class="rows" bind:this={scroller}>
-        <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="img" aria-label={fromWake ? "Hours from waking to each Day's first Unlock, by week" : "Each Day's first Unlock, by week"}>
+        <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="group" aria-label={fromWake ? "Hours from waking to each Day's first Unlock, by week" : "Each Day's first Unlock, by week"}>
           <!-- Curfew's hours, in the night colour behind the rows. -->
           {#each night as h (h)}<rect x={xAt(h)} y="0" width={xAt(h + 1) - xAt(h)} height={H} style="fill: var(--night-band)" />{/each}
           {#if showBefore}<line x1={xAt(before)} x2={xAt(before)} y1="0" y2={H} stroke="var(--muted)" stroke-opacity=".5" stroke-width={k} stroke-dasharray="{2 * k} {4 * k}" />{/if}
@@ -212,11 +212,13 @@
                 <rect class="wake" class:estimated={d.wake.estimated} x={wx - (d.wake.estimated ? 1.8 : 1.2)} y={cy - 5} width={d.wake.estimated ? 3.6 : 2.4} height="10" rx="1"><title>{shortDate(d.day, today)}: woke {d.wake.at}{d.wake.estimated ? ", estimated" : ""}</title></rect>
               {/if}
               {#if d.day === chosen}<circle {cx} {cy} r="8" fill="none" stroke="var(--ink)" stroke-width="1.5" />{/if}
-              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-              <g class="dot pressdim" onclick={() => pick(d.day)}>
+              {@const said = d.t === null ? `${shortDate(d.day, today)}: no Unlock${markLines(d.day)}` : `${shortDate(d.day, today)}: first Unlock ${clockOfHours(d.t)}${fromWake && d.since !== null ? `, ${hoursAndMinutes(d.since * 60)} after waking at ${d.wake?.at}` : ""}${markLines(d.day)}`}
+              <!-- A button by keyboard too: Tab reaches each Day, Enter or Space picks it. -->
+              <g class="dot pressdim" role="button" tabindex="0" aria-label={said} aria-pressed={d.day === chosen}
+                onclick={() => pick(d.day)} onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(d.day); } }}>
                 <circle {cx} {cy} r="9" fill="transparent" />
-                {#if d.t === null}<circle {cx} {cy} r="4" fill="none" stroke="var(--spend)" stroke-width="1.5"><title>{shortDate(d.day, today)}: no Unlock{markLines(d.day)}</title></circle>
-                {:else}<circle {cx} {cy} r="4" fill="var(--spend)" opacity=".8"><title>{shortDate(d.day, today)}: first Unlock {clockOfHours(d.t)}{fromWake && d.since !== null ? `, ${hoursAndMinutes(d.since * 60)} after waking at ${d.wake?.at}` : ""}{markLines(d.day)}</title></circle>{/if}
+                {#if d.t === null}<circle {cx} {cy} r="4" fill="none" stroke="var(--spend)" stroke-width="1.5"><title>{said}</title></circle>
+                {:else}<circle {cx} {cy} r="4" fill="var(--spend)" opacity=".8"><title>{said}</title></circle>{/if}
               </g>
             {/each}
           {/each}
@@ -256,6 +258,7 @@
   .times text.time { fill: var(--muted); }
   .times text.time.recent { fill: var(--goal); font-weight: 700; }
   .dot { cursor: pointer; transition: var(--press); }
+  .dot:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   .wake { fill: var(--sleep); }
   .wake.estimated { fill: none; stroke: var(--sleep); stroke-width: 1.2; }
   /* HourAxis's look: 10px mono hour labels, Curfew's in the night colour. */

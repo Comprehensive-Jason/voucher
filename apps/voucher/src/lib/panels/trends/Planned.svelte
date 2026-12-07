@@ -189,6 +189,7 @@
   });
   const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
   const pick = (day: string) => selection.set("planned", { day: day === today ? null : day, picked: true });
+  const pickByKey = (e: KeyboardEvent, day: string | null) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); if (day) pick(day); } };
 
   /** The colors of the blocklists drawn, for the legend's Distraction key. */
   const listColors = $derived([...new Set(total.parts.filter((p) => p.lost).map((p) => p.fill))]);
@@ -247,7 +248,7 @@
   {:else}
     {#key `${span}${period[0]}`}
     <div class="plot" bind:clientWidth={pw} bind:clientHeight={ph} in:zoomFade={{ out: widened }}>
-      <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="img" aria-label="Planned time and where it went">
+      <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="group" aria-label="Planned time and where it went">
         <defs><pattern id="{uid}-hatch" width={7 * k} height={7 * k} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width={3 * k} height={7 * k} fill="var(--hatch)" /></pattern></defs>
         <!-- The headline: everything planned in view, split the same way, and the share lost. -->
         {#if total.len}
@@ -280,9 +281,11 @@
           {#each columns as c, i (c.day)}
             {@const lostParts = c.t.parts.filter((p) => p.lost)}
             {#if c.day === chosen}<rect x={x0 + slot * i} y={cy1} width={slot} height={cy0 - cy1} rx={3 * k} fill="var(--select)" />{/if}
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <g class="col pressdim" onclick={() => !c.future && pick(c.day)}>
-              <rect x={x0 + slot * i} y={cy1} width={slot} height={cy0 - cy1} fill="transparent"><title>{shortDate(c.day, today)}: {c.t.len ? `${pct(c.share)} of ${c.t.len - c.t.none} planned min lost` : "no time blocks"}</title></rect>
+            {@const said = `${shortDate(c.day, today)}: ${c.t.len ? `${pct(c.share)} of ${c.t.len - c.t.none} planned min lost` : "no time blocks"}`}
+            <!-- A button by keyboard too: Tab reaches each Day, Enter or Space picks it. -->
+            <g class="col pressdim" role="button" tabindex={c.future ? undefined : 0} aria-label={said} aria-pressed={c.day === chosen} aria-disabled={c.future || undefined}
+              onclick={() => !c.future && pick(c.day)} onkeydown={(e) => pickByKey(e, c.future ? null : c.day)}>
+              <rect x={x0 + slot * i} y={cy1} width={slot} height={cy0 - cy1} fill="transparent"><title>{said}</title></rect>
               {#if c.share && lostParts.length}
                 {@render bar(xc(i) - bw / 2, yAt(c.share), bw, cy0 - yAt(c.share), lostParts, true, `c${i}`, `${shortDate(c.day, today)}: ${pct(c.share)} of ${c.t.len - c.t.none} planned min lost (${partsText(c.t.parts)})`)}
               {/if}
@@ -302,6 +305,7 @@
 
 <style>
   .col { cursor: pointer; transition: var(--press); }
+  .col:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   .allow { fill: none; stroke: var(--spend); pointer-events: none; }
   /* Two classes deep, to outrank TrendCard's axis-ink for chart text. */
   svg.chart text.share { fill: var(--muted); }

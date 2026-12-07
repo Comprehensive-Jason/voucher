@@ -45,10 +45,14 @@ object Phone {
         awaitClose { client.removeListener(listener, Glance.PHONE) }
     }
 
-    /** Asks the phone (Glance.TEAR or Glance.REASON); null when it didn't answer. */
+    /** ask's answer when no phone was in reach, so the request was never sent. */
+    const val UNSENT = "unsent"
+
+    /** Asks the phone (Glance.TEAR or Glance.REASON); UNSENT when no phone was
+     *  in reach, and null when one was asked but didn't answer. */
     suspend fun ask(ctx: Context, path: String, data: ByteArray = ByteArray(0)): String? {
         val node = node(ctx)
-            ?: return if (Fallback.standsIn(ctx)) withContext(Dispatchers.IO) { Fallback.ask(ctx, path, data) } else null
+            ?: return if (Fallback.standsIn(ctx)) withContext(Dispatchers.IO) { Fallback.ask(ctx, path, data) } else UNSENT
         return withTimeoutOrNull(PATIENCE_MS) {
             runCatching { String(Wearable.getMessageClient(ctx).sendRequest(node, path, data).await()) }.getOrNull()
         }

@@ -41,6 +41,8 @@ object Questions {
     /** Asks the Curfew question once a Day, when Curfew starts, unless the app already has an answer. */
     fun check(ctx: Context, d: Decision) {
         if (d.status == null || !d.curfew || d.released) return
+        // Not while notifications are off, so tonight's question still comes once they're allowed.
+        if (!Permissions.notifications(ctx)) return
         if (!Store.once(ctx, "verdict-${d.day}")) return
         val c = Store.connection(ctx) ?: return
         Thread {

@@ -20,7 +20,8 @@ const previewDown = !inTauri && typeof location !== "undefined" && new URLSearch
  *  to see how the app shows it: `refuse-changes` (a Rules change refused),
  *  `refuse-tear`, `fail-marker`, `fail-export`, `token` (Todoist's token
  *  turned down), `unauthorized` (the access code), or `garbled` (a reply that
- *  doesn't parse). Each throws the message the app's Rust side would. */
+ *  doesn't parse). Each throws the message the app's Rust side would.
+ *  (Voucher's own `no-read`, a tear with no answer after it, is in its $lib/device.ts.) */
 type Fault = "refuse-changes" | "refuse-tear" | "fail-marker" | "fail-export" | "token" | "unauthorized" | "garbled";
 const previewFault = (!inTauri && typeof location !== "undefined" ? new URLSearchParams(location.search).get("fault") : null) as Fault | null;
 
