@@ -7,7 +7,7 @@
   // first column (`first`), what sits left of the page bar (`footLeft`), how
   // to draw a card (`card`), and each card's explanation (`about`); the
   // arrangement comes from the app's root layout (useArrangement).
-  import { tick, type Snippet } from "svelte";
+  import { tick, untrack, type Snippet } from "svelte";
   import { fade } from "svelte/transition";
   import { ROWS, useArrangement } from "./arrangement.svelte";
   import { fillSlots } from "./fit.svelte";
@@ -256,6 +256,9 @@
   $effect(() => {
     if (!strip) return;
     updateNear();
+    // A strip drawn again (the tablet turned upright and back) opens on its
+    // first page, so the bar goes there too.
+    untrack(onStripScroll);
     const ro = new ResizeObserver(() => updateNear());
     ro.observe(strip);
     return () => ro.disconnect();
