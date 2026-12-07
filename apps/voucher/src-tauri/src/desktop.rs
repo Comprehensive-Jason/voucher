@@ -425,18 +425,20 @@ fn watch_blocks(app: AppHandle) {
 /// The blocked site a browser's window title shows, if any. On a blocked
 /// page the tab's title is the host alone: "www.youtube.com - Google
 /// Chrome", or "m.youtube.com and 2 more pages - Personal - Microsoft Edge".
-/// A search for the site ("youtube.com - Google Search", "youtube.com -
-/// Bing") isn't one: the part after the tab names a search engine.
+/// A search for the site ("youtube.com - Google Search - Google Chrome",
+/// "youtube.com - Bing - Microsoft Edge") isn't one: the part after the tab
+/// names a search engine. The last part is always the browser's own name
+/// (Yandex Browser's is "Yandex"), so it never counts.
 fn site_in_title(title: &str, sites: &[String]) -> Option<String> {
     const SEARCH: [&str; 10] = ["search", "bing", "ecosia", "duckduckgo", "startpage", "yahoo", "kagi", "qwant", "yandex", "baidu"];
     let title = title.replace(" \u{2014} ", " - ");
-    let mut parts = title.split(" - ");
-    let tab = parts.next()?.split(" and ").next()?;
-    if parts.next().is_some_and(|next| {
-        let next = next.to_lowercase();
-        SEARCH.iter().any(|engine| next.contains(engine))
-    }) {
-        return None;
+    let parts: Vec<&str> = title.split(" - ").collect();
+    let tab = parts.first()?.split(" and ").next()?;
+    if parts.len() > 2 {
+        let next = parts[1].to_lowercase();
+        if SEARCH.iter().any(|engine| next.contains(engine)) {
+            return None;
+        }
     }
     let host = sites::host_of(tab)?;
     sites.iter().find(|s| sites::domain(s).is_some_and(|d| sites::matches(&host, &d))).cloned()
@@ -809,6 +811,9 @@ mod tests {
         assert_eq!(found("old.reddit.com and 2 more pages - Personal - Microsoft\u{200b} Edge").as_deref(), Some("reddit.com"));
         assert_eq!(found("www.reddit.com \u{2014} Mozilla Firefox").as_deref(), Some("reddit.com"));
         assert_eq!(found("youtube.com").as_deref(), Some("youtube.com"));
+        // The browser's own name last, even one named like a search engine.
+        assert_eq!(found("www.youtube.com - Yandex").as_deref(), Some("youtube.com"));
+        assert_eq!(found("youtube.com - Ecosia").as_deref(), Some("youtube.com"));
         // Searching for the site, other sites, and pages about it are not its blocked page.
         assert_eq!(found("youtube.com - Google Search - Google Chrome"), None);
         assert_eq!(found("youtube.com - Search - Microsoft\u{200b} Edge"), None);
