@@ -53,26 +53,30 @@
     const n = ++asked;
     today().then((t) => { if (n === asked) data = t; }).catch((e) => { if (n === asked) error = String(e); });
   }
-  async function onTear(count: number) {
-    let torn = false;
-    const n = ++asked;
+  // One tear at a time: a second starts from the Bank the first left.
+  let tearing: Promise<unknown> = Promise.resolve();
+  function onTear(count: number): Promise<boolean> {
+    const run = tearing.then(() => tearOne(count));
+    tearing = run;
+    return run;
+  }
+  async function tearOne(count: number) {
     const before = data?.bank;
-    try {
-      const after = await tear(count);
-      torn = true;
-      // Torn, but the Ledger didn't answer after: the Bank shown drops by
-      // the tear (from the Bank before it, so a read that already shows it
-      // spent isn't debited twice) until it does, and ask again. An answer
-      // overtaken by a read asked meanwhile, which may predate the tear, asks
-      // again too.
-      if (after) { if (n === asked) data = after; else read(); }
-      else {
-        if (data) data = { ...data, bank: Math.max(0, Math.min(data.bank, (before ?? data.bank) - count)) };
-        read();
-      }
-      if (pkg) await device("openApp", { pkg });
-    } catch (e) { error = String(e); }
-    return torn;
+    let after: Today | null;
+    try { after = await tear(count); } catch (e) { error = String(e); return false; }
+    // The tear's answer is the newest there is: reads asked before it are
+    // dropped. Torn, but the Ledger didn't answer after: the Bank shown
+    // drops by the tear (from the Bank before it, so a read that already
+    // shows it spent isn't debited twice) until a read asked now answers.
+    ++asked;
+    if (after) data = after;
+    else {
+      if (data) data = { ...data, bank: Math.max(0, Math.min(data.bank, (before ?? data.bank) - count)) };
+      read();
+    }
+    try { if (pkg) await device("openApp", { pkg }); }
+    catch (e) { error = after ? String(e) : "Torn, but the Ledger hasn't confirmed it yet. Open the app again in a moment."; }
+    return true;
   }
   const close = (closed: boolean) => device("goHome", { closed }).catch(() => history.back());
 

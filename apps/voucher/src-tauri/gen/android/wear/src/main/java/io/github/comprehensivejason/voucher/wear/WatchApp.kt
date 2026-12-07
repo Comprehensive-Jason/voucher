@@ -1,7 +1,7 @@
 package io.github.comprehensivejason.voucher.wear
 
+import android.os.SystemClock
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,10 +18,14 @@ import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
 import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import io.github.comprehensivejason.voucher.watch.Glance
+import java.util.UUID
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val HOME = "home"
+/** How long an unanswered tear is asked about again rather than torn anew:
+ *  long past any wait on the phone, short of a deliberate second tear. */
+private const val PENDING_MS = 2 * 60_000L
 private const val TORN = "torn"
 private const val FAILED = "failed"
 
@@ -39,35 +43,27 @@ fun WatchApp() {
     var tearing by remember { mutableStateOf(false) }
     /** Whether the phone answered the last tear that didn't go through. */
     var answered by remember { mutableStateOf(true) }
-    /** After a tear the phone didn't answer, the Glance from before it. The
-     *  phone sends only changes, and a tear that landed changes the Bank or
-     *  the Unlock, so tearing here waits until a Glance with a different one
-     *  arrives: time passing doesn't prove it didn't land, and nor does a
-     *  change to the rest (steps counting while the tear waits its turn on
-     *  the phone). Tearing on the phone still works, and its change releases
-     *  this; so does reopening the watch app. */
-    var unsureOf by remember { mutableStateOf<Glance?>(null) }
-    fun checking(): Boolean {
-        val unsure = unsureOf ?: return false
-        val g = glance ?: return true
-        return g.bank == unsure.bank && g.unlockEndsAt == unsure.unlockEndsAt
-    }
+    /** A tear the phone didn't answer, and when it was first asked. It may
+     *  still land (waiting its turn on the phone), so the next tear for a
+     *  while asks about it again by its id, and the phone answers for that
+     *  one instead of tearing another. */
+    var pending by remember { mutableStateOf<Pair<String, Long>?>(null) }
 
     fun go(route: String) {
         if (nav.currentDestination?.route == HOME) nav.navigate(route)
     }
     fun tear() {
-        if (tearing || checking()) return
+        if (tearing) return
         tearing = true
-        // The Glance from before the tear: one arriving while the phone is
-        // slow to answer is already the tear's.
-        val before = glance
+        val now = SystemClock.elapsedRealtime()
+        val unanswered = pending?.takeIf { now - it.second < PENDING_MS }
+        val id = unanswered?.first ?: UUID.randomUUID().toString()
         scope.launch {
-            val answer = Phone.ask(ctx, Glance.TEAR)
+            val answer = Phone.ask(ctx, Glance.TEAR, id.toByteArray())
             tearing = false
-            // Never sent, it certainly didn't land, so it can be tried again.
+            // Never sent (no phone in reach), it didn't land, so the next is a new one.
             answered = answer != null
-            if (answer == null) unsureOf = before
+            pending = if (answer == null) id to (unanswered?.second ?: now) else null
             go(if (answer == Glance.TORN) TORN else FAILED)
         }
     }
@@ -81,7 +77,7 @@ fun WatchApp() {
                     else Pages(
                         slip = { toToday ->
                             ScreenScaffold {
-                                Home(g, now, inReach, Glances.lastSeen(ctx), tearing, onTear = ::tear, onToday = toToday, checking = checking())
+                                Home(g, now, inReach, Glances.lastSeen(ctx), tearing, onTear = ::tear, onToday = toToday)
                             }
                         },
                         today = { list -> Today(g, list) },
@@ -101,12 +97,9 @@ fun WatchApp() {
                     ScreenScaffold {
                         Failed(glance, answered) {
                             nav.popBackStack()
-                            // Unanswered, the tear may have landed: the slip looks at the phone's latest Glance instead.
-                            if (answered) tear()
+                            tear()
                         }
                     }
-                    // However the screen is left (the button or a swipe), an unanswered tear re-reads the Bank.
-                    DisposableEffect(Unit) { onDispose { if (!answered) Glances.fetch(ctx) } }
                 }
             }
         }

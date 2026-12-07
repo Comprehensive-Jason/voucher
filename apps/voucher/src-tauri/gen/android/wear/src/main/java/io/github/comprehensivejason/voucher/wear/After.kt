@@ -55,8 +55,8 @@ fun Torn(g: Glance, onAnswer: (String) -> Unit) {
 
 /** The tear didn't go through, or the phone didn't answer (`answered` false):
  *  then it may have gone through after all, so the Bank isn't drawn or
- *  promised, and the button goes back to the slip to check it rather than
- *  tearing again. */
+ *  promised. Trying again asks about that tear (WatchApp), so it can't
+ *  tear a second one. */
 @Composable
 fun Failed(g: Glance?, answered: Boolean, onRetry: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
@@ -74,7 +74,7 @@ fun Failed(g: Glance?, answered: Boolean, onRetry: () -> Unit) {
                 drawLine(Ink.worse, Offset(12 * s, 16.5f * s), Offset(12 * s, 17f * s), 2.2f * s, StrokeCap.Round)
             }
             Text(if (answered) "Didn't tear" else "No answer", color = Ink.ink, fontSize = grid.t(32), fontWeight = FontWeight.Bold)
-            Text(if (answered) "It didn't go through. The Voucher is still in the Bank." else "The phone didn't answer. Check the Bank before you try again.",
+            Text(if (answered) "It didn't go through. The Voucher is still in the Bank." else "The phone didn't answer. Trying again won't tear a second one.",
                 color = Ink.muted, fontSize = grid.t(24),
                 fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         }
@@ -83,7 +83,7 @@ fun Failed(g: Glance?, answered: Boolean, onRetry: () -> Unit) {
                 .clickable(role = Role.Button) { onRetry() },
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (answered) "Try again" else "Check the Bank", color = Ink.voucherOn, fontSize = grid.t(26), fontWeight = FontWeight.Bold)
+            Text("Try again", color = Ink.voucherOn, fontSize = grid.t(26), fontWeight = FontWeight.Bold)
         }
     }
 }
