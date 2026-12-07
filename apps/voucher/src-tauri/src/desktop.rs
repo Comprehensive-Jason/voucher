@@ -327,7 +327,8 @@ fn toggle_tray_window(app: &AppHandle, icon: PhysicalPosition<f64>) {
         let _ = window.hide();
         return;
     }
-    if TRAY_HIDDEN_AT.lock().unwrap().is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
+    // Taken, so only the click that closed it is swallowed, not a quick reopen after.
+    if TRAY_HIDDEN_AT.lock().unwrap().take().is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
         return;
     }
     let scale = window.scale_factor().unwrap_or(1.0);
