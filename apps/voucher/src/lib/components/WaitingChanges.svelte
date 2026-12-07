@@ -82,9 +82,9 @@
   {/if}
   {#if reviewing}
     {@const left = cancelled.filter((c) => !c).length}
-    <Sheet onclose={() => (reviewing = false)}>
+    <Sheet onclose={() => (reviewing = false)} label="waiting-title">
       <div class="shead">
-        <div class="stitle"><h2>Loosenings</h2><span class="cap">Waiting for {hhmm(s.morning_boundary)}{reviewList.length ? `, ${until(reviewList[0][1])}` : ""}</span></div>
+        <div class="stitle"><h2 id="waiting-title">Loosenings</h2><span class="cap">Waiting for {hhmm(s.morning_boundary)}{reviewList.length ? `, ${until(reviewList[0][1])}` : ""}</span></div>
         <div class="sactions">
           {#if left > 1}<button class="btn small" onclick={cancelAll}>Cancel all {left}</button>{/if}
           <button class="btn small primary" onclick={() => (reviewing = false)}>Done</button>
