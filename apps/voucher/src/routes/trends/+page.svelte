@@ -189,8 +189,11 @@
   .notice-room { padding: 12px 16px; }
   .strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
   .strip::-webkit-scrollbar { display: none; }
-  /* A page: the phone's full width, three equal thirds, stopping one at a time. */
-  .page { --gap: 14px; flex: 0 0 100%; min-width: 0; display: grid; grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: var(--gap); padding: 12px 16px; scroll-snap-align: start; scroll-snap-stop: always; }
+  /* A page: the phone's full width, three equal thirds, stopping one at a time.
+     A third is never shorter than a phone's (Windows' window at its
+     smallest): there, the page scrolls up and down instead. */
+  .page { --gap: 14px; flex: 0 0 100%; min-width: 0; display: grid; grid-template-rows: repeat(var(--rows), minmax(236px, 1fr)); gap: var(--gap); padding: 12px 16px; scroll-snap-align: start; scroll-snap-stop: always; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  .page::-webkit-scrollbar { display: none; }
   /* Room at the top of each slot for its card's folder tab (CardTab), as on the tablet. */
   .slot { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-top: 20px; }
   .slot > :global(.tile) { border-top-left-radius: 0; }
