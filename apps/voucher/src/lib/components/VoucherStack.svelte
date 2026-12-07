@@ -6,13 +6,15 @@
   import { fly } from "svelte/transition";
   import type { Mode } from "$core/types";
 
-  let { mode, bank, unlockMinutes, room = null, curfewStart = "22:00", ontear }: {
+  let { mode, bank, unlockMinutes, room = null, curfewStart = "22:00", curfewEnd = "06:00", ontear }: {
     mode: Mode;
     bank: number;
     unlockMinutes: number;
     /** Minutes a tear could still add before Curfew (null: no limit known). */
     room?: number | null;
     curfewStart?: string;
+    /** When Curfew ends, which the Voucher shows during it: nothing opens before then. */
+    curfewEnd?: string;
     /** Tears `count` off; false if the Ledger turned it down. */
     ontear: (count: number) => Promise<boolean>;
   } = $props();
@@ -242,8 +244,13 @@
         <div class="mono minutes">{curfewStart}</div>
         <div class="hint"><span>Your Vouchers stay in the Bank</span></div>
       {:else}
-      <div class="cap bodycap">{running ? "Extend this Unlock" : "All Distractions"}</div>
-      <div class="mono minutes">{running ? "+" : ""}{minutes} min</div>
+      {#if mode === "curfew"}
+        <div class="cap bodycap">Opens at</div>
+        <div class="mono minutes">{curfewEnd}</div>
+      {:else}
+        <div class="cap bodycap">{running ? "Extend this Unlock" : "All Distractions"}</div>
+        <div class="mono minutes">{running ? "+" : ""}{minutes} min</div>
+      {/if}
       <div class="hint">
         {#if mode === "curfew"}
           <span>Nothing unlocks tonight</span>

@@ -128,7 +128,7 @@
       </div>
 
       <!-- The same stack as the phone and tablet: drag to tear, or Enter. -->
-      <VoucherStack {mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} ontear={live.tear} />
+      <VoucherStack {mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} curfewEnd={d.curfewEnd} ontear={live.tear} />
 
       <div class="status"><span class="cap {status.tone}">{status.label}</span><span class="mono right">{status.right}</span></div>
 

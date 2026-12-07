@@ -37,7 +37,7 @@
         ? `The Bank is empty. Earn a Voucher to open it, or close ${site ? "this tab" : "it"} and keep going.`
         : `Tear a Voucher to open every Distraction for ${d.unlockMinutes} minutes, or close ${site ? "this tab" : "it"} and keep going.`}</p>
     <div class="bankline"><span>{d.bank} of {d.bankLimit} in the Bank</span><span>{live.mode === "curfew" ? `Curfew until ${d.curfewEnd}` : `Curfew at ${d.curfewStart}`}</span></div>
-    <div class="voucher"><VoucherStack mode={live.mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} ontear={onTear} /></div>
+    <div class="voucher"><VoucherStack mode={live.mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} curfewEnd={d.curfewEnd} ontear={onTear} /></div>
     <!-- The browser keeps its blocked page after a tear; only a reload opens
          the site. Firefox reads its policy only as it starts (voucher-guard). -->
     {#if site && live.mode !== "curfew" && d.bank > 0}<p class="hint">After the tear, give it a few seconds, then reload the page. In Firefox, restart it instead.</p>{/if}
