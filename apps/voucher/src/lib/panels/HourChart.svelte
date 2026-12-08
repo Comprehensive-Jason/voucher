@@ -88,7 +88,28 @@
   /** A clock hour's column: 06:00 first, 05:00 last. */
   const columnOf = (h: number) => (h - FIRST_HOUR + 24) % 24;
   const hourOfColumn = (i: number) => (FIRST_HOUR + i) % 24;
-  const chart = $derived(tall ? 150 : 84);
+  // The chart's height. A tall card gives it up to CHART_MAX, but never at
+  // the list's expense: on a short card (a phone's) the chart gives up height,
+  // down to CHART_MIN, until the list below shows LIST_ROOM (three and a half
+  // rows, so a half row says there's more). The room asked for is fixed, not
+  // the list's length, so the chart keeps its height when an hour is picked
+  // or the Day changes.
+  const CHART_MAX = 150, CHART_MIN = 84, LIST_ROOM = 108;
+  let fitted = $state(CHART_MAX);
+  const chart = $derived(tall ? fitted : CHART_MIN);
+  let listFrame = $state<HTMLDivElement>();
+  $effect(() => {
+    const el = listFrame;
+    if (!tall || !el || typeof ResizeObserver === "undefined") return;
+    // Any height the chart gives up goes to the list's frame, so one step
+    // lands it on LIST_ROOM, and the next measure changes nothing.
+    const ro = new ResizeObserver(() => {
+      const next = Math.round(Math.min(CHART_MAX, Math.max(CHART_MIN, untrack(() => fitted) + el.clientHeight - LIST_ROOM)));
+      if (Math.abs(next - untrack(() => fitted)) >= 1) fitted = next;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
 
   /** Every Day from the Ledger's first to today, oldest first, so any Day the
    *  history grid offers can be shown. Days older than the kept log show their
@@ -705,7 +726,7 @@
   <div class="legend">
     <!-- Outside the scrolling list, so it stays put when the list bounces. -->
     <div class="row head"><span class="mono when">{shownBreakdown.label}</span><span class="mono">{minutes ? `${shownBreakdown.total} min used` : `${shownBreakdown.total} earned`}</span></div>
-    <div class="lframe">
+    <div class="lframe" bind:this={listFrame}>
     <ScrollCue target={listEl} />
     <div class="list" aria-live="polite" bind:this={listEl}>
     {#each shownBreakdown.rows as row (row.name)}
