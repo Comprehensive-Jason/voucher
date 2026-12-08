@@ -107,9 +107,13 @@
     if (!tall || !el) return;
     // Any height the chart gives up goes to the list's frame, so one step
     // lands it on LIST_ROOM, and the next measure changes nothing.
+    // The first fit can take two passes (the head settles a frame late), so
+    // the bars start animating two frames after the last pass, not the first.
+    let pass = 0;
     const ro = new ResizeObserver(() => {
       fitted = Math.min(CHART_MAX, Math.max(CHART_MIN, fitted + el.clientHeight - LIST_ROOM));
-      if (fitting) requestAnimationFrame(() => (fitting = false));
+      const mine = ++pass;
+      if (fitting) requestAnimationFrame(() => requestAnimationFrame(() => { if (mine === pass) fitting = false; }));
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -600,7 +604,7 @@
   });
 </script>
 
-<section class="card tile" class:tall class:fitting>
+<section class="card tile" class:tall class:fitting={tall && fitting}>
   <CardHead title={minutes ? "Distraction time" : "Vouchers earned"}
     nav={{ label: zoom === "day" ? dayLabel(days[shown], today.day) : labelOf(page), back: !atStart, forward: !onLatest, onback: () => step(-1), onforward: () => step(1) }}
     today={{ show: !onLatest, onclick: backToToday }}>
