@@ -1022,4 +1022,43 @@ mod tests {
         // Never heard from it since starting.
         assert!(out_of_touch(None, 1_000));
     }
+
+    /// A program picked as its shortcut takes the shortcut's name; picked as
+    /// its .exe, the file's; a web app's shortcut adds the web app.
+    #[cfg(windows)]
+    #[test]
+    fn a_picked_file_becomes_a_program_or_web_app_entry() {
+        use std::path::PathBuf;
+
+        use super::picked_program;
+        use crate::shell::write_shortcut;
+
+        let dir = std::env::temp_dir().join(format!("voucher-pick-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let windows = PathBuf::from(std::env::var("WINDIR").unwrap());
+        let cmd = windows.join(r"System32\cmd.exe");
+        let explorer = windows.join("explorer.exe");
+
+        let program = dir.join("Command Prompt.lnk");
+        write_shortcut(&program, &cmd, "", &explorer).unwrap();
+        let picked = picked_program(&program, Some(&dir)).unwrap();
+        assert_eq!(picked["package"].as_str().map(str::to_lowercase).as_deref(), Some("win:cmd.exe"));
+        assert_eq!(picked["label"], "Command Prompt");
+        // Its icon is kept, as it may not be running later.
+        assert!(dir.join("cmd.png").is_file());
+
+        let picked = picked_program(&explorer, Some(&dir)).unwrap();
+        assert_eq!((picked["package"].as_str(), picked["label"].as_str()), (Some("win:explorer.exe"), Some("explorer")));
+
+        let web = dir.join("Readwise Reader.lnk");
+        write_shortcut(&web, &cmd, "--profile-directory=Default --app-id=ilhgkbbfojbpmbkpdlahhfmlnnmdgjgb", &explorer).unwrap();
+        let picked = picked_program(&web, Some(&dir)).unwrap();
+        assert_eq!(picked["package"], "pwa:ilhgkbbfojbpmbkpdlahhfmlnnmdgjgb");
+        assert_eq!(picked["label"], "Readwise Reader");
+
+        let note = dir.join("notes.txt");
+        std::fs::write(&note, "x").unwrap();
+        assert!(picked_program(&note, Some(&dir)).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 }

@@ -15,6 +15,8 @@ pub struct Shortcut {
 
 #[cfg(windows)]
 pub use windows_shell::{model_id_of_window, pick_program, read_shortcut};
+#[cfg(all(windows, test))]
+pub use windows_shell::write_shortcut;
 
 #[cfg(not(windows))]
 pub fn read_shortcut(_path: &std::path::Path) -> Option<Shortcut> {
@@ -49,7 +51,6 @@ mod windows_shell {
             System::Com::{
                 CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
                 CoTaskMemFree, CoUninitialize, IPersistFile, STGM_READ,
-                StructuredStorage::{PropVariantClear, PropVariantToStringAlloc},
             },
             UI::Shell::{
                 Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS, FileOpenDialog,
@@ -133,17 +134,75 @@ mod windows_shell {
     }
 
     /// The app id Windows groups a window under (its AppUserModelID), when
-    /// its program set one.
+    /// its program set one. The value clears itself when dropped.
     pub fn model_id_of_window(window: isize) -> Option<String> {
         let _com = Com::enter(COINIT_MULTITHREADED);
         let store: IPropertyStore = unsafe { SHGetPropertyStoreForWindow(HWND(window as _)) }.ok()?;
-        let mut value = unsafe { store.GetValue(&PKEY_AppUserModel_ID) }.ok()?;
-        let found = unsafe { PropVariantToStringAlloc(&value) };
-        let _ = unsafe { PropVariantClear(&mut value) };
-        let found = found.ok()?;
-        let id = unsafe { found.to_string() }.ok();
-        unsafe { CoTaskMemFree(Some(found.0 as _)) };
-        id.filter(|id| !id.is_empty())
+        let id = unsafe { store.GetValue(&PKEY_AppUserModel_ID) }.ok()?.to_string();
+        (!id.is_empty()).then_some(id)
+    }
+
+    /// Writes a shortcut to `target` with `args` and an icon file, as a
+    /// browser writes one for a web app.
+    #[cfg(test)]
+    pub fn write_shortcut(path: &Path, target: &Path, args: &str, icon: &Path) -> windows::core::Result<()> {
+        let _com = Com::enter(COINIT_MULTITHREADED);
+        let link: IShellLinkW = unsafe { CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER) }?;
+        unsafe {
+            link.SetPath(&HSTRING::from(target.as_os_str()))?;
+            link.SetArguments(&HSTRING::from(args))?;
+            link.SetIconLocation(&HSTRING::from(icon.as_os_str()), 0)?;
+            link.cast::<IPersistFile>()?.Save(&HSTRING::from(path.as_os_str()), true)
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use windows::{
+            Win32::{
+                System::Com::StructuredStorage::PROPVARIANT,
+                UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow, WINDOW_EX_STYLE, WS_OVERLAPPEDWINDOW},
+            },
+            core::w,
+        };
+
+        use super::*;
+
+        const ID: &str = "ilhgkbbfojbpmbkpdlahhfmlnnmdgjgb";
+
+        #[test]
+        fn reads_back_a_web_app_shortcut() {
+            let dir = std::env::temp_dir().join(format!("voucher-lnk-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            let path = dir.join("Readwise Reader.lnk");
+            let windows = PathBuf::from(std::env::var("WINDIR").unwrap());
+            let (target, icon) = (windows.join(r"System32\cmd.exe"), windows.join("explorer.exe"));
+            write_shortcut(&path, &target, &format!("--profile-directory=Default --app-id={ID}"), &icon).unwrap();
+
+            let shortcut = read_shortcut(&path).expect("the shortcut reads back");
+            assert!(shortcut.target.to_string_lossy().eq_ignore_ascii_case(&target.to_string_lossy()), "{shortcut:?}");
+            assert_eq!(shortcut.icon.as_deref(), Some(icon.as_path()));
+            let app = crate::webapps::from_shortcut(&path, shortcut).expect("a web app");
+            assert_eq!((app.member(), app.name.as_str()), (format!("pwa:{ID}"), "Readwise Reader"));
+            std::fs::remove_dir_all(dir).unwrap();
+        }
+
+        #[test]
+        fn reads_a_window_s_app_id_as_a_browser_sets_it() {
+            let window = unsafe {
+                CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), w!("Voucher test"), WS_OVERLAPPEDWINDOW, 0, 0, 100, 100, None, None, None, None)
+            }
+            .unwrap();
+            let model_id = format!("Brave._crx_{ID}");
+            {
+                let _com = Com::enter(COINIT_MULTITHREADED);
+                let store: IPropertyStore = unsafe { SHGetPropertyStoreForWindow(window) }.unwrap();
+                unsafe { store.SetValue(&PKEY_AppUserModel_ID, &PROPVARIANT::from(model_id.as_str())) }.unwrap();
+            }
+            assert_eq!(model_id_of_window(window.0 as isize).as_deref(), Some(model_id.as_str()));
+            assert_eq!(crate::webapps::of_window(window.0 as isize).as_deref(), Some(ID));
+            let _ = unsafe { DestroyWindow(window) };
+        }
     }
 }
 
