@@ -52,6 +52,13 @@ windows = { version = "0.62.2", features = [
     "Win32_System_Registry",
     # Program icons for app lists.
     "Win32_Graphics_Gdi",
+    # Installed web apps and adding programs: reading shortcuts, a window's
+    # taskbar app id, and the open-file dialog.
+    "Win32_Storage_FileSystem",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_UI_Shell_Common",
+    "Win32_UI_Shell_PropertiesSystem",
 ] }
 # Program icons for app lists, as PNG.
 png = "0.18.1"

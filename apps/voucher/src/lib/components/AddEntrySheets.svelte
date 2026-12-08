@@ -7,10 +7,11 @@
   // only mark apps; nothing is added until the Add button, so a stray tap
   // while scrolling adds nothing. The app list reloads on Refresh and whenever
   // Voucher's window is focused again, keeping what's already marked.
-  import { everyGame, launchableApps, onWindows } from "$lib/device";
+  import { gameEntries, launchableApps, onWindows } from "$lib/device";
   import Sheet from "$core/components/Sheet.svelte";
   import AppIcon from "./AppIcon.svelte";
   import RefreshButton from "./RefreshButton.svelte";
+  import PickProgramButton from "./PickProgramButton.svelte";
   import { domainOf, isDomain } from "$core/blocklists";
 
   type App = { package: string; label: string; note?: string };
@@ -40,9 +41,18 @@
     loading = true;
     launchableApps().then((a) => {
       if (mine !== ask) return;
-      apps = [...a].sort((x, y) => x.label.localeCompare(y.label));
+      // Keep programs picked from their files, which needn't be running.
+      const extra = apps.filter((x) => isPicked(x.package) && !a.some((y) => y.package === x.package));
+      apps = [...a, ...extra].sort((x, y) => x.label.localeCompare(y.label));
       loading = false;
     });
+  }
+  /** A program picked from its file: listed if it wasn't, and marked. */
+  function pickedFile(app: App) {
+    if (members.includes(app.package) || taken[app.package]) { filter = app.label; return; }
+    if (!apps.some((a) => a.package === app.package)) apps = [...apps, app].sort((x, y) => x.label.localeCompare(y.label));
+    if (!isPicked(app.package)) picked = [...picked, app];
+    filter = "";
   }
   $effect(() => {
     if (mode !== "app") return;
@@ -51,7 +61,7 @@
     window.addEventListener("focus", reload);
     return () => window.removeEventListener("focus", reload);
   });
-  const all = $derived<App[]>(games ? [everyGame, ...apps] : apps);
+  const all = $derived<App[]>(games ? [...gameEntries, ...apps] : apps);
   const shown = $derived(all.filter((a) => (a.label + a.package).toLowerCase().includes(filter.trim().toLowerCase())));
   const isPicked = (p: string) => picked.some((a) => a.package === p);
   const toggle = (a: App) => (picked = isPicked(a.package) ? picked.filter((x) => x.package !== a.package) : [...picked, a]);
@@ -75,6 +85,7 @@
     <div class="find">
       <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
       <RefreshButton busy={loading} label={onWindows ? "Refresh running apps" : "Refresh apps"} onclick={reload} />
+      {#if onWindows}<PickProgramButton onpick={pickedFile} />{/if}
     </div>
     <div class="list">
       {#each shown as a (a.package)}
@@ -83,11 +94,7 @@
         {@const on = member || isPicked(a.package)}
         <button class="row pressdim" class:taken={!!owner} disabled={member || !!owner} aria-pressed={on}
           aria-label={member ? `${a.label}, added` : owner ? `${a.label}, in ${owner}` : a.label} onclick={() => toggle(a)}>
-          {#if a.package === "category:game"}
-            <span class="games" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="6" /><path d="M7 10v4M5 12h4" /><circle cx="16" cy="11" r=".6" fill="currentColor" /><circle cx="18" cy="13" r=".6" fill="currentColor" /></svg></span>
-          {:else}
-            <AppIcon pkg={a.package} label={a.label} size={36} />
-          {/if}
+          <AppIcon pkg={a.package} label={a.label} size={36} />
           <span class="text">
             <span class="name">{a.label}</span>
             <span class="sub" class:plain={!!owner || !!a.note || member}>{member ? "Already added" : owner ? `In ${owner}` : a.note ?? a.package}</span>
@@ -129,7 +136,6 @@
   .row:first-child { border-top: 0; }
   .row:disabled { cursor: default; opacity: .55; }
   .row.taken { opacity: .45; }
-  .games { width: 36px; height: 36px; flex: none; border-radius: 22%; display: grid; place-items: center; background: var(--line); color: var(--ink); }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .name { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { font: 500 11.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

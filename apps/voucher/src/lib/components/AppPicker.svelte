@@ -1,13 +1,16 @@
 <script lang="ts">
-  // Every installed app (on Windows, every program running now), open beside
-  // an editor on a wide screen: tap one to add it. Apps already in the list
-  // show a check; apps another source counts are greyed with that source's name.
-  // The list reloads on Refresh and whenever Voucher's window is focused
-  // again, so a program opened meanwhile shows up.
+  // Every installed app (on Windows, every program running now and every
+  // installed web app), open beside an editor on a wide screen: tap one to
+  // add it. Apps already in the list show a check; apps another source
+  // counts are greyed with that source's name. The list reloads on Refresh
+  // and whenever Voucher's window is focused again, so a program opened
+  // meanwhile shows up; on Windows a program can also be added from its file.
   import { onMount } from "svelte";
-  import { everyGame, launchableApps, onWindows } from "$lib/device";
+  import { gameEntries, launchableApps, onWindows } from "$lib/device";
   import AppIcon from "./AppIcon.svelte";
   import RefreshButton from "./RefreshButton.svelte";
+  import PickProgramButton from "./PickProgramButton.svelte";
+  import { flash } from "$core/toast.svelte";
 
   type App = { package: string; label: string; note?: string };
   let { members, taken = {}, games = false, onadd }: {
@@ -38,15 +41,24 @@
     window.addEventListener("focus", reload);
     return () => window.removeEventListener("focus", reload);
   });
-  const all = $derived<App[]>(games ? [everyGame, ...apps] : apps);
+  const all = $derived<App[]>(games ? [...gameEntries, ...apps] : apps);
+  const webApps = $derived(apps.filter((a) => a.package.startsWith("pwa:")).length);
+  /** A program picked from its file: added at once, like a tap on its row. */
+  function picked(app: App) {
+    const owner = taken[app.package];
+    if (members.includes(app.package)) flash(`${app.label} is already in the list`);
+    else if (owner) flash(`${app.label} is in ${owner} already`);
+    else onadd(app);
+  }
   const shown = $derived(all.filter((a) => (a.label + a.package).toLowerCase().includes(filter.trim().toLowerCase())));
 </script>
 
 <div class="picker">
-  <span class="cap">Add apps · {apps.length} {onWindows ? "running" : "installed"}</span>
+  <span class="cap">Add apps · {onWindows ? `${apps.length - webApps} running${webApps ? `, ${webApps} web` : ""}` : `${apps.length} installed`}</span>
   <div class="find">
     <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
     <RefreshButton busy={loading} label={onWindows ? "Refresh running apps" : "Refresh apps"} onclick={reload} />
+    {#if onWindows}<PickProgramButton onpick={picked} />{/if}
   </div>
   <div class="list">
     {#each shown as a (a.package)}

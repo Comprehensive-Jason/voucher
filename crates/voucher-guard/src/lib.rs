@@ -24,8 +24,12 @@ pub struct Decision {
     pub programs: Vec<String>,
     /// Names to show for blocked programs, by lowercased file name.
     pub labels: Vec<(String, String)>,
-    /// "Every game" is on: programs in game folders are Distractions.
+    /// "Games in launchers" is on: programs in game folders are Distractions.
     pub games: bool,
+    /// Blocked installed web apps (`pwa:` members), by their browser app id.
+    /// They run inside the browser's own process, so the guard can't close
+    /// them; Voucher's tray app closes their windows instead.
+    pub web_apps: Vec<String>,
     /// Blocked domains; maintained lists arrive already expanded.
     pub sites: Vec<String>,
 }
@@ -62,13 +66,17 @@ pub fn decide(status: &Value, key: &VerifyingKey, device: &str, now: Timestamp) 
         .is_some_and(|devices| devices.iter().any(|d| d.as_str() == Some(device)));
 
     let mut programs = Vec::new();
+    let mut web_apps = Vec::new();
     let mut games = false;
     for entry in status["blocked"]["apps"].as_array().into_iter().flatten() {
         match entry.as_str() {
-            Some("category:game") => games = true,
+            // "Every game on mobile" (`category:game`) is Android's alone.
+            Some("category:launcher-game") => games = true,
             Some(app) => {
                 if let Some(program) = app.strip_prefix("win:") {
                     programs.push(program.to_lowercase());
+                } else if let Some(id) = app.strip_prefix("pwa:") {
+                    web_apps.push(id.to_string());
                 }
             }
             None => {}
@@ -104,6 +112,7 @@ pub fn decide(status: &Value, key: &VerifyingKey, device: &str, now: Timestamp) 
         programs,
         labels,
         games,
+        web_apps,
         sites,
     }
 }

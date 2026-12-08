@@ -188,6 +188,7 @@ pub fn uninstall(purge: bool) {
         programs: vec![],
         labels: vec![],
         games: false,
+        web_apps: vec![],
         sites: vec![],
     }) {
         write_policy(&policy);

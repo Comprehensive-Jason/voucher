@@ -4,12 +4,15 @@
 //! - the tray icon and its pop-up,
 //! - the "Steam is paused" window, opened when the guard closes a program
 //!   or a browser shows a blocked site,
+//! - closing blocked installed web apps, which run inside the browser's
+//!   process where the guard can't tell them apart (`webapps`),
 //! - Focused time, measured from the program in front and a browser's
 //!   address bar (`sites`), reported to the Ledger with the focus stretches
 //!   in it (`stretches`),
 //! - the `device` commands the interface also asks of the phone.
 
 use std::{
+    path::{Path, PathBuf},
     sync::Mutex,
     thread,
     time::{Duration, Instant},
@@ -21,7 +24,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::{sites, stretches};
+use crate::{shell, sites, stretches, webapps};
 
 const GUARD: &str = "http://127.0.0.1:8790";
 
@@ -410,6 +413,14 @@ fn watch_blocks(app: AppHandle) {
             if voucher_in_front() {
                 continue;
             }
+            if let Some((window, id)) = blocked_web_app_in_front(decision) {
+                close_window(window);
+                let label = webapps::find(&id).map(|a| a.name).unwrap_or_else(|| "This web app".into());
+                let member = format!("pwa:{id}");
+                *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": label, "path": member }));
+                open_blocked_window(&app, format!("label={}&path={}", encode(&label), encode(&member)));
+                continue;
+            }
             let sites: Vec<String> = decision["sites"]
                 .as_array()
                 .into_iter()
@@ -541,6 +552,28 @@ fn blocked_tab_in_front() -> bool {
         && foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()]).is_some())
 }
 
+/// The window in front and its web app's id, when it is an installed web
+/// app the guard's `decision` blocks.
+fn blocked_web_app_in_front(decision: &Value) -> Option<(isize, String)> {
+    let blocked = decision["web_apps"].as_array().filter(|a| !a.is_empty())?;
+    let window = foreground_window()?;
+    let id = webapps::of_window(window)?;
+    blocked.iter().any(|b| b.as_str() == Some(&id)).then_some((window, id))
+}
+
+/// Asks a window to close, as its own close button would.
+#[cfg(windows)]
+fn close_window(window: isize) {
+    use windows::Win32::{
+        Foundation::{HWND, LPARAM, WPARAM},
+        UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE},
+    };
+    let _ = unsafe { PostMessageW(Some(HWND(window as _)), WM_CLOSE, WPARAM(0), LPARAM(0)) };
+}
+
+#[cfg(not(windows))]
+fn close_window(_window: isize) {}
+
 /// Closes the browser tab in front (Ctrl+W), for "Close this tab".
 #[cfg(windows)]
 fn close_front_tab() {
@@ -608,7 +641,7 @@ fn report_focus(app: &AppHandle) -> Option<()> {
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|p| p.as_str()?.strip_prefix("win:").map(str::to_lowercase))
+            .filter_map(|p| sites::program_member(p.as_str()?))
             .collect();
         let domains = site_members(source);
         if programs.is_empty() && domains.is_empty() {
@@ -642,8 +675,8 @@ fn report_stretches(connection: &crate::connection::Connection, status: &Value, 
             continue;
         }
         for member in source["packages"].as_array().into_iter().flatten().filter_map(Value::as_str) {
-            if let Some(program) = member.strip_prefix("win:") {
-                programs.push((program.to_lowercase(), id.clone()));
+            if let Some(program) = sites::program_member(member) {
+                programs.push((program, id.clone()));
             } else if let Some(domain) = sites::site_member(member) {
                 domains.push((domain, id.clone()));
             }
@@ -752,10 +785,16 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         "openApp" => {
             // After a tear the guard stops closing it within five seconds; start it again for the user.
             if let Some(path) = args["pkg"].as_str().filter(|p| !p.is_empty()) {
+                // A web app opens through its shortcut, which starts its browser.
+                let shortcut = path.strip_prefix("pwa:").map(|id| webapps::find(id).map(|a| a.shortcut));
                 let path = path.to_string();
                 thread::spawn(move || {
                     thread::sleep(Duration::from_secs(6));
-                    let _ = std::process::Command::new(path).spawn();
+                    let _ = match shortcut {
+                        Some(Some(shortcut)) => std::process::Command::new("explorer.exe").arg(shortcut).spawn(),
+                        Some(None) => return,
+                        None => std::process::Command::new(path).spawn(),
+                    };
                 });
             }
             Value::Null
@@ -795,6 +834,17 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         "refresh" | "requestHealth" | "healthGranted" => json!(false),
         // Calendars are chosen and read on Android; the sheet shows the choice here.
         "calendars" | "requestCalendar" => Value::Null,
+        "pickProgram" => {
+            let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
+            let start = std::env::var_os("ProgramData").map(|d| PathBuf::from(d).join(r"Microsoft\Windows\Start Menu\Programs"));
+            match shell::pick_program(owner, start.as_deref()) {
+                Some(path) => {
+                    let cache = app.path().app_data_dir().ok().map(|dir| dir.join("icons"));
+                    picked_program(&path, cache.as_deref())?
+                }
+                None => Value::Null,
+            }
+        }
         "appIcon" => {
             let cache = app.path().app_data_dir().ok().map(|dir| dir.join("icons"));
             json!(crate::icons::icon(args["pkg"].as_str().unwrap_or(""), cache.as_deref()))
@@ -815,11 +865,19 @@ fn usage(app: &AppHandle) -> Value {
         .collect();
     attempts.sort_by_key(|a| std::cmp::Reverse(a.1));
     let opens: u64 = attempts.iter().map(|(_, n)| n).sum();
+    // Blocked programs as the tally names them: file names, then web apps.
     let programs: Vec<String> = guard["decision"]["programs"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|p| p.as_str().map(String::from))
+        .chain(
+            guard["decision"]["web_apps"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|id| Some(format!("pwa:{}", id.as_str()?))),
+        )
         .collect();
     let blocked_sites: Vec<String> = guard["decision"]["sites"]
         .as_array()
@@ -838,7 +896,7 @@ fn usage(app: &AppHandle) -> Value {
     let mut apps: Vec<(String, u32)> = by_app
         .into_iter()
         .filter(|(app, _)| programs.contains(app))
-        .map(|(app, seconds)| (app.trim_end_matches(".exe").to_string(), (seconds / 60.0) as u32))
+        .map(|(app, seconds)| (program_label(&app), (seconds / 60.0) as u32))
         .chain(by_site.into_iter().map(|(site, seconds)| (site, (seconds / 60.0) as u32)))
         .filter(|(_, m)| *m > 0)
         .collect();
@@ -852,7 +910,46 @@ fn usage(app: &AppHandle) -> Value {
     })
 }
 
-/// Programs running now, for adding to a blocklist or a source.
+/// A tally's program as Distraction time names it: a program by its file
+/// name without ".exe", a web app by its shortcut's name.
+fn program_label(program: &str) -> String {
+    match program.strip_prefix("pwa:") {
+        Some(id) => webapps::find(id).map(|a| a.name).unwrap_or_else(|| "Web app".into()),
+        None => program.trim_end_matches(".exe").to_string(),
+    }
+}
+
+/// The member a picked file stands for: a program, a shortcut to one (named
+/// as the shortcut is), or an installed web app's shortcut. Keeps the
+/// program's icon, since it may be neither running nor registered where
+/// icons are looked for later.
+fn picked_program(path: &Path, cache: Option<&Path>) -> Result<Value, String> {
+    let is_shortcut = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk"));
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
+    let program = if is_shortcut {
+        let shortcut = shell::read_shortcut(path).ok_or("Voucher couldn't read that shortcut.")?;
+        if let Some(app) = webapps::from_shortcut(path, shortcut.clone()) {
+            return Ok(web_app_entry(&app));
+        }
+        shortcut.target
+    } else {
+        path.to_path_buf()
+    };
+    let name = program
+        .file_name()
+        .and_then(|n| n.to_str())
+        .filter(|n| n.to_lowercase().ends_with(".exe"))
+        .ok_or("That isn't a program. Pick an .exe file, or a shortcut to one.")?;
+    let _ = crate::icons::icon(&program.to_string_lossy(), cache);
+    Ok(json!({ "package": format!("win:{name}"), "label": stem }))
+}
+
+fn web_app_entry(app: &webapps::WebApp) -> Value {
+    json!({ "package": app.member(), "label": app.name, "note": format!("Web app in {}", app.browser()) })
+}
+
+/// Programs running now, then every installed web app, for adding to a
+/// blocklist or a source.
 fn running_programs() -> Value {
     let mut system = sysinfo::System::new();
     system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
@@ -868,6 +965,7 @@ fn running_programs() -> Value {
         names
             .into_iter()
             .map(|n| json!({ "package": format!("win:{n}"), "label": n.trim_end_matches(".exe") }))
+            .chain(webapps::installed().iter().map(web_app_entry))
             .collect(),
     )
 }

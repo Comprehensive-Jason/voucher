@@ -2,9 +2,30 @@
 import { swatch } from "./palette";
 import type { Blocklist } from "./types";
 
+/** Which devices an app entry acts on: Windows for its programs, installed
+ *  web apps, and launchers' games; mobile for Android apps and the games
+ *  Android marks. Null for anything else, such as a site or a task service. */
+export function platformOf(pkg: string): "Windows" | "Mobile" | null {
+  if (/^(win|pwa):/.test(pkg) || pkg === "category:launcher-game") return "Windows";
+  if (pkg === "category:game" || /^[a-z]\w*(\.\w+)+$/i.test(pkg)) return "Mobile";
+  return null;
+}
+
+/** An app entry's second line: the devices it acts on, then its note,
+ *  unless the note only names the same devices. */
+export function entryNote(pkg: string, note: string | null | undefined): string | null {
+  const platform = platformOf(pkg);
+  const own = note && note !== platform ? note : null;
+  return [platform, own].filter(Boolean).join(" · ") || null;
+}
+
 /** "App, youtube.com, and alternative viewers" style summaries. */
 export function summary(list: Blocklist): string {
-  if (list.apps.some((a) => a.on && a.package === "category:game")) return "Every game on this device";
+  const mobile = list.apps.some((a) => a.on && a.package === "category:game");
+  const launchers = list.apps.some((a) => a.on && a.package === "category:launcher-game");
+  if (mobile && launchers) return "Every game on mobile and in launchers";
+  if (mobile) return "Every game on mobile";
+  if (launchers) return "Every game in launchers";
   // Alternative viewer apps read as "alternative viewers", alongside maintained site lists.
   const apps = list.apps.filter((a) => a.on && a.note !== "Alternative viewer");
   const viewers = list.apps.some((a) => a.on && a.note === "Alternative viewer");

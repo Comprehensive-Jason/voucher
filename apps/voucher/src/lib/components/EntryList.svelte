@@ -5,6 +5,7 @@
   // into a "Remove" button, which goes back after a few seconds untouched.
   import Switch from "$core/components/Switch.svelte";
   import AppIcon from "./AppIcon.svelte";
+  import { entryNote } from "$core/blocklists";
 
   type Row = { key: string; name: string; note: string | null; on: boolean; added: boolean; waiting?: string | null };
   let { title, rows, empty, onadd, ontoggle, onremove, switches = true, icons = false }: {
@@ -41,11 +42,12 @@
   {#if rows.length}
     <div class="card">
       {#each rows as r, i (r.key)}
+        {@const note = icons ? entryNote(r.key, r.note) : r.note}
         <div class="row" class:first={i === 0}>
           {#if icons}<AppIcon pkg={r.key} label={r.name} size={30} />{/if}
           <span class="text">
             <span class="name">{r.name}</span>
-            {#if r.waiting}<span class="sub warn">{r.waiting}</span>{:else if r.note}<span class="sub">{r.note}</span>{/if}
+            {#if r.waiting}<span class="sub warn">{r.waiting}</span>{:else if note}<span class="sub">{note}</span>{/if}
           </span>
           {#if r.added && onremove}
             {#if arming === r.key}

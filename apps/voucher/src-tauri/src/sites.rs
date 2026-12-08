@@ -10,7 +10,10 @@
 //! away doesn't count, so samples wait until the next input shows the user
 //! was there.
 //!
-//! Sources count it through their `win:` and `site:` members, and blocked
+//! An installed web app's window counts as the web app (`pwa:<id>`), not
+//! its browser, and has no address bar to read (ADR 0021).
+//!
+//! Sources count it through their `win:`, `pwa:`, and `site:` members, and blocked
 //! programs and sites show up among the Distraction minutes. Reading the
 //! screen is Windows only; the rest is plain code, tested anywhere.
 
@@ -308,6 +311,15 @@ pub fn domain(text: &str) -> Option<String> {
     (!text.is_empty()).then(|| text.to_string())
 }
 
+/// How the tally names a member's program: a `win:` program by its
+/// lowercased file name, an installed web app as `pwa:<id>`.
+pub fn program_member(member: &str) -> Option<String> {
+    if let Some(name) = member.strip_prefix("win:") {
+        return Some(name.to_lowercase());
+    }
+    member.strip_prefix("pwa:").filter(|id| !id.is_empty()).map(|id| format!("pwa:{}", id.to_lowercase()))
+}
+
 /// The domain of a source's `site:` member.
 pub fn site_member(member: &str) -> Option<String> {
     domain(member.strip_prefix("site:")?)
@@ -504,6 +516,12 @@ mod sampler {
         // The lock screen, in the moment before the session reports locked.
         if program == "lockapp.exe" {
             return None;
+        }
+        // An installed web app's window: the app, with no address bar.
+        if BROWSERS.contains(&program.as_str()) {
+            if let Some(id) = crate::webapps::of_window(window.0 as isize) {
+                return Some((format!("pwa:{id}"), None));
+            }
         }
         let host = match bars {
             Some(bars) if BROWSERS.contains(&program.as_str()) => bars.host_in(window),
@@ -750,6 +768,15 @@ mod tests {
         for text in ["", "how to cook rice", "chrome://settings", "edge://newtab", "about:blank", "file:///C:/notes.txt", "3.14", "rice", "www.", "-a.com"] {
             assert_eq!(host_of(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn program_members_name_programs_and_web_apps_as_the_tally_does() {
+        assert_eq!(program_member("win:Obsidian.exe").as_deref(), Some("obsidian.exe"));
+        assert_eq!(program_member("pwa:ilhgkbbfojbpmbkpdlahhfmlnnmdgjgb").as_deref(), Some("pwa:ilhgkbbfojbpmbkpdlahhfmlnnmdgjgb"));
+        assert_eq!(program_member("pwa:"), None);
+        assert_eq!(program_member("site:readwise.io"), None);
+        assert_eq!(program_member("md.obsidian"), None);
     }
 
     #[test]
