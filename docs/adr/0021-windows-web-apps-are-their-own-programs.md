@@ -5,7 +5,7 @@ A site installed as an app from Brave, Chrome, or Edge (a PWA, such as Readwise 
 Now each installed web app is a member of its own, `pwa:<id>`, where the id is the one Chromium gives the app (32 letters, a to p). Chromium uses the same id in two places Voucher can read without touching the browser's profile:
 
 - **Its Start Menu shortcut** starts the browser with `--app-id=<id>`. Voucher finds installed web apps by reading the shortcuts in the Start Menu, and takes each app's name and icon from its shortcut. The app picker lists them after the running programs, and a shortcut picked with "Add a program from its file" adds its web app.
-- **Each of its windows** has an AppUserModelID (the id Windows groups taskbar buttons by) of `<Browser>._crx_<id>`, with the browser profile after it when it isn't the first. The sampler reads it for a browser window in front; a web app's window counts as `pwa:<id>`, not the browser, and no site.
+- **Each of its windows** has an AppUserModelID (the id Windows groups taskbar buttons by) of `<Browser>._crx_<id>`, with the browser profile after it when it isn't the first. The sampler reads it for the window in front; a web app's window counts as `pwa:<id>`, not the browser, and no site.
 
 Read from Chromium's source (`GetAppUserModelIdForApp`, `GenerateApplicationNameFromAppId`, and the web-app shortcut code), not yet seen on a PC.
 
@@ -23,5 +23,6 @@ Blocking: the guard runs as a service outside the user's session and can't see w
 - A web app added to a source earns only on Windows; Android has no `pwa:` apps (an installed web app there is an ordinary package).
 - A blocked web app is closed by the tray app, not the guard, so quitting Voucher's tray app lets it run, as it already lets a browser show a blocked site without the blocked window. The site itself stays blocked by browser policy when it is also on a blocklist.
 - A web app's time no longer counts toward a source that has its browser as a member.
-- Firefox installs no web apps on Windows, and Vivaldi's aren't read.
+- Firefox installs no web apps on Windows. Other Chromium browsers (Vivaldi, Opera) likely name theirs the same way, but only Brave, Chrome, and Edge are named in the picker, and none was tried.
+- Windows' guard now reads "Games in launchers", not "Every game". A guard updated before its Ledger, which still has only the old entry, would stop closing games in launcher folders until the Ledger updates, so the Ledger ships first.
 - A web app installed in a browser profile and then removed keeps its member; it shows its kept icon and name until removed.

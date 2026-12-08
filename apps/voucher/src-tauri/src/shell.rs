@@ -182,7 +182,7 @@ mod windows_shell {
             let shortcut = read_shortcut(&path).expect("the shortcut reads back");
             assert!(shortcut.target.to_string_lossy().eq_ignore_ascii_case(&target.to_string_lossy()), "{shortcut:?}");
             assert_eq!(shortcut.icon.as_deref(), Some(icon.as_path()));
-            let app = crate::webapps::from_shortcut(&path, shortcut).expect("a web app");
+            let app = crate::webapps::from_shortcut(&path, &shortcut).expect("a web app");
             assert_eq!((app.member(), app.name.as_str()), (format!("pwa:{ID}"), "Readwise Reader"));
             std::fs::remove_dir_all(dir).unwrap();
         }

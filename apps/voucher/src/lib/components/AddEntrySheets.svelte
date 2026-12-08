@@ -12,6 +12,7 @@
   import AppIcon from "./AppIcon.svelte";
   import RefreshButton from "./RefreshButton.svelte";
   import PickProgramButton from "./PickProgramButton.svelte";
+  import { flash } from "$core/toast.svelte";
   import { domainOf, isDomain } from "$core/blocklists";
 
   type App = { package: string; label: string; note?: string };
@@ -49,7 +50,8 @@
   }
   /** A program picked from its file: listed if it wasn't, and marked. */
   function pickedFile(app: App) {
-    if (members.includes(app.package) || taken[app.package]) { filter = app.label; return; }
+    if (members.includes(app.package)) { flash(`${app.label} is already in the list`); return; }
+    if (taken[app.package]) { flash(`${app.label} is in ${taken[app.package]} already`); return; }
     if (!apps.some((a) => a.package === app.package)) apps = [...apps, app].sort((x, y) => x.label.localeCompare(y.label));
     if (!isPicked(app.package)) picked = [...picked, app];
     filter = "";

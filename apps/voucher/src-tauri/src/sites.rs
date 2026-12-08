@@ -517,11 +517,10 @@ mod sampler {
         if program == "lockapp.exe" {
             return None;
         }
-        // An installed web app's window: the app, with no address bar.
-        if BROWSERS.contains(&program.as_str()) {
-            if let Some(id) = crate::webapps::of_window(window.0 as isize) {
-                return Some((format!("pwa:{id}"), None));
-            }
+        // An installed web app's window, from any Chromium browser: the
+        // app, with no address bar. The tray app checks the same way.
+        if let Some(id) = crate::webapps::of_window(window.0 as isize) {
+            return Some((format!("pwa:{id}"), None));
         }
         let host = match bars {
             Some(bars) if BROWSERS.contains(&program.as_str()) => bars.host_in(window),

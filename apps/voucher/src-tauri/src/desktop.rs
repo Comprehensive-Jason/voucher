@@ -928,7 +928,7 @@ fn picked_program(path: &Path, cache: Option<&Path>) -> Result<Value, String> {
     let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string();
     let program = if is_shortcut {
         let shortcut = shell::read_shortcut(path).ok_or("Voucher couldn't read that shortcut.")?;
-        if let Some(app) = webapps::from_shortcut(path, shortcut.clone()) {
+        if let Some(app) = webapps::from_shortcut(path, &shortcut) {
             return Ok(web_app_entry(&app));
         }
         shortcut.target
@@ -965,7 +965,7 @@ fn running_programs() -> Value {
         names
             .into_iter()
             .map(|n| json!({ "package": format!("win:{n}"), "label": n.trim_end_matches(".exe") }))
-            .chain(webapps::installed().iter().map(web_app_entry))
+            .chain(webapps::installed(true).iter().map(web_app_entry))
             .collect(),
     )
 }

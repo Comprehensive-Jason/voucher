@@ -21,9 +21,8 @@ pub struct WebApp {
     /// The shortcut's name, which is the app's.
     pub name: String,
     pub shortcut: PathBuf,
-    /// The browser that runs it, and the arguments that open it.
+    /// The browser that runs it.
     pub target: PathBuf,
-    pub args: String,
     pub icon: Option<PathBuf>,
 }
 
@@ -39,7 +38,6 @@ impl WebApp {
             "brave" | "brave_proxy" => "Brave",
             "chrome" | "chrome_proxy" => "Chrome",
             "msedge" | "msedge_proxy" => "Edge",
-            "vivaldi" | "vivaldi_proxy" => "Vivaldi",
             _ => "a browser",
         }
         .into()
@@ -65,14 +63,13 @@ pub fn app_id_in_model_id(model_id: &str) -> Option<String> {
 }
 
 /// A shortcut as a web app, when it opens one.
-pub fn from_shortcut(path: &Path, shortcut: Shortcut) -> Option<WebApp> {
+pub fn from_shortcut(path: &Path, shortcut: &Shortcut) -> Option<WebApp> {
     Some(WebApp {
         id: app_id_in_args(&shortcut.args)?,
         name: path.file_stem()?.to_str()?.to_string(),
         shortcut: path.to_path_buf(),
-        target: shortcut.target,
-        args: shortcut.args,
-        icon: shortcut.icon,
+        target: shortcut.target.clone(),
+        icon: shortcut.icon.clone(),
     })
 }
 
@@ -81,15 +78,16 @@ pub fn of_window(window: isize) -> Option<String> {
     app_id_in_model_id(&shell::model_id_of_window(window)?)
 }
 
-/// Every installed web app, found again at most every 30 seconds.
-pub fn installed() -> Vec<WebApp> {
+/// Every installed web app, found again at most every 30 seconds, or now
+/// when `fresh` (the app picker's list, so Refresh finds one just installed).
+pub fn installed(fresh: bool) -> Vec<WebApp> {
     static FOUND: Mutex<Option<(Instant, Vec<WebApp>)>> = Mutex::new(None);
     let mut found = FOUND.lock().unwrap();
-    if found.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(30)) {
+    if fresh || found.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(30)) {
         let mut apps: Vec<WebApp> = Vec::new();
         for folder in start_menus() {
             for path in shortcuts_in(&folder, 3) {
-                if let Some(app) = shell::read_shortcut(&path).and_then(|s| from_shortcut(&path, s)) {
+                if let Some(app) = shell::read_shortcut(&path).and_then(|s| from_shortcut(&path, &s)) {
                     if !apps.iter().any(|a| a.id == app.id) {
                         apps.push(app);
                     }
@@ -103,7 +101,7 @@ pub fn installed() -> Vec<WebApp> {
 
 /// An installed web app by its id.
 pub fn find(id: &str) -> Option<WebApp> {
-    installed().into_iter().find(|a| a.id == id)
+    installed(false).into_iter().find(|a| a.id == id)
 }
 
 /// The Start Menu's program folders: the user's, where browsers put web
@@ -171,12 +169,12 @@ mod tests {
             args: format!("--profile-directory=Default --app-id={ID}"),
             icon: None,
         };
-        let app = from_shortcut(&path, shortcut.clone()).unwrap();
+        let app = from_shortcut(&path, &shortcut).unwrap();
         assert_eq!(app.member(), format!("pwa:{ID}"));
         assert_eq!(app.name, "Readwise Reader");
         assert_eq!(app.browser(), "Brave");
         // A program's shortcut isn't a web app.
-        assert_eq!(from_shortcut(&path, Shortcut { args: String::new(), ..shortcut }), None);
+        assert_eq!(from_shortcut(&path, &Shortcut { args: String::new(), ..shortcut }), None);
     }
 
     #[test]
