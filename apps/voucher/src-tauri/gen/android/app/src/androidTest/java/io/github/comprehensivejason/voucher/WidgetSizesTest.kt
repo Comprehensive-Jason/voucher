@@ -203,7 +203,7 @@ class WidgetSizesTest {
 
     private fun name(f: VoucherWidget.Companion.Fit) = ctx.resources.getResourceEntryName(f.layout).removePrefix("widget_") +
         if (f.strip) " r${f.ring.toInt()} ${if (f.goal) "g" else ""}${if (f.streak) "f" else ""}s${f.sources}"
-        else " t${f.ticket.height.toInt()} s${f.sources}${if (f.names) "n" else ""}${if (f.chart != 0f) " chart" else ""}"
+        else " t${f.ticket.height.toInt()} s${f.sources}${if (f.names) "n" else if (f.counts) "c" else ""}${if (f.chart != 0f) " chart" else ""}"
 
     /** Side and split have two columns, and a blank in either one shows. */
     private fun columns(f: VoucherWidget.Companion.Fit) = if (f.layout == R.layout.widget_side || f.layout == R.layout.widget_split) 2 else 1
@@ -288,6 +288,27 @@ class WidgetSizesTest {
         }
     }
 
+    /** Growing taller never turns a badge's count off at any width, and
+     *  never loses a source at the widths with counts but no names (under
+     *  158 dp) or with side and split layouts (222 dp and up). Between them
+     *  the named column still drops its fourth source from 189 to 210 dp
+     *  tall, as it did before counts, and nowhere else. */
+    @Test
+    fun tallerNeverTurnsCountsOff() {
+        for (w in 110..520) for (have in 0..10) {
+            var last: VoucherWidget.Companion.Fit? = null
+            for (h in 110..1000) {
+                val f = VoucherWidget.fitFor(w.toFloat(), h.toFloat(), have)
+                val was = last
+                if (was != null) {
+                    assertTrue("${w}x$h with $have sources turns counts off", !was.counts || f.counts)
+                    if (w !in 158..221 || h != 189) assertTrue("${w}x$h with $have sources shows ${f.sources}, ${was.sources} a dp shorter", f.sources >= was.sources)
+                }
+                last = f
+            }
+        }
+    }
+
     /** Where a narrow body holds only the arrow, the stub takes at least 36 dp
      *  for the Bank's count; with the countdown the body keeps its share, and
      *  a launcher applying one state onto the other resizes the stub each time. */
@@ -314,14 +335,16 @@ class WidgetSizesTest {
 
     /** Rows the size reserves beyond the person's sources are as tall as a
      *  filled one, and bare rows no taller than the 9 dp [VoucherWidget.fitFor]
-     *  budgets, drawn fresh and after a launcher switches between a named and a bare size. */
+     *  budgets, drawn fresh and after a launcher switches between a bare, a
+     *  counted, and a named size. Badges count only where the size allows it. */
     @Test
     fun blankRowsKeepTheirHeight() {
-        val sizes = listOf(110 to 300, 110 to 200, 180 to 300, 110 to 300)
+        val sizes = listOf(110 to 200, 110 to 300, 180 to 300, 110 to 200)
         for (state in listOf("sparse", "few", "not-connected")) {
             val d = states.getValue(state)
             var v: View? = null
-            for ((w, h) in sizes) {
+            for ((step, size) in sizes.withIndex()) {
+                val (w, h) = size
                 val f = pick(d, w.toFloat(), h.toFloat())
                 InstrumentationRegistry.getInstrumentation().runOnMainSync {
                     val rv = VoucherWidget.build(ctx, d, f, weekOf(d))
@@ -333,7 +356,13 @@ class WidgetSizesTest {
                     v!!.layout(0, 0, wp, hp)
                 }
                 fun row(i: Int) = v!!.findViewById<View>(ctx.resources.getIdentifier("src$i", "id", ctx.packageName))
-                if (!f.names) assertTrue("$state ${w}x$h src0 is ${row(0).height / density} dp, over 9", row(0).height <= 9 * density + 1)
+                if (!f.counts) assertTrue("$state ${w}x$h src0 is ${row(0).height / density} dp, over 9", row(0).height <= 9 * density + 1)
+                // Bare, counted, named, then bare again: Tasks, the first row in
+                // both connected states, earned 3 today. Not connected, no counts.
+                val badge = v!!.findViewById<TextView>(R.id.src0_badge).text.toString()
+                val want = if (state == "not-connected") "" else listOf("", "3", "3", "")[step]
+                assertTrue("$state ${w}x$h src0 badge reads \"$badge\", not \"$want\"", badge == want)
+                if (f.counts) assertTrue("$state ${w}x$h src0 is ${row(0).height / density} dp, under 15", row(0).height >= 15 * density - 1)
                 for (i in 1 until f.sources) assertTrue("$state ${w}x$h src$i is ${row(i).height / density} dp, src0 ${row(0).height / density}",
                     kotlin.math.abs(row(i).height - row(0).height) <= 1)
             }

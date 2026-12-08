@@ -60,7 +60,9 @@ class VoucherWidget : AppWidgetProvider() {
         /**
          * How the widget is laid out at one [size]: which [layout], the front
          * Voucher's [ticket] size, whether today's [goal] shows, how many of the
-         * next Vouchers ([sources]) and whether with their [names], and whether
+         * next Vouchers ([sources]) and whether with their [names] and today's
+         * [counts] in their badges (rows too narrow for names can still be tall
+         * enough for a count), and whether
          * the last seven Days show and how tall ([chart], 0 for none, or its
          * share of the height beside the sources in the split layout), and how
          * much larger than usual named sources are drawn ([scale], on a tall
@@ -73,6 +75,7 @@ class VoucherWidget : AppWidgetProvider() {
             val size: SizeF, val layout: Int, val ticket: SizeF, val goal: Boolean,
             val sources: Int, val names: Boolean, val chart: Float, val rowGap: Float = ROW_GAP,
             val scale: Float = 1f, val ring: Float = 0f, val streak: Boolean = false,
+            val counts: Boolean = names,
         ) {
             val strip get() = layout == R.layout.widget_tall || layout == R.layout.widget_flat
             /** A strip too small for a whole Voucher: its stub alone, with the count, and no rings. */
@@ -144,13 +147,13 @@ class VoucherWidget : AppWidgetProvider() {
                 val tw = (cw - 12) * 0.52f
                 val th = minOf(ch - LIFT, maxOf(minOf(tw * 1.1f, 104f), ch - LIFT - 56f))
                 val rows = ((th - 4 - GOAL_H) / (NAMED_ROW + 4)).toInt().coerceIn(0, 4)
-                return Fit(size, R.layout.widget_side, SizeF(tw, th), true, rows, col >= 130, 0f)
+                return Fit(size, R.layout.widget_side, SizeF(tw, th), true, rows, col >= 130, 0f, counts = true)
             }
             if (wide && ch >= 192 && ch < 302) {
                 // The Voucher leaves the row beside the week at least four named
                 // sources (74 dp) under the fixed parts, so names turn on width alone.
                 val th = (ch - SPLIT_FIXED - 74f).coerceIn(64f, 104f)
-                return Fit(size, R.layout.widget_split, SizeF(cw, th), true, 4, (cw - 12) * 0.53f >= 130, -1f)
+                return Fit(size, R.layout.widget_split, SizeF(cw, th), true, 4, (cw - 12) * 0.53f >= 130, -1f, counts = true)
             }
             // A wide column comes after the split layout, so its Voucher starts
             // about as tall as the split's tallest, not at the smallest.
@@ -167,7 +170,13 @@ class VoucherWidget : AppWidgetProvider() {
                 return n
             }
             val names = cw >= 130 && rows(NAMED_ROW, 4) >= (if (wide) 2 else 3)
-            val row = if (names) NAMED_ROW else BARE_ROW
+            // Too narrow for names, rows still count today's Vouchers in a badge
+            // a named row's height once MIN_ROWS of them fit, as many as bare
+            // rows get before the week, so a widget growing taller never loses
+            // a source or its counts. The week and the rows after it then come
+            // later than with bare rows.
+            val counts = names || rows(NAMED_ROW, MIN_ROWS) >= MIN_ROWS
+            val row = if (counts) NAMED_ROW else BARE_ROW
             // Sources only below the goal, so none comes and goes as the widget grows.
             var n = if (goal) rows(row, MIN_ROWS) else 0
             if (n > 0) left -= GROUP_GAP + n * row + (n - 1) * ROW_GAP
@@ -209,7 +218,7 @@ class VoucherWidget : AppWidgetProvider() {
             // The three groups' spacers share the rest; past [GROUP_MOST] a
             // group (few sources on a tablet's column), the week takes it.
             if (chart) chartH += (left - (rowGap - gap) * (n - 1).coerceAtLeast(0) - 3 * (GROUP_MOST - GROUP_GAP)).coerceAtLeast(0f)
-            val column = Fit(size, R.layout.widget_column, SizeF(cw, th), goal, n, names, chartH, rowGap, scale)
+            val column = Fit(size, R.layout.widget_column, SizeF(cw, th), goal, n, names, chartH, rowGap, scale, counts = counts)
             // Tall and narrow, the tall column once it holds every source this one
             // does, so none goes as the widget grows taller.
             if (!wide && h >= TALL_FROM) tallFor(size, cw, ch, have).takeIf { it.sources >= n }?.let { return it }
@@ -632,11 +641,11 @@ class VoucherWidget : AppWidgetProvider() {
          *  blank, at the same height as a filled one. Each row leads with a
          *  badge in the source's color counting the Vouchers it earned today,
          *  as on Today, so a bar that keeps refilling still shows how often it
-         *  filled; none yet is a faint tile. Rows without names are too short
-         *  for a number and keep a plain square. */
+         *  filled; none yet is a faint tile. Rows too short for a number
+         *  ([Fit.counts] off) keep a plain square. */
         private fun sources(ctx: Context, v: RemoteViews, d: Decision, fit: Fit, surface: Int) {
             val bars = if (d.status == null) List(BLANK_SOURCES) { Bar("", 0, VoucherColors.LINE_STRONG, 0) } else progress(d)
-            val badge = if (fit.names) BADGE * fit.scale else BARE_ROW
+            val badge = if (fit.counts) BADGE * fit.scale else BARE_ROW
             val shown = minOf(fit.sources, bars.size)
             val tall = fit.layout == R.layout.widget_column_tall
             val column = fit.layout == R.layout.widget_column || tall
@@ -668,7 +677,7 @@ class VoucherWidget : AppWidgetProvider() {
                 v.setViewLayoutHeight(sq, badge, TypedValue.COMPLEX_UNIT_DIP)
                 if (b == null) continue
                 v.setTextViewText(name, b.name)
-                val counted = fit.names && b.name.isNotEmpty()
+                val counted = fit.counts && b.name.isNotEmpty()
                 val none = counted && b.earned == 0
                 v.setColorStateList(sq, "setBackgroundTintList", ColorStateList.valueOf(if (none) over(b.color, 0.18f, surface) else b.color))
                 v.setTextViewText(sq, if (counted) b.earned.toString() else "")
