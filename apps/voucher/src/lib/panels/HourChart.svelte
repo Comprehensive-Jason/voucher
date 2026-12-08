@@ -629,8 +629,9 @@
             </button>
           {/each}
         </div>
-        <div class="dots">
-          <!-- Vouchers earned: a star in the hour the Daily goal was met. Distraction time: each hour's Unlocks. -->
+        <!-- Vouchers earned: a star in the hour the Daily goal was met. Distraction time: each hour's Unlocks,
+             the count under its triangle, since an hour's column is narrower than the two side by side. -->
+        <div class="dots" class:stack={minutes}>
           {#each cols as c, i}
             {#if i === goalCol}<div title="Daily goal met"><Marker kind="goal" size={tall ? 12 : 9} /></div>
             {:else}<div>{#if minutes && c.redeemed}<Marker kind="redeemed" size={tall ? 9 : 7} /><span class="mono tn">{c.redeemed}</span>{/if}</div>{/if}
@@ -813,7 +814,15 @@
   .col.faded { opacity: .3; }
   .col.picked .n { color: var(--ink); font-weight: 700; }
   .col:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 4px; }
-  .n { font-size: 10px; line-height: 11px; text-align: center; color: var(--muted); }
+  /* A count is often wider than its column (two digits on the phone), so it
+     centers on the column and sits over the Unlock outlines, with a halo in
+     the card's colour that breaks the outline's lines where they cross it. */
+  .n {
+    position: relative; z-index: 3; align-self: center; white-space: nowrap;
+    font-size: 10px; line-height: 11px; text-align: center; color: var(--muted);
+    text-shadow: -1px 0 var(--surface), 1px 0 var(--surface), 0 -1px var(--surface), 0 1px var(--surface),
+      -1px -1px var(--surface), 1px -1px var(--surface), -1px 1px var(--surface), 1px 1px var(--surface);
+  }
   /* A bar grows to its new height, and its segments to their new shares, when an hour earns. */
   /* Distraction time: the minutes Unlocks allowed, as a salmon outline (Unlocks' colour everywhere)
      drawn over the bar, so time used past it shows above its top edge. */
@@ -857,6 +866,8 @@
   .axis.hours span.night { color: var(--night); }
   .dots { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; height: 10px; }
   .dots div { display: flex; justify-content: center; align-items: center; gap: 2px; min-width: 0; }
+  /* Distraction time's Day: an hour's triangle over its count, which fits a phone's column where side by side ran into the next hour's. */
+  .dots.stack div { flex-direction: column; gap: 1px; }
   /* How many were torn, beside the triangle (alone in a month's narrow columns). */
   .tn { font-size: 9px; line-height: 1; font-weight: 700; color: var(--ink); }
   .tall .tn { font-size: 10px; }
@@ -896,5 +907,6 @@
   .tall .chart, .tall .dots { gap: 6px; }
   .tall .day { gap: 14px; }
   .tall .dots { height: 18px; }
+  .dots.stack { height: 22px; }
   .tall .n { font-size: 11px; }
 </style>

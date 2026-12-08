@@ -28,19 +28,25 @@ const usage = (apps: Record<string, [number, number][]>): Record<string, number[
     return [app, hours];
   }));
 
+/** `?state=crowded`: Unlocks in neighboring hours and two-digit counts on
+ *  outlined bars, to check that the Distraction time chart's numbers don't collide. */
+const crowded = asked("state") === "crowded";
+const crowdedUsage = usage({ YouTube: [[6, 4], [7, 9], [8, 18], [9, 2], [13, 1], [19, 1], [20, 8], [21, 16]], Reddit: [[8, 8], [14, 3], [19, 3], [21, 2]] });
+const crowdedTears = [["06:10", 2], ["07:05", 2], ["08:15", 6], ["11:20", 1], ["13:40", 1], ["19:10", 6], ["20:05", 6], ["21:30", 2], ["22:10", 12]] as const;
+
 const days: Record<string, DaySummary> = {
   [TODAY]: {
     day: TODAY, earned: 11, redeemed: 3, unlocked_minutes: 30, goal: 16, goal_met: false, goal_met_at: null,
     streak: 4, by_source: { tasks: 7, obsidian: 2, workout: 1, reading: 1 }, sources: [],
-    usage: usage({ Instagram: [[8, 6], [12, 9], [13, 4], [19, 12]], YouTube: [[12, 3], [20, 14]], "youtube.com": [[15, 7], [22, 4]], Reddit: [[16, 5]], "reddit.com": [[10, 3]], Chess: [[21, 8]] }),
+    usage: crowded ? crowdedUsage : usage({ Instagram: [[8, 6], [12, 9], [13, 4], [19, 12]], YouTube: [[12, 3], [20, 14]], "youtube.com": [[15, 7], [22, 4]], Reddit: [[16, 5]], "reddit.com": [[10, 3]], Chess: [[21, 8]] }),
     log: [
-      redeemed("19:42", 2),
+      ...(crowded ? crowdedTears.map(([t, n]) => redeemed(t, n)) : [redeemed("19:42", 2)]),
       earned("16:40", "todoist:1", "Weekly review"),
       earned("15:50", "reading:1", "30 min focused"),
       earned("15:20", "obsidian:2", "30 min focused"),
       earned("14:40", "workout:1", "Fitbod upper body"),
       earned("13:05", "clickup:1", "Draft the budget"),
-      redeemed("12:10", 1),
+      ...(crowded ? [] : [redeemed("12:10", 1)]),
       earned("11:32", "todoist:2", "Finish the problem set"),
       earned("11:05", "todoist:3", "Return library books"),
       earned("09:40", "obsidian:1", "30 min focused"),
