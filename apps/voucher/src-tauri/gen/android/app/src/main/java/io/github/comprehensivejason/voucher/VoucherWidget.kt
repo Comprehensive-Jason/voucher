@@ -172,7 +172,9 @@ class VoucherWidget : AppWidgetProvider() {
             val names = cw >= 130 && rows(NAMED_ROW, 4) >= (if (wide) 2 else 3)
             // Too narrow for names, rows still count today's Vouchers in a badge
             // a named row's height once MIN_ROWS of them fit, as many as bare
-            // rows can be before the week, so turning counts on never costs a source.
+            // rows get before the week, so a widget growing taller never loses
+            // a source or its counts. The week and the rows after it then come
+            // later than with bare rows.
             val counts = names || rows(NAMED_ROW, MIN_ROWS) >= MIN_ROWS
             val row = if (counts) NAMED_ROW else BARE_ROW
             // Sources only below the goal, so none comes and goes as the widget grows.
