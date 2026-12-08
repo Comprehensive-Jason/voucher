@@ -28,6 +28,8 @@ object Surfaces {
     /** The extra that Builder.setRequestPromotedOngoing sets (Notification.EXTRA_REQUEST_PROMOTED_ONGOING). */
     private const val REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
     @Volatile var last: Decision? = null
+    /** Held while the card is posted, so a redraw never posts over a newer pass's card. */
+    private val posting = Any()
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -111,10 +113,11 @@ object Surfaces {
         val c = card(ctx, d)
         val step = StatusCard.stepMillis(c) ?: return null
         if (System.currentTimeMillis() >= (c.countdownTo ?: 0)) return null
-        // A pass on another thread may have drawn a newer card meanwhile; keep it.
-        if (last !== d) return step
-        if (ctx.getSystemService(PowerManager::class.java).isInteractive) {
-            ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, notification(ctx, d, c))
+        if (!ctx.getSystemService(PowerManager::class.java).isInteractive) return step
+        val n = notification(ctx, d, c)
+        synchronized(posting) {
+            // A pass on another thread may have posted a newer card meanwhile; keep it.
+            if (last === d) ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, n)
         }
         return step
     }
@@ -145,10 +148,13 @@ object Surfaces {
         failed(ctx, "Tear not confirmed", "Your Ledger didn't confirm it, so it may not have gone through. Open Voucher to see your Bank.")
 
     fun refresh(ctx: Context, d: Decision) {
-        last = d
         channels(ctx)
         val c = card(ctx, d)
-        ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, notification(ctx, d, c))
+        val n = notification(ctx, d, c)
+        synchronized(posting) {
+            last = d
+            ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, n)
+        }
         // Whoever ran the pass (the service, a tear from the notification, tile,
         // widget, or watch), a running Unlock's bar starts draining now.
         EnforcerService.countdown(StatusCard.stepMillis(c))
