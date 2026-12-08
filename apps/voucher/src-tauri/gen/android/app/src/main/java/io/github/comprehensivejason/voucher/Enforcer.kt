@@ -50,36 +50,58 @@ object Enforcer {
     fun dpm(ctx: Context): DevicePolicyManager = ctx.getSystemService(DevicePolicyManager::class.java)
     fun isOwner(ctx: Context) = dpm(ctx).isDeviceOwnerApp(ctx.packageName)
 
-    @Synchronized
+    /** Held while the Ledger is asked and its answer applied: one request, so never long. */
+    private val applying = Any()
+    /** Held while a pass reports to the Ledger, which takes several requests and reads. */
+    private val reporting = Any()
+
+    /**
+     * A full pass: [apply] the Ledger's answer, then report this Day's
+     * numbers and post any notifications due. The two halves lock apart, so a
+     * tear applied with [apply] never waits behind a pass's reporting.
+     */
     fun tick(ctx: Context): Decision {
-        val connection = Store.connection(ctx)
-        val fresh = connection?.let { runCatching { LedgerClient.get(it, "/status") }.getOrNull() }
-        fresh?.let { Store.saveStatus(ctx, it) }
-        val status = fresh ?: Store.lastStatus(ctx)
-        val decision = decide(ctx, status, connection)
-        val released = decision.released
+        val (decision, connection, fresh) = apply(ctx)
+        val status = decision.status
         val day = decision.day
         val settings = status?.optJSONObject("settings")
         val zone = runCatching { ZoneId.of(settings?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
         val end = time(settings?.optString("curfew_end"), "06:00")
+        synchronized(reporting) {
+            if (connection != null && status != null && fresh) {
+                report(ctx, connection, status, zone, end, day)
+                reportUsage(ctx, connection, status, zone, end, day)
+                reportSleep(ctx, connection, day)
+                Calendars.report(ctx, connection, status, zone, end, day)
+                // Silences between check-ins show in the Log as Gaps, so a device whose
+                // blocking was switched off stops checking in.
+                if (decision.released || Permissions.blocking(ctx)) runCatching { LedgerClient.post(connection, "/check-in?device=${android.net.Uri.encode(Store.deviceId(ctx))}") }
+            }
+            Moments.check(ctx, decision)
+            Questions.check(ctx, decision)
+            Verdicts.check(ctx, decision)
+        }
+        return decision
+    }
 
+    /** What [apply] did: its decision, and whether the status under it is the Ledger's answer just now. */
+    data class Applied(val decision: Decision, val connection: Connection?, val fresh: Boolean)
+
+    /**
+     * Asks the Ledger for its status and applies it at once: what the
+     * Accessibility service blocks, and the notification, tile, widgets,
+     * and watch. With no answer, the last one is applied again.
+     */
+    fun apply(ctx: Context): Applied = synchronized(applying) {
+        val connection = Store.connection(ctx)
+        val fresh = connection?.let { runCatching { LedgerClient.get(it, "/status") }.getOrNull() }
+        fresh?.let { Store.saveStatus(ctx, it) }
+        val decision = decide(ctx, fresh ?: Store.lastStatus(ctx), connection)
         // Device Owner is no longer used (ADR 0012); a device set up with it is let go once.
         if (isOwner(ctx)) leaveDeviceOwner(ctx)
-        if (released) letGo(ctx) else block(ctx, decision)
-        if (connection != null && status != null && fresh != null) {
-            report(ctx, connection, status, zone, end, day)
-            reportUsage(ctx, connection, status, zone, end, day)
-            reportSleep(ctx, connection, day)
-            Calendars.report(ctx, connection, status, zone, end, day)
-            // Silences between check-ins show in the Log as Gaps, so a device whose
-            // blocking was switched off stops checking in.
-            if (released || Permissions.blocking(ctx)) runCatching { LedgerClient.post(connection, "/check-in?device=${android.net.Uri.encode(Store.deviceId(ctx))}") }
-        }
-        Moments.check(ctx, decision)
-        Questions.check(ctx, decision)
-        Verdicts.check(ctx, decision)
+        if (decision.released) letGo(ctx) else block(ctx, decision)
         Surfaces.refresh(ctx, decision)
-        return decision
+        Applied(decision, connection, fresh != null)
     }
 
     /**

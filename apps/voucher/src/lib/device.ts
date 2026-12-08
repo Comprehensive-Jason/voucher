@@ -31,6 +31,13 @@ export async function today(): Promise<Today> {
   return t;
 }
 
+/** Has the phone apply the Ledger's latest answer now (a no-op on a PC and
+ *  in the browser preview), so an app a tear unlocked opens at once rather
+ *  than being blocked until the Enforcer's next pass, up to 30 seconds on. */
+export function applyNow(): void {
+  if (inTauri) device("refresh").catch(() => {});
+}
+
 /** Tears `count` Vouchers; the Today after it, or null when the tear went
  *  through but the Ledger didn't answer the read after it. */
 export function tear(count: number): Promise<Today | null> {

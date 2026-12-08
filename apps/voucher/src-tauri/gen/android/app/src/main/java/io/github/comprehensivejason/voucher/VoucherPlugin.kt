@@ -185,11 +185,15 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun pendingRoute(invoke: Invoke) = invoke.resolve(JSObject().put("value", Store.takePendingRoute(activity) ?: JSONObject.NULL))
 
-    /** Applies the latest Ledger answer right away, then opens the app that was blocked. */
+    /**
+     * Applies the latest Ledger answer right away, then opens the app that
+     * was blocked. Reporting waits for the Enforcer's next pass, so the app
+     * opens without waiting behind it.
+     */
     @Command
     fun openApp(invoke: Invoke) = background(invoke) {
         val pkg = invoke.parseArgs(PackageArgs::class.java).pkg
-        val d = Enforcer.tick(activity)
+        val d = Enforcer.apply(activity).decision
         if (!d.unlocked) throw IllegalStateException("Still locked")
         activity.packageManager.getLaunchIntentForPackage(pkg)?.let {
             activity.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -207,10 +211,15 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
-    /** A pass of the Enforcer now, after the interface changed something. */
+    /**
+     * Applies the Ledger's answer now, after the interface changed something
+     * (a tear on Today, say), so a blocked app opens at once instead of at
+     * the Enforcer's next pass, up to 30 seconds later. Not through the
+     * Enforcer's own thread, which may be partway through a pass's reporting.
+     */
     @Command
     fun refresh(invoke: Invoke) = background(invoke) {
-        EnforcerService.start(activity)
+        Enforcer.apply(activity)
         true
     }
 }

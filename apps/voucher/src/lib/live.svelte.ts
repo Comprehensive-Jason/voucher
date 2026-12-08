@@ -1,7 +1,7 @@
 // The Today screen's live state, shared by the phone screen and the tablet's
 // first column: the Ledger's latest answer, a one-second clock for the Unlock
 // countdown, and a poll every 30 seconds.
-import { today, tear } from "$lib/device";
+import { applyNow, today, tear } from "$lib/device";
 import { modeOf, type Today } from "$core/types";
 import { actionFailed } from "$core/toast.svelte";
 
@@ -53,6 +53,8 @@ export class Live {
     const before = this.data?.bank;
     try {
       const data = await tear(count);
+      // Torn: the phone stops blocking now, not at its next pass.
+      applyNow();
       // A tear's answer is the newest there is: polls still on their way were
       // asked before it landed, so they're dropped. Torn but with no answer
       // after it, the tear still counts: the Bank shown drops by it (so the
