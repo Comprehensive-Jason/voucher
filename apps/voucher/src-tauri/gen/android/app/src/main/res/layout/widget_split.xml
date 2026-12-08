@@ -11,9 +11,9 @@
             <ImageView android:id="@+id/layer2_bg" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:src="@drawable/widget_ticket" android:scaleType="fitXY" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
-                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="36" />
+                <FrameLayout android:id="@+id/layer2_lead" android:layout_width="36dp" android:layout_height="1dp" />
                 <ImageView android:id="@+id/layer2_notch" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_top" android:importantForAccessibility="no" />
-                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="64" />
+                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
             </LinearLayout>
         </FrameLayout>
         <FrameLayout android:id="@+id/layer1" android:layout_width="match_parent" android:layout_height="match_parent"
@@ -21,20 +21,20 @@
             <ImageView android:id="@+id/layer1_bg" android:layout_width="match_parent" android:layout_height="match_parent"
                 android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:src="@drawable/widget_ticket" android:scaleType="fitXY" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
-                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="36" />
+                <FrameLayout android:id="@+id/layer1_lead" android:layout_width="36dp" android:layout_height="1dp" />
                 <ImageView android:id="@+id/layer1_notch" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_top" android:importantForAccessibility="no" />
-                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="64" />
+                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
             </LinearLayout>
         </FrameLayout>
         <FrameLayout android:id="@+id/ticket" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginTop="16dp">
             <ImageView android:id="@+id/ticket_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_ticket" android:scaleType="fitXY" android:importantForAccessibility="no" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
-                <LinearLayout android:id="@+id/stub" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="36" android:orientation="vertical" android:gravity="center">
+                <LinearLayout android:id="@+id/stub" android:layout_width="36dp" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center">
                     <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="34sp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:includeFontPadding="false" android:maxLines="1" />
                     <TextView android:id="@+id/unit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" android:fontFamily="@font/jetbrains_mono" android:includeFontPadding="false" android:maxLines="1" android:alpha="0.75" android:layout_marginTop="3dp" />
                     <ImageView android:id="@+id/stub_icon" android:layout_width="22dp" android:layout_height="22dp" android:visibility="gone" android:importantForAccessibility="no" />
                 </LinearLayout>
-                <LinearLayout android:layout_width="14dp" android:layout_height="match_parent" android:orientation="vertical">
+                <LinearLayout android:id="@+id/perforation" android:layout_width="14dp" android:layout_height="match_parent" android:orientation="vertical" android:importantForAccessibility="no">
                     <ImageView android:id="@+id/notch_top" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_top" android:importantForAccessibility="no" />
                     <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
                     <ImageView android:id="@+id/dash0" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
@@ -53,7 +53,7 @@
                     </LinearLayout>
                     <ImageView android:id="@+id/notch_bottom" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_bottom" android:importantForAccessibility="no" />
                 </LinearLayout>
-                <LinearLayout android:id="@+id/tear" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="64" android:orientation="horizontal" android:gravity="center" android:paddingStart="4dp" android:paddingEnd="8dp">
+                <LinearLayout android:id="@+id/tear" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="horizontal" android:gravity="center" android:paddingStart="4dp" android:paddingEnd="8dp">
                     <ImageView android:id="@+id/tear_icon" android:layout_width="16dp" android:layout_height="16dp" android:layout_marginEnd="6dp" android:visibility="gone" android:importantForAccessibility="no" />
                     <TextView android:id="@+id/tear_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textStyle="bold" android:fontFamily="@font/space_grotesk" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
                     <Chronometer android:id="@+id/tear_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="20sp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:maxLines="1" android:includeFontPadding="false" android:visibility="gone" />

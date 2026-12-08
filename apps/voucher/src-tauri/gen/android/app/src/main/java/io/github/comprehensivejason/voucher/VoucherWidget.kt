@@ -65,12 +65,14 @@ class VoucherWidget : AppWidgetProvider() {
          * share of the height beside the sources in the split layout), and how
          * much larger than usual named sources are drawn ([scale], on a tall
          * widget). In a strip, the goal and the sources are [ring]s that far
-         * across, [rowGap] apart. All sizes in dp.
+         * across, [rowGap] apart, and the [streak] with the goal's where it fits:
+         * under it in a tall strip, beside it in a flat one.
+         * All sizes in dp.
          */
         internal data class Fit(
             val size: SizeF, val layout: Int, val ticket: SizeF, val goal: Boolean,
             val sources: Int, val names: Boolean, val chart: Float, val rowGap: Float = ROW_GAP,
-            val scale: Float = 1f, val ring: Float = 0f,
+            val scale: Float = 1f, val ring: Float = 0f, val streak: Boolean = false,
         ) {
             val strip get() = layout == R.layout.widget_tall || layout == R.layout.widget_flat
             /** A strip too small for a whole Voucher: its stub alone, with the count, and no rings. */
@@ -80,6 +82,7 @@ class VoucherWidget : AppWidgetProvider() {
         private const val PAD = 14f      // the widget's padding
         private const val LIFT = 16f     // the stack's two Vouchers behind, 8 dp each: more than a 7 dp notch, so each shows whole
         private const val TICKET_MIN = 56f
+        private const val STUB_MIN = 36f  // a stub at least this wide where the body holds the arrow alone
         private const val GROUP_GAP = 8f // the least space between the stack, the goal, the sources, and the chart
         private const val GOAL_H = 14f
         private const val ROW_GAP = 7f   // between sources
@@ -87,6 +90,16 @@ class VoucherWidget : AppWidgetProvider() {
         private const val BARE_ROW = 9f
         private const val BADGE = 15f    // a named row's count badge, as tall as the row
         private const val CHART_MIN = 64f
+        // The tall narrow column: from this height, a source's name over its bar
+        // (a 15 dp line, 3 dp, a 5 dp bar), and the week on its side, its seven
+        // rows from 12 dp each up to 30 (then more, past the groups' largest
+        // gap), under 16 dp of labels.
+        private const val TALL_FROM = 520f
+        private const val TALL_ROW = 23f
+        private const val TALL_LABELS = 16f
+        private const val TALL_CHART_MIN = 7 * 12f + TALL_LABELS
+        private const val TALL_CHART_MID = 7 * 30f + TALL_LABELS
+        private const val GROUP_MOST = 45f
         private const val MAX_SCALE = 1.4f // named sources on a tall widget: 21 dp rows, 15 sp names
         // The split layout's fixed parts: the lift, gap_goal, the goal, gap_src, and the sources' padding.
         private const val SPLIT_FIXED = LIFT + 8 + GOAL_H + 10 + 6
@@ -99,6 +112,8 @@ class VoucherWidget : AppWidgetProvider() {
         private const val STRIP_GAP = 4f
         private const val RING_MAX = 40f
         private const val STRIP_TICKET = 44f
+        // The sources the streak waits for before it shows in a strip.
+        private const val STREAK_AFTER = 2
         /** Sizes a launcher gives that are smaller than this aren't drawn for. */
         private const val SIZE_MIN = 32f
 
@@ -109,7 +124,9 @@ class VoucherWidget : AppWidgetProvider() {
          * one column the parts come in order while the height has room for
          * them: the stack, the goal, four sources, the week, then the rest of
          * the [have] sources (up to 10). The Voucher and the week then grow into
-         * what's left, each up to a shape that still reads as one.
+         * what's left, each up to a shape that still reads as one. Narrow and
+         * at least [TALL_FROM] tall, the tall column takes over once it holds as
+         * many sources: names over their bars and the week on its side.
          */
         internal fun fitFor(w: Float, h: Float, have: Int = 4): Fit {
             if (w < STRIP_BELOW || h < STRIP_BELOW) return stripFor(w, h, have)
@@ -161,7 +178,7 @@ class VoucherWidget : AppWidgetProvider() {
             // The Voucher takes what's left (half of it beside the week) up to a
             // ticket's shape, then the week grows up to a chart's, then the Voucher
             // again; the gaps share the rest.
-            val most = maxOf(80f, minOf(140f, cw * 0.62f))
+            val most = ticketMost(cw)
             var th = minOf(most, tmin + if (chart) left * 0.5f else left)
             left -= th - tmin
             var chartH = 0f
@@ -189,7 +206,56 @@ class VoucherWidget : AppWidgetProvider() {
             // Sources spread out (up to twice as far apart) before the groups do.
             val gap = ROW_GAP * scale
             val rowGap = if (n > 1) gap + minOf(gap, left * 0.5f / (n - 1)) else gap
-            return Fit(size, R.layout.widget_column, SizeF(cw, th), goal, n, names, chartH, rowGap, scale)
+            // The three groups' spacers share the rest; past [GROUP_MOST] a
+            // group (few sources on a tablet's column), the week takes it.
+            if (chart) chartH += (left - (rowGap - gap) * (n - 1).coerceAtLeast(0) - 3 * (GROUP_MOST - GROUP_GAP)).coerceAtLeast(0f)
+            val column = Fit(size, R.layout.widget_column, SizeF(cw, th), goal, n, names, chartH, rowGap, scale)
+            // Tall and narrow, the tall column once it holds every source this one
+            // does, so none goes as the widget grows taller.
+            if (!wide && h >= TALL_FROM) tallFor(size, cw, ch, have).takeIf { it.sources >= n }?.let { return it }
+            return column
+        }
+
+        /** The column's largest Voucher at [cw] dp across: a ticket's shape, 80 to 140 dp tall. */
+        private fun ticketMost(cw: Float) = maxOf(80f, minOf(140f, cw * 0.62f))
+
+        /**
+         * A tall narrow column, [TALL_FROM] dp or taller (a tablet's column one or
+         * two cells wide): the column's parts in its order, with each source's
+         * name over its bar and the week on its side, a row a Day, so the height
+         * goes to what they show rather than to blank bands. The Voucher is the
+         * column's largest. As many sources as fit, up to [have] (at least
+         * MIN_ROWS); then the sources grow, up to MAX_SCALE as the width keeps
+         * their names whole, with at most half of what's left; the week's rows
+         * grow toward [TALL_CHART_MID]; then the rest goes between the sources
+         * and the groups, each group's gap half again a row's, so the goal, the
+         * sources, and the week read as three groups. Past [GROUP_MOST] a
+         * group, the week takes what's left.
+         */
+        private fun tallFor(size: SizeF, cw: Float, ch: Float, have: Int): Fit {
+            val th = ticketMost(cw)
+            var left = ch - th - LIFT - 3 * GROUP_GAP - GOAL_H - TALL_CHART_MIN
+            val cap = have.coerceIn(MIN_ROWS, MAX_ROWS)
+            var n = 0
+            while (n < cap && left >= TALL_ROW + (if (n > 0) ROW_GAP else 0f)) { left -= TALL_ROW + (if (n > 0) ROW_GAP else 0f); n++ }
+            val base = n * TALL_ROW + (n - 1).coerceAtLeast(0) * ROW_GAP
+            // Names stay whole at 11 sp in about 87 dp of the column a step.
+            val scale = if (base <= 0f) 1f else 1f + minOf(minOf(MAX_SCALE, cw / 87f) - 1f, left * 0.5f / base).coerceAtLeast(0f)
+            left -= (scale - 1f) * base
+            var chartH = TALL_CHART_MIN
+            fun chartGrow(to: Float) { val g = minOf(left * 0.6f, to - chartH).coerceAtLeast(0f); chartH += g; left -= g }
+            chartGrow(TALL_CHART_MID)
+            // What's left goes between the rows and into the three groups' gaps
+            // (spacers that share it equally): each group's gap half again a
+            // row's, and at least 10 dp, the week's spacer's least, while there's
+            // room for it.
+            val rows = (n - 1).coerceAtLeast(0)
+            val flex = left + 3 * GROUP_GAP + rows * ROW_GAP * scale
+            val group = (if (rows > 0) 1.5f * flex / (rows + 4.5f) else flex / 3)
+                .coerceIn(minOf(10f, flex / 3), GROUP_MOST)
+            val rowGap = if (rows > 0) minOf(group / 1.5f, (flex - 3 * group) / rows) else ROW_GAP * scale
+            chartH += (flex - rows * rowGap - 3 * group).coerceAtLeast(0f)
+            return Fit(size, R.layout.widget_column_tall, SizeF(cw, th), true, n, true, chartH, rowGap, scale)
         }
 
         /**
@@ -216,15 +282,20 @@ class VoucherWidget : AppWidgetProvider() {
             var left = along - long
             val goal = left >= STRIP_GAP + ring
             if (goal) left -= STRIP_GAP + ring
-            val n = if (goal) minOf(have, MAX_ROWS, (left / (STRIP_GAP + ring)).toInt()) else 0
+            fun sources(room: Float) = if (goal && room >= 0) minOf(have, MAX_ROWS, (room / (STRIP_GAP + ring)).toInt()) else 0
+            // The streak under the goal (or beside it in a flat strip) while
+            // STREAK_AFTER sources still fit, or all of them if there are fewer.
+            val label = streakSize(tall, across, ring).along
+            val streak = goal && left >= label && sources(left - label) >= minOf(STREAK_AFTER, have)
+            val n = sources(if (streak) left - label else left)
             val parts = 1 + (if (goal) 1 else 0) + n
             // Short of the room by a dp for every part: each part and its margin
             // round to pixels by under a pixel together, so at any density of
             // 1 or more they can't overflow it.
-            val spare = along - long - (parts - 1) * ring - parts
+            val spare = along - long - (parts - 1) * ring - parts - (if (streak) label else 0f)
             return Fit(SizeF(w, h), if (tall) R.layout.widget_tall else R.layout.widget_flat,
                 if (tall) SizeF(short, long) else SizeF(long, short),
-                goal, n, false, 0f, rowGap = if (parts > 1) floor(spare / (parts - 1)) else 0f, ring = ring)
+                goal, n, false, 0f, rowGap = if (parts > 1) floor(spare / (parts - 1)) else 0f, ring = ring, streak = streak)
         }
 
         /** How many sources [d] has to show: as many blank ones as Voucher ships with when not connected. */
@@ -329,7 +400,19 @@ class VoucherWidget : AppWidgetProvider() {
             v.setOnClickPendingIntent(R.id.root, open)
             v.setOnClickPendingIntent(R.id.stub, open)
             v.setOnClickPendingIntent(R.id.tear, if (l.tear) Surfaces.tearIntent(ctx) else open)
+            // A column's perforation tears too, so a narrow body beside a wide
+            // stub keeps a full-size target.
+            if (!fit.strip) v.setOnClickPendingIntent(R.id.perforation, if (l.tear) Surfaces.tearIntent(ctx) else open)
             return v
+        }
+
+        /** Whether a column's Voucher body with an arrow, [body] x [bodyH] dp,
+         *  holds [l]'s words at 9 sp beside it, as [stack] sizes them (no Look
+         *  has both an arrow and an icon). */
+        private fun wordsFit(l: Look, body: Float, bodyH: Float): Boolean {
+            val room = body - 12 - 17
+            return listOf(if (body < 120) l.short else l.text, l.short, l.tiny)
+                .any { minOf(15f, bodyH * 0.2f, room / (0.66f * it.length.coerceAtLeast(1))) >= 9f }
         }
 
         /** The stack of Vouchers: as many behind the front one as the Bank holds,
@@ -353,19 +436,31 @@ class VoucherWidget : AppWidgetProvider() {
             val behind = if (l.deep.isEmpty() || fit.strip) 0 else (d.bank - 1).coerceIn(0, 2)
             // Each notch is painted in what shows through it: the Voucher behind, or the widget.
             fun behindOf(k: Int) = if (behind > k) l.deep[k] else surface
+
+            // The stub and the body side by side, or in an upright Voucher one above the other.
+            val size = fit.ticket
+            val split = (size.width - 14) * 0.36f
+            // Where the body would hold the arrow alone, the stub takes at least
+            // STUB_MIN of it, so a narrow Voucher's count isn't a footnote.
+            // The body keeps its share while it shows words or the countdown.
+            val wider = !fit.strip && l.arrow && l.time == null && !wordsFit(l, (size.width - 14) - split, size.height)
+            val stub = if (upright || fit.token) size.width else if (wider) maxOf(split, STUB_MIN) else split
             if (!fit.strip) {
+                v.setViewLayoutWidth(R.id.stub, stub, TypedValue.COMPLEX_UNIT_DIP)
                 v.show(R.id.layer1, behind >= 1)
                 v.show(R.id.layer2, behind >= 2)
                 // The Vouchers behind are narrower each side, by less in a narrow
                 // widget so their notches stay clear of their rounded corners.
-                // Two insets and a 16 dp corner stay left of the notch.
-                val inset = (((fit.ticket.width - 14) * 0.36f - 17) / 2).coerceIn(2f, 10f)
+                // Two insets and a 16 dp corner stay clear of the notch on either
+                // side, so the narrower of the stub and the body sets them.
+                val inset = ((minOf(stub, size.width - 14 - stub) - 17) / 2).coerceIn(2f, 10f)
                 for (k in 1..2) {
                     val bg = id(ctx, "layer${k}_bg")
                     v.setViewLayoutMargin(bg, RemoteViews.MARGIN_START, inset * k, TypedValue.COMPLEX_UNIT_DIP)
                     v.setViewLayoutMargin(bg, RemoteViews.MARGIN_END, inset * k, TypedValue.COMPLEX_UNIT_DIP)
                     v.tint(bg, l.deep.getOrElse(k - 1) { surface })
                     v.tint(id(ctx, "layer${k}_notch"), behindOf(k))
+                    v.setViewLayoutWidth(id(ctx, "layer${k}_lead"), stub, TypedValue.COMPLEX_UNIT_DIP)
                 }
             }
             v.tint(R.id.ticket_bg, l.fill)
@@ -377,11 +472,8 @@ class VoucherWidget : AppWidgetProvider() {
             // counts are, so a large system font can't push it out.
             fun type(id: Int, s: Float) = v.setTextViewTextSize(id, if (fit.strip) TypedValue.COMPLEX_UNIT_DIP else TypedValue.COMPLEX_UNIT_SP, s)
 
-            // The stub and the body side by side, or in an upright Voucher one above the other.
-            val size = fit.ticket
-            val stub = if (upright || fit.token) size.width else (size.width - 14) * 0.36f
             val stubH = if (fit.token) size.height else if (upright) (size.height - 14) * 0.45f else size.height
-            val body = if (upright) size.width else (size.width - 14) * 0.64f
+            val body = if (upright) size.width else size.width - 14 - stub
             val bodyH = if (upright) (size.height - 14) * 0.55f else size.height
             // The count fits its stub: the widest it can be is two digits, so size
             // for those. A short stub leaves out the Bank's limit for a larger count.
@@ -489,7 +581,8 @@ class VoucherWidget : AppWidgetProvider() {
             val gap = if (perRow > 8) 2f else 3f
             // The segments' share of the row: less the star, flame, streak, and margins.
             val row = if (fit.layout == R.layout.widget_side) (fit.size.width - 2 * PAD - 12) * 0.48f else fit.size.width - 2 * PAD
-            val room = row - 13 - 16 - 13 - 3 - 7 * streak.length
+            // The streak's bold digits are up to 0.66 em of 12 sp, about 8 dp each.
+            val room = row - 13 - 16 - 13 - 3 - 8 * streak.length
             // Where segments would be under 3 dp, or more than there are, a ring
             // takes the star's place and the count sits beside it.
             val ring = target > 0 && (target > 2 * GOAL_ROW || (room - (perRow - 1) * gap) / perRow < 3f)
@@ -545,21 +638,26 @@ class VoucherWidget : AppWidgetProvider() {
             val bars = if (d.status == null) List(BLANK_SOURCES) { Bar("", 0, VoucherColors.LINE_STRONG, 0) } else progress(d)
             val badge = if (fit.names) BADGE * fit.scale else BARE_ROW
             val shown = minOf(fit.sources, bars.size)
-            val inLayout = if (fit.layout == R.layout.widget_column) MAX_ROWS else MIN_ROWS
+            val tall = fit.layout == R.layout.widget_column_tall
+            val column = fit.layout == R.layout.widget_column || tall
+            val inLayout = if (column) MAX_ROWS else MIN_ROWS
             for (i in 0 until inLayout) {
                 val row = id(ctx, "src$i")
                 v.setViewVisibility(row, if (i < shown) View.VISIBLE else if (i < fit.sources) View.INVISIBLE else View.GONE)
                 id(ctx, "src${i}_gap").takeIf { it != 0 }?.let { v.show(it, i + 1 < fit.sources) }
-                if (i > 0 && fit.layout == R.layout.widget_column) v.setViewLayoutMargin(row, RemoteViews.MARGIN_TOP, fit.rowGap, TypedValue.COMPLEX_UNIT_DIP)
+                if (i > 0 && column) v.setViewLayoutMargin(row, RemoteViews.MARGIN_TOP, fit.rowGap, TypedValue.COMPLEX_UNIT_DIP)
                 val b = bars.getOrNull(i)
                 val name = id(ctx, "src${i}_name")
                 v.setViewVisibility(name, if (!fit.names) View.GONE else if (b == null || b.name.isEmpty()) View.INVISIBLE else View.VISIBLE)
                 // Larger on a tall widget, and back to the layout's sizes otherwise.
-                v.setViewLayoutWidth(name, NAME_W * fit.scale, TypedValue.COMPLEX_UNIT_DIP)
+                // In the tall narrow column the name takes the line beside the
+                // badge, and the bar the column's width under it.
+                if (!tall) v.setViewLayoutWidth(name, NAME_W * fit.scale, TypedValue.COMPLEX_UNIT_DIP)
                 v.sp(name, NAME_SP * fit.scale)
                 val fill = id(ctx, "src${i}_fill")
                 v.setViewLayoutHeight(fill, BAR_H * fit.scale, TypedValue.COMPLEX_UNIT_DIP)
-                for (part in listOf(name, fill)) v.setViewLayoutMargin(part, RemoteViews.MARGIN_START, 6 * fit.scale, TypedValue.COMPLEX_UNIT_DIP)
+                v.setViewLayoutMargin(name, RemoteViews.MARGIN_START, 6 * fit.scale, TypedValue.COMPLEX_UNIT_DIP)
+                v.setViewLayoutMargin(fill, if (tall) RemoteViews.MARGIN_TOP else RemoteViews.MARGIN_START, (if (tall) 3 else 6) * fit.scale, TypedValue.COMPLEX_UNIT_DIP)
                 v.setContentDescription(row, b?.name?.takeIf { it.isNotEmpty() }?.let {
                     "$it, ${b.earned} ${if (b.earned == 1) "Voucher" else "Vouchers"} today, ${b.percent}% of the way to the next"
                 })
@@ -583,6 +681,23 @@ class VoucherWidget : AppWidgetProvider() {
             }
         }
 
+        /** A strip's streak: the [flame] and the largest [count], and how far
+         *  it reaches [along] the strip past the goal's ring, in dp. The count is
+         *  up to the rings' counts' size and at least 12 dp, the flame over it:
+         *  under the ring in a tall strip (2 dp, the flame, 1 dp, a line 1.3 em
+         *  tall, Space Grotesk's), beside it in a flat one (3 dp, then a column
+         *  [wide] enough for three digits at 0.66 em, the bold digits' widest),
+         *  smaller there where the strip's height caps it, with 1 dp to spare
+         *  for rounding to pixels. Under 30 dp across, the flame is 8 dp. */
+        private class Streak(val flame: Float, val count: Float, val wide: Float, val along: Float)
+
+        private fun streakSize(tall: Boolean, across: Float, ring: Float): Streak {
+            val most = maxOf(12f, ring * 0.36f)
+            val flame = if (across < 30) 8f else maxOf(10f, ring * 0.3f)
+            return if (tall) Streak(flame, most, across, 2 + flame + 1 + ceil(1.3f * most))
+            else ceil(0.66f * 3 * most).let { Streak(flame, minOf(most, (across - flame - 2) / 1.3f), it, 3 + it) }
+        }
+
         /** [id] a [ring] across, [gap] after the part before it along the strip. */
         private fun RemoteViews.ringAt(id: Int, fit: Fit) {
             setViewLayoutWidth(id, fit.ring, TypedValue.COMPLEX_UNIT_DIP)
@@ -604,8 +719,25 @@ class VoucherWidget : AppWidgetProvider() {
         private fun ringGoal(v: RemoteViews, d: Decision, fit: Fit) {
             v.show(R.id.goalrow, fit.goal)
             if (!fit.goal) return
-            v.ringAt(R.id.goalrow, fit)
+            v.setViewLayoutWidth(R.id.goalbox, fit.ring, TypedValue.COMPLEX_UNIT_DIP)
+            v.setViewLayoutHeight(R.id.goalbox, fit.ring, TypedValue.COMPLEX_UNIT_DIP)
+            v.setViewLayoutMargin(R.id.goalrow, if (fit.layout == R.layout.widget_tall) RemoteViews.MARGIN_TOP else RemoteViews.MARGIN_START, fit.rowGap, TypedValue.COMPLEX_UNIT_DIP)
             val blank = d.status == null
+            // The streak as the column draws it: a gold flame and count, gray and a dash when not connected.
+            v.show(R.id.streakbox, fit.streak)
+            if (fit.streak) {
+                val streak = if (blank) "–" else d.streak.toString()
+                v.tint(R.id.flame, if (blank) VoucherColors.LINE_STRONG else VoucherColors.GOAL)
+                v.setTextViewText(R.id.streak, streak)
+                v.setTextColor(R.id.streak, if (blank) VoucherColors.FAINT else VoucherColors.GOAL)
+                // In dp like the rings' counts, as large as fits under the flame.
+                val tall = fit.layout == R.layout.widget_tall
+                val size = streakSize(tall, (if (tall) fit.size.width else fit.size.height) - 2 * STRIP_PAD, fit.ring)
+                v.setViewLayoutWidth(R.id.flame, size.flame, TypedValue.COMPLEX_UNIT_DIP)
+                v.setViewLayoutHeight(R.id.flame, size.flame, TypedValue.COMPLEX_UNIT_DIP)
+                if (!tall) v.setViewLayoutWidth(R.id.streakbox, size.wide, TypedValue.COMPLEX_UNIT_DIP)
+                v.setTextViewTextSize(R.id.streak, TypedValue.COMPLEX_UNIT_DIP, minOf(size.count, size.wide / (0.66f * streak.length)))
+            }
             val target = d.goal.coerceAtLeast(0)
             v.setProgressBar(R.id.goalring, 1000, if (blank || target == 0) 0 else (1000 * d.earned / target).coerceIn(0, 1000), false)
             v.setColorStateList(R.id.goalring, "setProgressTintList", ColorStateList.valueOf(VoucherColors.GOAL))
@@ -654,6 +786,9 @@ class VoucherWidget : AppWidgetProvider() {
             val peak = days.maxOf { maxOf(it.earned, it.spent) }
             val step = maxOf(1, ceil(peak / 4f).toInt())
             for (k in 0 until 5) v.setTextViewText(id(ctx, "grid$k"), if (blank) "" else ((4 - k) * step).toString())
+            // On its side, each Day's two bars as thick as its row allows, up to 10 dp.
+            val side = fit.layout == R.layout.widget_column_tall
+            val thick = (((fit.chart - TALL_LABELS) / 7 - 5) / 2).coerceIn(3f, 10f)
             // Days closer together in a narrow chart.
             val width = if (fit.layout == R.layout.widget_split) (fit.size.width - 2 * PAD - 12) * 0.47f else fit.size.width - 2 * PAD
             val gap = if (fit.layout == R.layout.widget_column && fit.size.width >= 250f) 8f else if (width < 142f) 2f else 3f
@@ -668,7 +803,10 @@ class VoucherWidget : AppWidgetProvider() {
                 val letter = id(ctx, "letter$i")
                 v.setTextViewText(letter, day?.date?.dayOfWeek?.name?.take(1) ?: "")
                 v.setTextColor(letter, if (today && !blank) VoucherColors.INK else VoucherColors.FAINT)
-                if (i < 6) {
+                if (side) {
+                    v.setViewLayoutHeight(id(ctx, "earned$i"), thick, TypedValue.COMPLEX_UNIT_DIP)
+                    v.setViewLayoutHeight(id(ctx, "spent$i"), thick, TypedValue.COMPLEX_UNIT_DIP)
+                } else if (i < 6) {
                     v.setViewLayoutMargin(id(ctx, "day$i"), RemoteViews.MARGIN_END, gap, TypedValue.COMPLEX_UNIT_DIP)
                     v.setViewLayoutMargin(letter, RemoteViews.MARGIN_END, gap, TypedValue.COMPLEX_UNIT_DIP)
                 }
