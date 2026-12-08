@@ -61,11 +61,14 @@ class VoucherWidget : AppWidgetProvider() {
          * Voucher's [ticket] size, whether today's [goal] shows, how many of the
          * next Vouchers ([sources]) and whether with their [names], and whether
          * the last seven Days show and how tall ([chart], 0 for none, or its
-         * share of the height beside the sources in the split layout). All sizes in dp.
+         * share of the height beside the sources in the split layout), and how
+         * much larger than usual named sources are drawn ([scale], on a tall
+         * widget). All sizes in dp.
          */
         internal data class Fit(
             val size: SizeF, val layout: Int, val ticket: SizeF, val goal: Boolean,
             val sources: Int, val names: Boolean, val chart: Float, val rowGap: Float = ROW_GAP,
+            val scale: Float = 1f,
         )
 
         private const val PAD = 14f      // the widget's padding
@@ -78,6 +81,7 @@ class VoucherWidget : AppWidgetProvider() {
         private const val BARE_ROW = 9f
         private const val BADGE = 15f    // a named row's count badge, as tall as the row
         private const val CHART_MIN = 64f
+        private const val MAX_SCALE = 1.4f // named sources on a tall widget: 21 dp rows, 15 sp names
         // The split layout's fixed parts: the lift, gap_goal, the goal, gap_src, and the sources' padding.
         private const val SPLIT_FIXED = LIFT + 8 + GOAL_H + 10 + 6
 
@@ -148,9 +152,26 @@ class VoucherWidget : AppWidgetProvider() {
                 chartH = CHART_MIN + grow; left -= grow
                 th += minOf(left, most - th).also { left -= it }
             }
+            // Anything left now is a tall widget (a tablet's column) with the
+            // Voucher and the week at their largest. Named sources grow, up to
+            // MAX_SCALE as the width allows, with at most half of it; then the
+            // week grows, up to half again as tall as it is wide, with most of
+            // the rest. Narrower than about a quarter of its height, a widget
+            // still has room after that, and the groups spread out evenly.
+            var scale = 1f
+            if (chart && left > 0) {
+                if (names) {
+                    val base = n * row + (n - 1) * ROW_GAP
+                    scale = 1f + minOf(minOf(MAX_SCALE, cw / 150f) - 1f, left * 0.5f / base).coerceAtLeast(0f)
+                    left -= (scale - 1f) * base
+                }
+                val grow = minOf(left * 0.6f, cw * 1.5f - chartH).coerceAtLeast(0f)
+                chartH += grow; left -= grow
+            }
             // Sources spread out (up to twice as far apart) before the groups do.
-            val rowGap = if (n > 1) ROW_GAP + minOf(ROW_GAP, left * 0.5f / (n - 1)) else ROW_GAP
-            return Fit(size, R.layout.widget_column, SizeF(cw, th), goal, n, names, chartH, rowGap)
+            val gap = ROW_GAP * scale
+            val rowGap = if (n > 1) gap + minOf(gap, left * 0.5f / (n - 1)) else gap
+            return Fit(size, R.layout.widget_column, SizeF(cw, th), goal, n, names, chartH, rowGap, scale)
         }
 
         /** How many sources [d] has to show: as many blank ones as Voucher ships with when not connected. */
@@ -159,6 +180,9 @@ class VoucherWidget : AppWidgetProvider() {
         private const val MIN_ROWS = 4
         private const val GOAL_ROW = 15   // goal segments a row; two rows hold the largest Daily goal, 30
         private const val MAX_ROWS = 10   // the column layout's src0..9
+        private const val NAME_W = 64f    // a source's name, its bar, and its text, as in the layouts
+        private const val BAR_H = 5f
+        private const val NAME_SP = 11f
 
         /** Drawn when a launcher doesn't say a widget's size: Android draws the
          *  closest of these that fits (at most 16). */
@@ -425,7 +449,7 @@ class VoucherWidget : AppWidgetProvider() {
          *  for a number and keep a plain square. */
         private fun sources(ctx: Context, v: RemoteViews, d: Decision, fit: Fit, surface: Int) {
             val bars = if (d.status == null) List(BLANK_SOURCES) { Bar("", 0, VoucherColors.LINE_STRONG, 0) } else progress(d)
-            val badge = if (fit.names) BADGE else BARE_ROW
+            val badge = if (fit.names) BADGE * fit.scale else BARE_ROW
             val shown = minOf(fit.sources, bars.size)
             val inLayout = if (fit.layout == R.layout.widget_column) MAX_ROWS else MIN_ROWS
             for (i in 0 until inLayout) {
@@ -436,6 +460,12 @@ class VoucherWidget : AppWidgetProvider() {
                 val b = bars.getOrNull(i)
                 val name = id(ctx, "src${i}_name")
                 v.setViewVisibility(name, if (!fit.names) View.GONE else if (b == null || b.name.isEmpty()) View.INVISIBLE else View.VISIBLE)
+                // Larger on a tall widget, and back to the layout's sizes otherwise.
+                v.setViewLayoutWidth(name, NAME_W * fit.scale, TypedValue.COMPLEX_UNIT_DIP)
+                v.sp(name, NAME_SP * fit.scale)
+                val fill = id(ctx, "src${i}_fill")
+                v.setViewLayoutHeight(fill, BAR_H * fit.scale, TypedValue.COMPLEX_UNIT_DIP)
+                for (part in listOf(name, fill)) v.setViewLayoutMargin(part, RemoteViews.MARGIN_START, 6 * fit.scale, TypedValue.COMPLEX_UNIT_DIP)
                 v.setContentDescription(row, b?.name?.takeIf { it.isNotEmpty() }?.let {
                     "$it, ${b.earned} ${if (b.earned == 1) "Voucher" else "Vouchers"} today, ${b.percent}% of the way to the next"
                 })
@@ -453,8 +483,7 @@ class VoucherWidget : AppWidgetProvider() {
                 v.setTextColor(sq, if (none) VoucherColors.MUTED else VoucherColors.SOURCE_ON)
                 // In dp, not sp: the square is a fixed size, so a large system font
                 // would push sp digits out of it. Three digits a size smaller to fit.
-                v.setTextViewTextSize(sq, TypedValue.COMPLEX_UNIT_DIP, if (b.earned >= 100) 7f else 9f)
-                val fill = id(ctx, "src${i}_fill")
+                v.setTextViewTextSize(sq, TypedValue.COMPLEX_UNIT_DIP, (if (b.earned >= 100) 7f else 9f) * fit.scale)
                 v.setProgressBar(fill, 100, b.percent, false)
                 v.setColorStateList(fill, "setProgressTintList", ColorStateList.valueOf(b.color))
             }

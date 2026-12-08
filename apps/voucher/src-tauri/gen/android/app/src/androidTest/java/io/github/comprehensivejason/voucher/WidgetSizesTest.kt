@@ -24,13 +24,16 @@ import kotlin.math.roundToInt
 
 /**
  * Draws the home-screen widget at every size a launcher can give it (110 to
- * 420 dp wide, 110 to 460 tall, as voucher_widget.xml allows), in each state,
+ * 520 dp wide, 110 to 1000 tall, as voucher_widget.xml allows), in each state,
  * laid out for that exact size as launchers that report sizes get it. Fails on
  * any size where content spills out of the widget, text other than a source's
- * name is cut short, or a blank band is taller than [MAX_GAP_DP].
+ * name is cut short, or a blank band is taller than [MAX_GAP_DP] (see [holey]).
  *
  * Run on an emulator or phone:
  *   ./gradlew :app:connectedX86_64DebugAndroidTest
+ * or only the tablet sizes, with the APKs installed:
+ *   adb shell am instrument -w -e sizes tall -e class io.github.comprehensivejason.voucher.WidgetSizesTest \
+ *     io.github.comprehensivejason.voucher.test/androidx.test.runner.AndroidJUnitRunner
  * It also saves contact sheets to the app's external files folder
  * (Android/data/io.github.comprehensivejason.voucher/files/widget-sizes) to look at.
  */
@@ -120,6 +123,8 @@ class WidgetSizesTest {
                     out += RectF(tl, top + v.paddingTop, tl + tw, top + v.paddingTop + v.layout.height)
                 }
                 v is ImageView || v is ProgressBar -> out += RectF(left, top, left + v.width, top + v.height)
+                // The week is one block between its gridlines, bars or none (a blank chart).
+                v.id == R.id.chart -> out += RectF(left, top, left + v.width, top + v.height)
                 v is ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i), left, top)
             }
         }
@@ -177,6 +182,14 @@ class WidgetSizesTest {
         walk(root)
         return Check(gap / density, spill?.let { "spills to ${(it.right / density).roundToInt()}x${(it.bottom / density).roundToInt()}dp" } ?: clipped, cut)
     }
+
+    /** A blank band too tall to read as breathing room: over [MAX_GAP_DP], or
+     *  [MAX_GAP_SHARE] of a tablet's taller widget. With one source or no
+     *  Ledger there's little to show, and a widget over [MAX_RATIO] times as tall
+     *  as it is wide has more height than anything in it can use, so only
+     *  spills count there. */
+    private fun holey(c: Check, state: String, w: Int, h: Int) =
+        c.gapDp > maxOf(MAX_GAP_DP, MAX_GAP_SHARE * h) && state !in SPARSE && h <= MAX_RATIO * w
 
     private fun bitmap(v: View): Bitmap {
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
@@ -266,13 +279,15 @@ class WidgetSizesTest {
         val dir = File(ctx.getExternalFilesDir(null), "widget-sizes").apply { deleteRecursively(); mkdirs() }
         val problems = mutableListOf<String>()
         val report = StringBuilder("state,w,h,layout,gap_dp,spill,cut\n")
-        for ((state, d) in states) for (w in 110..420 step 10) for (h in 110..460 step 10) {
+        // `-e sizes tall` checks only the sizes past a phone's, which is quicker.
+        val tall = InstrumentationRegistry.getArguments().getString("sizes") == "tall"
+        val sizes = if (tall) SIZES.filter { (w, h) -> w > 420 || h > 460 } else SIZES
+        for ((state, d) in states) for ((w, h) in sizes) {
             val f = pick(d, w.toFloat(), h.toFloat())
             val c = check(render(d, w, h), columns(f))
             val layout = name(f)
             report.append("$state,$w,$h,$layout,${c.gapDp.roundToInt()},${c.spill ?: ""},${c.cut ?: ""}\n")
-            // With one source or no Ledger there's little to show, so only spills count there.
-            if ((c.gapDp > MAX_GAP_DP && state !in SPARSE) || c.spill != null || c.cut != null) problems += "$state ${w}x$h ($layout): gap ${c.gapDp.roundToInt()}dp ${c.spill ?: ""} ${c.cut ?: ""}"
+            if (holey(c, state, w, h) || c.spill != null || c.cut != null) problems += "$state ${w}x$h ($layout): gap ${c.gapDp.roundToInt()}dp ${c.spill ?: ""} ${c.cut ?: ""}"
         }
         File(dir, "report.csv").writeText(report.toString())
         for ((state, d) in states) sheet(state, d, File(dir, "$state.png"))
@@ -295,7 +310,7 @@ class WidgetSizesTest {
                 val v = render(d, w, h)
                 val f = pick(d, w.toFloat(), h.toFloat())
                 val c = check(v, columns(f))
-                val bad = (c.gapDp > MAX_GAP_DP && state !in SPARSE) || c.spill != null || c.cut != null
+                val bad = holey(c, state, w, h) || c.spill != null || c.cut != null
                 // The size on one line, and the layout Android picks for it on the next.
                 canvas.drawText("${w}x$h", x, y + 20f, if (bad) warn else text)
                 canvas.drawText(name(f), x, y + 42f, if (bad) warn else text)
@@ -311,9 +326,17 @@ class WidgetSizesTest {
     companion object {
         /** The tallest blank band that still reads as breathing room, not a hole. */
         const val MAX_GAP_DP = 48f
+        const val MAX_GAP_SHARE = 0.08f
+        /** Taller than this for its width (a tablet's column one cell wide), the groups just spread out. */
+        const val MAX_RATIO = 4
         val SPARSE = setOf("sparse", "few")  // blank rows on purpose: fewer sources than rows the size reserves
-        val SHEET_WIDTHS = listOf(110, 150, 180, 230, 270, 320, 370, 420)
-        val SHEET_HEIGHTS = listOf(110, 140, 170, 200, 230, 260, 300, 340, 400, 460)
+        val SHEET_WIDTHS = listOf(110, 150, 180, 230, 270, 320, 370, 420, 520)
+        val SHEET_HEIGHTS = listOf(110, 140, 170, 200, 230, 260, 300, 340, 400, 460, 560, 680, 800, 920, 1000)
         const val SHEET_PX_PER_DP = 1.5f
+        /** Every 10 dp up to a phone's 460 tall, then every 30 dp up to a
+         *  tablet's: a 12-row column on a Tab S10 Ultra is 800 to 900 dp. */
+        val SIZES = (110..420 step 10).flatMap { w -> (110..460 step 10).map { w to it } } +
+            (110..520 step 30).flatMap { w -> (490..1000 step 30).map { w to it } } +
+            (440..520 step 20).flatMap { w -> (110..460 step 30).map { w to it } }
     }
 }
