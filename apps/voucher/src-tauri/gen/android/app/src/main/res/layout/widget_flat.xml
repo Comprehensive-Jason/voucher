@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Voucher widget, a flat strip shorter than the other layouts allow, as some launchers
+     let a widget be: one Voucher, then today's goal and the sources as rings in a row,
+     each counting what it earned today.
+     Filled in by VoucherWidget.kt, which sizes each part and spaces them along the strip. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:gravity="center"
+    android:background="@drawable/widget_bg" android:padding="8dp">
+    <FrameLayout android:id="@+id/stack" android:layout_width="80dp" android:layout_height="40dp">
+        <FrameLayout android:id="@+id/ticket" android:layout_width="match_parent" android:layout_height="match_parent">
+            <ImageView android:id="@+id/ticket_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_ticket_strip" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
+                <LinearLayout android:id="@+id/stub" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="36" android:orientation="vertical" android:gravity="center">
+                    <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="20sp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:includeFontPadding="false" android:maxLines="1" />
+                    <TextView android:id="@+id/unit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" android:fontFamily="@font/jetbrains_mono" android:includeFontPadding="false" android:maxLines="1" android:alpha="0.75" android:layout_marginTop="2dp" />
+                    <ImageView android:id="@+id/stub_icon" android:layout_width="16dp" android:layout_height="16dp" android:visibility="gone" android:importantForAccessibility="no" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/perforation" android:layout_width="14dp" android:layout_height="match_parent" android:orientation="vertical">
+                    <ImageView android:id="@+id/notch_top" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_top" android:importantForAccessibility="no" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:paddingTop="1dp" android:paddingBottom="1dp">
+                    <FrameLayout android:id="@+id/dashbox0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                        <ImageView android:id="@+id/dash0" android:layout_width="2dp" android:layout_height="4dp" android:layout_gravity="center" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <FrameLayout android:id="@+id/dashbox1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                        <ImageView android:id="@+id/dash1" android:layout_width="2dp" android:layout_height="4dp" android:layout_gravity="center" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <FrameLayout android:id="@+id/dashbox2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                        <ImageView android:id="@+id/dash2" android:layout_width="2dp" android:layout_height="4dp" android:layout_gravity="center" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <FrameLayout android:id="@+id/dashbox3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                        <ImageView android:id="@+id/dash3" android:layout_width="2dp" android:layout_height="4dp" android:layout_gravity="center" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <FrameLayout android:id="@+id/dashbox4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                        <ImageView android:id="@+id/dash4" android:layout_width="2dp" android:layout_height="4dp" android:layout_gravity="center" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <FrameLayout android:id="@+id/dashbox5" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                        <ImageView android:id="@+id/dash5" android:layout_width="2dp" android:layout_height="4dp" android:layout_gravity="center" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    <FrameLayout android:id="@+id/dashbox6" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                        <ImageView android:id="@+id/dash6" android:layout_width="2dp" android:layout_height="4dp" android:layout_gravity="center" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    </FrameLayout>
+                    </LinearLayout>
+                    <ImageView android:id="@+id/notch_bottom" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_bottom" android:importantForAccessibility="no" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/tear" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="64" android:orientation="horizontal" android:gravity="center" android:padding="3dp">
+                    <ImageView android:id="@+id/tear_icon" android:layout_width="14dp" android:layout_height="14dp" android:visibility="gone" android:importantForAccessibility="no" />
+                    <TextView android:id="@+id/tear_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textStyle="bold" android:fontFamily="@font/space_grotesk" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+                    <Chronometer android:id="@+id/tear_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="12sp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:maxLines="1" android:includeFontPadding="false" android:visibility="gone" />
+                    <ImageView android:id="@+id/tear_arrow" android:layout_width="11dp" android:layout_height="11dp" android:layout_marginStart="4dp" android:src="@drawable/widget_tear" android:importantForAccessibility="no" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
+    <FrameLayout android:id="@+id/goalrow" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/goalring" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="1000" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/goalcount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#FFB547" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src0" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src0_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src0_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src1" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src1_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src1_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src2" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src2_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src2_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src3" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src3_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src3_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src4" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src4_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src4_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src5" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src5_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src5_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src6" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src6_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src6_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src7" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src7_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src7_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src8" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src8_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src8_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+    <FrameLayout android:id="@+id/src9" android:layout_width="40dp" android:layout_height="40dp">
+        <ProgressBar android:id="@+id/src9_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="match_parent" android:minHeight="0dp" android:maxHeight="400dp" android:minWidth="0dp" android:maxWidth="400dp" android:max="100" android:progressDrawable="@drawable/widget_strip_ring" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/src9_badge" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="12dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#F2F2F0" android:importantForAccessibility="no" />
+    </FrameLayout>
+</LinearLayout>

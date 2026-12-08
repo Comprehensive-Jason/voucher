@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A ring that fills its view, for a strip widget's goal and sources: the
+     track, then the progress from the top, clockwise. Tinted by VoucherWidget.kt. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:id="@android:id/background">
+        <shape android:shape="ring" android:innerRadiusRatio="2.8" android:thicknessRatio="7.5" android:useLevel="false"><solid android:color="#FFFFFFFF" /></shape>
+    </item>
+    <item android:id="@android:id/progress">
+        <rotate android:fromDegrees="270" android:toDegrees="270" android:pivotX="50%" android:pivotY="50%">
+            <shape android:shape="ring" android:innerRadiusRatio="2.8" android:thicknessRatio="7.5" android:useLevel="true"><solid android:color="#FFFFFFFF" /></shape>
+        </rotate>
+    </item>
+</layer-list>
