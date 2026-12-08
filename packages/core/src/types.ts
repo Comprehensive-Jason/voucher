@@ -320,6 +320,8 @@ export interface Settings {
   curfew_end: string;
   morning_boundary: string;
   daily_goal: number;
+  /** Whether work done during Curfew earns; absent (on) from older Ledgers. */
+  earn_in_curfew?: boolean;
   sources: Record<string, Source>;
   blocklists: Record<string, Blocklist>;
   released_devices: string[];

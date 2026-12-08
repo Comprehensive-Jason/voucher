@@ -15,6 +15,7 @@ fn settings() -> Settings {
         curfew_end: time(6, 0, 0, 0),
         morning_boundary: time(6, 0, 0, 0),
         daily_goal: 16,
+        earn_in_curfew: true,
         sources: default_sources(),
         blocklists: voucher_ledger::default_blocklists(),
         released_devices: Default::default(),
