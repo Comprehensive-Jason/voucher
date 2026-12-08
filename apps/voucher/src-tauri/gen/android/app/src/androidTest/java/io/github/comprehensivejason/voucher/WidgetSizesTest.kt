@@ -233,6 +233,34 @@ class WidgetSizesTest {
         }
     }
 
+    /** Rows the size reserves beyond the person's sources are as tall as a
+     *  filled one, and bare rows no taller than the 9 dp [VoucherWidget.fitFor]
+     *  budgets, drawn fresh and after a launcher switches between a named and a bare size. */
+    @Test
+    fun blankRowsKeepTheirHeight() {
+        val sizes = listOf(110 to 300, 110 to 200, 180 to 300, 110 to 300)
+        for (state in listOf("sparse", "few", "not-connected")) {
+            val d = states.getValue(state)
+            var v: View? = null
+            for ((w, h) in sizes) {
+                val f = pick(d, w.toFloat(), h.toFloat())
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    val rv = VoucherWidget.build(ctx, d, f, weekOf(d))
+                    val prev = v
+                    v = if (prev != null && prev.getTag(R.id.root) == f.layout) prev.also { rv.reapply(ctx, it) }
+                        else rv.apply(ctx, FrameLayout(ctx)).also { it.setTag(R.id.root, f.layout) }
+                    val wp = (w * density).roundToInt(); val hp = (h * density).roundToInt()
+                    v!!.measure(View.MeasureSpec.makeMeasureSpec(wp, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hp, View.MeasureSpec.EXACTLY))
+                    v!!.layout(0, 0, wp, hp)
+                }
+                fun row(i: Int) = v!!.findViewById<View>(ctx.resources.getIdentifier("src$i", "id", ctx.packageName))
+                if (!f.names) assertTrue("$state ${w}x$h src0 is ${row(0).height / density} dp, over 9", row(0).height <= 9 * density + 1)
+                for (i in 1 until f.sources) assertTrue("$state ${w}x$h src$i is ${row(i).height / density} dp, src0 ${row(0).height / density}",
+                    kotlin.math.abs(row(i).height - row(0).height) <= 1)
+            }
+        }
+    }
+
     @Test
     fun everySizeFits() {
         val dir = File(ctx.getExternalFilesDir(null), "widget-sizes").apply { deleteRecursively(); mkdirs() }

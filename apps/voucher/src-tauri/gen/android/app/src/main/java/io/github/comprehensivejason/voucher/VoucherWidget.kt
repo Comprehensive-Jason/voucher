@@ -439,19 +439,21 @@ class VoucherWidget : AppWidgetProvider() {
                 v.setContentDescription(row, b?.name?.takeIf { it.isNotEmpty() }?.let {
                     "$it, ${b.earned} ${if (b.earned == 1) "Voucher" else "Vouchers"} today, ${b.percent}% of the way to the next"
                 })
-                if (b == null) continue
-                v.setTextViewText(name, b.name)
+                // Every row, blank ones too: the badge sets a bare row's height, so
+                // a blank row left at the layout's 15 dp would outgrow the 9 dp fitFor budgets.
                 val sq = id(ctx, "src${i}_badge")
                 v.setViewLayoutWidth(sq, badge, TypedValue.COMPLEX_UNIT_DIP)
                 v.setViewLayoutHeight(sq, badge, TypedValue.COMPLEX_UNIT_DIP)
+                if (b == null) continue
+                v.setTextViewText(name, b.name)
                 val counted = fit.names && b.name.isNotEmpty()
                 val none = counted && b.earned == 0
                 v.setColorStateList(sq, "setBackgroundTintList", ColorStateList.valueOf(if (none) over(b.color, 0.18f, surface) else b.color))
                 v.setTextViewText(sq, if (counted) b.earned.toString() else "")
                 v.setTextColor(sq, if (none) VoucherColors.MUTED else VoucherColors.SOURCE_ON)
                 // In dp, not sp: the square is a fixed size, so a large system font
-                // would push sp digits out of it. Two digits a size smaller to fit.
-                v.setTextViewTextSize(sq, TypedValue.COMPLEX_UNIT_DIP, if (b.earned >= 10) 7f else 9f)
+                // would push sp digits out of it. Three digits a size smaller to fit.
+                v.setTextViewTextSize(sq, TypedValue.COMPLEX_UNIT_DIP, if (b.earned >= 100) 7f else 9f)
                 val fill = id(ctx, "src${i}_fill")
                 v.setProgressBar(fill, 100, b.percent, false)
                 v.setColorStateList(fill, "setProgressTintList", ColorStateList.valueOf(b.color))
