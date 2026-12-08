@@ -2,23 +2,26 @@
 
 > Claude: written from 2026-10-05 as a starting point. The Ledger and the Android app work; the Windows app is built and tested in CI, but not yet on a real PC.
 
-![Voucher: screen time you earn. Three phone screens: the Log, Today with a Voucher to tear, and a running Unlock.](docs/images/hero.png)
+![Voucher: screen time you earn. Three phone screens: the Log, Today with a Voucher to tear, and the Activity and Distraction time charts.](docs/images/hero.png)
 
-An app and website blocker for Android and Windows where free time is **earned**, not requested. Finished tasks, workouts, and focused time reading or taking notes earn Vouchers into your Bank. Redeem one and social media and games open for a fixed Unlock; when it ends, everything locks again.
+An app and website blocker for Android and Windows where free time is **earned**, not requested. Finished tasks, workouts, steps, and focused time reading or taking notes earn Vouchers into your Bank. Redeem one and social media and games open for a fixed Unlock; when it ends, everything locks again.
 
 It exists because existing blockers let you switch them off whenever you like, protect themselves by blocking your own settings, and feel like punishment rather than reward.
 
 ## Screens
 
-![Five phone screens: Today, Trends, Log, Rules, and the screen shown when a paused app is opened.](docs/images/screens.png)
+![Five phone screens: Today, Trends with its Insights, the Log, Rules, and the screen shown when a paused app is opened.](docs/images/screens.png)
 
-![On a tablet or desktop: Today, Trends, and the Log side by side; the Windows tray pop-up; and a paused app.](docs/images/devices.png)
+![On a tablet: Today and Trends side by side; the Windows tray pop-up; and a program paused on Windows.](docs/images/devices.png)
+
+The images are drawn from the app's sample data by `dev/readme-images.mjs`; run it against a dev build after a visible UI change.
 
 ## How it works
 
 - **Ledger** (runs on a home server): reads your Activity sources, credits Vouchers to the Bank, and signs an Unlock each time you Redeem one.
 - **Enforcers** (one per device): block Distractions unless an Unlock is active. They can verify signatures but cannot create them, and they fail closed.
 - **Commitment rules**: tightening is instant; loosening waits for the next morning. Nothing can be Redeemed during the nightly Curfew.
+- **Trends**: pages of charts (Insights, Activity, the Log, when you earn, streaks, and records) beside sleep and calendar load, so you can see what a good Day looks like. Markers note what you changed; Insights point out patterns in the history, and one may suggest an Experiment.
 
 The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are in [docs/adr](docs/adr).
 
@@ -27,9 +30,9 @@ The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are in
 | Step | What | State |
 | --- | --- | --- |
 | 1 | Ledger, Todoist and ClickUp Activity sources, manual CLI Enforcer | Running against real accounts |
-| 2 | Android app (Tauri v2 with Kotlin plugins, Accessibility blocking): phone and tablet layouts, blocked-app screen, notification, tile, widgets | Working on an emulator; first real device next |
+| 2 | Android app (Tauri v2 with Kotlin plugins, Accessibility blocking): phone and tablet layouts, blocked-app screen, notification with the Unlock as a Live Update, tile, homescreen widget, wallpaper, and the Galaxy Watch app | Working on an emulator; first real device next |
 | 3 | Windows app (same Tauri project) and Enforcer service | Built: guard service, tray pop-up, blocked window, installer from CI; first real PC next |
-| 4 | Focused time (usage stats) and exercise (Health Connect) Activity sources | Built; Focused time checked on an emulator |
+| 4 | Focused time (usage stats), workouts and steps (Health Connect), and Tasks scored by planned minutes | Built; Focused time checked on an emulator |
 | 5 | Tamper-hardening | Guarded settings pages, device admin, a clock that can't be wound back, Gaps when blocking is off, fail-closed |
 
 ## Installing on Android
@@ -67,6 +70,8 @@ On a watch emulator with no phone paired, a debug build can use a test Ledger in
 3. Focused time on the PC needs nothing else installed: every 5 seconds, while you are at the PC, Voucher notes the program in front and, in a browser, the site ([ADR 0017](docs/adr/0017-windows-measures-focused-time-itself.md)). Obsidian and Anki count by default.
 
 Updates come from Voucher itself, from 0.1.1 on: when a newer release is out, the tray pop-up offers **Update to** that version. The guard downloads it, checks its signature, and installs it, so no administrator's password is needed, even on a standard account. Voucher closes while it installs and opens again afterwards. Version 0.1.0 has no updater, so install 0.1.1 over it by hand once.
+
+Voucher works by keyboard too: Ctrl+1, Ctrl+2, and Ctrl+3 go to Today, Trends, and Rules, T picks up the top Voucher so Enter tears it, and ? lists every shortcut (also under Rules, Extras). An optional shortcut, off until you record one there, opens Voucher from anywhere in Windows.
 
 Voucher keeps everything in two folders. `C:\Program Files\Voucher` holds the programs and, in `data`, the guard's Ledger connection and downloaded updates, which only administrators can open. `%LOCALAPPDATA%\Voucher` holds each account's own data: its Ledger connection, this Day's program and site times, and the window's cache. Uninstalling from Settings removes both, for every account, along with the guard, the browser policy it wrote, and Voucher's registry entries ([ADR 0015](docs/adr/0015-windows-files-live-in-two-folders.md)). Reinstalling by hand with "Uninstall before installing" keeps the data.
 
