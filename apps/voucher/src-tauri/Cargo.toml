@@ -30,6 +30,8 @@ ed25519-dalek = "3.0.0"
 sysinfo = { version = "0.39.6", default-features = false, features = ["system"] }
 # Opening Voucher again shows the one already running instead of a second.
 tauri-plugin-single-instance = "2.5.5"
+# The optional shortcut that opens Voucher from anywhere (Extras > Keyboard shortcuts).
+tauri-plugin-global-shortcut = "2.4.1"
 
 [target.'cfg(windows)'.dependencies]
 # The window in front (blocked-site detection), Ctrl+W for "Close this tab",

@@ -13,6 +13,7 @@
   import { ledger } from "$core/api";
   import { deviceUsage } from "$lib/device";
   import { Live, POLL_MS } from "$lib/live.svelte";
+  import { REFRESH } from "$lib/shortcuts.svelte";
   import { wide } from "$core/wide.svelte";
   import { sheet, whenIdle } from "$core/sheet.svelte";
   import { historyDays } from "$core/time";
@@ -78,6 +79,13 @@
     const cancel = resumed ? whenIdle(() => (stop = live.start())) : ((stop = live.start()), undefined);
     resumed = true;
     return () => { cancel?.(); stop?.(); };
+  });
+  // Ctrl+R asks again now ($lib/shortcuts), unless Rules covers this.
+  $effect(() => {
+    if (still) return;
+    const again = () => { live.refresh(); if (wide.on) loadWide(); };
+    window.addEventListener(REFRESH, again);
+    return () => window.removeEventListener(REFRESH, again);
   });
   $effect(() => {
     if (!wide.on || still) return;

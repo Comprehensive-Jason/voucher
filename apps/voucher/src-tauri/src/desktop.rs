@@ -296,6 +296,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     sites::start(app.path().app_data_dir().ok().map(|dir| dir.join("sites.json")));
     let handle = app.clone();
     thread::spawn(move || report_focus_forever(handle));
+    crate::hotkey::start(app.clone());
     Ok(())
 }
 
@@ -844,6 +845,13 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
                 }
                 None => Value::Null,
             }
+        }
+        // The shortcut that opens Voucher from anywhere: its keys and
+        // whether it's on, and changing them.
+        "openShortcut" => crate::hotkey::state(app),
+        "setOpenShortcut" => {
+            let keys = args["keys"].as_str().ok_or("No keys given.")?;
+            return crate::hotkey::set(app, keys, args["on"] == true);
         }
         "appIcon" => {
             let cache = app.path().app_data_dir().ok().map(|dir| dir.join("icons"));

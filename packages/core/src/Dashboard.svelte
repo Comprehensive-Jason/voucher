@@ -13,6 +13,7 @@
   import { fillSlots } from "./fit.svelte";
   import { EASE, ms } from "./motion";
   import { wheelScroll, wheelTurns } from "./wheel";
+  import { pageTurner } from "./pageturn";
   import { wide } from "./wide.svelte";
   import CardTab from "./components/CardTab.svelte";
   import ZoomSwitch from "./components/ZoomSwitch.svelte";
@@ -331,6 +332,8 @@
     const to = way > 0 ? pages.a + 1 : pages.b - 1;
     if (to >= 0 && to < pageCount) goPage(to);
   }
+  // Left and Right turn the pages the same way (the app's keyboard shortcuts).
+  $effect(() => { if (strip) return pageTurner(wheelPage); });
 </script>
 
 <!-- Left of the page bar, at the first column's foot (the app's footLeft). -->
@@ -385,7 +388,7 @@
     </div>
   </section>
   <div class="stripwrap">
-    <div class="strip" role="group" aria-label="Charts" class:arranging class:dragging={!!dragging} bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onStripScroll}
+    <div class="strip" role="group" aria-label="Charts" data-page-strip class:arranging class:dragging={!!dragging} bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onStripScroll}
       onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}
       style="--rows: {ROWS}; --cols: {totalCols}">
       <!-- One invisible marker per column for the strip to stop on. -->

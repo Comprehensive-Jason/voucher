@@ -10,6 +10,12 @@
   export function tabOf(path: string): RulesTab | null {
     return TABS.find((t) => t.href === path.replace(/\/$/, ""))?.id ?? null;
   }
+  /** Where the tab `way` along from the one at `path` is (Left and Right on
+   *  the phone), or null at either end or off the tabs. */
+  export function tabBeside(path: string, way: 1 | -1): string | null {
+    const at = TABS.findIndex((t) => t.id === tabOf(path));
+    return at < 0 ? null : TABS[at + way]?.href ?? null;
+  }
 </script>
 
 <script lang="ts">
