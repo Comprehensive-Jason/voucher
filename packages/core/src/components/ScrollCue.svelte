@@ -51,10 +51,10 @@
   {@render down()}
   {below} below
 </button>
-<div class="cue bottom pair" class:on={paired} aria-hidden={!paired}>
-  <button class="half" tabindex={paired ? 0 : -1} onclick={toTop}>{@render up()}{above} above</button>
+<div class="cue bottom pair" class:on={paired} role="group" aria-label="Rows out of view" inert={!paired}>
+  <button class="half" onclick={toTop}>{@render up()}{above} above</button>
   <i class="sep"></i>
-  <button class="half" tabindex={paired ? 0 : -1} onclick={toEnd}>{@render down()}{below} below</button>
+  <button class="half" onclick={toEnd}>{@render down()}{below} below</button>
 </div>
 
 <style>
@@ -65,6 +65,6 @@
   .cue:focus-visible, .half:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   /* Both halves in one pill; each half is its own button. */
   .pair { padding: 0 4px; gap: 0; cursor: default; }
-  .half { height: 100%; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; display: flex; align-items: center; gap: 6px; cursor: pointer; transition: var(--press); }
+  .half { height: 100%; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; display: flex; align-items: center; gap: 6px; cursor: pointer; }
   .sep { width: 1px; height: 12px; background: var(--line); }
 </style>
