@@ -441,6 +441,19 @@
         </div>
       {/if}
     </div>
+    <!-- For a mouse, in the margins either side of the cards: the page
+         before and the next, as a handle that grows into a bar with an
+         arrow under the pointer. Each takes the wheel as the page bar does. -->
+    {#each [-1, 1] as const as way (way)}
+      {@const on = !dragging && (way < 0 ? pages.b > 0 : pages.a < pageCount - 1)}
+      <button class="edge" class:prev={way < 0} class:next={way > 0} class:on tabindex="-1" aria-hidden={!on}
+        aria-label={way < 0 ? "Page before" : "Next page"} title={way < 0 ? "Page before" : "Next page"}
+        onclick={() => wheelPage(way)} use:wheelTurns={wheelPage}>
+        <span class="rail">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d={way < 0 ? "M15 6l-6 6 6 6" : "M9 6l6 6-6 6"} /></svg>
+        </span>
+      </button>
+    {/each}
   </div>
 </div>
 {/if}
@@ -458,6 +471,22 @@
   .vstrip { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .vstrip::-webkit-scrollbar { display: none; }
   .stripwrap { position: relative; flex: 1; min-width: 0; display: flex; }
+  /* The page before and the next, for a mouse (a finger swipes): each fills
+     its margin beside the cards, from the cards' tops down, and shows a
+     short handle halfway down, the same distance from the cards on both
+     sides. Under the pointer the handle grows into a bar the cards' height,
+     with its arrow. */
+  .edge { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .edge { --mid: calc(var(--gap) / 2); position: absolute; top: 20px; bottom: 0; z-index: 3; display: block; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity var(--t-base), var(--press); }
+    .edge.on { opacity: 1; pointer-events: auto; }
+    .edge.prev { left: calc(-1 * var(--gap)); width: var(--gap); }
+    .edge.next { right: -28px; width: 28px; }
+    .rail { position: absolute; top: 50%; width: 4px; height: 44px; left: var(--mid); border-radius: 999px; background: var(--line-strong); translate: -50% -50%; display: flex; align-items: center; justify-content: center; transition: height var(--t-base) var(--ease-out), width var(--t-base) var(--ease-out), background-color var(--t-base), color var(--t-base); }
+    .rail svg { opacity: 0; flex: none; transition: opacity var(--t-base); }
+    .edge:hover .rail { width: 14px; height: 100%; background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--line); }
+    .edge:hover .rail svg { opacity: 1; }
+  }
   /* One grid: a column per arrangement column (two in view), three equal
      rows, and the end tile after them. */
   .strip { --colw: calc((100% - var(--gap)) / 2); position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(var(--cols), var(--colw)); grid-auto-columns: var(--colw); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: var(--gap); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
