@@ -24,7 +24,8 @@ import kotlin.math.roundToInt
 
 /**
  * Draws the home-screen widget at every size a launcher can give it (110 to
- * 520 dp wide, 110 to 1000 tall, as voucher_widget.xml allows), in each state,
+ * 520 dp wide, 110 to 1000 tall, as voucher_widget.xml allows, and the strips
+ * narrower or shorter than that some launchers allow anyway), in each state,
  * laid out for that exact size as launchers that report sizes get it. Fails on
  * any size where content spills out of the widget, text other than a source's
  * name is cut short, or a blank band is taller than [MAX_GAP_DP] (see [holey]).
@@ -198,7 +199,8 @@ class WidgetSizesTest {
     }
 
     private fun name(f: VoucherWidget.Companion.Fit) = ctx.resources.getResourceEntryName(f.layout).removePrefix("widget_") +
-        " t${f.ticket.height.toInt()} s${f.sources}${if (f.names) "n" else ""}${if (f.chart != 0f) " chart" else ""}"
+        if (f.strip) " r${f.ring.toInt()} ${if (f.goal) "g" else ""}s${f.sources}"
+        else " t${f.ticket.height.toInt()} s${f.sources}${if (f.names) "n" else ""}${if (f.chart != 0f) " chart" else ""}"
 
     /** Side and split have two columns, and a blank in either one shows. */
     private fun columns(f: VoucherWidget.Companion.Fit) = if (f.layout == R.layout.widget_side || f.layout == R.layout.widget_split) 2 else 1
@@ -274,6 +276,19 @@ class WidgetSizesTest {
         }
     }
 
+    /** The Bank's count is the same size at 110 dp and up whether or not
+     *  the status carries a limit to show under it. */
+    @Test
+    fun countIgnoresMissingLimit() {
+        for ((w, h) in listOf(110 to 110, 180 to 340, 420 to 110, 250 to 230)) {
+            fun countSize(limit: Int): Float {
+                val d = Decision(status(7, limit), null, false, false, "2026-12-06", "07:00")
+                return render(d, w, h).findViewById<TextView>(R.id.count).textSize
+            }
+            assertTrue("${w}x$h count grows without a limit", countSize(0) == countSize(24))
+        }
+    }
+
     @Test
     fun everySizeFits() {
         val dir = File(ctx.getExternalFilesDir(null), "widget-sizes").apply { deleteRecursively(); mkdirs() }
@@ -292,6 +307,74 @@ class WidgetSizesTest {
         File(dir, "report.csv").writeText(report.toString())
         for ((state, d) in states) sheet(state, d, File(dir, "$state.png"))
         assertTrue("${problems.size} sizes look wrong:\n" + problems.take(60).joinToString("\n"), problems.isEmpty())
+    }
+
+    /** Strips: tall ones 32 to 100 dp wide, flat ones 32 to 100 tall, and the
+     *  small squares between. Under 40 across only the Voucher fits, and past
+     *  720 tall (more than a phone's home screen) the rings spread further
+     *  apart than [MAX_GAP_DP], so only spills and cut text count there. Not
+     *  connected, the six blank rings spread out the same way. */
+    @Test
+    fun everyStripFits() {
+        val dir = File(ctx.getExternalFilesDir(null), "widget-strips").apply { deleteRecursively(); mkdirs() }
+        val sizes = (32..100 step 4).flatMap { a -> ((110..1000 step 30) + 1000).map { a to it } } +
+            (32..100 step 4).flatMap { a -> ((110..520 step 20) + 520).map { it to a } } +
+            (32..100 step 8).flatMap { a -> (32..100 step 8).map { a to it } } +
+            (101..109).flatMap { a -> listOf(a to 390, 390 to a) } + SHEET_TALL + SHEET_FLAT
+        val problems = mutableListOf<String>()
+        for ((state, d) in states) for ((w, h) in sizes) {
+            val f = pick(d, w.toFloat(), h.toFloat())
+            assertTrue("$state ${w}x$h is a strip", f.strip)
+            val c = stripCheck(render(d, w, h), f)
+            if (stripBad(state, w, h, c)) problems += "$state ${w}x$h (${name(f)}): gap ${c.gapDp.roundToInt()}dp ${c.spill ?: ""} ${c.cut ?: ""}"
+        }
+        for ((state, d) in states) stripSheet(state, d, File(dir, "$state.png"))
+        assertTrue("${problems.size} strips look wrong:\n" + problems.take(60).joinToString("\n"), problems.isEmpty())
+    }
+
+    /** [check], with a flat strip's blank bands measured along its row as well as down it. */
+    private fun stripCheck(root: View, f: VoucherWidget.Companion.Fit): Check {
+        val c = check(root, 1)
+        if (f.layout != R.layout.widget_flat) return c
+        val xs = marks(root).map { it.left to it.right }.sortedBy { it.first }
+        var gap = 0f; var reach = root.paddingLeft.toFloat()
+        for ((l, r) in xs) { gap = maxOf(gap, l - reach); reach = maxOf(reach, r) }
+        gap = maxOf(gap, root.width - root.paddingRight - reach)
+        return c.copy(gapDp = maxOf(c.gapDp, gap / density))
+    }
+
+    private fun stripBad(state: String, w: Int, h: Int, c: Check) =
+        (c.gapDp > MAX_GAP_DP && minOf(w, h) >= 40 && maxOf(w, h) <= 720 && state !in SPARSE && state != "not-connected") || c.spill != null || c.cut != null
+
+    /** One picture per state of the strips: tall ones in a row, then flat ones stacked. */
+    private fun stripSheet(state: String, d: Decision, out: File) {
+        val tall = SHEET_TALL; val flat = SHEET_FLAT
+        val scale = SHEET_PX_PER_DP; val label = 50f; val pad = 20f
+        val tallW = tall.sumOf { (w, _) -> (w * scale + pad).toDouble() }.toFloat()
+        val flatW = flat.chunked(2).maxOf { row -> row.sumOf { (w, _) -> (w * scale + pad).toDouble() } }.toFloat()
+        val tallH = tall.maxOf { it.second } * scale + label + pad
+        val flatH = flat.chunked(2).sumOf { row -> (row.maxOf { it.second } * scale + label + pad).toDouble() }.toFloat()
+        val sheet = Bitmap.createBitmap((maxOf(tallW, flatW) + pad).roundToInt(), (tallH + flatH + pad).roundToInt(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sheet).apply { drawColor(Color.rgb(70, 86, 110)) }
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 20f }
+        val warn = Paint(text).apply { color = Color.rgb(255, 120, 120) }
+        fun draw(w: Int, h: Int, x: Float, y: Float) {
+            val v = render(d, w, h)
+            val f = pick(d, w.toFloat(), h.toFloat())
+            val bad = stripBad(state, w, h, stripCheck(v, f))
+            canvas.drawText("${w}x$h", x, y + 20f, if (bad) warn else text)
+            canvas.drawText(name(f), x, y + 42f, if (bad) warn else text)
+            canvas.drawBitmap(Bitmap.createScaledBitmap(bitmap(v), (w * scale).roundToInt(), (h * scale).roundToInt(), true), x, y + label, null)
+        }
+        var x = pad
+        for ((w, h) in tall) { draw(w, h, x, pad); x += w * scale + pad }
+        var y = pad + tallH
+        for (row in flat.chunked(2)) {
+            x = pad
+            for ((w, h) in row) { draw(w, h, x, y); x += w * scale + pad }
+            y += row.maxOf { it.second } * scale + label + pad
+        }
+        out.outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
     /** One picture per state: the widget at a grid of sizes, drawn to scale. */
@@ -338,5 +421,7 @@ class WidgetSizesTest {
         val SIZES = (110..420 step 10).flatMap { w -> (110..460 step 10).map { w to it } } +
             (110..520 step 30).flatMap { w -> (490..1000 step 30).map { w to it } } +
             (440..520 step 20).flatMap { w -> (110..460 step 30).map { w to it } }
+        val SHEET_TALL = listOf(40, 48, 60, 80, 100).flatMap { w -> listOf(200, 390, 600, 900).map { w to it } }
+        val SHEET_FLAT = listOf(40, 48, 60, 80, 100).flatMap { h -> listOf(200, 400).map { it to h } }
     }
 }

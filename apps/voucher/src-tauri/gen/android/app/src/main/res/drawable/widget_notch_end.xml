@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notch in an upright Voucher's right edge, painted in the colour behind it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="7dp" android:height="14dp" android:viewportWidth="7" android:viewportHeight="14">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M7,0 A7,7 0 0,0 7,14 Z" />
+</vector>
