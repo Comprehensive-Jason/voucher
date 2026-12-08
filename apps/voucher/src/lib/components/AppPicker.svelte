@@ -2,9 +2,12 @@
   // Every installed app (on Windows, every program running now), open beside
   // an editor on a wide screen: tap one to add it. Apps already in the list
   // show a check; apps another source counts are greyed with that source's name.
+  // The list reloads on Refresh and whenever Voucher's window is focused
+  // again, so a program opened meanwhile shows up.
   import { onMount } from "svelte";
-  import { launchableApps, onWindows } from "$lib/device";
+  import { everyGame, launchableApps, onWindows } from "$lib/device";
   import AppIcon from "./AppIcon.svelte";
+  import RefreshButton from "./RefreshButton.svelte";
 
   type App = { package: string; label: string; note?: string };
   let { members, taken = {}, games = false, onadd }: {
@@ -18,14 +21,33 @@
 
   let apps = $state<App[]>([]);
   let filter = $state("");
-  onMount(() => { launchableApps().then((a) => (apps = [...a].sort((x, y) => x.label.localeCompare(y.label)))); });
-  const all = $derived<App[]>(games ? [{ package: "category:game", label: "Every game", note: "Any app marked as a game" }, ...apps] : apps);
+  let loading = $state(false);
+  let ask = 0;
+  /** Reloads the list; only the latest request's answer is kept. */
+  function reload() {
+    const mine = ++ask;
+    loading = true;
+    launchableApps().then((a) => {
+      if (mine !== ask) return;
+      apps = [...a].sort((x, y) => x.label.localeCompare(y.label));
+      loading = false;
+    });
+  }
+  onMount(() => {
+    reload();
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
+  });
+  const all = $derived<App[]>(games ? [everyGame, ...apps] : apps);
   const shown = $derived(all.filter((a) => (a.label + a.package).toLowerCase().includes(filter.trim().toLowerCase())));
 </script>
 
 <div class="picker">
   <span class="cap">Add apps · {apps.length} {onWindows ? "running" : "installed"}</span>
-  <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
+  <div class="find">
+    <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
+    <RefreshButton busy={loading} label={onWindows ? "Refresh running apps" : "Refresh apps"} onclick={reload} />
+  </div>
   <div class="list">
     {#each shown as a (a.package)}
       {@const member = members.includes(a.package)}
@@ -50,7 +72,8 @@
 
 <style>
   .picker { min-height: 0; flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; border: 1px solid var(--line); background: var(--surface); container-type: inline-size; }
-  .search { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); padding: 0 14px; font: 500 15px var(--font); }
+  .find { display: flex; gap: 8px; }
+  .search { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); padding: 0 14px; font: 500 15px var(--font); }
   .search:focus { outline: none; border-color: var(--voucher); }
   /* Two columns once there's room, scrolling inside the pane. Rows are kept
      narrow (small icon and add button) so two fit in a slim pane; long

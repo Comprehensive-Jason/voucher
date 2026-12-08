@@ -250,6 +250,15 @@ export async function installUpdate(): Promise<void> {
 /** Running on Windows, where the guard service replaces Android's protection parts. */
 export const onWindows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
 
+/** The "Every game" entry blocklists offer first. Android blocks the apps it
+ *  marks as games; Windows blocks programs in game launchers' install folders
+ *  (GAME_FOLDERS in the guard). */
+export const everyGame = {
+  package: "category:game",
+  label: "Every game",
+  note: onWindows ? "Games from Steam, Epic, GOG, Xbox, and other launchers" : "Any app marked as a game",
+};
+
 /** What each protection part is called and does on this platform. An optional part isn't needed to continue Setup. */
 export function protectionParts(): { part: keyof Protection; name: string; what: string; optional?: boolean }[] {
   if (onWindows) {

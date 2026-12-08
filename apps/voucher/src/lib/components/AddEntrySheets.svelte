@@ -5,10 +5,12 @@
   // The app sheet drops from the top, so the keyboard never covers the
   // search or the list, and keeps one height while the search narrows. Taps
   // only mark apps; nothing is added until the Add button, so a stray tap
-  // while scrolling adds nothing.
-  import { launchableApps } from "$lib/device";
+  // while scrolling adds nothing. The app list reloads on Refresh and whenever
+  // Voucher's window is focused again, keeping what's already marked.
+  import { everyGame, launchableApps, onWindows } from "$lib/device";
   import Sheet from "$core/components/Sheet.svelte";
   import AppIcon from "./AppIcon.svelte";
+  import RefreshButton from "./RefreshButton.svelte";
   import { domainOf, isDomain } from "$core/blocklists";
 
   type App = { package: string; label: string; note?: string };
@@ -30,12 +32,26 @@
   let filter = $state("");
   let picked = $state<App[]>([]);
   let site = $state("");
+  let loading = $state(false);
+  let ask = 0;
+  /** Reloads the app list; only the latest request's answer is kept. */
+  function reload() {
+    const mine = ++ask;
+    loading = true;
+    launchableApps().then((a) => {
+      if (mine !== ask) return;
+      apps = [...a].sort((x, y) => x.label.localeCompare(y.label));
+      loading = false;
+    });
+  }
   $effect(() => {
     if (mode !== "app") return;
     filter = ""; picked = [];
-    launchableApps().then((a) => (apps = [...a].sort((x, y) => x.label.localeCompare(y.label))));
+    reload();
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
   });
-  const all = $derived<App[]>(games ? [{ package: "category:game", label: "Every game", note: "Any app marked as a game" }, ...apps] : apps);
+  const all = $derived<App[]>(games ? [everyGame, ...apps] : apps);
   const shown = $derived(all.filter((a) => (a.label + a.package).toLowerCase().includes(filter.trim().toLowerCase())));
   const isPicked = (p: string) => picked.some((a) => a.package === p);
   const toggle = (a: App) => (picked = isPicked(a.package) ? picked.filter((x) => x.package !== a.package) : [...picked, a]);
@@ -56,7 +72,10 @@
         {picked.length === 1 ? `Add ${picked[0].label}` : picked.length ? `Add ${picked.length}` : "Add"}
       </button>
     </div>
-    <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
+    <div class="find">
+      <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
+      <RefreshButton busy={loading} label={onWindows ? "Refresh running apps" : "Refresh apps"} onclick={reload} />
+    </div>
     <div class="list">
       {#each shown as a (a.package)}
         {@const member = members.includes(a.package)}
@@ -101,7 +120,8 @@
   .body { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
   input { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); padding: 0 14px; font: 500 15px var(--font); }
   input.mono { font-family: var(--mono); }
-  .search { height: 52px; font-size: 16px; }
+  .find { display: flex; gap: 8px; }
+  .search { flex: 1; min-width: 0; height: 52px; font-size: 16px; }
   .search:focus { outline: none; border-color: var(--voucher); }
   /* One height however many apps match, so the sheet doesn't jump as you type. */
   .list { height: min(440px, 50vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; margin: 0 -4px; padding: 0 4px; }
