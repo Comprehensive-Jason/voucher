@@ -7,7 +7,12 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.PowerManager
 import android.service.quicksettings.TileService
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Everything outside the app that shows the Bank: the persistent
@@ -20,6 +25,8 @@ object Surfaces {
     const val STATUS_ID = 1
     /** Moments use 2, the questions 3 and 4. */
     private const val FAILED_ID = 5
+    /** The extra that Builder.setRequestPromotedOngoing sets (Notification.EXTRA_REQUEST_PROMOTED_ONGOING). */
+    private const val REQUEST_PROMOTED_ONGOING = "android.requestPromotedOngoing"
     @Volatile var last: Decision? = null
 
     fun channels(ctx: Context) {
@@ -43,39 +50,73 @@ object Surfaces {
     private fun openIntent(ctx: Context): PendingIntent =
         PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
-    fun notification(ctx: Context, d: Decision?): Notification {
-        channels(ctx)
+    /** What the notification says for [d] at [nowMillis]. */
+    fun card(ctx: Context, d: Decision?, nowMillis: Long = System.currentTimeMillis()): StatusCard {
+        val settings = d?.status?.optJSONObject("settings")
+        val zone = runCatching { ZoneId.of(settings?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
+        // Unsigned, unlike the Unlock's end, but it only sets how full the bar starts.
+        val startedAt = d?.status?.optJSONObject("unlock")?.optString("started_at")
+            ?.let { runCatching { Instant.parse(it).epochSecond }.getOrNull() }
+        return StatusCard.of(StatusCard.Input(
+            connected = d?.status != null,
+            released = d?.released == true,
+            curfew = d?.curfew == true,
+            curfewEnd = d?.curfewEnd ?: "",
+            bank = d?.bank ?: 0,
+            bankLimit = d?.bankLimit ?: 0,
+            earned = d?.earned ?: 0,
+            goal = d?.goal ?: 0,
+            unlockMinutes = d?.unlockMinutes ?: 10,
+            tried = d?.let { Store.attempts(ctx, it.day).values.sum() } ?: 0,
+            unlockEndsAt = d?.unlockEndsAt,
+            unlockStartedAt = startedAt,
+            zone = zone,
+            nowMillis = nowMillis,
+        ))
+    }
+
+    fun notification(ctx: Context, d: Decision?, c: StatusCard = card(ctx, d)): Notification {
         val b = Notification.Builder(ctx, STATUS)
             .setSmallIcon(R.drawable.ic_voucher)
             .setContentIntent(openIntent(ctx))
             .setOngoing(true)
-            .setColor(if (d?.curfew == true) VoucherColors.NIGHT else VoucherColors.VOUCHER)
-            .setShowWhen(false)
-        if (d?.status == null) {
-            return b.setContentTitle("Voucher").setContentText("Connecting to your Ledger").build()
+            .setOnlyAlertOnce(true)
+            .setColor(if (d?.status != null && d.curfew && !d.released) VoucherColors.NIGHT else VoucherColors.VOUCHER)
+            .setContentTitle(c.title)
+            .setShowWhen(c.countdownTo != null)
+        c.text?.let { b.setContentText(it) }
+        c.subText?.let { b.setSubText(it) }
+        c.countdownTo?.let { b.setWhen(it).setUsesChronometer(true).setChronometerCountDown(true) }
+        // The plain bar, not Android 16's ProgressStyle: it shows in the compact row too,
+        // and a plain notification can still be promoted.
+        c.progress?.let { (max, value) -> b.setProgress(max, value, false) }
+        // A running Unlock is a Live Update: on the lock screen, in the status bar, and in the Now Bar.
+        // Set as the extra, as AndroidX does: Builder.setRequestPromotedOngoing arrived only in
+        // Android 16 QPR2, and calling it on the first Android 16 release throws.
+        if (c.promoted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+            b.addExtras(Bundle().apply { putBoolean(REQUEST_PROMOTED_ONGOING, true) })
         }
-        val tried = Store.attempts(ctx, d.day).values.sum()
-        val today = "Today ${d.earned} of ${d.goal}" + if (tried > 0) " · paused apps tried $tried ${if (tried == 1) "time" else "times"}" else ""
-        when {
-            d.released -> b.setSubText("released").setContentTitle("Not blocking on this device").setContentText("Released in Rules")
-            d.curfew -> b.setSubText("Curfew").setContentTitle("Curfew until ${d.curfewEnd.take(5)}").setContentText("Sleep well. ${d.bank} kept for the morning.")
-            d.unlockEndsAt != null -> b.setSubText("unlocked")
-                .setContentTitle("Unlocked")
-                .setContentText(today)
-                .setShowWhen(true)
-                .setWhen(d.unlockEndsAt * 1000)
-                .setUsesChronometer(true)
-                .setChronometerCountDown(true)
-            else -> b.setSubText(if (d.bank >= d.bankLimit && d.bankLimit > 0) "Bank full" else "locked")
-                .setContentTitle("${d.bank} ${if (d.bank == 1) "voucher" else "vouchers"} banked")
-                .setContentText(today)
-        }
-        if (d.goal > 0) b.setProgress(d.goal, d.earned.coerceAtMost(d.goal), false)
-        if (!d.curfew && !d.released && d.bank > 0) {
-            b.addAction(Notification.Action.Builder(null, "Unlock ${d.unlockMinutes} min", tearIntent(ctx)).build())
-        }
-        b.addAction(Notification.Action.Builder(null, "Open", openIntent(ctx)).build())
+        // A tap on the card opens Voucher, so the tear is its only button.
+        c.tear?.let { b.addAction(Notification.Action.Builder(null, it, tearIntent(ctx)).build()) }
         return b.build()
+    }
+
+    /**
+     * Redraws the notification alone, so a running Unlock's bar drains
+     * between passes, and returns when to redraw it next, or null once the
+     * Unlock is over. With the screen off it skips the redraw but keeps time.
+     */
+    fun redraw(ctx: Context): Long? {
+        val d = last ?: return null
+        val c = card(ctx, d)
+        val step = StatusCard.stepMillis(c) ?: return null
+        if (System.currentTimeMillis() >= (c.countdownTo ?: 0)) return null
+        // A pass on another thread may have drawn a newer card meanwhile; keep it.
+        if (last !== d) return step
+        if (ctx.getSystemService(PowerManager::class.java).isInteractive) {
+            ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, notification(ctx, d, c))
+        }
+        return step
     }
 
     /**
@@ -105,7 +146,12 @@ object Surfaces {
 
     fun refresh(ctx: Context, d: Decision) {
         last = d
-        ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, notification(ctx, d))
+        channels(ctx)
+        val c = card(ctx, d)
+        ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, notification(ctx, d, c))
+        // Whoever ran the pass (the service, a tear from the notification, tile,
+        // widget, or watch), a running Unlock's bar starts draining now.
+        EnforcerService.countdown(StatusCard.stepMillis(c))
         runCatching { TileService.requestListeningState(ctx, ComponentName(ctx, TearTileService::class.java)) }
         VoucherWidget.updateAll(ctx, d)
         WatchLink.send(ctx, d)
