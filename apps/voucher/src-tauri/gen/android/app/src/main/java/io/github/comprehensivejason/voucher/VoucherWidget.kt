@@ -260,7 +260,7 @@ class VoucherWidget : AppWidgetProvider() {
 
         /** How the front Voucher looks and what it says in one state. */
         private class Look(
-            val fill: Int, val ink: Int, val perforation: Int, val deep: List<Int>,
+            val fill: Int, val ink: Int, val deep: List<Int>,
             val text: String, val short: String, val icon: Int = 0, val arrow: Boolean = false,
             val tiny: String = short,
             val tear: Boolean = false, val time: String? = null, val endsAt: Long = 0, val stubIcon: Int = 0,
@@ -269,31 +269,30 @@ class VoucherWidget : AppWidgetProvider() {
         private val GREEN_DEEP = listOf(0xFF2F9F61.toInt(), 0xFF226541.toInt())
         private val GOLD_DEEP = listOf(0xFFB78337.toInt(), 0xFF735428.toInt())
         private val NIGHT_DEEP = listOf(0xFF242E63.toInt(), VoucherColors.NIGHT_STACK_2) // --night-stack-1, -2
-        private const val PERFORATION_ON_LIGHT = 0x5907170D // --voucher-on at 35%
         private const val GOAL_TRACK = 0xFF4A3A24.toInt() // --goal at 25% on --surface: the goal still to earn
 
         private fun look(d: Decision, hm: (Long) -> String): Look {
             val full = d.bankLimit > 0 && d.bank >= d.bankLimit
             return when {
-                d.status == null -> Look(VoucherColors.RAISED, VoucherColors.MUTED, VoucherColors.LINE_STRONG, emptyList(),
+                d.status == null -> Look(VoucherColors.RAISED, VoucherColors.MUTED, emptyList(),
                     "Not connected", "Open", stubIcon = R.drawable.ic_voucher)
-                d.curfew -> Look(VoucherColors.NIGHT_VOUCHER, VoucherColors.NIGHT_INK, VoucherColors.LINE_STRONG, NIGHT_DEEP,
+                d.curfew -> Look(VoucherColors.NIGHT_VOUCHER, VoucherColors.NIGHT_INK, NIGHT_DEEP,
                     "opens ${d.curfewEnd.take(5)}", d.curfewEnd.take(5), icon = R.drawable.widget_moon)
                 d.unlockEndsAt != null -> {
                     val left = (d.unlockEndsAt - System.currentTimeMillis() / 1000).coerceAtLeast(0)
                     // The torn Voucher, in use: the wash card alone, the Bank's count still on its stub.
                     // [time] is the countdown as it reads now, for sizing; the Chronometer ticks it down.
-                    Look(VoucherColors.VOUCHER_WASH, VoucherColors.VOUCHER, VoucherColors.LINE_STRONG, emptyList(),
+                    Look(VoucherColors.VOUCHER_WASH, VoucherColors.VOUCHER, emptyList(),
                         "locks ${hm(d.unlockEndsAt)}", "", time = DateUtils.formatElapsedTime(left), endsAt = d.unlockEndsAt)
                 }
-                full -> Look(VoucherColors.GOAL, VoucherColors.VOUCHER_ON, PERFORATION_ON_LIGHT, GOLD_DEEP, "Bank full", "Full", arrow = true, tear = true)
+                full -> Look(VoucherColors.GOAL, VoucherColors.VOUCHER_ON, GOLD_DEEP, "Bank full", "Full", arrow = true, tear = true)
                 d.bank == 0 -> {
                     val next = closest(d)
-                    Look(VoucherColors.RAISED, VoucherColors.MUTED, VoucherColors.LINE_STRONG, emptyList(),
+                    Look(VoucherColors.RAISED, VoucherColors.MUTED, emptyList(),
                         next?.let { "${it.first} ${it.second} min" } ?: "No Vouchers", next?.let { "${it.second} min" } ?: "None",
                         tiny = next?.let { "${it.second}m" } ?: "None")
                 }
-                else -> Look(VoucherColors.VOUCHER, VoucherColors.VOUCHER_ON, PERFORATION_ON_LIGHT, GREEN_DEEP, "Unlock", "Unlock", arrow = true, tear = true)
+                else -> Look(VoucherColors.VOUCHER, VoucherColors.VOUCHER_ON, GREEN_DEEP, "Unlock", "Unlock", arrow = true, tear = true)
             }
         }
 
@@ -372,7 +371,8 @@ class VoucherWidget : AppWidgetProvider() {
             v.tint(R.id.ticket_bg, l.fill)
             v.tint(R.id.notch_top, behindOf(0))
             v.tint(R.id.notch_bottom, surface)
-            for (n in 0 until (if (upright) 5 else 7)) v.tint(id(ctx, "dash$n"), l.perforation)
+            // The tear line is a row of holes, as on Today: the widget shows through, in every state.
+            for (n in 0 until (if (upright) 5 else 7)) v.tint(id(ctx, "dash$n"), surface)
             // Type in a strip's small fixed Voucher is sized in dp, as the rings'
             // counts are, so a large system font can't push it out.
             fun type(id: Int, s: Float) = v.setTextViewTextSize(id, if (fit.strip) TypedValue.COMPLEX_UNIT_DIP else TypedValue.COMPLEX_UNIT_SP, s)
