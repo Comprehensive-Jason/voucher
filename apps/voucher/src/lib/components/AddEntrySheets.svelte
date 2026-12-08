@@ -5,10 +5,14 @@
   // The app sheet drops from the top, so the keyboard never covers the
   // search or the list, and keeps one height while the search narrows. Taps
   // only mark apps; nothing is added until the Add button, so a stray tap
-  // while scrolling adds nothing.
-  import { launchableApps } from "$lib/device";
+  // while scrolling adds nothing. The app list reloads on Refresh and whenever
+  // Voucher's window is focused again, keeping what's already marked.
+  import { gameEntries, launchableApps, onWindows } from "$lib/device";
   import Sheet from "$core/components/Sheet.svelte";
   import AppIcon from "./AppIcon.svelte";
+  import RefreshButton from "./RefreshButton.svelte";
+  import PickProgramButton from "./PickProgramButton.svelte";
+  import { flash } from "$core/toast.svelte";
   import { domainOf, isDomain } from "$core/blocklists";
 
   type App = { package: string; label: string; note?: string };
@@ -30,12 +34,36 @@
   let filter = $state("");
   let picked = $state<App[]>([]);
   let site = $state("");
+  let loading = $state(false);
+  let ask = 0;
+  /** Reloads the app list; only the latest request's answer is kept. */
+  function reload() {
+    const mine = ++ask;
+    loading = true;
+    launchableApps().then((a) => {
+      if (mine !== ask) return;
+      // Keep programs picked from their files, which needn't be running.
+      const extra = apps.filter((x) => isPicked(x.package) && !a.some((y) => y.package === x.package));
+      apps = [...a, ...extra].sort((x, y) => x.label.localeCompare(y.label));
+      loading = false;
+    });
+  }
+  /** A program picked from its file: listed if it wasn't, and marked. */
+  function pickedFile(app: App) {
+    if (members.includes(app.package)) { flash(`${app.label} is already in the list`); return; }
+    if (taken[app.package]) { flash(`${app.label} is in ${taken[app.package]} already`); return; }
+    if (!apps.some((a) => a.package === app.package)) apps = [...apps, app].sort((x, y) => x.label.localeCompare(y.label));
+    if (!isPicked(app.package)) picked = [...picked, app];
+    filter = "";
+  }
   $effect(() => {
     if (mode !== "app") return;
     filter = ""; picked = [];
-    launchableApps().then((a) => (apps = [...a].sort((x, y) => x.label.localeCompare(y.label))));
+    reload();
+    window.addEventListener("focus", reload);
+    return () => window.removeEventListener("focus", reload);
   });
-  const all = $derived<App[]>(games ? [{ package: "category:game", label: "Every game", note: "Any app marked as a game" }, ...apps] : apps);
+  const all = $derived<App[]>(games ? [...gameEntries, ...apps] : apps);
   const shown = $derived(all.filter((a) => (a.label + a.package).toLowerCase().includes(filter.trim().toLowerCase())));
   const isPicked = (p: string) => picked.some((a) => a.package === p);
   const toggle = (a: App) => (picked = isPicked(a.package) ? picked.filter((x) => x.package !== a.package) : [...picked, a]);
@@ -56,7 +84,11 @@
         {picked.length === 1 ? `Add ${picked[0].label}` : picked.length ? `Add ${picked.length}` : "Add"}
       </button>
     </div>
-    <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
+    <div class="find">
+      <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
+      <RefreshButton busy={loading} label={onWindows ? "Refresh running apps" : "Refresh apps"} onclick={reload} />
+      {#if onWindows}<PickProgramButton onpick={pickedFile} />{/if}
+    </div>
     <div class="list">
       {#each shown as a (a.package)}
         {@const member = members.includes(a.package)}
@@ -64,11 +96,7 @@
         {@const on = member || isPicked(a.package)}
         <button class="row pressdim" class:taken={!!owner} disabled={member || !!owner} aria-pressed={on}
           aria-label={member ? `${a.label}, added` : owner ? `${a.label}, in ${owner}` : a.label} onclick={() => toggle(a)}>
-          {#if a.package === "category:game"}
-            <span class="games" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="6" /><path d="M7 10v4M5 12h4" /><circle cx="16" cy="11" r=".6" fill="currentColor" /><circle cx="18" cy="13" r=".6" fill="currentColor" /></svg></span>
-          {:else}
-            <AppIcon pkg={a.package} label={a.label} size={36} />
-          {/if}
+          <AppIcon pkg={a.package} label={a.label} size={36} />
           <span class="text">
             <span class="name">{a.label}</span>
             <span class="sub" class:plain={!!owner || !!a.note || member}>{member ? "Already added" : owner ? `In ${owner}` : a.note ?? a.package}</span>
@@ -101,7 +129,8 @@
   .body { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
   input { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); padding: 0 14px; font: 500 15px var(--font); }
   input.mono { font-family: var(--mono); }
-  .search { height: 52px; font-size: 16px; }
+  .find { display: flex; gap: 8px; }
+  .search { flex: 1; min-width: 0; height: 52px; font-size: 16px; }
   .search:focus { outline: none; border-color: var(--voucher); }
   /* One height however many apps match, so the sheet doesn't jump as you type. */
   .list { height: min(440px, 50vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; margin: 0 -4px; padding: 0 4px; }
@@ -109,7 +138,6 @@
   .row:first-child { border-top: 0; }
   .row:disabled { cursor: default; opacity: .55; }
   .row.taken { opacity: .45; }
-  .games { width: 36px; height: 36px; flex: none; border-radius: 22%; display: grid; place-items: center; background: var(--line); color: var(--ink); }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .name { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub { font: 500 11.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

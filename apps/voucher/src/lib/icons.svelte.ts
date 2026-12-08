@@ -13,8 +13,8 @@ export function wantIcon(pkg: string) {
   if (asked.has(pkg)) return;
   asked.add(pkg);
   // Windows reads its programs' icons; Android has its apps'. Neither has
-  // one for the other's, or for members like "Every game".
-  if (onWindows ? !pkg.startsWith("win:") : pkg.includes(":")) { icons[pkg] = null; return; }
+  // one for the other's, or for game entries.
+  if (onWindows ? !/^(win|pwa):/.test(pkg) : pkg.includes(":")) { icons[pkg] = null; return; }
   waiting.push(pkg);
   pump();
 }

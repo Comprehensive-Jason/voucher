@@ -50,9 +50,13 @@ _Avoid_: screen time, usage, time open
 What a finished task is worth: its Todoist duration or ClickUp time estimate as it stood when the task was done, not how long it took. A task with none is worth nothing. Each piece of work lives in one task manager, so nothing counts twice; a parent task and its subtasks each count their own.
 _Avoid_: task count, estimate, time spent
 
+**Web app**:
+On Windows, a site installed as an app from Brave, Chrome, or Edge, such as Readwise Reader. It runs inside the browser's process, so Voucher knows it by the app id its browser gives it (ADR 0021). In a source or blocklist it is a member written `pwa:<id>`, under Apps. On Android an installed web app is an ordinary app.
+_Avoid_: PWA (in the interface)
+
 **Site**:
 A website counted or blocked by its domain, which covers every subdomain (readwise.io covers read.readwise.io). Its time is read from the browser's address bar (ADR 0009). In a source it is a member written `site:readwise.io`; in a blocklist it sits under Sites.
-_Avoid_: URL, web app, page
+_Avoid_: URL, page
 
 **Earning rate**:
 How many Vouchers one kind of activity is worth, such as one Voucher per 30 Planned minutes of finished tasks or per 30 minutes of Focused time.

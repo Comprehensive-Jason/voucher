@@ -105,6 +105,22 @@ pub struct Blocked {
     pub sites: Vec<String>,
 }
 
+/// The blocklist entry for every app Android marks as a game.
+pub const MOBILE_GAMES: &str = "category:game";
+/// The blocklist entry for every Windows program in a game launcher's games
+/// folder (Steam, Epic, GOG, and others); the guard holds the folder list.
+pub const LAUNCHER_GAMES: &str = "category:launcher-game";
+
+fn launcher_games(on: bool, added: bool) -> BlockedApp {
+    BlockedApp {
+        package: LAUNCHER_GAMES.into(),
+        label: "Games in launchers".into(),
+        note: Some("Steam, Epic, GOG, Xbox, and other launchers".into()),
+        on,
+        added,
+    }
+}
+
 /// The blocklists a new Ledger starts with.
 pub fn default_blocklists() -> BTreeMap<String, Blocklist> {
     ["instagram", "youtube", "reddit", "games", "browsers"]
@@ -154,13 +170,15 @@ pub fn premade_blocklist(id: &str) -> Option<Blocklist> {
                 site("list:piped", maintained),
             ],
         ),
-        // One entry stands for every app Android marks as a game, so new
+        // One entry stands for every app Android marks as a game, and one
+        // for every program in a Windows launcher's games folder, so new
         // games are covered without editing the list.
         "games" => (
             "Games",
             "#d26ec1",
             vec![
-                app("category:game", "Every game", Some("Apps marked as games")),
+                app(MOBILE_GAMES, "Every game on mobile", Some("Apps marked as games")),
+                launcher_games(true, false),
                 // Windows: launchers, since games start from them.
                 app("win:steam.exe", "Steam", Some("Windows")),
                 app(
@@ -373,6 +391,31 @@ fn known_label(member: &str) -> Option<&'static str> {
         "win:anki.exe" => "Anki for Windows",
         _ => return None,
     })
+}
+
+/// Splits "Every game" (2026-12-07). It stood for Android's games and, on
+/// Windows, programs in launchers' games folders; now "Every game on mobile"
+/// is Android's alone and "Games in launchers" is Windows'. Each list with
+/// the old entry gets the new one beside it, on or off as the old one was,
+/// so nothing blocked before goes unblocked. Run once, on load.
+fn upgrade_launcher_games(state: &mut State) {
+    if state.launcher_games {
+        return;
+    }
+    for list in state.settings.blocklists.values_mut() {
+        let Some(i) = list.apps.iter().position(|a| a.package == MOBILE_GAMES) else {
+            continue;
+        };
+        let old = &mut list.apps[i];
+        if old.label == "Every game" {
+            old.label = "Every game on mobile".into();
+        }
+        let (on, added) = (old.on, old.added);
+        if !list.apps.iter().any(|a| a.package == LAUNCHER_GAMES) {
+            list.apps.insert(i + 1, launcher_games(on, added));
+        }
+    }
+    state.launcher_games = true;
 }
 
 /// Brings sources saved before source groups up to date: Todoist and
@@ -998,6 +1041,11 @@ struct State {
     /// as tasks, which only makes Tasks slower to pay.
     #[serde(default)]
     task_minutes: bool,
+    /// Whether "Every game" has been split into its Android and Windows
+    /// entries (2026-12-07). False in an older state.json, which `load`
+    /// upgrades once.
+    #[serde(default)]
+    launcher_games: bool,
     // `external_goals`, Samsung Health's goals as a phone reported them, was
     // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
     // it loads without it (serde skips unknown fields), and the next save
@@ -1040,6 +1088,7 @@ impl Ledger {
                 goals: Vec::new(),
                 goal_ids: 0,
                 task_minutes: true,
+                launcher_games: true,
             },
         }
     }
@@ -1063,6 +1112,7 @@ impl Ledger {
             }
         }
         upgrade_tasks_to_minutes(&mut state);
+        upgrade_launcher_games(&mut state);
         Ok(Ledger { key, state })
     }
 

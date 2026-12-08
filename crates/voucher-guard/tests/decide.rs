@@ -24,11 +24,13 @@ fn status(unlock_ends: Option<&str>, released: &[&str]) -> serde_json::Value {
             "released_devices": released,
             "blocklists": { "games": { "apps": [
                 { "package": "win:steam.exe", "label": "Steam" },
-                { "package": "category:game", "label": "Every game" }
+                { "package": "category:game", "label": "Every game on mobile" },
+                { "package": "category:launcher-game", "label": "Games in launchers" },
+                { "package": "pwa:abcdefghijklmnopabcdefghijklmnop", "label": "Readwise Reader" }
             ] } }
         },
         "blocked": {
-            "apps": ["category:game", "win:steam.exe", "com.instagram.android"],
+            "apps": ["category:game", "category:launcher-game", "win:steam.exe", "com.instagram.android", "pwa:abcdefghijklmnopabcdefghijklmnop"],
             "sites": ["youtube.com", "list:invidious", "inv.nadeko.net"]
         }
     })
@@ -153,4 +155,22 @@ fn browser_policy_lists_sites_while_blocked_and_is_cleared_while_allowed() {
         at("2026-10-07T12:00-07:00"),
     );
     assert!(policies(&allowed).iter().all(|p| p.values.is_empty()));
+}
+
+#[test]
+fn games_on_mobile_alone_leaves_windows_games_open() {
+    let mut s = status(None, &[]);
+    s["blocked"]["apps"] = json!(["category:game"]);
+    let d = decide(&s, &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+
+    assert!(!d.games);
+    assert!(!is_distraction("D:\\SteamLibrary\\steamapps\\common\\Hades\\Hades.exe", &d));
+}
+
+#[test]
+fn blocked_web_apps_are_listed_for_the_tray_app_by_app_id() {
+    let d = decide(&status(None, &[]), &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+
+    assert_eq!(d.web_apps, vec!["abcdefghijklmnopabcdefghijklmnop"]);
+    assert_eq!(d.programs, vec!["steam.exe"]);
 }

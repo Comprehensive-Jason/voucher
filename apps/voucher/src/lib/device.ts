@@ -185,6 +185,14 @@ export async function launchableApps(): Promise<{ package: string; label: string
   }
 }
 
+/** Windows: a program or shortcut chosen in Windows' file picker, as an app
+ *  entry (a web app's shortcut gives the web app); null when cancelled.
+ *  Rejects with a message when the file isn't a program. */
+export async function pickProgram(): Promise<{ package: string; label: string; note?: string } | null> {
+  if (!inTauri) return { package: "win:Fusion360.exe", label: "Fusion 360" };
+  return device<{ package: string; label: string; note?: string } | null>("pickProgram");
+}
+
 /** The Ledger address this device uses, or null before setup. */
 export async function connection(): Promise<string | null> {
   if (!inTauri) return new URLSearchParams(location.search).get("fresh") ? null : "http://sample-ledger:8787";
@@ -249,6 +257,14 @@ export async function installUpdate(): Promise<void> {
 
 /** Running on Windows, where the guard service replaces Android's protection parts. */
 export const onWindows = typeof navigator !== "undefined" && navigator.userAgent.includes("Windows");
+
+/** The game entries blocklists offer first, this device's own first:
+ *  Android blocks the apps it marks as games; Windows blocks programs in
+ *  game launchers' install folders (GAME_FOLDERS in the guard). Blocklists
+ *  are shared, so each device offers both. */
+const mobileGames = { package: "category:game", label: "Every game on mobile", note: "Mobile · Any app marked as a game" };
+const launcherGames = { package: "category:launcher-game", label: "Games in launchers", note: "Windows · Steam, Epic, GOG, Xbox, and other launchers" };
+export const gameEntries = onWindows ? [launcherGames, mobileGames] : [mobileGames, launcherGames];
 
 /** What each protection part is called and does on this platform. An optional part isn't needed to continue Setup. */
 export function protectionParts(): { part: keyof Protection; name: string; what: string; optional?: boolean }[] {

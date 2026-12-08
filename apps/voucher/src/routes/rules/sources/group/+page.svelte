@@ -21,6 +21,7 @@
   import SiteField from "$lib/components/SiteField.svelte";
   import { RATE_RANGE, SPARE, defaultColorOf, isSite, memberName, rateText, styleOf } from "$core/sources";
   import { wide } from "$core/wide.svelte";
+  import { platformOf } from "$core/blocklists";
   import { hhmm, until } from "$lib/rules";
   import type { Source, Status } from "$core/types";
 
@@ -127,7 +128,8 @@
   const addSite = (domain: string) => addApp({ package: `site:${domain}`, label: domain });
   /** A list's rows: a draft's, or a saved group's with what waits for the morning. */
   const rowsOf = (list: string[]) => list.map((p) => ({ key: p, name: labelOf(p), on: true, added: true,
-    note: isSite(p) ? null : p.startsWith("win:") ? "Windows" : p,
+    // The list adds "Windows" or "Mobile"; an Android app also shows its package.
+    note: isSite(p) || platformOf(p) === "Windows" ? null : p,
     waiting: !id || group?.packages.includes(p) ? null : `Counts from ${morning}, ${until(queued!.at)}` }));
   async function remove(key: string) {
     if (!id) { draft = draft.filter((a) => a.package !== key); return; }

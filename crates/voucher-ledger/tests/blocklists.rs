@@ -307,3 +307,47 @@ fn colours_saved_in_an_old_swatch_load_as_the_new_one() {
     // A fresh Ledger's premade blocklists are on the palette already.
     assert_eq!(default_blocklists()["browsers"].color, "#7dd9fb");
 }
+
+#[test]
+fn games_on_mobile_and_games_in_launchers_are_separate_entries() {
+    let mut ledger = fresh();
+    let games = &ledger.settings(at(NOON)).blocklists["games"].apps;
+    assert_eq!(games[0].label, "Every game on mobile");
+    assert_eq!(games[1].label, "Games in launchers");
+
+    assert!(blocks(&mut ledger, NOON, "category:game"));
+    assert!(blocks(&mut ledger, NOON, "category:launcher-game"));
+}
+
+#[test]
+fn a_ledger_saved_with_one_every_game_entry_gets_games_in_launchers_once() {
+    let ledger = fresh();
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    saved.as_object_mut().unwrap().remove("launcher_games");
+    let old = serde_json::json!({ "package": "category:game", "label": "Every game", "note": "Apps marked as games", "on": false, "added": false });
+    saved["settings"]["blocklists"]["games"]["apps"] = serde_json::json!([old, { "package": "win:steam.exe", "label": "Steam", "on": true, "added": false }]);
+    saved["settings"]["blocklists"]["mine"] = serde_json::json!({ "name": "Mine", "color": "#d26ec1", "premade": false, "on": true,
+        "apps": [{ "package": "category:game", "label": "Every game", "on": true, "added": true }], "sites": [] });
+
+    let key = || SigningKey::from_bytes(&[7; 32]);
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    let lists = ledger.settings(at(NOON)).blocklists.clone();
+    let entries = |id: &str| lists[id].apps.iter().map(|a| (a.package.clone(), a.label.clone(), a.on, a.added)).collect::<Vec<_>>();
+
+    // Beside the old entry, on or off as it was; the old one is renamed.
+    assert_eq!(entries("games")[..2], [
+        ("category:game".into(), "Every game on mobile".into(), false, false),
+        ("category:launcher-game".into(), "Games in launchers".into(), false, false),
+    ]);
+    assert_eq!(entries("mine"), [
+        ("category:game".into(), "Every game on mobile".into(), true, true),
+        ("category:launcher-game".into(), "Games in launchers".into(), true, true),
+    ]);
+    assert!(blocks(&mut ledger, NOON, "category:launcher-game"));
+
+    // Once: removing the new entry later isn't undone by the next load.
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    saved["settings"]["blocklists"]["mine"]["apps"].as_array_mut().unwrap().truncate(1);
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    assert_eq!(ledger.settings(at(NOON)).blocklists["mine"].apps.len(), 1);
+}

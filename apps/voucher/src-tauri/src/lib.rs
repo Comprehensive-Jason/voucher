@@ -13,9 +13,13 @@ mod desktop;
 mod icons;
 mod ledger;
 #[cfg(desktop)]
+mod shell;
+#[cfg(desktop)]
 mod sites;
 #[cfg(desktop)]
 mod stretches;
+#[cfg(desktop)]
+mod webapps;
 
 use serde::Serialize;
 
