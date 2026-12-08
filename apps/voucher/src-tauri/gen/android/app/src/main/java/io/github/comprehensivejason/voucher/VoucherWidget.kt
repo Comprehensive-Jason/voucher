@@ -449,8 +449,9 @@ class VoucherWidget : AppWidgetProvider() {
                 v.setColorStateList(sq, "setBackgroundTintList", ColorStateList.valueOf(if (none) over(b.color, 0.18f, surface) else b.color))
                 v.setTextViewText(sq, if (counted) b.earned.toString() else "")
                 v.setTextColor(sq, if (none) VoucherColors.MUTED else VoucherColors.SOURCE_ON)
-                // Two digits (a source that filled ten times) a size smaller, to fit the square.
-                v.sp(sq, if (b.earned >= 10) 7f else 9f)
+                // In dp, not sp: the square is a fixed size, so a large system font
+                // would push sp digits out of it. Two digits a size smaller to fit.
+                v.setTextViewTextSize(sq, TypedValue.COMPLEX_UNIT_DIP, if (b.earned >= 10) 7f else 9f)
                 val fill = id(ctx, "src${i}_fill")
                 v.setProgressBar(fill, 100, b.percent, false)
                 v.setColorStateList(fill, "setProgressTintList", ColorStateList.valueOf(b.color))
