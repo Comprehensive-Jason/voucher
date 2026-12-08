@@ -46,6 +46,10 @@
 
 <style>
   .statusrow { display: flex; gap: 12px; }
+  /* The gap between the Marker and the status card is centered on the
+     Voucher's perforation, which sits at 30% of the same width
+     (VoucherStack.svelte), so the two splits line up. */
+  .statusrow > :global(.marker.tall) { width: calc(30% - 6px); }
   .statusrow > :global(:last-child) { flex: 1; min-width: 0; }
   .error { color: var(--goal); }
 </style>
