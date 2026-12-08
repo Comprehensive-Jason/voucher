@@ -203,7 +203,7 @@ class WidgetSizesTest {
 
     private fun name(f: VoucherWidget.Companion.Fit) = ctx.resources.getResourceEntryName(f.layout).removePrefix("widget_") +
         if (f.strip) " r${f.ring.toInt()} ${if (f.goal) "g" else ""}${if (f.streak) "f" else ""}s${f.sources}"
-        else " t${f.ticket.height.toInt()} s${f.sources}${if (f.names) "n" else ""}${if (f.chart != 0f) " chart" else ""}"
+        else " t${f.ticket.height.toInt()} s${f.sources}${if (f.names) "n" else if (f.counts) "c" else ""}${if (f.chart != 0f) " chart" else ""}"
 
     /** Side and split have two columns, and a blank in either one shows. */
     private fun columns(f: VoucherWidget.Companion.Fit) = if (f.layout == R.layout.widget_side || f.layout == R.layout.widget_split) 2 else 1
@@ -333,7 +333,7 @@ class WidgetSizesTest {
                     v!!.layout(0, 0, wp, hp)
                 }
                 fun row(i: Int) = v!!.findViewById<View>(ctx.resources.getIdentifier("src$i", "id", ctx.packageName))
-                if (!f.names) assertTrue("$state ${w}x$h src0 is ${row(0).height / density} dp, over 9", row(0).height <= 9 * density + 1)
+                if (!f.counts) assertTrue("$state ${w}x$h src0 is ${row(0).height / density} dp, over 9", row(0).height <= 9 * density + 1)
                 for (i in 1 until f.sources) assertTrue("$state ${w}x$h src$i is ${row(i).height / density} dp, src0 ${row(0).height / density}",
                     kotlin.math.abs(row(i).height - row(0).height) <= 1)
             }
