@@ -32,6 +32,7 @@
   import { arrangement, PANELS } from "$lib/cards";
   import { fillSlots } from "$core/fit.svelte";
   import { phonePages } from "$core/phonepages.svelte";
+  import { pageTurner } from "$core/pageturn";
   import { setCurfew } from "$core/curfew.svelte";
   import { historyDays } from "$core/time";
   import type { DaySummary, DayTotal, DeviceUsage, Status } from "$core/types";
@@ -83,6 +84,11 @@
 
   onMount(() => {
     phonePages.go = go;
+    // Left and Right turn the pages too (the app's keyboard shortcuts).
+    const stopTurns = pageTurner((way) => {
+      const to = way > 0 ? phonePages.a + 1 : phonePages.b - 1;
+      if (to >= 0 && to < phonePages.count) go(to);
+    });
     // Back on the page last seen here, before the first frame is drawn, so
     // the first page never shows on the way there.
     const page = Math.min(phonePages.a, phonePages.count - 1);
@@ -100,6 +106,7 @@
       clearInterval(poll); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(RULES_CHANGED, load);
       again = false;
       if (phonePages.go === go) phonePages.go = null; phonePages.arranging = false;
+      stopTurns();
     };
   });
 
@@ -187,7 +194,7 @@
     <PhoneArrange about={ABOUT} focus={held} ondone={done} />
   {:else}
     <div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>
-    <div class="strip" role="group" aria-label="Charts" bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} style="--rows: {ROWS}"
+    <div class="strip" role="group" aria-label="Charts" data-page-strip bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} style="--rows: {ROWS}"
       onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}>
       {#each columns as column, i (column.join())}
         <div class="page" role="group" aria-label="Page {i + 1} of {columns.length}">

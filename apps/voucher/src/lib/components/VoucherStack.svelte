@@ -135,8 +135,18 @@
     if (body && dx > body.offsetWidth * TEAR_AT) up();
   }
   // With a keyboard (on a PC, say), Enter or Space on the focused Voucher
-  // tears it, with the same flight as a drag.
+  // tears it, with the same flight as a drag, and + and − set how many, as
+  // the stub's buttons do. (T picks it up from anywhere: $lib/shortcuts.)
   function key(e: KeyboardEvent) {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "−") {
+      e.preventDefault();
+      const more = e.key === "+" || e.key === "=";
+      if (!tearable || torn) return;
+      if (more && count < Math.min(shown, fits)) { rolledUp = true; count++; }
+      if (!more && count > 1) { rolledUp = false; count--; }
+      return;
+    }
     if (e.key !== "Enter" && e.key !== " ") return;
     e.preventDefault();
     // Held down, a key repeats: one press is one tear.
@@ -232,6 +242,7 @@
       onpointerup={up}
       onpointercancel={up}
       onkeydown={key}
+      data-voucher
       role="slider"
       aria-label={mode === "curfew" ? `Curfew: nothing opens until ${curfewEnd}` : "Drag right to tear, or press Enter"}
       aria-valuemin={0}
@@ -320,6 +331,11 @@
   .voucher {
     position: absolute; left: 0; right: 0; top: 22px; height: 116px; display: flex; color: var(--voucher-ink);
   }
+  /* Picked up by keyboard (T, or Tab): a ring round the whole Voucher, since
+     the body's mask would cut an outline of its own away. */
+  .voucher:has(.body:focus-visible) { outline: 2px solid var(--voucher); outline-offset: 4px; border-radius: 18px; }
+  .voucher.night:has(.body:focus-visible) { outline-color: var(--night-bright); }
+  .body:focus-visible { outline: none; }
   .stub, .body { background: var(--voucher); height: 100%; }
   .night .stub, .night .body { background: var(--night-voucher); color: var(--night-bright); }
   .stub {

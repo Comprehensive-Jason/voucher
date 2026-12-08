@@ -15,6 +15,8 @@
   import { sheet } from "$core/sheet.svelte";
   import { setArrangementContext } from "$core/arrangement.svelte";
   import { arrangement } from "$lib/cards";
+  import ShortcutsSheet from "$lib/components/ShortcutsSheet.svelte";
+  import { onKey, shortcutsSheet } from "$lib/shortcuts.svelte";
 
   // Every animation's timing comes from $core/motion.ts, as CSS variables on the
   // root, set before anything draws.
@@ -128,7 +130,15 @@
    *  true there), so this must not follow keepHome or the phone's Rules
    *  would slide down over Today. */
   const overHome = $derived(wide.on && keepHome);
+
+  /** Keyboard shortcuts ($lib/shortcuts), on every page with the app round
+   *  it: not setup, the tray pop-up, or a blocked screen. */
+  function keydown(e: KeyboardEvent) {
+    if (!alone && !cutOff) onKey(e, wide.on);
+  }
 </script>
+
+<svelte:window onkeydown={keydown} />
 
 <div class="screen" class:wide={wide.on}>
   {#if cutOff}
@@ -145,6 +155,7 @@
   {/if}
   <!-- Short messages at the spot when an action doesn't go through ($core/toast.svelte.ts). -->
   <Toast />
+  {#if shortcutsSheet.open}<ShortcutsSheet onclose={() => (shortcutsSheet.open = false)} />{/if}
   {#if !wide.on && !alone && !cutOff}<NavTabs {active} />{/if}
 </div>
 

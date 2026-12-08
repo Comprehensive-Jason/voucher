@@ -10,6 +10,8 @@ mod connection;
 #[cfg(desktop)]
 mod desktop;
 #[cfg(desktop)]
+mod hotkey;
+#[cfg(desktop)]
 mod icons;
 mod ledger;
 #[cfg(desktop)]
@@ -208,6 +210,9 @@ pub fn run() {
             desktop::show_main(app, None);
         }
     }));
+    // The optional shortcut that opens Voucher from anywhere (hotkey.rs).
+    #[cfg(desktop)]
+    let builder = builder.plugin(hotkey::plugin());
     builder
         .plugin(device_plugin())
         .setup(|app| {
