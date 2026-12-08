@@ -29,7 +29,7 @@ export const PANELS: Record<PanelId, Panel> = {
   verdicts: { name: "Goal vs how the Day went", min: 1, max: 1, size: 1 },
   compare: { name: "Before and after", min: 1, max: 2, size: 1 },
   reasons: { name: "Why you unlock", min: 1, max: 1, size: 1 },
-  planned: { name: "Planned vs actual", min: 1, max: 2, size: 1 },
+  planned: { name: "Planned vs actual", min: 2, max: 2, size: 2 },
 };
 
 // Insights first: a saved arrangement from before it gets it at the front too.
