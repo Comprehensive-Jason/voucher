@@ -5,7 +5,9 @@
   // for it) has its name and run in ink, the rest muted. The Days scroll
   // sideways, back as far as the log keeps them, with the month's name where
   // one starts and each Monday's date ("09-14") along the top; it opens at
-  // today. It follows the shared Day (that Day's column
+  // today. The names, the runs, and the dates stay put while the squares
+  // scroll under them, sideways and (in a short tablet slot) up and down.
+  // It follows the shared Day (that Day's column
   // is outlined and scrolled into view), and tapping a cell shares its Day.
   // A Day with a Marker carries Activity's corner tick on each of its cells
   // (the Marker colour), the texts in their
@@ -91,11 +93,13 @@
   // Squares as big as Activity's, so both grids read the same.
   const CELL = $derived(heat.cell), GAP = $derived(heat.gap);
   let scroller = $state<HTMLDivElement>();
+  /** How wide the pinned columns are, so a Day centers between them. */
+  let namesW = $state(0), runsW = $state(0);
   /** Scrolls a Day's column to the middle (or the end, for today). */
   function reveal(day: string, smooth: boolean) {
     if (!scroller) return;
     const i = dates.indexOf(day);
-    const left = i < 0 || day === today ? scroller.scrollWidth : i * (CELL + GAP) - scroller.clientWidth / 2;
+    const left = i < 0 || day === today ? scroller.scrollWidth : i * (CELL + GAP) + CELL / 2 - (scroller.clientWidth - namesW - runsW) / 2;
     scroller.scrollTo({ left: Math.max(0, left), behavior: smooth ? "smooth" : "instant" });
   }
   // Again when Activity resizes the squares (after this has opened), which moves the end.
@@ -109,54 +113,61 @@
 </script>
 
 <TrendCard title="Source streaks" date={{ day: selection.day ?? today, today, oldest: dates[0], onpick: (d) => selection.set("sourcestreaks-step", { day: d === today ? null : d, picked: false }) }}>
-  <div class="grid" class:fit style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
-    <div class="side">
-      <span class="dates"></span>
-      {#each rows as r (r.id)}<span class="name" class:best={longest > 0 && r.run === longest}>{r.name}</span>{/each}
-    </div>
-    <div class="scroll" bind:this={scroller} use:wheelScroll>
-      <div class="track" style="grid-template-columns: repeat({dates.length}, var(--cell))">
-        {#each dates as day (day)}<span class="date" class:month={day.endsWith("-01")} class:on={day === chosen}>{#if label(day)}<b>{label(day)}</b>{/if}</span>{/each}
-        {#each rows as r (r.id)}
-          {#each r.hit as on, i (dates[i])}
-            <button class="cell pressdim" class:on={dates[i] === chosen} class:marked={marksOn.has(dates[i])} style={on ? `background: ${r.color}` : ""} title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
-          {/each}
+  <div class="grid" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
+    <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
+      <span class="band"></span>
+      <span class="corner" bind:offsetWidth={namesW}></span>
+      {#each dates as day, i (day)}<span class="date" class:month={day.endsWith("-01")} class:on={day === chosen} style="grid-column: {i + 2}">{#if label(day)}<b>{label(day)}</b>{/if}</span>{/each}
+      <span class="corner end" bind:offsetWidth={runsW}></span>
+      {#each rows as r (r.id)}
+        <span class="name" class:best={longest > 0 && r.run === longest}>{r.name}</span>
+        {#each r.hit as on, i (dates[i])}
+          <button class="cell pressdim" class:on={dates[i] === chosen} class:marked={marksOn.has(dates[i])} style={on ? `background: ${r.color}` : ""} title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
         {/each}
-      </div>
-    </div>
-    <div class="side runs">
-      <span class="dates"></span>
-      {#each rows as r (r.id)}<span class="run" class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>{/each}
+        <span class="run" class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>
+      {/each}
     </div>
   </div>
   {#if marks.length}<Legend items={markerKeys(marks, "corner")} />{/if}
 </TrendCard>
 
 <style>
-  .grid { display: flex; gap: 8px; align-items: flex-start; }
-  /* In a tablet slot the rows take the spare height and scroll up and down. */
-  .grid.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  /* One scroller, sideways, and up and down too when the rows fill a tablet
+     slot; the names, the runs, and the dates are pinned to its edges. */
+  .grid { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .grid::-webkit-scrollbar { display: none; }
+  .grid.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   /* A row is a square tall, or a line of names tall when Activity's squares
-     are smaller than that, so the names never overlap. */
-  .side { flex: none; display: grid; grid-auto-rows: var(--row); row-gap: var(--gap); }
-  .side .dates, .date { height: 14px; }
-  .side:not(.runs) { width: 96px; }
-  /* As wide as its longest run ("12 Days"), so the words fit. */
-  .runs { min-width: 34px; }
+     are smaller than that, so the names never overlap. As wide as its Days
+     and pinned columns, or the card, so the runs sit at its right edge.
+     Room below for the last row's outline. */
+  .table {
+    --names: calc(108px - var(--gap));
+    display: grid; grid-template-rows: 14px; grid-auto-rows: var(--row); gap: var(--gap);
+    width: max-content; min-width: 100%; padding: 4px 0;
+  }
+  /* Pinned, on the card's colour so the squares pass under them; each
+     reaches over the gap beside it but leaves 4px of it, room for the
+     shared Day's outline, as the strip's own padding did. */
+  .name, .run, .corner, .band { position: sticky; background: var(--surface); }
+  /* The names, runs, and corners cover the gap under them too, so no
+     square shows between two names; the band leaves it for the outline. */
+  .name, .run, .corner { margin-bottom: calc(-1 * var(--gap)); }
+  .name, .corner { left: 0; margin-right: calc(4px - var(--gap)); padding-right: 8px; }
+  .run, .corner.end { left: auto; right: 0; margin-right: 0; margin-left: calc(4px - var(--gap)); padding: 0 0 0 8px; min-width: 42px; }
+  .name, .run { z-index: 1; }
+  /* The dates' row: a band behind the whole row, the dates over it (a date
+     runs past its own column), and its two ends over those. */
+  .band { grid-area: 1 / 1 / 2 / -1; top: 0; z-index: 2; }
+  .date { grid-row: 1; position: sticky; top: 0; z-index: 2; }
+  .corner { grid-area: 1 / 1; top: 0; z-index: 3; }
+  .corner.end { grid-column: -2; }
   .name { font-size: 13px; line-height: var(--row); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .run { font: 500 12px/var(--row) var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
   /* The longest run going: name and run in ink. */
   .name.best { color: var(--ink); font-weight: 600; }
   .run.best { color: var(--ink); font-weight: 700; }
-  /* The Days scroll sideways, inside the card, with room inside the edges
-     for the shared Day's outline, which the scroller would otherwise clip.
-     The names and runs beside it move down by the same room. */
-  .scroll { flex: 1; min-width: 0; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; padding: 4px; }
-  .side { padding-top: 4px; }
-  .scroll::-webkit-scrollbar { display: none; }
-  /* As wide as its Days, so the scroller's padding comes after the last one. */
-  .track { display: grid; grid-auto-rows: var(--row); grid-template-rows: 14px; gap: var(--gap); width: max-content; }
-  .date { position: relative; }
+  .date { height: 14px; }
   .date b { position: absolute; left: 0; bottom: 1px; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); white-space: nowrap; }
   .date.month b { color: var(--muted); font-weight: 700; }
   .date.on b { color: var(--ink); }
