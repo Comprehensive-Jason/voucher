@@ -1,6 +1,6 @@
 <script lang="ts">
-  // "↑ N above" and "↓ N below" over a scrolling list: how many of its rows
-  // are out of view each way. Tap one to go to that end. Put it in a
+  // "↑ N" and "↓ N" over a scrolling list: how many of its rows are out of
+  // view each way, kept short so the pill hides little of the rows under it. Tap one to go to that end. Put it in a
   // positioned box around the list; the list itself must be positioned too,
   // so its rows' offsets are measured from its top.
   //
@@ -43,18 +43,16 @@
 {#snippet up()}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>{/snippet}
 {#snippet down()}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6" /></svg>{/snippet}
 
-<button class="cue top" class:on={above > 0 && !paired} tabindex={above > 0 && !paired ? 0 : -1} aria-hidden={above === 0 || paired} onclick={toTop}>
-  {@render up()}
-  {above} above
+<button class="cue top" class:on={above > 0 && !paired} tabindex={above > 0 && !paired ? 0 : -1} aria-hidden={above === 0 || paired} aria-label="{above} more above" onclick={toTop}>
+  {@render up()}{above}
 </button>
-<button class="cue bottom" class:on={below > 0 && !paired} tabindex={below > 0 && !paired ? 0 : -1} aria-hidden={below === 0 || paired} onclick={toEnd}>
-  {@render down()}
-  {below} below
+<button class="cue bottom" class:on={below > 0 && !paired} tabindex={below > 0 && !paired ? 0 : -1} aria-hidden={below === 0 || paired} aria-label="{below} more below" onclick={toEnd}>
+  {@render down()}{below}
 </button>
 <div class="cue bottom pair" class:on={paired} role="group" aria-label="Rows out of view" inert={!paired}>
-  <button class="half" onclick={toTop}>{@render up()}{above} above</button>
+  <button class="half" aria-label="{above} more above" onclick={toTop}>{@render up()}{above}</button>
   <i class="sep"></i>
-  <button class="half" onclick={toEnd}>{@render down()}{below} below</button>
+  <button class="half" aria-label="{below} more below" onclick={toEnd}>{@render down()}{below}</button>
 </div>
 
 <style>

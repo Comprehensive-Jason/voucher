@@ -942,4 +942,13 @@
   .tall .dots { height: 18px; }
   .dots.stack { height: 22px; }
   .tall .n { font-size: 11px; }
+  /* On a phone: the tile's usual padding and gap (theme.css), and closer
+     spacing around the chart, so a shorter screen still leaves the list its
+     three and a half rows, and a taller one gives the chart the height. */
+  @media (max-width: 520px) {
+    .tall { gap: 12px; padding: 16px 18px; }
+    .tall .day { gap: 8px; }
+    .tall .dots { height: 12px; }
+    .tall .dots.stack { height: 22px; }
+  }
 </style>
