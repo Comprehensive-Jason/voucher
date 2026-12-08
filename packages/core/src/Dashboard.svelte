@@ -12,7 +12,7 @@
   import { ROWS, useArrangement } from "./arrangement.svelte";
   import { fillSlots } from "./fit.svelte";
   import { EASE, ms } from "./motion";
-  import { wheelScroll } from "./wheel";
+  import { wheelScroll, wheelTurns } from "./wheel";
   import { wide } from "./wide.svelte";
   import CardTab from "./components/CardTab.svelte";
   import ZoomSwitch from "./components/ZoomSwitch.svelte";
@@ -326,6 +326,11 @@
     setTimeout(land, 1500);
     strip.scrollTo({ left: Math.min(i * pageWidth(), strip.scrollWidth - strip.clientWidth), behavior: "smooth" });
   }
+  /** The wheel over the page bar: the next page down, the one before up. From a view across two, that's the second or the first. */
+  function wheelPage(way: 1 | -1) {
+    const to = way > 0 ? pages.a + 1 : pages.b - 1;
+    if (to >= 0 && to < pageCount) goPage(to);
+  }
 </script>
 
 <!-- Left of the page bar, at the first column's foot (the app's footLeft). -->
@@ -353,9 +358,9 @@
          cards get the screen's full height. -->
     <div class="leftfoot" bind:clientWidth={footW}>
       {@render foot()}
-      <!-- Pages of two columns: tap one to go there. -->
+      <!-- Pages of two columns: tap one to go there, or turn the wheel over them for the next or the one before. -->
       {#if pageCount > 1}
-        <div class="pages" role="tablist" aria-label="Pages of charts" style="--page: {pageW}px" bind:this={bar} bind:clientWidth={barW}>
+        <div class="pages" role="tablist" aria-label="Pages of charts" style="--page: {pageW}px" bind:this={bar} bind:clientWidth={barW} use:wheelTurns={wheelPage}>
           <!-- One pill behind the numbers, stretching over both pages while the view sits across two. -->
           <span class="thumb" class:right={pillRight} class:still={!barW} style="left: {3 + pages.a * (pageW + PAGE_GAP)}px; right: {pillEnd}px"></span>
           {#each Array(pageCount) as _, i (i)}
