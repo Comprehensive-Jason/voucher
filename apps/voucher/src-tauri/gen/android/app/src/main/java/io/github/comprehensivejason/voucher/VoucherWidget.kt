@@ -76,6 +76,7 @@ class VoucherWidget : AppWidgetProvider() {
         private const val ROW_GAP = 7f   // between sources
         private const val NAMED_ROW = 15f
         private const val BARE_ROW = 9f
+        private const val BADGE = 15f    // a named row's count badge, as tall as the row
         private const val CHART_MIN = 64f
         // The split layout's fixed parts: the lift, gap_goal, the goal, gap_src, and the sources' padding.
         private const val SPLIT_FIXED = LIFT + 8 + GOAL_H + 10 + 6
@@ -239,7 +240,7 @@ class VoucherWidget : AppWidgetProvider() {
             v.setColorStateList(R.id.root, "setBackgroundTintList", ColorStateList.valueOf(surface))
             stack(ctx, v, d, fit, l, surface)
             goal(ctx, v, d, fit, surface)
-            sources(ctx, v, d, fit)
+            sources(ctx, v, d, fit, surface)
             v.show(R.id.gap_src, fit.sources > 0)
             chart(ctx, v, d, fit, surface, week)
 
@@ -417,9 +418,14 @@ class VoucherWidget : AppWidgetProvider() {
 
         /** The sources closest to their next Voucher, or blank rows when not
          *  connected. Rows the size reserves beyond the person's sources stay
-         *  blank, at the same height as a filled one. */
-        private fun sources(ctx: Context, v: RemoteViews, d: Decision, fit: Fit) {
-            val bars = if (d.status == null) List(BLANK_SOURCES) { Bar("", 0, VoucherColors.LINE_STRONG) } else progress(d)
+         *  blank, at the same height as a filled one. Each row leads with a
+         *  badge in the source's color counting the Vouchers it earned today,
+         *  as on Today, so a bar that keeps refilling still shows how often it
+         *  filled; none yet is a faint tile. Rows without names are too short
+         *  for a number and keep a plain square. */
+        private fun sources(ctx: Context, v: RemoteViews, d: Decision, fit: Fit, surface: Int) {
+            val bars = if (d.status == null) List(BLANK_SOURCES) { Bar("", 0, VoucherColors.LINE_STRONG, 0) } else progress(d)
+            val badge = if (fit.names) BADGE else BARE_ROW
             val shown = minOf(fit.sources, bars.size)
             val inLayout = if (fit.layout == R.layout.widget_column) MAX_ROWS else MIN_ROWS
             for (i in 0 until inLayout) {
@@ -430,10 +436,24 @@ class VoucherWidget : AppWidgetProvider() {
                 val b = bars.getOrNull(i)
                 val name = id(ctx, "src${i}_name")
                 v.setViewVisibility(name, if (!fit.names) View.GONE else if (b == null || b.name.isEmpty()) View.INVISIBLE else View.VISIBLE)
-                v.setContentDescription(row, b?.name?.takeIf { it.isNotEmpty() }?.let { "$it, ${b.percent}% of the way to a Voucher" })
+                v.setContentDescription(row, b?.name?.takeIf { it.isNotEmpty() }?.let {
+                    "$it, ${b.earned} ${if (b.earned == 1) "Voucher" else "Vouchers"} today, ${b.percent}% of the way to the next"
+                })
+                // Every row, blank ones too: the badge sets a bare row's height, so
+                // a blank row left at the layout's 15 dp would outgrow the 9 dp fitFor budgets.
+                val sq = id(ctx, "src${i}_badge")
+                v.setViewLayoutWidth(sq, badge, TypedValue.COMPLEX_UNIT_DIP)
+                v.setViewLayoutHeight(sq, badge, TypedValue.COMPLEX_UNIT_DIP)
                 if (b == null) continue
                 v.setTextViewText(name, b.name)
-                v.tint(id(ctx, "src${i}_sq"), b.color)
+                val counted = fit.names && b.name.isNotEmpty()
+                val none = counted && b.earned == 0
+                v.setColorStateList(sq, "setBackgroundTintList", ColorStateList.valueOf(if (none) over(b.color, 0.18f, surface) else b.color))
+                v.setTextViewText(sq, if (counted) b.earned.toString() else "")
+                v.setTextColor(sq, if (none) VoucherColors.MUTED else VoucherColors.SOURCE_ON)
+                // In dp, not sp: the square is a fixed size, so a large system font
+                // would push sp digits out of it. Three digits a size smaller to fit.
+                v.setTextViewTextSize(sq, TypedValue.COMPLEX_UNIT_DIP, if (b.earned >= 100) 7f else 9f)
                 val fill = id(ctx, "src${i}_fill")
                 v.setProgressBar(fill, 100, b.percent, false)
                 v.setColorStateList(fill, "setProgressTintList", ColorStateList.valueOf(b.color))
@@ -482,13 +502,13 @@ class VoucherWidget : AppWidgetProvider() {
             })
         }
 
-        private data class Bar(val name: String, val percent: Int, val color: Int)
+        private data class Bar(val name: String, val percent: Int, val color: Int, val earned: Int)
 
         private fun progress(d: Decision): List<Bar> {
             val sources = d.status?.optJSONObject("today")?.optJSONArray("sources") ?: return emptyList()
             return (0 until sources.length()).map { sources.getJSONObject(it) }
                 .filter { it.optBoolean("on") }
-                .map { s -> Bar(nameOf(s), (100 * s.optInt("progress") / s.optInt("every").coerceAtLeast(1)).coerceIn(0, 100), colorOf(s)) }
+                .map { s -> Bar(nameOf(s), (100 * s.optInt("progress") / s.optInt("every").coerceAtLeast(1)).coerceIn(0, 100), colorOf(s), s.optInt("earned")) }
                 .sortedByDescending { it.percent }
         }
 

@@ -43,16 +43,16 @@ class WidgetSizesTest {
         "bank": $bank,
         "settings": {"bank_limit": $limit, "time_zone": "America/Los_Angeles"},
         "today": {"earned": $earned, "goal": $goal, "streak": 4, "sources": [
-            {"id": "tasks", "name": "Tasks", "on": ${sources > 0}, "progress": 22, "every": 30, "kind": "tasks"},
-            {"id": "obsidian", "name": "Obsidian", "on": ${sources > 1}, "progress": 12, "every": 30, "kind": "minutes"},
-            {"id": "reading", "name": "Reading", "on": ${sources > 2}, "progress": 5, "every": 30, "kind": "minutes"},
-            {"id": "steps", "name": "Steps", "on": ${sources > 3}, "progress": 900, "every": 3000, "kind": "steps"},
-            {"id": "workout", "name": "Workout", "on": ${sources > 4}, "progress": 3, "every": 30, "kind": "minutes"},
-            {"id": "anki", "name": "Anki", "on": ${sources > 5}, "progress": 2, "every": 30, "kind": "minutes"},
-            {"id": "duolingo", "name": "Duolingo", "on": ${sources > 6}, "progress": 1, "every": 30, "kind": "minutes"},
-            {"id": "music", "name": "Practice", "on": ${sources > 7}, "progress": 0, "every": 30, "kind": "minutes"},
-            {"id": "journal", "name": "Journal", "on": ${sources > 8}, "progress": 0, "every": 30, "kind": "minutes"},
-            {"id": "sleep", "name": "Sleep", "on": ${sources > 9}, "progress": 0, "every": 30, "kind": "minutes"}
+            {"id": "tasks", "name": "Tasks", "on": ${sources > 0}, "progress": 22, "every": 30, "kind": "tasks", "earned": 3},
+            {"id": "obsidian", "name": "Obsidian", "on": ${sources > 1}, "progress": 12, "every": 30, "kind": "minutes", "earned": 1},
+            {"id": "reading", "name": "Reading", "on": ${sources > 2}, "progress": 5, "every": 30, "kind": "minutes", "earned": 0},
+            {"id": "steps", "name": "Steps", "on": ${sources > 3}, "progress": 900, "every": 3000, "kind": "steps", "earned": 12},
+            {"id": "workout", "name": "Workout", "on": ${sources > 4}, "progress": 3, "every": 30, "kind": "minutes", "earned": 2},
+            {"id": "anki", "name": "Anki", "on": ${sources > 5}, "progress": 2, "every": 30, "kind": "minutes", "earned": 0},
+            {"id": "duolingo", "name": "Duolingo", "on": ${sources > 6}, "progress": 1, "every": 30, "kind": "minutes", "earned": 1},
+            {"id": "music", "name": "Practice", "on": ${sources > 7}, "progress": 0, "every": 30, "kind": "minutes", "earned": 0},
+            {"id": "journal", "name": "Journal", "on": ${sources > 8}, "progress": 0, "every": 30, "kind": "minutes", "earned": 0},
+            {"id": "sleep", "name": "Sleep", "on": ${sources > 9}, "progress": 0, "every": 30, "kind": "minutes", "earned": 0}
         ]}
     }""")
 
@@ -230,6 +230,34 @@ class WidgetSizesTest {
             VoucherWidget.build(ctx, Decision(status(7, goal = 0), null, false, false, "2026-12-06", "07:00"), narrow).reapply(ctx, v)
             assertTrue("the last ring stays at goal 0", v.findViewById<View>(R.id.goalring).visibility != View.VISIBLE)
             assertTrue("the star stays hidden at goal 0", v.findViewById<View>(R.id.star).visibility == View.VISIBLE)
+        }
+    }
+
+    /** Rows the size reserves beyond the person's sources are as tall as a
+     *  filled one, and bare rows no taller than the 9 dp [VoucherWidget.fitFor]
+     *  budgets, drawn fresh and after a launcher switches between a named and a bare size. */
+    @Test
+    fun blankRowsKeepTheirHeight() {
+        val sizes = listOf(110 to 300, 110 to 200, 180 to 300, 110 to 300)
+        for (state in listOf("sparse", "few", "not-connected")) {
+            val d = states.getValue(state)
+            var v: View? = null
+            for ((w, h) in sizes) {
+                val f = pick(d, w.toFloat(), h.toFloat())
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    val rv = VoucherWidget.build(ctx, d, f, weekOf(d))
+                    val prev = v
+                    v = if (prev != null && prev.getTag(R.id.root) == f.layout) prev.also { rv.reapply(ctx, it) }
+                        else rv.apply(ctx, FrameLayout(ctx)).also { it.setTag(R.id.root, f.layout) }
+                    val wp = (w * density).roundToInt(); val hp = (h * density).roundToInt()
+                    v!!.measure(View.MeasureSpec.makeMeasureSpec(wp, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hp, View.MeasureSpec.EXACTLY))
+                    v!!.layout(0, 0, wp, hp)
+                }
+                fun row(i: Int) = v!!.findViewById<View>(ctx.resources.getIdentifier("src$i", "id", ctx.packageName))
+                if (!f.names) assertTrue("$state ${w}x$h src0 is ${row(0).height / density} dp, over 9", row(0).height <= 9 * density + 1)
+                for (i in 1 until f.sources) assertTrue("$state ${w}x$h src$i is ${row(i).height / density} dp, src0 ${row(0).height / density}",
+                    kotlin.math.abs(row(i).height - row(0).height) <= 1)
+            }
         }
     }
 
