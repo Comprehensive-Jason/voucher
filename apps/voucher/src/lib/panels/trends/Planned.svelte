@@ -224,20 +224,30 @@
 {/snippet}
 
 <!-- The salmon outline of the minutes Unlocks were open: open at the baseline (`base`, the bottom of a
-     column or the left of the headline), `pad` wider each side, with a heavier far edge, as on Distraction time. -->
+     column or the left of the headline), `pad` wider each side, with a heavier far edge, as on Distraction time.
+     One filled shape, the outer edge less the inner, as a CSS border draws it: a heavier edge drawn as a
+     line of its own leaves a step at each corner that reads as a second line. -->
 {#snippet outline(vertical: boolean, across: number, thick: number, base: number, reach: number, pad: number = 2 * k)}
   {#if reach > 0}
-    {@const a = across - pad}
-    {@const z = across + thick + pad}
-    {@const r = Math.min(4 * k, reach / 2, (z - a) / 2)}
+    {@const side = 1.5 * k}
+    {@const far = 2.5 * k}
+    {@const a = across - pad - side / 2}
+    {@const z = across + thick + pad + side / 2}
+    {@const R = Math.min(4 * k, reach / 2, (z - a) / 2) + side / 2}
+    {@const ia = a + side}
+    {@const iz = z - side}
     {#if vertical}
-      {@const t = base - reach}
-      <path class="allow" d="M{a} {base}V{t + r}Q{a} {t} {a + r} {t}H{z - r}Q{z} {t} {z} {t + r}V{base}" stroke-width={1.5 * k} />
-      <line class="allow" x1={a + r} x2={z - r} y1={t + 0.5 * k} y2={t + 0.5 * k} stroke-width={2.5 * k} />
+      {@const t = base - reach - side / 2}
+      {@const it = Math.min(base, t + far)}
+      {@const rx = Math.max(0, R - side)}
+      {@const ry = Math.max(0, Math.min(R - far, base - it))}
+      <path class="allow" fill-rule="evenodd" d="M{a} {base}V{t + R}A{R} {R} 0 0 1 {a + R} {t}H{z - R}A{R} {R} 0 0 1 {z} {t + R}V{base}Z M{ia} {base}V{it + ry}A{rx} {ry} 0 0 1 {ia + rx} {it}H{iz - rx}A{rx} {ry} 0 0 1 {iz} {it + ry}V{base}Z" />
     {:else}
-      {@const t = base + reach}
-      <path class="allow" d="M{base} {a}H{t - r}Q{t} {a} {t} {a + r}V{z - r}Q{t} {z} {t - r} {z}H{base}" stroke-width={1.5 * k} />
-      <line class="allow" y1={a + r} y2={z - r} x1={t - 0.5 * k} x2={t - 0.5 * k} stroke-width={2.5 * k} />
+      {@const t = base + reach + side / 2}
+      {@const it = Math.max(base, t - far)}
+      {@const rx = Math.max(0, Math.min(R - far, it - base))}
+      {@const ry = Math.max(0, R - side)}
+      <path class="allow" fill-rule="evenodd" d="M{base} {a}H{t - R}A{R} {R} 0 0 1 {t} {a + R}V{z - R}A{R} {R} 0 0 1 {t - R} {z}H{base}Z M{base} {ia}H{it - rx}A{rx} {ry} 0 0 1 {it} {ia + ry}V{iz - ry}A{rx} {ry} 0 0 1 {it - rx} {iz}H{base}Z" />
     {/if}
   {/if}
 {/snippet}
@@ -309,7 +319,7 @@
 <style>
   .col { cursor: pointer; transition: var(--press); }
   .col:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
-  .allow { fill: none; stroke: var(--spend); pointer-events: none; }
+  .allow { fill: var(--spend); pointer-events: none; }
   /* Two classes deep, to outrank TrendCard's axis-ink for chart text. */
   svg.chart text.share { fill: var(--muted); }
   svg.chart .big { fill: var(--ink); font-weight: 700; font-size: calc(13px * var(--k, 1)); }
