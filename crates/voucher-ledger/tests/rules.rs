@@ -16,6 +16,7 @@ fn settings() -> Settings {
         curfew_end: time(6, 0, 0, 0),
         morning_boundary: time(6, 0, 0, 0),
         daily_goal: 16,
+        earn_in_curfew: true,
         sources: voucher_ledger::default_sources(),
         blocklists: voucher_ledger::default_blocklists(),
         released_devices: Default::default(),
@@ -550,4 +551,95 @@ fn a_ledger_saved_before_grace_existed_has_none() {
     let effect = reloaded.request(Change::BankLimit(30), at("2026-10-06T21:00-07:00"));
 
     assert!(matches!(effect, Effect::At(_)));
+}
+
+// ---- Earning during Curfew ----
+
+fn no_curfew_pay() -> Ledger {
+    Ledger::new(
+        Settings {
+            earn_in_curfew: false,
+            ..settings()
+        },
+        ledger_key(),
+        STARTED,
+    )
+}
+
+#[test]
+fn by_default_a_task_done_during_curfew_still_earns() {
+    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+
+    ledger.record(
+        &[done("todoist:essay", "2026-10-06T23:30-07:00")],
+        at("2026-10-06T23:35-07:00"),
+    );
+
+    assert_eq!(ledger.bank(), 1);
+}
+
+#[test]
+fn with_curfew_earning_off_a_task_done_in_curfew_never_earns() {
+    let mut ledger = no_curfew_pay();
+    let late = done("todoist:essay", "2026-10-06T23:30-07:00");
+
+    assert!(!ledger.would_earn(&late.task, late.at, at("2026-10-06T23:35-07:00")));
+    ledger.record(std::slice::from_ref(&late), at("2026-10-06T23:35-07:00"));
+    // Seen again by the morning's poll, it still counts for nothing.
+    ledger.record(&[late], at("2026-10-07T07:00-07:00"));
+
+    assert_eq!(ledger.bank(), 0);
+}
+
+#[test]
+fn with_curfew_earning_off_a_task_done_before_curfew_earns_when_polled_after() {
+    let mut ledger = no_curfew_pay();
+    let task = done("todoist:essay", "2026-10-06T21:55-07:00");
+
+    assert!(ledger.would_earn(&task.task, task.at, at("2026-10-06T22:05-07:00")));
+    ledger.record(&[task], at("2026-10-06T22:05-07:00"));
+
+    assert_eq!(ledger.bank(), 1);
+}
+
+#[test]
+fn with_curfew_earning_off_minutes_reported_in_curfew_never_pay() {
+    let mut ledger = no_curfew_pay();
+    let day = "2026-10-06".parse().unwrap();
+
+    ledger.report("obsidian", day, 30, None, at("2026-10-06T21:30-07:00"));
+    assert_eq!(ledger.bank(), 1);
+    // An hour more, reported in Curfew: nothing, then or the next morning.
+    ledger.report("obsidian", day, 90, None, at("2026-10-06T23:00-07:00"));
+    ledger.report("obsidian", day, 90, None, at("2026-10-07T06:30-07:00"));
+    assert_eq!(ledger.bank(), 1);
+    // Minutes added after Curfew pay as usual.
+    ledger.report("obsidian", day, 120, None, at("2026-10-07T06:35-07:00"));
+    assert_eq!(ledger.bank(), 2);
+}
+
+#[test]
+fn switching_curfew_earning_off_is_immediate_and_on_waits_for_the_morning() {
+    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let night = at("2026-10-06T23:00-07:00");
+
+    assert_eq!(ledger.request(Change::EarnInCurfew(false), night), Effect::Now);
+    assert!(!ledger.settings(night).earn_in_curfew);
+
+    assert_eq!(
+        ledger.request(Change::EarnInCurfew(true), night),
+        Effect::At(at("2026-10-07T06:00-07:00"))
+    );
+    assert!(!ledger.settings(night).earn_in_curfew);
+    assert!(ledger.settings(at("2026-10-07T06:00-07:00")).earn_in_curfew);
+}
+
+#[test]
+fn a_state_saved_before_curfew_earning_was_a_rule_keeps_earning_in_curfew() {
+    let saved = include_str!("fixtures/state-before-planned.json");
+    let mut ledger = Ledger::load(saved, ledger_key()).unwrap();
+
+    assert!(ledger.settings(at("2026-10-10T23:30-07:00")).earn_in_curfew);
+    let again = Ledger::load(&ledger.save(), ledger_key()).unwrap();
+    assert_eq!(again.save(), ledger.save());
 }

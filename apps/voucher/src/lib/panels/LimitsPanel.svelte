@@ -1,6 +1,7 @@
 <script lang="ts">
-  // Rules, Limits: the four numbers that set how strict Voucher is. Every
-  // Loosening shows as a pending banner, with a ghost knob, until 06:00.
+  // Rules, Limits: the four numbers that set how strict Voucher is, and
+  // whether work in Curfew earns. Every Loosening shows as a pending banner,
+  // with a ghost knob, until 06:00.
   import { shownByNotice } from "$core/health.svelte";
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
@@ -13,7 +14,8 @@
   import { NOTICES_IN_HEADER } from "../notices";
   import RuleSlider from "../components/RuleSlider.svelte";
   import CurfewSlider from "../components/CurfewSlider.svelte";
-  import { hhmm, minutesOf, pendingValue, timeOf } from "../rules";
+  import Switch from "$core/components/Switch.svelte";
+  import { hhmm, minutesOf, pendingValue, timeOf, until } from "../rules";
   import { clock } from "$core/time";
   import type { Protection, Status } from "$core/types";
 
@@ -51,6 +53,9 @@
   });
 
   const missing = $derived(missingProtection(guard));
+
+  /** When switching earning in Curfew back on takes effect, if it's waiting. */
+  const earnOnAt = $derived(status?.pending.find(([c]) => (c as any).EarnInCurfew === true)?.[1] ?? null);
 
   /** Sends Curfew with the knob just moved, keeping the other one where a
    *  waiting change already puts it, so two knobs moved in one sitting both
@@ -128,6 +133,11 @@
         onchange={(a, b, moved) => curfew(a, b, moved)} />
       <div class="hours mono"><span>18</span><span>20</span><span>22</span><span>00</span><span>02</span><span>04</span><span>06</span><span>08</span><span>10</span></div>
       <div class="ends"><span>Wider: now</span><span>Narrower: at {hhmm(s.morning_boundary)}</span></div>
+      {@const earns = s.earn_in_curfew ?? true}
+      <div class="earn">
+        <span class="ptitle"><b>Work in Curfew earns</b><small class:warn={!!earnOnAt}>{earnOnAt ? `On at ${hhmm(s.morning_boundary)}, ${until(earnOnAt)}` : `Off: now. On: at ${hhmm(s.morning_boundary)}`}</small></span>
+        <Switch on={earns} label="Work in Curfew earns {earns ? 'on' : 'off'}" onchange={(on) => change({ EarnInCurfew: on })} />
+      </div>
     </RulesCard>
 
     <!-- With a part off, the notice above says how to fix it; this still leads
@@ -158,9 +168,12 @@
   .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
   /* Curfew's hours read as a chart axis, small and dim. */
   .hours { display: flex; justify-content: space-between; font-size: var(--axis-size); color: var(--axis-ink); }
+  /* Whether work in Curfew earns: a switch row under Curfew's slider, set off by a rule. */
+  .earn { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .ptitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ptitle b { font-size: 14px; }
   .ptitle small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ptitle small.warn { color: var(--goal); }
   .note { font-size: 12px; color: var(--muted); text-align: center; }
   .error { margin: 0; color: var(--danger-text); }
 </style>

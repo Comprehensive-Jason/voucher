@@ -47,6 +47,11 @@ pub struct Settings {
     /// Vouchers to earn in a Day for it to count toward the Streak.
     #[serde(default = "default_daily_goal")]
     pub daily_goal: u32,
+    /// Whether work done during Curfew earns Vouchers. Off, a task finished
+    /// or minutes reported in Curfew count for nothing, so staying up late
+    /// never pays. On by default, as every Ledger before it was.
+    #[serde(default = "earn_in_curfew_default")]
+    pub earn_in_curfew: bool,
     /// Every Activity source, by id (`tasks`, `obsidian`, …). Each is a
     /// group: one counter and one Earning rate for all of its members.
     #[serde(default = "default_sources")]
@@ -527,6 +532,10 @@ fn default_daily_goal() -> u32 {
     DEFAULT_DAILY_GOAL
 }
 
+fn earn_in_curfew_default() -> bool {
+    true
+}
+
 /// One finished task reported by an Activity source. `task` is prefixed with
 /// its source (`todoist:`, `clickup:`) so IDs from different sources never clash.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -648,6 +657,9 @@ pub enum Change {
     /// The maximum heart rate Workout zone minutes are measured against.
     /// Lower makes zone minutes easier, so it is a Loosening.
     MaxHeartRate(u32),
+    /// Whether work done during Curfew earns. Switching it on is a
+    /// Loosening (more ways to earn); switching it off applies at once.
+    EarnInCurfew(bool),
     /// Lets one device stop enforcing, so Voucher can be removed from it.
     /// Always a Loosening.
     ReleaseDevice(String),
@@ -1177,6 +1189,7 @@ impl Ledger {
         on && day >= oldest
             && at >= self.state.started_at
             && !self.state.earned.contains(&(task.to_string(), day))
+            && !self.curfew_unpaid(at)
     }
 
     /// Counts finished tasks' planned minutes toward their sources, but each
@@ -1209,6 +1222,11 @@ impl Ledger {
                 continue;
             };
             if !counts || !self.state.earned.insert((completion.task.clone(), day)) {
+                continue;
+            }
+            // Done during Curfew with earning off there: it is marked as
+            // counted, so it never pays later either.
+            if self.curfew_unpaid(completion.at) {
                 continue;
             }
             let paid = self.count(&source, day, completion.minutes, completion.at, now, |_| {
@@ -1279,6 +1297,12 @@ impl Ledger {
         // estimating sleep. Workout and steps arrive whenever a watch syncs.
         if kind == SourceKind::Focus {
             self.note_activity(now);
+        }
+        // Minutes reported during Curfew with earning off there are taken
+        // into the running total above, so they never pay later either.
+        if self.curfew_unpaid(now) {
+            self.forget_old_entries(today);
+            return nothing;
         }
         let paid = self.count(source, day, minutes - before, now, now, |n| {
             let label = match (title, kind) {
@@ -1907,6 +1931,12 @@ impl Ledger {
         self.in_curfew(now)
     }
 
+    /// Whether work at `at` earns nothing because it falls in Curfew and
+    /// the rules say Curfew doesn't pay.
+    fn curfew_unpaid(&self, at: Timestamp) -> bool {
+        !self.state.settings.earn_in_curfew && self.in_curfew(at)
+    }
+
     /// Whether `now`, in local time, falls in the Curfew window. The window
     /// usually crosses midnight (22:00 to 06:00), so it is "after the start OR
     /// before the end" rather than "between".
@@ -1998,6 +2028,7 @@ impl Ledger {
                 from_noon(start) > from_noon(old_start) || from_noon(end) < from_noon(old_end)
             }
             Change::DailyGoal(goal) => goal < self.state.settings.daily_goal,
+            Change::EarnInCurfew(on) => on && !self.state.settings.earn_in_curfew,
             Change::Source { ref id, on, every } => match self.state.settings.sources.get(id) {
                 // Switching on, or earning faster, frees time.
                 Some(old) => on && (!old.on || every < old.every),
@@ -2426,6 +2457,8 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
             end.strftime("%H:%M")
         ),
         Change::DailyGoal(n) => format!("Daily goal {n}"),
+        Change::EarnInCurfew(true) => "Earning in Curfew on".into(),
+        Change::EarnInCurfew(false) => "Earning in Curfew off".into(),
         Change::Source { id, on: false, .. } => format!("{} off", source(id)),
         Change::Source { id, every, .. } => {
             let unit = match settings.sources.get(id).map(|s| s.kind) {
@@ -2612,6 +2645,7 @@ fn apply_to(settings: &mut Settings, change: Change) {
             settings.curfew_end = end;
         }
         Change::DailyGoal(goal) => settings.daily_goal = goal,
+        Change::EarnInCurfew(on) => settings.earn_in_curfew = on,
         Change::Source { id, on, every } => {
             if let Some(source) = settings.sources.get_mut(&id) {
                 source.on = on;

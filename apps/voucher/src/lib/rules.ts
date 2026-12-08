@@ -24,6 +24,7 @@ export function describe([change]: Pending, s: Settings): string {
     case "BankLimit": return `Bank limit ${s.bank_limit} to ${v}`;
     case "DailyGoal": return `Daily goal ${s.daily_goal} to ${v}`;
     case "Curfew": return `Curfew becomes ${hhmm(v.start)} to ${hhmm(v.end)}`;
+    case "EarnInCurfew": return v ? "Work in Curfew earns" : "Work in Curfew earns nothing";
     case "Source": return v.on
       ? (s.sources[v.id]?.on ? `${sourceName(v.id)}: 1 Voucher per ${rateOf(v.id, v.every, s)}` : `${sourceName(v.id)} on, 1 Voucher per ${rateOf(v.id, v.every, s)}`)
       : `${sourceName(v.id)} off`;

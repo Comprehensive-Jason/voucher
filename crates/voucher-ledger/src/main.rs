@@ -99,6 +99,7 @@ fn first_run_settings() -> Settings {
         curfew_end: time(6, 0, 0, 0),
         morning_boundary: time(6, 0, 0, 0),
         daily_goal: DEFAULT_DAILY_GOAL,
+        earn_in_curfew: true,
         sources: default_sources(),
         blocklists: default_blocklists(),
         released_devices: Default::default(),
