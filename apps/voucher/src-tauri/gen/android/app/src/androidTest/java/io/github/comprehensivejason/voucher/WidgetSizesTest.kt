@@ -43,10 +43,10 @@ class WidgetSizesTest {
     private val ctx = InstrumentationRegistry.getInstrumentation().targetContext
     private val density = ctx.resources.displayMetrics.density
 
-    private fun status(bank: Int, limit: Int = 24, sources: Int = 8, goal: Int = 12, earned: Int = 5) = JSONObject("""{
+    private fun status(bank: Int, limit: Int = 24, sources: Int = 8, goal: Int = 12, earned: Int = 5, streak: Int = 4) = JSONObject("""{
         "bank": $bank,
         "settings": {"bank_limit": $limit, "time_zone": "America/Los_Angeles"},
-        "today": {"earned": $earned, "goal": $goal, "streak": 4, "sources": [
+        "today": {"earned": $earned, "goal": $goal, "streak": $streak, "sources": [
             {"id": "tasks", "name": "Tasks", "on": ${sources > 0}, "progress": 22, "every": 30, "kind": "tasks", "earned": 3},
             {"id": "obsidian", "name": "Obsidian", "on": ${sources > 1}, "progress": 12, "every": 30, "kind": "minutes", "earned": 1},
             {"id": "reading", "name": "Reading", "on": ${sources > 2}, "progress": 5, "every": 30, "kind": "minutes", "earned": 0},
@@ -77,6 +77,7 @@ class WidgetSizesTest {
         "empty" to Decision(status(0), null, false, false, "2026-12-06", "07:00"),
         "sparse" to Decision(status(5, 12, 1), null, false, false, "2026-12-06", "07:00"),
         "few" to Decision(status(7, 24, 2), null, false, false, "2026-12-06", "07:00"),
+        "four" to Decision(status(7, 24, 4), null, false, false, "2026-12-06", "07:00"),
         "many" to Decision(status(7, 24, 10), null, false, false, "2026-12-06", "07:00"),
         // The most segments: two rows of 15, or the ring where they'd be slivers.
         "goal-30" to Decision(status(2, 24, 8, goal = 30, earned = 24), null, false, false, "2026-12-06", "07:00"),
@@ -89,6 +90,8 @@ class WidgetSizesTest {
             val sources = getJSONObject("today").getJSONArray("sources")
             for (i in 0 until sources.length()) sources.getJSONObject(i).put("every", 150)
         }, null, false, false, "2026-12-06", "07:00"),
+        // A three-digit streak of the widest digits: the longest a strip's flame has to hold.
+        "streak-400" to Decision(status(7, streak = 400), null, false, false, "2026-12-06", "07:00"),
         "not-connected" to Decision(null, null, false, false, "2026-12-06", "07:00"),
     )
 
@@ -186,11 +189,11 @@ class WidgetSizesTest {
 
     /** A blank band too tall to read as breathing room: over [MAX_GAP_DP], or
      *  [MAX_GAP_SHARE] of a tablet's taller widget. With one source or no
-     *  Ledger there's little to show, and a widget over [MAX_RATIO] times as tall
+     *  Ledger there's little to show, and a column over [MAX_RATIO] times as tall
      *  as it is wide has more height than anything in it can use, so only
-     *  spills count there. */
-    private fun holey(c: Check, state: String, w: Int, h: Int) =
-        c.gapDp > maxOf(MAX_GAP_DP, MAX_GAP_SHARE * h) && state !in SPARSE && h <= MAX_RATIO * w
+     *  spills count there; the tall narrow column is made for that height. */
+    private fun holey(c: Check, state: String, w: Int, h: Int, f: VoucherWidget.Companion.Fit) =
+        c.gapDp > maxOf(MAX_GAP_DP, MAX_GAP_SHARE * h) && state !in SPARSE && (h <= MAX_RATIO * w || f.layout == R.layout.widget_column_tall)
 
     private fun bitmap(v: View): Bitmap {
         val b = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
@@ -199,7 +202,7 @@ class WidgetSizesTest {
     }
 
     private fun name(f: VoucherWidget.Companion.Fit) = ctx.resources.getResourceEntryName(f.layout).removePrefix("widget_") +
-        if (f.strip) " r${f.ring.toInt()} ${if (f.goal) "g" else ""}s${f.sources}"
+        if (f.strip) " r${f.ring.toInt()} ${if (f.goal) "g" else ""}${if (f.streak) "f" else ""}s${f.sources}"
         else " t${f.ticket.height.toInt()} s${f.sources}${if (f.names) "n" else ""}${if (f.chart != 0f) " chart" else ""}"
 
     /** Side and split have two columns, and a blank in either one shows. */
@@ -245,6 +248,67 @@ class WidgetSizesTest {
             VoucherWidget.build(ctx, Decision(status(7, goal = 0), null, false, false, "2026-12-06", "07:00"), narrow).reapply(ctx, v)
             assertTrue("the last ring stays at goal 0", v.findViewById<View>(R.id.goalring).visibility != View.VISIBLE)
             assertTrue("the star stays hidden at goal 0", v.findViewById<View>(R.id.star).visibility == View.VISIBLE)
+        }
+    }
+
+    /** A strip's streak shows from STREAK_AFTER sources, and connecting
+     *  repaints its flame and count: a launcher may apply the update onto
+     *  the not-connected views. */
+    @Test
+    fun stripStreakRepaints() {
+        val tall = VoucherWidget.fitFor(48f, 600f, 8)
+        assertTrue("48x600 shows the streak", tall.streak && tall.sources == 8)
+        assertTrue("400x48 shows the streak", VoucherWidget.fitFor(400f, 48f, 8).streak)
+        assertTrue("no streak on a token", !VoucherWidget.fitFor(60f, 40f, 8).streak)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val v = VoucherWidget.build(ctx, states.getValue("not-connected"), tall).apply(ctx, FrameLayout(ctx))
+            assertTrue("a dash while blank", v.findViewById<TextView>(R.id.streak).text == "–")
+            VoucherWidget.build(ctx, states.getValue("locked"), tall).reapply(ctx, v)
+            assertTrue("the count once connected", v.findViewById<TextView>(R.id.streak).text == "4")
+            assertTrue("the flame turns gold", v.findViewById<ImageView>(R.id.flame).imageTintList?.defaultColor == VoucherColors.GOAL)
+            assertTrue("the count turns gold", v.findViewById<TextView>(R.id.streak).currentTextColor == VoucherColors.GOAL)
+        }
+    }
+
+    /** Growing taller never loses a source, past the tall column's switch
+     *  too, and once the tall column takes over it keeps it. */
+    @Test
+    fun tallerNeverDropsASource() {
+        for (w in 110..221) for (have in 0..10) {
+            var last: VoucherWidget.Companion.Fit? = null
+            for (h in 460..1000) {
+                val f = VoucherWidget.fitFor(w.toFloat(), h.toFloat(), have)
+                val was = last
+                if (was != null) {
+                    assertTrue("${w}x$h with $have sources shows ${f.sources}, ${was.sources} a dp shorter", f.sources >= was.sources)
+                    assertTrue("${w}x$h with $have sources leaves the tall column", was.layout != R.layout.widget_column_tall || f.layout == R.layout.widget_column_tall)
+                }
+                last = f
+            }
+        }
+    }
+
+    /** Where a narrow body holds only the arrow, the stub takes at least 36 dp
+     *  for the Bank's count; with the countdown the body keeps its share, and
+     *  a launcher applying one state onto the other resizes the stub each time. */
+    @Test
+    fun stubWidensForTheArrowAlone() {
+        val fit = VoucherWidget.fitFor(110f, 230f, 8)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            fun stub(v: View): Float {
+                val wp = (110 * density).roundToInt(); val hp = (230 * density).roundToInt()
+                v.measure(View.MeasureSpec.makeMeasureSpec(wp, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hp, View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, wp, hp)
+                return v.findViewById<View>(R.id.stub).width / density
+            }
+            val v = VoucherWidget.build(ctx, states.getValue("locked"), fit, Week.cached).apply(ctx, FrameLayout(ctx))
+            val wide = stub(v)
+            assertTrue("locked stub is $wide dp, under 36", wide >= 35.5f)
+            VoucherWidget.build(ctx, states.getValue("running"), fit, Week.cached).reapply(ctx, v)
+            val running = stub(v)
+            assertTrue("running stub is $running dp, not narrower than locked's $wide", running < wide - 4)
+            VoucherWidget.build(ctx, states.getValue("locked"), fit, Week.cached).reapply(ctx, v)
+            assertTrue("locked again, the stub stays at ${stub(v)} dp", kotlin.math.abs(stub(v) - wide) < 0.5f)
         }
     }
 
@@ -302,7 +366,7 @@ class WidgetSizesTest {
             val c = check(render(d, w, h), columns(f))
             val layout = name(f)
             report.append("$state,$w,$h,$layout,${c.gapDp.roundToInt()},${c.spill ?: ""},${c.cut ?: ""}\n")
-            if (holey(c, state, w, h) || c.spill != null || c.cut != null) problems += "$state ${w}x$h ($layout): gap ${c.gapDp.roundToInt()}dp ${c.spill ?: ""} ${c.cut ?: ""}"
+            if (holey(c, state, w, h, f) || c.spill != null || c.cut != null) problems += "$state ${w}x$h ($layout): gap ${c.gapDp.roundToInt()}dp ${c.spill ?: ""} ${c.cut ?: ""}"
         }
         File(dir, "report.csv").writeText(report.toString())
         for ((state, d) in states) sheet(state, d, File(dir, "$state.png"))
@@ -313,7 +377,8 @@ class WidgetSizesTest {
      *  small squares between. Under 40 across only the Voucher fits, and past
      *  720 tall (more than a phone's home screen) the rings spread further
      *  apart than [MAX_GAP_DP], so only spills and cut text count there. Not
-     *  connected, the six blank rings spread out the same way. */
+     *  connected, the six blank rings spread out the same way, as four
+     *  sources' do on a long strip. */
     @Test
     fun everyStripFits() {
         val dir = File(ctx.getExternalFilesDir(null), "widget-strips").apply { deleteRecursively(); mkdirs() }
@@ -344,7 +409,7 @@ class WidgetSizesTest {
     }
 
     private fun stripBad(state: String, w: Int, h: Int, c: Check) =
-        (c.gapDp > MAX_GAP_DP && minOf(w, h) >= 40 && maxOf(w, h) <= 720 && state !in SPARSE && state != "not-connected") || c.spill != null || c.cut != null
+        (c.gapDp > MAX_GAP_DP && minOf(w, h) >= 40 && maxOf(w, h) <= 720 && state !in SPARSE && state != "not-connected" && state != "four") || c.spill != null || c.cut != null
 
     /** One picture per state of the strips: tall ones in a row, then flat ones stacked. */
     private fun stripSheet(state: String, d: Decision, out: File) {
@@ -393,7 +458,7 @@ class WidgetSizesTest {
                 val v = render(d, w, h)
                 val f = pick(d, w.toFloat(), h.toFloat())
                 val c = check(v, columns(f))
-                val bad = holey(c, state, w, h) || c.spill != null || c.cut != null
+                val bad = holey(c, state, w, h, f) || c.spill != null || c.cut != null
                 // The size on one line, and the layout Android picks for it on the next.
                 canvas.drawText("${w}x$h", x, y + 20f, if (bad) warn else text)
                 canvas.drawText(name(f), x, y + 42f, if (bad) warn else text)

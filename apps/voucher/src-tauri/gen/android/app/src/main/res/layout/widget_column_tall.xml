@@ -1,0 +1,257 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Voucher widget, one tall narrow column (a tablet's, one or two cells wide): the stack
+     of Vouchers, today's goal, the sources with each name over its bar, and the week's
+     chart on its side, a row a Day. Filled in by VoucherWidget.kt, which sizes the parts
+     to the height. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/root"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/widget_bg" android:padding="14dp">
+    <FrameLayout android:id="@+id/stack" android:layout_width="match_parent" android:layout_height="82dp">
+        <FrameLayout android:id="@+id/layer2" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:layout_marginTop="0dp" android:layout_marginBottom="16dp">
+            <ImageView android:id="@+id/layer2_bg" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:src="@drawable/widget_ticket" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
+                <FrameLayout android:id="@+id/layer2_lead" android:layout_width="36dp" android:layout_height="1dp" />
+                <ImageView android:id="@+id/layer2_notch" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_top" android:importantForAccessibility="no" />
+                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout android:id="@+id/layer1" android:layout_width="match_parent" android:layout_height="match_parent"
+            android:layout_marginTop="8dp" android:layout_marginBottom="8dp">
+            <ImageView android:id="@+id/layer1_bg" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:layout_marginStart="10dp" android:layout_marginEnd="10dp" android:src="@drawable/widget_ticket" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
+                <FrameLayout android:id="@+id/layer1_lead" android:layout_width="36dp" android:layout_height="1dp" />
+                <ImageView android:id="@+id/layer1_notch" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_top" android:importantForAccessibility="no" />
+                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout android:id="@+id/ticket" android:layout_width="match_parent" android:layout_height="match_parent" android:layout_marginTop="16dp">
+            <ImageView android:id="@+id/ticket_bg" android:layout_width="match_parent" android:layout_height="match_parent" android:src="@drawable/widget_ticket" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal">
+                <LinearLayout android:id="@+id/stub" android:layout_width="36dp" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center">
+                    <TextView android:id="@+id/count" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="34sp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:includeFontPadding="false" android:maxLines="1" />
+                    <TextView android:id="@+id/unit" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="10sp" android:fontFamily="@font/jetbrains_mono" android:includeFontPadding="false" android:maxLines="1" android:alpha="0.75" android:layout_marginTop="3dp" />
+                    <ImageView android:id="@+id/stub_icon" android:layout_width="22dp" android:layout_height="22dp" android:visibility="gone" android:importantForAccessibility="no" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/perforation" android:layout_width="14dp" android:layout_height="match_parent" android:orientation="vertical" android:importantForAccessibility="no">
+                    <ImageView android:id="@+id/notch_top" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_top" android:importantForAccessibility="no" />
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+                    <ImageView android:id="@+id/dash0" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash1" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash2" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash3" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash4" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash5" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash6" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    </LinearLayout>
+                    <ImageView android:id="@+id/notch_bottom" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_bottom" android:importantForAccessibility="no" />
+                </LinearLayout>
+                <LinearLayout android:id="@+id/tear" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="horizontal" android:gravity="center" android:paddingStart="4dp" android:paddingEnd="8dp">
+                    <ImageView android:id="@+id/tear_icon" android:layout_width="16dp" android:layout_height="16dp" android:layout_marginEnd="6dp" android:visibility="gone" android:importantForAccessibility="no" />
+                    <TextView android:id="@+id/tear_text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="14sp" android:textStyle="bold" android:fontFamily="@font/space_grotesk" android:maxLines="1" android:ellipsize="end" android:includeFontPadding="false" />
+                    <Chronometer android:id="@+id/tear_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="20sp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:maxLines="1" android:includeFontPadding="false" android:visibility="gone" />
+                    <ImageView android:id="@+id/tear_arrow" android:layout_width="11dp" android:layout_height="11dp" android:layout_marginStart="6dp" android:src="@drawable/widget_tear" android:importantForAccessibility="no" />
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+    </FrameLayout>
+    <FrameLayout android:id="@+id/gap_goal" android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" android:minHeight="8dp" />
+    <LinearLayout android:id="@+id/goalrow" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="0dp">
+        <ImageView android:id="@+id/star" android:layout_width="13dp" android:layout_height="13dp" android:src="@drawable/widget_star" android:importantForAccessibility="no" />
+        <ProgressBar android:id="@+id/goalring" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="14dp" android:layout_height="14dp" android:max="1000" android:progressDrawable="@drawable/widget_goal_ring" android:visibility="gone" />
+        <LinearLayout android:id="@+id/segments" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical" android:layout_marginStart="8dp" android:layout_marginEnd="8dp">
+            <LinearLayout android:id="@+id/segrow0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="0dp">
+                <ImageView android:id="@+id/seg0" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg1" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg2" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg3" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg4" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg5" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg6" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg7" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg8" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg9" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg10" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg11" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg12" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg13" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg14" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/segrow1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="2dp">
+                <ImageView android:id="@+id/seg15" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg16" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg17" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg18" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg19" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg20" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg21" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg22" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg23" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg24" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg25" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg26" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg27" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg28" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <ImageView android:id="@+id/seg29" android:layout_width="0dp" android:layout_height="8dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:src="@drawable/widget_cell" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            </LinearLayout>
+            <TextView android:id="@+id/goalcount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textSize="11sp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#FFB547" android:maxLines="1" android:includeFontPadding="false" android:visibility="gone" />
+        </LinearLayout>
+        <ImageView android:id="@+id/flame" android:layout_width="13dp" android:layout_height="13dp" android:src="@drawable/widget_flame" android:importantForAccessibility="no" />
+        <TextView android:id="@+id/streak" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="3dp" android:textSize="12sp" android:textStyle="bold" android:fontFamily="@font/space_grotesk" android:textColor="#FFB547" android:maxLines="1" android:includeFontPadding="false" />
+    </LinearLayout>
+    <FrameLayout android:id="@+id/gap_src" android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" android:minHeight="8dp" />
+    <LinearLayout android:id="@+id/src0" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="0dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src0_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src0_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src0_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/src1" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src1_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src1_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src1_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/src2" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src2_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src2_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src2_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/src3" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src3_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src3_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src3_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/src4" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src4_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src4_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src4_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/src5" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src5_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src5_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src5_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/src6" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src6_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src6_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src6_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/src7" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src7_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src7_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src7_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/src8" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src8_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src8_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src8_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <LinearLayout android:id="@+id/src9" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:layout_marginTop="7dp">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+            <TextView android:id="@+id/src9_badge" android:layout_width="15dp" android:layout_height="15dp" android:background="@drawable/widget_square" android:gravity="center" android:includeFontPadding="false" android:maxLines="1" android:textSize="9dp" android:textStyle="bold" android:fontFamily="@font/jetbrains_mono" android:textColor="#000000" android:importantForAccessibility="no" />
+            <TextView android:id="@+id/src9_name" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="6dp" android:textSize="11sp" android:fontFamily="@font/space_grotesk" android:textColor="#F2F2F0" android:maxLines="1" android:ellipsize="end" />
+        </LinearLayout>
+        <ProgressBar android:id="@+id/src9_fill" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="3dp" android:max="100" android:progressDrawable="@drawable/widget_bar" />
+    </LinearLayout>
+    <FrameLayout android:id="@+id/gap_chart" android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" android:minHeight="10dp" />
+    <!-- The week on its side: a row a Day, earned over spent, against gridlines at 0, a
+         quarter, half, three quarters, and the top, labeled at 0, half, and the top. -->
+    <LinearLayout android:id="@+id/chart" android:layout_width="match_parent" android:layout_height="160dp" android:orientation="vertical">
+        <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:paddingStart="16dp">
+                <ImageView android:layout_width="1dp" android:layout_height="match_parent" android:src="@drawable/widget_gridline_v_base" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+                <ImageView android:layout_width="1dp" android:layout_height="match_parent" android:src="@drawable/widget_gridline_v" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+                <ImageView android:layout_width="1dp" android:layout_height="match_parent" android:src="@drawable/widget_gridline_v" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+                <ImageView android:layout_width="1dp" android:layout_height="match_parent" android:src="@drawable/widget_gridline_v" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                <FrameLayout android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+                <ImageView android:layout_width="1dp" android:layout_height="match_parent" android:src="@drawable/widget_gridline_v" android:scaleType="fitXY" android:importantForAccessibility="no" />
+            </LinearLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical">
+                <LinearLayout android:id="@+id/day0" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/letter0" android:layout_width="16dp" android:layout_height="wrap_content" android:textSize="8dp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <ProgressBar android:id="@+id/earned0" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                        <ProgressBar android:id="@+id/spent0" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="1dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/day1" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/letter1" android:layout_width="16dp" android:layout_height="wrap_content" android:textSize="8dp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <ProgressBar android:id="@+id/earned1" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                        <ProgressBar android:id="@+id/spent1" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="1dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/day2" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/letter2" android:layout_width="16dp" android:layout_height="wrap_content" android:textSize="8dp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <ProgressBar android:id="@+id/earned2" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                        <ProgressBar android:id="@+id/spent2" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="1dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/day3" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/letter3" android:layout_width="16dp" android:layout_height="wrap_content" android:textSize="8dp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <ProgressBar android:id="@+id/earned3" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                        <ProgressBar android:id="@+id/spent3" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="1dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/day4" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/letter4" android:layout_width="16dp" android:layout_height="wrap_content" android:textSize="8dp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <ProgressBar android:id="@+id/earned4" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                        <ProgressBar android:id="@+id/spent4" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="1dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/day5" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/letter5" android:layout_width="16dp" android:layout_height="wrap_content" android:textSize="8dp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <ProgressBar android:id="@+id/earned5" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                        <ProgressBar android:id="@+id/spent5" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="1dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                    </LinearLayout>
+                </LinearLayout>
+                <LinearLayout android:id="@+id/day6" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical">
+                    <TextView android:id="@+id/letter6" android:layout_width="16dp" android:layout_height="wrap_content" android:textSize="8dp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+                    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:orientation="vertical">
+                        <ProgressBar android:id="@+id/earned6" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                        <ProgressBar android:id="@+id/spent6" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="5dp" android:layout_marginTop="1dp" android:progressDrawable="@drawable/widget_week_bar_h" />
+                    </LinearLayout>
+                </LinearLayout>
+            </LinearLayout>
+        </FrameLayout>
+        <FrameLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="3dp" android:paddingStart="16dp">
+            <TextView android:id="@+id/grid4" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="start" android:textSize="9sp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+            <TextView android:id="@+id/grid3" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="start" android:textSize="9sp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" android:visibility="gone" />
+            <TextView android:id="@+id/grid2" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="center_horizontal" android:textSize="9sp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+            <TextView android:id="@+id/grid1" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end" android:textSize="9sp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" android:visibility="gone" />
+            <TextView android:id="@+id/grid0" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_gravity="end" android:textSize="9sp" android:fontFamily="@font/jetbrains_mono" android:textColor="#7B8187" android:maxLines="1" android:includeFontPadding="false" />
+        </FrameLayout>
+    </LinearLayout>
+</LinearLayout>
