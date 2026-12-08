@@ -3,18 +3,29 @@
   // are out of view each way. Tap one to go to that end. Put it in a
   // positioned box around the list; the list itself must be positioned too,
   // so its rows' offsets are measured from its top.
+  //
+  // A list too short to hold both pills apart (one at its top, one at its
+  // foot) gets one pill at its foot with both halves instead, so they never
+  // overlap.
   import { MOTION } from "../motion";
   let { target }: { target: HTMLElement | undefined } = $props();
 
+  /** The height both pills need apart: each 26 px, 4 px from its edge, and a gap between. */
+  const APART = 26 * 2 + 4 * 2 + 6;
   let above = $state(0);
   let below = $state(0);
+  let short = $state(false);
   function measure() {
     if (!target) return;
     const top = target.scrollTop, bottom = top + target.clientHeight;
     const rows = [...target.children] as HTMLElement[];
     above = top < 2 ? 0 : rows.filter((el) => el.offsetTop + el.offsetHeight <= top + 6).length;
     below = bottom >= target.scrollHeight - 2 ? 0 : rows.filter((el) => el.offsetTop >= bottom - 6).length;
+    short = target.clientHeight < APART;
   }
+  const paired = $derived(short && above > 0 && below > 0);
+  const toTop = () => target?.scrollTo({ top: 0, behavior: "smooth" });
+  const toEnd = () => target?.scrollTo({ top: target.scrollHeight, behavior: "smooth" });
   $effect(() => {
     const el = target;
     if (!el) return;
@@ -29,19 +40,31 @@
   });
 </script>
 
-<button class="cue top" class:on={above > 0} tabindex={above > 0 ? 0 : -1} aria-hidden={above === 0} onclick={() => target?.scrollTo({ top: 0, behavior: "smooth" })}>
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>
+{#snippet up()}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M6 11l6-6 6 6" /></svg>{/snippet}
+{#snippet down()}<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6" /></svg>{/snippet}
+
+<button class="cue top" class:on={above > 0 && !paired} tabindex={above > 0 && !paired ? 0 : -1} aria-hidden={above === 0 || paired} onclick={toTop}>
+  {@render up()}
   {above} above
 </button>
-<button class="cue bottom" class:on={below > 0} tabindex={below > 0 ? 0 : -1} aria-hidden={below === 0} onclick={() => target?.scrollTo({ top: target.scrollHeight, behavior: "smooth" })}>
-  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+<button class="cue bottom" class:on={below > 0 && !paired} tabindex={below > 0 && !paired ? 0 : -1} aria-hidden={below === 0 || paired} onclick={toEnd}>
+  {@render down()}
   {below} below
 </button>
+<div class="cue bottom pair" class:on={paired} role="group" aria-label="Rows out of view" inert={!paired}>
+  <button class="half" onclick={toTop}>{@render up()}{above} above</button>
+  <i class="sep"></i>
+  <button class="half" onclick={toEnd}>{@render down()}{below} below</button>
+</div>
 
 <style>
   .cue { position: absolute; left: 50%; z-index: 5; height: 26px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); box-shadow: 0 4px 14px var(--shadow); color: var(--ink); font: 700 12px var(--font); display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--t-base), transform var(--t-base) var(--ease-out), var(--press); }
   .top { top: 4px; transform: translate(-50%, -6px); }
   .bottom { bottom: 4px; transform: translate(-50%, 6px); }
   .cue.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
-  .cue:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
+  .cue:focus-visible, .half:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
+  /* Both halves in one pill; each half is its own button. */
+  .pair { padding: 0 4px; gap: 0; cursor: default; }
+  .half { height: 100%; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+  .sep { width: 1px; height: 12px; background: var(--line); }
 </style>

@@ -88,7 +88,36 @@
   /** A clock hour's column: 06:00 first, 05:00 last. */
   const columnOf = (h: number) => (h - FIRST_HOUR + 24) % 24;
   const hourOfColumn = (i: number) => (FIRST_HOUR + i) % 24;
-  const chart = $derived(tall ? 150 : 84);
+  // The chart's height. A tall card gives it up to CHART_MAX, but never at
+  // the list's expense: on a short card (a phone's, or a small window's) the
+  // chart gives up height, down to CHART_MIN, until the list below shows
+  // LIST_ROOM (three and a half rows, so a half row says there's more). The
+  // room asked for is fixed, not the list's length, and the foot keeps its
+  // line on a Day with none, so the chart keeps its height when an hour is
+  // picked or the Day changes.
+  const CHART_MAX = 150, CHART_MIN = 84, LIST_ROOM = 108;
+  let fitted = $state(CHART_MAX);
+  const chart = $derived(tall ? fitted : CHART_MIN);
+  let listFrame = $state<HTMLDivElement>();
+  /** Until the first fit lands, the bars take their heights without growing
+   *  or shrinking into them, so a short card doesn't open on a shrinking chart. */
+  let fitting = $state(true);
+  $effect(() => {
+    const el = listFrame;
+    if (!tall || !el) return;
+    // Any height the chart gives up goes to the list's frame, so one step
+    // lands it on LIST_ROOM, and the next measure changes nothing.
+    // The first fit can take two passes (the head settles a frame late), so
+    // the bars start animating two frames after the last pass, not the first.
+    let pass = 0;
+    const ro = new ResizeObserver(() => {
+      fitted = Math.min(CHART_MAX, Math.max(CHART_MIN, fitted + el.clientHeight - LIST_ROOM));
+      const mine = ++pass;
+      if (fitting) requestAnimationFrame(() => requestAnimationFrame(() => { if (mine === pass) fitting = false; }));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
 
   /** Every Day from the Ledger's first to today, oldest first, so any Day the
    *  history grid offers can be shown. Days older than the kept log show their
@@ -575,7 +604,7 @@
   });
 </script>
 
-<section class="card tile" class:tall>
+<section class="card tile" class:tall class:fitting={tall && fitting}>
   <CardHead title={minutes ? "Distraction time" : "Vouchers earned"}
     nav={{ label: zoom === "day" ? dayLabel(days[shown], today.day) : labelOf(page), back: !atStart, forward: !onLatest, onback: () => step(-1), onforward: () => step(1) }}
     today={{ show: !onLatest, onclick: backToToday }}>
@@ -706,7 +735,7 @@
   <div class="legend">
     <!-- Outside the scrolling list, so it stays put when the list bounces. -->
     <div class="row head"><span class="mono when">{shownBreakdown.label}</span><span class="mono">{minutes ? `${shownBreakdown.total} min used` : `${shownBreakdown.total} earned`}</span></div>
-    <div class="lframe">
+    <div class="lframe" bind:this={listFrame}>
     <ScrollCue target={listEl} />
     <div class="list" aria-live="polite" bind:this={listEl}>
     {#each shownBreakdown.rows as row (row.name)}
@@ -765,7 +794,8 @@
     </div>
     <!-- Stays at the bottom of the box, however long the list is. -->
     {#if minutes && device?.measured === false}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
-    {:else if shownBreakdown.rows.length}<p class="foot">{zoom === "day" ? (pick === null ? "Tap a bar to see that hour" : "Tap it again for the whole Day") : periodPick === null ? "Tap a bar to see that Day" : `Tap it again for the whole ${zoom}`}</p>{/if}
+    {:else if shownBreakdown.rows.length}<p class="foot">{zoom === "day" ? (pick === null ? "Tap a bar to see that hour" : "Tap it again for the whole Day") : periodPick === null ? "Tap a bar to see that Day" : `Tap it again for the whole ${zoom}`}</p>
+    {:else if tall}<p class="foot held" aria-hidden="true">&nbsp;</p>{/if}
   </div>
 </section>
 
@@ -829,6 +859,9 @@
   .allow { position: absolute; z-index: 2; left: -2px; right: -2px; bottom: 0; border: 1.5px solid var(--spend); border-top-width: 2.5px; border-bottom: 0; border-radius: 5px 5px 0 0; pointer-events: none; }
   .bar { position: relative; display: flex; flex-direction: column; gap: 1px; border-radius: 4px 4px 2px 2px; overflow: hidden; transition: height var(--t-move) var(--ease-out); }
   .bar i { min-height: 0; transition: flex-grow var(--t-move) var(--ease-out); }
+  .fitting .bar { transition: none; }
+  /* A Day with no rows keeps the foot's line empty, so the chart doesn't take it. */
+  .foot.held { visibility: hidden; }
   /* Hours Voucher wasn't watching (a device was silent): hatched, so a low bar there reads as unknown, not as none. */
   .col.silent::after { content: ""; position: absolute; z-index: -1; inset: 0 0 0 0; border-radius: 4px; background: repeating-linear-gradient(135deg, var(--hatch) 0 3px, transparent 3px 7px); pointer-events: none; }
   /* The night asleep: a faint sleep-coloured band behind the bars from
