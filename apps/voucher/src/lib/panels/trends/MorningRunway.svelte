@@ -6,9 +6,9 @@
   // column at the far right for a Day with no Unlock at all. Both in salmon,
   // Unlocks' colour everywhere. The further
   // right the dots, the longer the morning ran before the first Distraction.
-  // A tick in the sleep colour marks each Day's wake-up (hollow when the
-  // night was estimated, at 06:00 when it came before), so the stretch from
-  // tick to dot is how long you held out after waking.
+  // A tick in the sleep colour marks each Day's wake-up from Health Connect
+  // (at 06:00 when it came before), so the stretch from tick to dot is how
+  // long you held out after waking.
   // The gold dashed line is the middle first Unlock of the last 4 weeks, its
   // time over it; a fainter one marks the 4 weeks before, with its time, when
   // the two are 10 minutes or more apart. The hours sit under the scroller
@@ -21,10 +21,8 @@
   // With From wake on (an Arrange-mode switch, PANELS' options), each dot
   // sits at the hours from that Day's wake-up to its first Unlock, on an
   // axis of hours after waking fitted to the Days drawn, and the usual lines
-  // are the middle of those. Only Days with a tracked (Health Connect)
-  // wake-up are drawn: an estimated one comes from the first device use,
-  // which may be the Unlock itself. Curfew's shading and the wake ticks go,
-  // since neither has one place on that axis.
+  // are the middle of those. Only Days with a wake-up are drawn. Curfew's
+  // shading and the wake ticks go, since neither has one place on that axis.
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
   import { inCurfew } from "$core/curfew.svelte";
@@ -47,7 +45,7 @@
   const days = $derived(history.slice(0, -1).filter((d) => d.hours && d.hours.length));
   /** A Day's first Unlock (`t`, hours on the 06:00 clock), its wake-up (`t`
    *  drawn no earlier than 06:00, `raw` as it was), and the hours between. */
-  type Item = { day: string; t: number | null; wake: { t: number; raw: number; at: string; estimated: boolean } | null; since: number | null };
+  type Item = { day: string; t: number | null; wake: { t: number; raw: number; at: string } | null; since: number | null };
   type Week = { monday: string; list: Item[] };
   // A new history usually changes only today, which this card leaves out:
   // each Day's dot and tick, and each week's row, keep their objects while
@@ -57,14 +55,14 @@
   const items = $derived.by(() => {
     const next = new Map<string, { text: string; item: Item }>();
     const out = days.map((d) => {
-      const text = `${timeZone}|${d.first_tear}|${d.sleep?.wake}|${d.sleep?.source}`;
+      const text = `${timeZone}|${d.first_tear}|${d.sleep?.wake}`;
       const old = seenDays.get(d.day);
       let item = old && old.text === text ? old.item : null;
       if (!item) {
         // A wake-up before 06:00 still leads into the Day: drawn at 06:00.
         const at = d.sleep ? clock(d.sleep.wake, timeZone) : "";
         const raw = Number(at.slice(0, 2)) + Number(at.slice(3)) / 60;
-        const wake = d.sleep ? { t: Math.max(START, raw), raw, at, estimated: d.sleep.source === "estimated" } : null;
+        const wake = d.sleep ? { t: Math.max(START, raw), raw, at } : null;
         const t = d.first_tear ? hoursAt(d.first_tear) : null;
         // An Unlock logged before the wake-up counts as none held out.
         item = { day: d.day, t, wake, since: t !== null && wake ? Math.max(0, t - raw) : null };
@@ -76,8 +74,8 @@
     return out;
   });
   const fromWake = $derived(arrangement.switchOn("runway", "fromwake"));
-  /** A Day with a tracked wake-up, the only kind From wake draws. */
-  const tracked = (d: Item) => !!d.wake && !d.wake.estimated;
+  /** A Day with a wake-up, the only kind From wake draws. */
+  const tracked = (d: Item) => !!d.wake;
   /** Where a Day's dot sits, in hours along the axis drawn, or null for the "none" column. */
   const valueOf = (d: Item) => (fromWake ? d.since : d.t);
   const shown = $derived(fromWake ? items.filter(tracked) : items);
@@ -103,7 +101,7 @@
   const usualText = (h: number) => (fromWake ? hoursAndMinutes(h * 60) : clockOfHours(h));
 
   /** The 4 weeks before, drawn only when they differ from lately by 10 minutes or more. */
-  /** Whether any Day drawn has a wake-up, and any an estimated one, for the keys (From wake draws none). */
+  /** The wake-ups of the Days drawn, for the keys (From wake draws none). */
   const wakes = $derived(fromWake ? [] : weeks.flatMap((w) => w.list.flatMap((d) => (d.wake ? [d.wake] : []))));
   const showBefore = $derived(!Number.isNaN(recent) && !Number.isNaN(before) && Math.abs(recent - before) * 60 >= 10);
 
@@ -206,10 +204,10 @@
               {@const v = valueOf(d)}
               {@const cx = v === null ? x1 + 22 : xAt(v)}
               {@const cy = y + (i - 3) * 1.6}
-              <!-- The Day's wake-up: a tick in the sleep colour, hollow when the night was estimated. The runway is the stretch from it to the dot. -->
+              <!-- The Day's wake-up: a tick in the sleep colour. The runway is the stretch from it to the dot. -->
               {#if d.wake && !fromWake}
                 {@const wx = xAt(d.wake.t)}
-                <rect class="wake" class:estimated={d.wake.estimated} x={wx - (d.wake.estimated ? 1.8 : 1.2)} y={cy - 5} width={d.wake.estimated ? 3.6 : 2.4} height="10" rx="1"><title>{shortDate(d.day, today)}: woke {d.wake.at}{d.wake.estimated ? ", estimated" : ""}</title></rect>
+                <rect class="wake" x={wx - 1.2} y={cy - 5} width="2.4" height="10" rx="1"><title>{shortDate(d.day, today)}: woke {d.wake.at}</title></rect>
               {/if}
               {#if d.day === chosen}<circle {cx} {cy} r="8" fill="none" stroke="var(--ink)" stroke-width="1.5" />{/if}
               {@const said = d.t === null ? `${shortDate(d.day, today)}: no Unlock${markLines(d.day)}` : `${shortDate(d.day, today)}: first Unlock ${clockOfHours(d.t)}${fromWake && d.since !== null ? `, ${hoursAndMinutes(d.since * 60)} after waking at ${d.wake?.at}` : ""}${markLines(d.day)}`}
@@ -240,7 +238,6 @@
     <Legend
       items={[{ kind: "dot", color: "var(--spend)", label: "First Unlock" },
         ...(wakes.length ? [{ kind: "tick" as const, color: "var(--sleep)", label: "Woke" }] : []),
-        ...(wakes.some((w) => w.estimated) ? [{ kind: "opentick" as const, color: "var(--sleep)", label: "Estimated" }] : []),
         { kind: "usual", color: "var(--goal)", label: showBefore && wakes.length ? "Lately" : "Usual lately" }, ...(showBefore ? [{ kind: "usual" as const, color: "var(--muted)", label: "4 weeks before" }] : []), ...markerKeys(marks)]}
       note={showBefore || marks.length || wakes.length ? undefined : "further right: a longer morning"} />
   {/if}
@@ -260,7 +257,6 @@
   .dot { cursor: pointer; transition: var(--press); }
   .dot:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   .wake { fill: var(--sleep); }
-  .wake.estimated { fill: none; stroke: var(--sleep); stroke-width: 1.2; }
   /* HourAxis's look: 10px mono hour labels, Curfew's in the night colour. */
   .axis text.hour { font-size: calc(var(--axis-size) * var(--k, 1)); font-weight: 500; }
   .axis text.hour.night { fill: var(--night); }

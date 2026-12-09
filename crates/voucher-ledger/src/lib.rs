@@ -1020,11 +1020,9 @@ struct State {
     /// Each Day's calendar load from the reporting device.
     #[serde(default)]
     calendar: BTreeMap<Date, CalendarDay>,
-    /// When focus minutes arrived from a device, for estimating sleep: per
-    /// local date, minutes since local midnight, one per five minutes. Kept
-    /// as long as the log.
-    #[serde(default)]
-    activity: BTreeMap<Date, Vec<u16>>,
+    // `activity` (when focus minutes arrived, for estimating sleep) was
+    // dropped 2026-12-08 with the estimate; an older state.json's copy is
+    // ignored on load, as the state has no unknown-field guard.
     // Added 2026-10-11, empty when an older state.json loads; an older
     // Ledger reading a newer file ignores it.
     /// Time blocks from task managers, by the Day they start in, as they
@@ -1093,7 +1091,6 @@ impl Ledger {
                 sleep: BTreeMap::new(),
                 calendars: CalendarChoice::default(),
                 calendar: BTreeMap::new(),
-                activity: BTreeMap::new(),
                 planned: BTreeMap::new(),
                 dismissed: BTreeMap::new(),
                 experiments: Vec::new(),
@@ -1292,11 +1289,6 @@ impl Ledger {
         if minutes <= before {
             score.reported.insert(key, before);
             return nothing;
-        }
-        // New focus minutes mean someone is using a device now: a clue for
-        // estimating sleep. Workout and steps arrive whenever a watch syncs.
-        if kind == SourceKind::Focus {
-            self.note_activity(now);
         }
         // Minutes reported during Curfew with earning off there are taken
         // into the running total above, so they never pay later either.
@@ -2392,7 +2384,6 @@ impl Ledger {
                 sleep.map_or(String::new(), |s| s.asleep.to_string()),
                 match sleep.map(|s| s.source) {
                     Some(SleepSource::HealthConnect) => "health_connect",
-                    Some(SleepSource::Estimated) => "estimated",
                     None => "",
                 },
                 d.calendar.as_ref().map_or(String::new(), |c| c.events.to_string()),

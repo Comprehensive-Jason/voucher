@@ -20,7 +20,7 @@ use jiff::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{Entry, LOG_DAYS, Ledger, SourceKind, day_of, days_before, group_of};
+use crate::{LOG_DAYS, Ledger, day_of, days_before};
 
 /// One sleep session as a device read it from Health Connect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -38,14 +38,14 @@ pub struct SleepSession {
     pub origin: Option<String>,
 }
 
-/// Where a Day's sleep figure came from.
+/// Where a Day's sleep figure came from. Only Health Connect since the
+/// estimate from device use was dropped (2026-12-08); kept so the API and the
+/// export keep their `source` field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SleepSource {
     /// A session from Health Connect.
     HealthConnect,
-    /// Worked out from when devices were last and first in use (see `estimate`).
-    Estimated,
 }
 
 /// A Day's sleep: the night that ended on its morning.
@@ -53,8 +53,7 @@ pub enum SleepSource {
 pub struct Sleep {
     pub bedtime: Timestamp,
     pub wake: Timestamp,
-    /// Minutes asleep. An estimate counts the whole stretch, less any brief
-    /// moments a device was used in the middle of it.
+    /// Minutes asleep: the session less its awake stages.
     pub asleep: u32,
     pub source: SleepSource,
     /// The app that recorded it (Health Connect only).
@@ -133,21 +132,6 @@ pub enum CalendarRefusal {
 const SPLIT_NIGHT: SignedDuration = SignedDuration::from_mins(60);
 /// A session waking at or after this local time is an evening nap.
 const NAP_FROM: Time = Time::constant(18, 0, 0, 0);
-/// Activity moments closer together than this are kept as one.
-const ACTIVITY_SPACING: u16 = 5;
-/// An estimate looks for the night between these local times (the evening
-/// before, and the morning of): about 20:00 to 12:00, with an hour's give.
-const LOOK_FROM: Time = Time::constant(19, 0, 0, 0);
-const LOOK_UNTIL: Time = Time::constant(13, 0, 0, 0);
-/// A stillness at least this long is a candidate night; a burst of use
-/// shorter than `BRIEF_USE` between two of them (checking the time at 03:00)
-/// doesn't end the night.
-const STILL: SignedDuration = SignedDuration::from_mins(60);
-const BRIEF_USE: SignedDuration = SignedDuration::from_mins(15);
-/// An estimated night is at least this long and at most this long: longer
-/// means the devices were off or away, not a night's sleep.
-const SHORTEST_NIGHT: SignedDuration = SignedDuration::from_hours(3);
-const LONGEST_NIGHT: SignedDuration = SignedDuration::from_hours(14);
 
 impl Ledger {
     /// One device's Health Connect sleep sessions that ended at or after
@@ -179,36 +163,11 @@ impl Ledger {
         true
     }
 
-    /// Each Day's sleep from `from` to `to`: Health Connect's where any
-    /// device reported a night, otherwise an estimate where the activity the
-    /// Ledger keeps allows one.
-    pub(crate) fn sleep_between(&self, from: Date, to: Date) -> BTreeMap<Date, Sleep> {
-        let tz = &self.state.settings.time_zone;
-        let mut out = self.health_sleep(from, to);
-        let (Some(lo), Some(hi)) = (
-            from.yesterday().ok().and_then(|d| moment(tz, d, LOOK_FROM)),
-            moment(tz, to, LOOK_UNTIL),
-        ) else {
-            return out;
-        };
-        let points = self.activity_points(lo, hi);
-        let mut day = from;
-        while day <= to {
-            if let std::collections::btree_map::Entry::Vacant(slot) = out.entry(day)
-                && let Some(sleep) = estimate(&points, tz, day)
-            {
-                slot.insert(sleep);
-            }
-            let Ok(next) = day.tomorrow() else { break };
-            day = next;
-        }
-        out
-    }
-
-    /// The Health Connect night for each Day from `from` to `to`. Several
+    /// The Health Connect night for each Day from `from` to `to`; a Day no
+    /// device reported a night for has none, as nothing is guessed. Several
     /// devices (or apps) recording the same night are one night: the one
     /// with sleep stages wins, then the longest asleep.
-    fn health_sleep(&self, from: Date, to: Date) -> BTreeMap<Date, Sleep> {
+    pub(crate) fn sleep_between(&self, from: Date, to: Date) -> BTreeMap<Date, Sleep> {
         let tz = &self.state.settings.time_zone;
         let mut nights: BTreeMap<Date, Vec<(&str, SleepSession)>> = BTreeMap::new();
         for (device, sessions) in &self.state.sleep {
@@ -227,84 +186,6 @@ impl Ledger {
             .into_iter()
             .filter_map(|(day, found)| Some((day, pick_night(found)?)))
             .collect()
-    }
-
-    /// Moments any device was in use between `from` and `to`, oldest first:
-    /// tasks finished and Vouchers torn (from the log), reasons given for
-    /// Unlocks, focus minutes arriving from a device, and the middle of each
-    /// clock hour that had Distraction minutes. Workouts and steps are left
-    /// out: a watch syncs those while you sleep.
-    fn activity_points(&self, from: Timestamp, to: Timestamp) -> Vec<Timestamp> {
-        let settings = &self.state.settings;
-        let tz = &settings.time_zone;
-        let within = |at: &Timestamp| from <= *at && *at <= to;
-        let mut points: Vec<Timestamp> = Vec::new();
-        for entry in &self.state.log {
-            match entry {
-                Entry::Earned { at, task, .. } if within(at) => {
-                    let kind = group_of(settings, task)
-                        .and_then(|id| settings.sources.get(id))
-                        .map(|s| s.kind);
-                    if !matches!(kind, Some(SourceKind::Workout | SourceKind::Steps)) {
-                        points.push(*at);
-                    }
-                }
-                Entry::Redeemed { at, .. } if within(at) => points.push(*at),
-                _ => {}
-            }
-        }
-        points.extend(self.state.reasons.iter().map(|r| r.at).filter(within));
-        let first = days_before(day_of(settings, from), 1);
-        let last = day_of(settings, to);
-        for (day, score) in self.state.days.range(first..=last) {
-            let mut busy = [false; 24];
-            for hours in score.usage.values().flat_map(|apps| apps.values()) {
-                for (h, &m) in hours.iter().enumerate().take(24) {
-                    busy[h] |= m > 0;
-                }
-            }
-            for (h, _) in busy.iter().enumerate().filter(|(_, b)| **b) {
-                // A Day's small hours (before Curfew ends) are the next date's.
-                let middle = Time::constant(h as i8, 30, 0, 0);
-                let date = if middle < settings.curfew_end {
-                    day.tomorrow().ok()
-                } else {
-                    Some(*day)
-                };
-                points.extend(date.and_then(|d| moment(tz, d, middle)).filter(within));
-            }
-        }
-        let first_date = from.to_zoned(tz.clone()).date();
-        let last_date = to.to_zoned(tz.clone()).date();
-        for (date, minutes) in self.state.activity.range(first_date..=last_date) {
-            for &m in minutes {
-                let time = Time::new((m / 60) as i8, (m % 60) as i8, 0, 0).ok();
-                points.extend(time.and_then(|t| moment(tz, *date, t)).filter(within));
-            }
-        }
-        points.sort();
-        points.dedup();
-        points
-    }
-
-    /// Notes that a device was in use at `at` (focus minutes just arrived),
-    /// for estimating sleep. Kept as minutes of the local day, one per five
-    /// minutes, for as long as the log.
-    pub(crate) fn note_activity(&mut self, at: Timestamp) {
-        let local = at
-            .to_zoned(self.state.settings.time_zone.clone())
-            .datetime();
-        let minute = local.hour() as u16 * 60 + local.minute() as u16;
-        let list = self.state.activity.entry(local.date()).or_default();
-        let place = list.partition_point(|&m| m < minute);
-        let near = |i: usize| {
-            list.get(i)
-                .is_some_and(|&m| m.abs_diff(minute) < ACTIVITY_SPACING)
-        };
-        if near(place) || (place > 0 && near(place - 1)) {
-            return;
-        }
-        list.insert(place, minute);
     }
 
     /// The calendars that count, and the device that reports them.
@@ -461,13 +342,10 @@ impl Ledger {
         self.state.calendar.get(&day).cloned()
     }
 
-    /// Drops what goes with the log once a Day is older than it: activity
-    /// moments, each calendar Day's hours and stretches (its totals stay),
-    /// and planned time blocks.
+    /// Drops what goes with the log once a Day is older than it: each
+    /// calendar Day's hours and stretches (its totals stay), and planned
+    /// time blocks.
     pub(crate) fn forget_old_measures(&mut self, oldest: Date) {
-        if let Ok(before) = oldest.yesterday() {
-            self.state.activity.retain(|date, _| *date >= before);
-        }
         for (_, load) in self.state.calendar.range_mut(..oldest) {
             load.busy_hours.clear();
             load.event_hours.clear();
@@ -574,57 +452,5 @@ fn pick_night(found: Vec<(&str, SleepSession)>) -> Option<Sleep> {
         source: SleepSource::HealthConnect,
         origin: best.origin,
         device: Some(device.to_string()),
-    })
-}
-
-/// The night ending on `date`, from moments of device use: the longest
-/// stillness between 19:00 the evening before and 13:00 that day that
-/// reaches into the small hours (00:00 to 06:00), with activity on both
-/// sides of it. A burst of use under 15 minutes in the small hours between
-/// two stillnesses of an hour or more (checking the time at 03:00) joins
-/// them, its minutes taken off the sleep. None when there is no such stillness, or it is under
-/// 3 hours or over 14.
-fn estimate(points: &[Timestamp], tz: &TimeZone, date: Date) -> Option<Sleep> {
-    let lo = moment(tz, date.yesterday().ok()?, LOOK_FROM)?;
-    let hi = moment(tz, date, LOOK_UNTIL)?;
-    let small_from = moment(tz, date, Time::midnight())?;
-    let small_until = moment(tz, date, Time::constant(6, 0, 0, 0))?;
-    let near = &points[points.partition_point(|p| *p < lo)..points.partition_point(|p| *p <= hi)];
-    // Stillnesses of an hour or more, as (start, end, minutes of brief use inside).
-    let mut still: Vec<(Timestamp, Timestamp, SignedDuration)> = Vec::new();
-    for pair in near.windows(2) {
-        let (a, b) = (pair[0], pair[1]);
-        if a.duration_until(b) < STILL {
-            continue;
-        }
-        match still.last_mut() {
-            // A lone moment of use counts as brief, so only use in the
-            // small hours joins stillnesses: the last use before bed isn't one.
-            Some(last)
-                if last.1.duration_until(a) < BRIEF_USE
-                    && small_from <= last.1
-                    && a <= small_until =>
-            {
-                last.2 += last.1.duration_until(a);
-                last.1 = b;
-            }
-            _ => still.push((a, b, SignedDuration::ZERO)),
-        }
-    }
-    let (bed, wake, used) = still
-        .into_iter()
-        .filter(|(a, b, _)| *a < small_until && small_from < *b)
-        .max_by_key(|(a, b, used)| a.duration_until(*b) - *used)?;
-    let length = bed.duration_until(wake);
-    if length < SHORTEST_NIGHT || length > LONGEST_NIGHT {
-        return None;
-    }
-    Some(Sleep {
-        bedtime: bed,
-        wake,
-        asleep: u32::try_from((length - used).as_mins()).unwrap_or(0),
-        source: SleepSource::Estimated,
-        origin: None,
-        device: None,
     })
 }

@@ -2,11 +2,11 @@
   /** One key in a chart's legend: what the mark looks like, and what it means. */
   export type LegendItem = {
     /** line: a solid stroke; dash: a dotted stroke; box: a filled square; outline: a dashed hollow square;
-     *  frame: a solid hollow square; corner: a square with a Marker's corner tick (heat grids); tick: a short upright mark (Habit strength's goal Days); opentick: a hollow one (an estimate); dot: a filled circle; flag: a Marker; usual: a dashed
+     *  frame: a solid hollow square; corner: a square with a Marker's corner tick (heat grids); tick: a short upright mark (Habit strength's goal Days); dot: a filled circle; flag: a Marker; usual: a dashed
      *  vertical line; hatch: unwatched time; goalbar: a green bar with the gold
      *  Daily goal tick across it (Vouchers earned); split: a bar in a few colors side by side (`colors`,
      *  such as Distraction by blocklist). */
-    kind: "line" | "dash" | "box" | "outline" | "frame" | "corner" | "tick" | "opentick" | "dot" | "flag" | "usual" | "hatch" | "goalbar" | "split";
+    kind: "line" | "dash" | "box" | "outline" | "frame" | "corner" | "tick" | "dot" | "flag" | "usual" | "hatch" | "goalbar" | "split";
     color?: string;
     /** A split key's colors, left to right. */
     colors?: string[];
@@ -65,7 +65,6 @@
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
   .flagkey { flex: none; }
   .tick { width: 2px; height: 9px; border-radius: 1px; background: var(--c); margin-inline: 4px; }
-  .opentick { width: 4px; height: 10px; border-radius: 1px; border: 1.2px solid var(--c); box-sizing: border-box; margin-inline: 3px; }
   .usual { width: 2px; height: 12px; background: repeating-linear-gradient(180deg, var(--c) 0 3px, transparent 3px 5px); }
   /* Vouchers earned: part of a bar filled green, the gold goal tick standing over it. */
   .goalbar { width: 16px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--voucher) 0 70%, var(--heat-0) 70%); position: relative; }

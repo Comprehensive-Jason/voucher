@@ -2,9 +2,8 @@
   // How do my nights go, and how does the Day after go with them? A row per
   // night, newest at the bottom (scroll up for earlier ones), on the hours
   // from 20:00 to 12:00 with Curfew shaded in the night colour. Each night is
-  // a bar in the sleep colour from bedtime to wake-up: filled when Health
-  // Connect recorded it, hollow and dashed when it was estimated from when
-  // devices were last and first used. Hours asleep sit at the row's end. The
+  // a bar in the sleep colour from bedtime to wake-up, as Health Connect
+  // recorded it. Hours asleep sit at the row's end. The
   // gold dashed lines are the usual bedtime and wake-up of the last 4 weeks
   // (the middle ones), their times over them, outside the scroller.
   //
@@ -165,8 +164,6 @@
   ]);
   const legend = $derived<LegendItem[]>([
     ...colKeys,
-    { kind: "box", color: "var(--sleep)", label: "Tracked" },
-    { kind: "outline", color: "var(--sleep)", label: "Estimated" },
     ...(Number.isNaN(usualBed) ? [] : [{ kind: "usual" as const, color: "var(--goal)", label: "Usual" }]),
     ...markerKeys(marks),
   ]);
@@ -216,12 +213,8 @@
               {#if s && n.bed !== null && n.wake !== null}
                 {@const a = xAt(n.bed)}
                 {@const b = xAt(n.wake)}
-                {#if s.source === "estimated"}
-                  <rect x={a + 0.75 * k} y={y - bh / 2 + 0.75 * k} width={Math.max(0, b - a - 1.5 * k)} height={bh - 1.5 * k} rx={3 * k} fill="none" stroke="var(--sleep)" stroke-width={1.5 * k} stroke-dasharray="{3 * k} {2 * k}"><title>{shortDate(n.d.day, today)}: estimated {hhmm(n.bed)} to {hhmm(n.wake)}, {length(s.asleep)}{markLines(n.d.day)}</title></rect>
-                {:else}
-                  <rect x={a} y={y - bh / 2} width={Math.max(0, b - a)} height={bh} rx={3 * k} fill="var(--sleep)"><title>{shortDate(n.d.day, today)}: {hhmm(n.bed)} to {hhmm(n.wake)}, {length(s.asleep)} asleep{markLines(n.d.day)}</title></rect>
-                {/if}
-                <text x={colX.asleep} y={y + 3 * k} text-anchor="end" class:tracked={s.source !== "estimated"}>{length(s.asleep)}</text>
+                <rect x={a} y={y - bh / 2} width={Math.max(0, b - a)} height={bh} rx={3 * k} fill="var(--sleep)"><title>{shortDate(n.d.day, today)}: {hhmm(n.bed)} to {hhmm(n.wake)}, {length(s.asleep)} asleep{markLines(n.d.day)}</title></rect>
+                <text x={colX.asleep} y={y + 3 * k} text-anchor="end" class="tracked">{length(s.asleep)}</text>
               {:else}
                 <text x={colX.asleep} y={y + 3 * k} text-anchor="end">none</text>
               {/if}

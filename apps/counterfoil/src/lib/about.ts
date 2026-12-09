@@ -31,7 +31,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "How my nights go, and how the Day after each one went.",
     read: [
       "A row per night, newest at the bottom, on the hours from 20:00 to 12:00. A night belongs to the Day it wakes into. {night:Curfew's hours} are shaded.",
-      "A {sleep:filled bar} is a night Health Connect recorded. A {sleep:hollow dashed one} was estimated from when your devices were last and first used. Hours asleep are at the row's end.",
+      "A {sleep:bar} is a night Health Connect recorded, from bedtime to wake-up. A night it has nothing for shows none. Hours asleep are at the row's end.",
       "The {gold:dashed gold lines} are your usual bedtime and wake-up over the last 4 weeks, their times over them.",
       "Columns at the right show the Day after, picked here in Arrange: your Curfew answer ({green:Yes}, {mostly:Mostly}, or {crimson:No}), Vouchers earned as a {green:green bar} with a {gold:gold tick} at the Daily goal, and Distraction minutes in {sources:each blocklist's color}, hatched when no device reported.",
       "A one-third card fits two columns, a taller one all three. The legend keys each column by its head: Day, Earned, and Distr.",

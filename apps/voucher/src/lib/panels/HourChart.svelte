@@ -137,9 +137,9 @@
   let scroller = $state<HTMLDivElement>();
   const summaryOf = (day: string) => (day === today.day ? today : past[day]);
 
-  /** Whether to offer Health Connect beside an estimated night: only on a
-   *  phone or tablet without access, while no Day in view has a tracked
-   *  night (one would mean another device already reads it). */
+  /** Whether to offer Health Connect on a Day without a night: only on a
+   *  phone or tablet without access, while no Day in view has a night (one
+   *  would mean another device already reads it). */
   let healthHere = $state<boolean | null>(null);
   $effect(() => {
     if (onWindows) return;
@@ -149,7 +149,7 @@
     document.addEventListener("visibilitychange", recheck);
     return () => document.removeEventListener("visibilitychange", recheck);
   });
-  const askHealth = $derived(healthHere === false && !days.some((d) => summaryOf(d)?.sleep?.source === "health_connect"));
+  const askHealth = $derived(healthHere === false && !days.some((d) => summaryOf(d)?.sleep));
   const current = $derived(summaryOf(days[shown]));
   // ---- Drawing only what's near ----
   // Every Day back to the Ledger's first keeps its page in the row, so
@@ -240,7 +240,7 @@
   const xOf = (m: number) => `(100% - 23 * var(--g)) / 24 * ${m / 60} + var(--g) * ${Math.min(23, Math.floor(m / 60))}`;
   const spanStyle = (s: Span) => `left: calc(${xOf(s.a)}); width: calc(${xOf(s.b)} - (${xOf(s.a)}))`;
   /** A night as the list and tooltips write it: "Slept 23:40 to 07:10". */
-  const sleptText = (s: { bedtime: string; wake: string; source: string }) => `Slept ${clock(s.bedtime, timeZone)} to ${clock(s.wake, timeZone)}${s.source === "estimated" ? ", estimated" : ""}`;
+  const sleptText = (s: { bedtime: string; wake: string }) => `Slept ${clock(s.bedtime, timeZone)} to ${clock(s.wake, timeZone)}`;
 
   /** Minutes Unlocked in each clock hour (midnight first): each tear runs on
    *  from the Unlock before it, if that was still going. */
@@ -652,7 +652,7 @@
             {/each}
           </div>
           <!-- The night's sleep behind the bars, to the minute, and the calendar's busy stretches in a thin lane just under the baseline. -->
-          {#each nightsOf(day) as n (n.sleep.wake)}<i class="asleep" class:estimated={n.sleep.source === "estimated"} style="{spanStyle(n)}; top: {LANE}px" title={sleptText(n.sleep)}></i>{/each}
+          {#each nightsOf(day) as n (n.sleep.wake)}<i class="asleep" style="{spanStyle(n)}; top: {LANE}px" title={sleptText(n.sleep)}></i>{/each}
           <div class="events">{#each busyOf(day) as s (s.a)}<i style={spanStyle(s)}></i>{/each}</div>
           <div class="tick" style="bottom: {plot / 2}px"><span class="mono">{topOf(cols) / 2}</span></div>
           <div class="tick" style="bottom: {plot}px"><span class="mono">{topOf(cols)}</span></div>
@@ -778,9 +778,9 @@
     <!-- The Day view's nights asleep and calendar events, keyed as they're drawn. -->
     {#if zoom === "day"}
       {#each nightsOf(days[shown]) as n (n.sleep.wake)}
-        <div class="row"><span class="mk"><i class="sleepmark" class:estimated={n.sleep.source === "estimated"}></i></span><span class="name">{sleptText(n.sleep)}</span><b class="mono">{hoursAndMinutes(n.sleep.asleep)}</b></div>
+        <div class="row"><span class="mk"><i class="sleepmark"></i></span><span class="name">{sleptText(n.sleep)}</span><b class="mono">{hoursAndMinutes(n.sleep.asleep)}</b></div>
       {/each}
-      {#if askHealth && nightsOf(days[shown]).some((n) => n.sleep.source === "estimated")}
+      {#if askHealth && !nightsOf(days[shown]).length}
         <div class="row zero"><span class="mk"></span><span class="name">Track sleep with Health Connect</span><button class="connect" onclick={() => requestHealth()}>Connect</button></div>
       {/if}
       {@const cal = current?.calendar}
@@ -884,13 +884,11 @@
   .col.silent::after { content: ""; position: absolute; z-index: -1; inset: 0 0 0 0; border-radius: 4px; background: repeating-linear-gradient(135deg, var(--hatch) 0 3px, transparent 3px 7px); pointer-events: none; }
   /* The night asleep: a faint sleep-coloured band behind the bars from
      bedtime to wake-up, to the minute, with a solid top edge (Curfew's band
-     fills whole hours and has none); hatched when the night was estimated.
-     Its key in the list matches. */
+     fills whole hours and has none). Its key in the list matches. */
   .chart { --g: 4px; }
   .tall .chart { --g: 6px; }
   .asleep, .sleepmark { background: var(--sleep-band); box-shadow: inset 0 2px 0 var(--sleep); }
   .asleep { position: absolute; z-index: -1; bottom: 0; pointer-events: none; }
-  .asleep.estimated, .sleepmark.estimated { background: var(--sleep-hatch); }
   .sleepmark { display: block; width: 10px; height: 10px; border-radius: 2px; }
   /* Calendar events: a thin lane under the baseline, a bar per busy stretch. */
   .events { position: absolute; left: 0; right: 0; top: calc(100% + 4px); height: 4px; pointer-events: none; }
