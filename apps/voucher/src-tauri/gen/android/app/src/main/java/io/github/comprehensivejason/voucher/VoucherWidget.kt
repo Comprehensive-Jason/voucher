@@ -169,13 +169,13 @@ class VoucherWidget : AppWidgetProvider() {
                 while (n < most && l >= row + (if (n > 0) ROW_GAP else 0f)) { l -= row + if (n > 0) ROW_GAP else 0f; n++ }
                 return n
             }
-            val names = cw >= 130 && rows(NAMED_ROW, 4) >= (if (wide) 2 else 3)
-            // Too narrow for names, rows still count today's Vouchers in a badge
-            // a named row's height once MIN_ROWS of them fit, as many as bare
-            // rows get before the week, so a widget growing taller never loses
-            // a source or its counts. The week and the rows after it then come
-            // later than with bare rows.
-            val counts = names || rows(NAMED_ROW, MIN_ROWS) >= MIN_ROWS
+            // Rows count today's Vouchers in a badge, and name their sources where
+            // the widget is wide enough, a named row's height once MIN_ROWS of
+            // them fit, as many as bare rows get before the week, so a widget
+            // growing taller never loses a source, its counts, or its names. The
+            // week and the rows after it then come later than with bare rows.
+            val counts = rows(NAMED_ROW, MIN_ROWS) >= MIN_ROWS
+            val names = counts && cw >= 130
             val row = if (counts) NAMED_ROW else BARE_ROW
             // Sources only below the goal, so none comes and goes as the widget grows.
             var n = if (goal) rows(row, MIN_ROWS) else 0

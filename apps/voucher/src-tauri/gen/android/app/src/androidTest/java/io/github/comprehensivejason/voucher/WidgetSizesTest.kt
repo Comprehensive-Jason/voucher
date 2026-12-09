@@ -288,11 +288,8 @@ class WidgetSizesTest {
         }
     }
 
-    /** Growing taller never turns a badge's count off at any width, and
-     *  never loses a source at the widths with counts but no names (under
-     *  158 dp) or with side and split layouts (222 dp and up). Between them
-     *  the named column still drops its fourth source from 189 to 210 dp
-     *  tall, as it did before counts, and nowhere else. */
+    /** Growing taller never turns a badge's count or a source's name off,
+     *  and never loses a source, at any width. */
     @Test
     fun tallerNeverTurnsCountsOff() {
         for (w in 110..520) for (have in 0..10) {
@@ -302,7 +299,8 @@ class WidgetSizesTest {
                 val was = last
                 if (was != null) {
                     assertTrue("${w}x$h with $have sources turns counts off", !was.counts || f.counts)
-                    if (w !in 158..221 || h != 189) assertTrue("${w}x$h with $have sources shows ${f.sources}, ${was.sources} a dp shorter", f.sources >= was.sources)
+                    assertTrue("${w}x$h with $have sources turns names off", !was.names || f.names)
+                    assertTrue("${w}x$h with $have sources shows ${f.sources}, ${was.sources} a dp shorter", f.sources >= was.sources)
                 }
                 last = f
             }
