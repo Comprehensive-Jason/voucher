@@ -21,11 +21,11 @@ export const MIN_STRETCHES = 10;
 
 /** What a measure needs besides the Days: the Ledger's clock and the hour
  *  its Day starts (Curfew's end), where late Distraction starts in minutes
- *  after the Day began, and whether an app or site is on a blocklist. */
-export type Context = { timeZone?: string; startHour?: number; lateFrom?: number; listed?: (app: string, day: DayTotal) => boolean };
+ *  after the Day began. */
+export type Context = { timeZone?: string; startHour?: number; lateFrom?: number };
 
 export type MeasureId = "earned" | "goal" | "distraction" | "unlocked" | "walked" | "longest" | "asleep" | "events"
-  | "unlocks" | "late" | "went_well" | "per_unlock" | "other";
+  | "unlocks" | "late" | "went_well" | "per_unlock";
 
 /** `better` says which way is good; "neither" (events) is neither green nor
  *  crimson. A change reads as "the same" when it's under 2 points (a share),
@@ -75,7 +75,6 @@ export const MEASURES: Measure[] = [
   { id: "late", name: "Late Distraction a Day", of: (w, c) => mean(w.flatMap((d) => { const m = c.timeZone && c.lateFrom != null ? lateMinutes(d, c.lateFrom, c.timeZone, c.startHour ?? 6) : null; return m === null ? [] : [m]; })), unit: " min", better: "down", table: false },
   { id: "went_well", name: "Days that went well", of: (w) => { const a = w.filter((d) => d.verdict); return a.length >= 3 ? (a.filter((d) => d.verdict !== "no").length / a.length) * 100 : null; }, unit: "%", better: "up", table: false },
   { id: "per_unlock", name: "Distraction per Unlock", of: (w) => { const m = w.filter((d) => measured(d) && (d.tears ?? 0) > 0); const t = m.reduce((a, d) => a + (d.tears ?? 0), 0); return t ? m.reduce((a, d) => a + distractionOf(d), 0) / t : null; }, unit: " min", better: "down", table: false },
-  { id: "other", name: "Distraction on no blocklist", of: (w, c) => mean(w.filter(measured).map((d) => Object.entries(d.used ?? {}).reduce((a, [app, m]) => a + (c.listed?.(app, d) ? 0 : m), 0))), unit: " min", better: "down", table: false },
 ];
 export const measureOf = (id: string) => MEASURES.find((m) => m.id === id);
 

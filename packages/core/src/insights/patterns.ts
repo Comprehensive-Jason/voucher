@@ -1,53 +1,16 @@
-// Things that keep happening, which a rule could answer: an app or site on
-// no blocklist that keeps taking Distraction time, and the Daily goal
+// Things that keep happening, which a rule could answer: the Daily goal
 // against the Curfew answers (goal Days that went badly, or missed Days that
-// went well, as the Goal vs how the Day went card counts them). Neither is
-// a comparison with chance, so their bars say how steadily they happen.
+// went well, as the Goal vs how the Day went card counts them). It isn't
+// a comparison with chance, so its bars say how steadily it happens.
 import { lateMinutes } from "../beforeAfter";
-import { measured } from "../notes.svelte";
 import type { DayTotal } from "../types";
-import { clamp, listOf, measureContext, type Context } from "./context";
-import { goalFit, hhmm, late as lateSentence, unlisted } from "./text";
+import { clamp, measureContext, type Context } from "./context";
+import { goalFit, hhmm, late as lateSentence } from "./text";
 import type { Finding } from "./types";
 
-const RECENT = 14, MIN_DAYS = 4, MIN_MINUTES = 30, SOME = 3;
+const RECENT = 14;
 /** The Curfew answers looked at, as on the Goal vs how the Day went card. */
 const ANSWERS = 56, MIN_ANSWERS = 4;
-
-/** Apps and sites on no blocklist with Distraction minutes on 4 or more of the last 14 Days. */
-export function unlistedFindings(ctx: Context): Finding[] {
-  const recent = ctx.days.slice(-RECENT).filter(measured);
-  const by = new Map<string, number[]>();
-  recent.forEach((d, i) => {
-    for (const [app, m] of Object.entries(d.used ?? {})) {
-      if (m < SOME || listOf(ctx, app, d)) continue;
-      if (!by.has(app)) by.set(app, new Array<number>(recent.length).fill(0));
-      by.get(app)![i] = m;
-    }
-  });
-  const out: Finding[] = [];
-  for (const [app, minutes] of by) {
-    const days = minutes.filter((m) => m > 0).length, total = minutes.reduce((a, b) => a + b, 0);
-    if (days < MIN_DAYS || total < MIN_MINUTES) continue;
-    out.push({
-      id: `pattern:unlisted:${app}`,
-      kind: "pattern",
-      domain: "distraction",
-      sentence: unlisted(app, days, RECENT),
-      size: clamp(days / 7 + total / 300, 0, 2.5),
-      confidence: days >= 10 ? 3 : days >= 7 ? 2 : 1,
-      pill: { text: `${Math.round(total)} min`, tone: "worse" },
-      visual: { kind: "spark", values: minutes, week: 7, usual: total / Math.max(1, recent.length), good: false },
-      proof: {
-        facts: [["Days with it, last 2 weeks", `${days} of ${recent.length}`], ["Minutes in all", String(Math.round(total))], ["Blocklist", "none: it counts as Other"]],
-        note: "Distraction time counts it as Other because no blocklist names it. The bars say how steadily it shows up: on how many Days.",
-      },
-      value: total,
-      floor: 60,
-    });
-  }
-  return out;
-}
 
 /** The Daily goal against how the Days went: one finding for whichever way it's off, if either. */
 export function goalFitFindings(ctx: Context): Finding[] {
