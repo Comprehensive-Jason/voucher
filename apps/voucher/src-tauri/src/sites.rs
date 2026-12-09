@@ -330,6 +330,19 @@ pub fn matches(host: &str, domain: &str) -> bool {
     host == domain || host.strip_suffix(domain).is_some_and(|rest| rest.ends_with('.'))
 }
 
+/// The domain in `blocked` that blocks `host`, if any: the most specific
+/// entry covering it among `blocked` and the Allowed sites (`allowed`) wins,
+/// so music.youtube.com stays open inside youtube.com. Entries are domains
+/// as `domain` returns them.
+pub fn blocking(host: &str, blocked: &[String], allowed: &[String]) -> Option<String> {
+    let most_specific = |list: &[String]| list.iter().filter(|d| matches(host, d)).max_by_key(|d| d.len()).cloned();
+    let block = most_specific(blocked)?;
+    match most_specific(allowed) {
+        Some(allow) if allow.len() > block.len() => None,
+        _ => Some(block),
+    }
+}
+
 /// The host in an address bar's text, without `www.`: Chromium shows
 /// "youtube.com/watch?v=…" with no scheme, Edge and Firefox may show it.
 /// None for search text, browser pages (`chrome://`, `about:`), and files.
@@ -788,6 +801,21 @@ mod tests {
         assert!(matches("m.youtube.com", &youtube));
         assert!(!matches("notyoutube.com", &youtube));
         assert!(!matches("youtube.com.evil.net", &youtube));
+    }
+
+    #[test]
+    fn an_allowed_site_stays_open_inside_a_blocked_one() {
+        let blocked = vec!["youtube.com".to_string()];
+        let allowed = vec!["music.youtube.com".to_string()];
+
+        assert_eq!(blocking("www.youtube.com", &blocked, &allowed).as_deref(), Some("youtube.com"));
+        assert_eq!(blocking("m.youtube.com", &blocked, &allowed).as_deref(), Some("youtube.com"));
+        assert_eq!(blocking("music.youtube.com", &blocked, &allowed), None);
+        assert_eq!(blocking("x.music.youtube.com", &blocked, &allowed), None);
+        assert_eq!(blocking("example.com", &blocked, &allowed), None);
+        // A blocked entry more specific than the Allowed one wins again.
+        let deeper = vec!["youtube.com".to_string(), "live.music.youtube.com".to_string()];
+        assert_eq!(blocking("live.music.youtube.com", &deeper, &allowed).as_deref(), Some("live.music.youtube.com"));
     }
 
     #[test]

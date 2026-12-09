@@ -257,7 +257,7 @@ class VoucherAccessibilityService : AccessibilityService() {
         // While it is being typed in, the bar shows the typing, not the page.
         if (bar.isFocused) return
         val host = if (bar.isShowingHintText) null else Sites.host(bar.text?.toString())
-        val blocked = host?.let { Sites.match(it, Store.enforcedSites(this)) }
+        val blocked = host?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
         if (blocked != null) {
             // Time on a blocked page isn't time on the site.
             log(pkg, null)

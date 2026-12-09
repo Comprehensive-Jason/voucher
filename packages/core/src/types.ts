@@ -362,5 +362,8 @@ export interface Status {
 }
 
 export interface BlockedApp { package: string; label: string; note: string | null; on: boolean; added: boolean }
-export interface BlockedSite { site: string; note: string | null; on: boolean; added: boolean }
+/** A blocklist's site. An Allowed site (`allowed`) is kept open inside the
+ *  sites the list blocks, as music.youtube.com inside youtube.com; older
+ *  Ledgers leave the field out. */
+export interface BlockedSite { site: string; note: string | null; on: boolean; added: boolean; allowed?: boolean }
 export interface Blocklist { name: string; color: string; premade: boolean; on: boolean; apps: BlockedApp[]; sites: BlockedSite[] }

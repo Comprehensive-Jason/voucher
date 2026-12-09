@@ -118,6 +118,10 @@ _Avoid_: blocked app, blacklist entry
 A named set of Distractions (apps, sites, or a maintained list such as the public Invidious instances) that can be switched on or off as one. Premade blocklists ship with Voucher and can be reset; the user's own are "Yours". A blocklist change is a Tightening when everything blocked before is still blocked after it.
 _Avoid_: filter, group
 
+**Allowed site**:
+A domain a blocklist keeps open inside the sites it blocks, such as music.youtube.com inside youtube.com (the premade YouTube blocklist ships with it). The most specific site wins, so an Allowed site covers its own subdomains, and a site any blocklist blocks outright stays blocked. Allowing one is a Loosening; switching one off or removing it is a Tightening.
+_Avoid_: whitelist entry, exception, carve-out
+
 **Tool**:
 An app or site, such as system settings or admin pages, that is never blocked by default.
 _Avoid_: whitelist entry, exception
