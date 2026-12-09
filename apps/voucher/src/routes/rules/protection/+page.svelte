@@ -5,7 +5,7 @@
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { ledger } from "$core/api";
-  import { deviceId, fixProtection, onWindows, protection, protectionParts } from "$lib/device";
+  import { deviceId, fixProtection, healthGranted, onWindows, openHealthConnect, protection, protectionParts, requestHealth } from "$lib/device";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import { hhmm, until } from "$lib/rules";
   import type { Protection, Status } from "$core/types";
@@ -14,6 +14,8 @@
   let status = $state<Status | null>(null);
   let device = $state("");
   let error = $state<string | null>(null);
+  /** Health Connect access, for Workout, Steps, and sleep. Android only. */
+  let health = $state<boolean | null>(null);
 
   const PARTS = protectionParts();
   const released = $derived(!!status?.settings.released_devices.includes(device));
@@ -21,7 +23,7 @@
 
   async function load() {
     try {
-      [guard, status, device] = await Promise.all([protection(), ledger<Status>("GET", "/status"), deviceId()]);
+      [guard, status, device, health] = await Promise.all([protection(), ledger<Status>("GET", "/status"), deviceId(), onWindows ? false : healthGranted()]);
       error = null;
     } catch (e) { error = String(e); }
   }
@@ -64,6 +66,17 @@
         {/if}
       </div>
     {/each}
+    {#if !onWindows}
+      <!-- Not protection, but a permission like them, and the only place to grant it after setup. -->
+      <div class="li">
+        <span class="lt"><b>Health Connect</b><small>{health === false ? "Optional. For Workout, Steps, and each night's sleep. No prompt? " : "Optional. For Workout, Steps, and each night's sleep."}{#if health === false}<button class="link" onclick={openHealthConnect}>Open Health Connect</button>{/if}</small></span>
+        {#if health}
+          <span class="ok">On</span>
+        {:else if health === false}
+          <button class="btn small" onclick={() => requestHealth().then(load)}>Connect</button>
+        {/if}
+      </div>
+    {/if}
   </div>
 
   {#if !onWindows}
@@ -99,6 +112,7 @@
   .lt b { font-size: 15px; }
   .lt small { font-size: 12px; color: var(--muted); line-height: 1.35; }
   .warnsm { font-size: 12px; color: var(--goal); max-width: 130px; text-align: right; }
+  .link { border: 0; padding: 0; background: none; color: var(--voucher); font: inherit; text-decoration: underline; }
   .ok { font-size: 13px; font-weight: 700; color: var(--voucher); }
   .card { border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 12px 14px; display: flex; flex-direction: column; gap: 12px; }
   .card p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }

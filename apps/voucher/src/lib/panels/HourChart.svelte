@@ -42,6 +42,7 @@
   import { inCurfew } from "$core/curfew.svelte";
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
   import type { Marker as MarkerNote } from "$core/types";
+  import { healthGranted, onWindows, requestHealth } from "$lib/device";
 
   let listEl = $state<HTMLDivElement>();
   /** One page's exact width. Pages fill the scroller, which can be a fraction
@@ -135,6 +136,20 @@
   let shown = $state(0);
   let scroller = $state<HTMLDivElement>();
   const summaryOf = (day: string) => (day === today.day ? today : past[day]);
+
+  /** Whether to offer Health Connect beside an estimated night: only on a
+   *  phone or tablet without access, while no Day in view has a tracked
+   *  night (one would mean another device already reads it). */
+  let healthHere = $state<boolean | null>(null);
+  $effect(() => {
+    if (onWindows) return;
+    const check = () => healthGranted().then((g) => (healthHere = g));
+    check();
+    const recheck = () => document.visibilityState === "visible" && check();
+    document.addEventListener("visibilitychange", recheck);
+    return () => document.removeEventListener("visibilitychange", recheck);
+  });
+  const askHealth = $derived(healthHere === false && !days.some((d) => summaryOf(d)?.sleep?.source === "health_connect"));
   const current = $derived(summaryOf(days[shown]));
   // ---- Drawing only what's near ----
   // Every Day back to the Ledger's first keeps its page in the row, so
@@ -765,6 +780,9 @@
       {#each nightsOf(days[shown]) as n (n.sleep.wake)}
         <div class="row"><span class="mk"><i class="sleepmark" class:estimated={n.sleep.source === "estimated"}></i></span><span class="name">{sleptText(n.sleep)}</span><b class="mono">{hoursAndMinutes(n.sleep.asleep)}</b></div>
       {/each}
+      {#if askHealth && nightsOf(days[shown]).some((n) => n.sleep.source === "estimated")}
+        <div class="row zero"><span class="mk"></span><span class="name">Track sleep with Health Connect</span><button class="connect" onclick={() => requestHealth()}>Connect</button></div>
+      {/if}
       {@const cal = current?.calendar}
       {#if cal?.events}
         {@const busy = pick === null ? cal.busy_minutes : cal.busy_hours[hourOfColumn(pick)] ?? 0}
@@ -921,6 +939,7 @@
   .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
   .row.zero { color: var(--muted); } .row.zero b { color: var(--muted); }
+  .row .connect { border: 0; padding: 0; background: none; color: var(--voucher); font: inherit; font-weight: 600; }
   .when { color: var(--muted); }
   /* An empty list: the shared .empty look (theme.css), in the row's place. */
   .row.none { display: block; padding: 6px 0; }

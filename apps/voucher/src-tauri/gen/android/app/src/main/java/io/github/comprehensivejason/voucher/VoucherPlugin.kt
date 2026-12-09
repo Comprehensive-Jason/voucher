@@ -91,10 +91,14 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
                 } else {
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
                 }
+            // Voucher's own page in Health Connect where Android allows it, else Health Connect's home.
+            "healthConnect" -> Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
+                .putExtra(Intent.EXTRA_PACKAGE_NAME, activity.packageName)
             else -> Intent(Settings.ACTION_SETTINGS)
         }
         val opened = runCatching { activity.startActivity(intent) }.isSuccess
         if (!opened && part == "blocking") runCatching { activity.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        if (!opened && part == "healthConnect") runCatching { activity.startActivity(Intent(androidx.health.connect.client.HealthConnectClient.ACTION_HEALTH_CONNECT_SETTINGS)) }
         invoke.resolve()
     }
 

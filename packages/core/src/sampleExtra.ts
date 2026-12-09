@@ -52,6 +52,10 @@ const LATE_P = 0.3, LATE_BED = 135, AFTER_BREAK_P = 0.5, AFTER_BREAK = 0.6;
 
 /** The night ending on `day`'s morning, or null for one with no data at all;
  *  `later` puts bedtime that many minutes later, for a shorter night. */
+/** The browser preview's `?sleep=estimated`: every night estimated, as before
+ *  any device reads Health Connect. */
+const allEstimated = typeof location !== "undefined" && new URLSearchParams(location.search).get("sleep") === "estimated";
+
 export function sampleSleep(day: string, later = 0): Sleep | null {
   if (hash(day, 1) < 0.04) return null;
   // Friday and Saturday nights (waking Saturday and Sunday) run later and longer.
@@ -59,7 +63,7 @@ export function sampleSleep(day: string, later = 0): Sleep | null {
   const bed = (weekend ? 50 : -15) + Math.round((hash(day, 2) - 0.5) * 90) + (lateEvening(shift(day, -1)) ? LATE_BED : 0) + later;
   const wake = (weekend ? 9 * 60 + 20 : 7 * 60 + 25) + Math.round((hash(day, 3) - 0.5) * 70);
   const length = wake - bed;
-  if (hash(day, 4) < 0.14) {
+  if (hash(day, 4) < 0.14 || allEstimated) {
     return { bedtime: local(shift(day, -1), 1440 + bed), wake: local(day, wake), asleep: length - (hash(day, 5) < 0.3 ? 6 : 0), source: "estimated" };
   }
   return { bedtime: local(shift(day, -1), 1440 + bed), wake: local(day, wake), asleep: Math.round(length * (0.86 + hash(day, 6) * 0.1)),
