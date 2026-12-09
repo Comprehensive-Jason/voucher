@@ -124,6 +124,7 @@ fn a_new_blocklist_and_a_rename_apply_now() {
             note: None,
             on: true,
             added: true,
+            allowed: false,
         }],
     };
 
@@ -173,6 +174,7 @@ fn resetting_a_premade_list_that_only_restores_entries_applies_now() {
             note: None,
             on: false,
             added: false,
+            allowed: false,
         },
     };
     ledger.request(off, at("2026-10-06T12:00-07:00"));
@@ -351,4 +353,118 @@ fn a_ledger_saved_with_one_every_game_entry_gets_games_in_launchers_once() {
     saved["settings"]["blocklists"]["mine"]["apps"].as_array_mut().unwrap().truncate(1);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     assert_eq!(ledger.settings(at(NOON)).blocklists["mine"].apps.len(), 1);
+}
+
+fn allowed(ledger: &mut Ledger, moment: &str, site: &str) -> bool {
+    ledger.blocked(at(moment)).allowed_sites.iter().any(|s| s == site)
+}
+
+fn site(site: &str, on: bool, allowed: bool) -> BlockedSite {
+    BlockedSite {
+        site: site.into(),
+        note: None,
+        on,
+        added: true,
+        allowed,
+    }
+}
+
+#[test]
+fn youtube_music_is_allowed_inside_the_premade_youtube_list() {
+    let mut ledger = fresh();
+
+    assert!(blocks(&mut ledger, NOON, "youtube.com"));
+    assert!(allowed(&mut ledger, NOON, "music.youtube.com"));
+    assert!(!blocks(&mut ledger, NOON, "music.youtube.com"));
+}
+
+#[test]
+fn allowing_a_site_waits_for_morning_and_taking_it_away_is_immediate() {
+    let mut ledger = fresh();
+    let allow = Change::BlockSite {
+        list: "reddit".into(),
+        site: site("old.reddit.com", true, true),
+    };
+
+    assert!(matches!(ledger.request(allow, at(NOON)), Effect::At(_)));
+    assert!(!allowed(&mut ledger, NOON, "old.reddit.com"));
+    assert!(allowed(&mut ledger, NEXT_MORNING, "old.reddit.com"));
+
+    let off = Change::BlockSite {
+        list: "reddit".into(),
+        site: site("old.reddit.com", false, true),
+    };
+    assert_eq!(ledger.request(off, at(NEXT_MORNING)), Effect::Now);
+    assert!(!allowed(&mut ledger, NEXT_MORNING, "old.reddit.com"));
+
+    let back_on = Change::BlockSite {
+        list: "reddit".into(),
+        site: site("old.reddit.com", true, true),
+    };
+    assert!(matches!(
+        ledger.request(back_on, at(NEXT_MORNING)),
+        Effect::At(_)
+    ));
+    let remove = Change::RemoveSite {
+        list: "reddit".into(),
+        site: "old.reddit.com".into(),
+    };
+    assert_eq!(ledger.request(remove, at(NEXT_MORNING)), Effect::Now);
+}
+
+#[test]
+fn a_site_one_list_blocks_stays_blocked_when_another_allows_it() {
+    let mut ledger = fresh();
+    let mut music = Blocklist {
+        name: "Music".into(),
+        color: "#7d8cff".into(),
+        premade: false,
+        on: true,
+        apps: vec![],
+        sites: vec![site("music.youtube.com", true, false)],
+    };
+
+    // Blocking it outright is a Tightening, so it applies now.
+    let new = Change::NewBlocklist {
+        id: "music".into(),
+        list: music.clone(),
+    };
+    assert_eq!(ledger.request(new, at(NOON)), Effect::Now);
+    assert!(blocks(&mut ledger, NOON, "music.youtube.com"));
+    assert!(!allowed(&mut ledger, NOON, "music.youtube.com"));
+
+    // A maintained list can't be allowed.
+    music.sites = vec![site("list:invidious", true, true)];
+    ledger.request(
+        Change::NewBlocklist {
+            id: "viewers".into(),
+            list: music,
+        },
+        at(NOON),
+    );
+    assert!(blocks(&mut ledger, NOON, "list:invidious"));
+    assert!(!allowed(&mut ledger, NOON, "list:invidious"));
+}
+
+#[test]
+fn a_ledger_saved_before_allowed_sites_loads_every_site_as_blocked() {
+    let ledger = fresh();
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    // As saved before 2026-12-09: no `allowed` on any site, and the
+    // premade YouTube list without YouTube Music.
+    saved["settings"]["blocklists"]["youtube"]["sites"] = serde_json::json!([
+        { "site": "youtube.com", "note": "All subdomains", "on": true, "added": false },
+        { "site": "youtu.be", "on": true, "added": false },
+    ]);
+
+    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let sites = &ledger.settings(at(NOON)).blocklists["youtube"].sites;
+    assert!(sites.iter().all(|s| !s.allowed));
+    assert!(blocks(&mut ledger, NOON, "youtube.com"));
+    assert!(ledger.blocked(at(NOON)).allowed_sites.is_empty());
+
+    // Reset brings YouTube Music in, which opens it, so it waits.
+    let reset = ledger.request(Change::ResetBlocklist("youtube".into()), at(NOON));
+    assert!(matches!(reset, Effect::At(_)));
+    assert!(allowed(&mut ledger, NEXT_MORNING, "music.youtube.com"));
 }

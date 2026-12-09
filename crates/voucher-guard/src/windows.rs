@@ -190,6 +190,7 @@ pub fn uninstall(purge: bool) {
         games: false,
         web_apps: vec![],
         sites: vec![],
+        allowed_sites: vec![],
     }) {
         write_policy(&policy);
         remove_empty_parents(policy.key);

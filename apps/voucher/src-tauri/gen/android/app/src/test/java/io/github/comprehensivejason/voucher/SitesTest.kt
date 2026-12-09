@@ -37,6 +37,18 @@ class SitesTest {
         assertNull(Sites.domain("com.android.chrome"))
     }
 
+    @Test
+    fun anAllowedSiteStaysOpenInsideABlockedOne() {
+        val blocked = listOf("youtube.com")
+        val allowed = listOf("music.youtube.com")
+        assertEquals("youtube.com", Sites.blocking("m.youtube.com", blocked, allowed))
+        assertNull(Sites.blocking("music.youtube.com", blocked, allowed))
+        assertNull(Sites.blocking("x.music.youtube.com", blocked, allowed))
+        assertNull(Sites.blocking("example.com", blocked, allowed))
+        // A blocked entry more specific than the Allowed one wins again.
+        assertEquals("live.music.youtube.com", Sites.blocking("live.music.youtube.com", blocked + "live.music.youtube.com", allowed))
+    }
+
     private fun spans(marks: List<Sites.Mark>, start: Long, end: Long): List<Triple<String, Long, Long>> {
         val out = mutableListOf<Triple<String, Long, Long>>()
         Sites.split(marks, start, end) { h, a, b -> out.add(Triple(h, a, b)) }

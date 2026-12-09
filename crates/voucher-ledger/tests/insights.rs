@@ -303,7 +303,7 @@ fn ending_early_undoes_the_change_as_a_loosening() {
         site: "news.example.com".into(),
         note: None,
         on: true,
-        added: true,
+        added: true,        allowed: false,
     };
     let add = Change::BlockSite {
         list: "reddit".into(),

@@ -57,6 +57,17 @@ object Sites {
         domains.filter { matches(host, it) }.maxByOrNull { it.length }
 
     /**
+     * The domain in `blocked` that blocks `host`, or null: the most specific
+     * entry covering it among `blocked` and the Allowed sites (`allowed`)
+     * wins, so music.youtube.com stays open inside youtube.com.
+     */
+    fun blocking(host: String, blocked: Collection<String>, allowed: Collection<String>): String? {
+        val block = match(host, blocked) ?: return null
+        val allow = match(host, allowed)
+        return if (allow != null && allow.length > block.length) null else block
+    }
+
+    /**
      * Calls `span` for each part of [start, end) one browser spent on a site,
      * given that browser's Marks, oldest first. The Mark before `start` says
      * what the browser showed when it came to the front.

@@ -1,6 +1,6 @@
 // Shared wording for blocklists.
 import { swatch } from "./palette";
-import type { Blocklist } from "./types";
+import type { BlockedSite, Blocklist } from "./types";
 
 /** Which devices an app entry acts on: Windows for its programs, installed
  *  web apps, and launchers' games; mobile for Android apps and the games
@@ -29,7 +29,7 @@ export function summary(list: Blocklist): string {
   // Alternative viewer apps read as "alternative viewers", alongside maintained site lists.
   const apps = list.apps.filter((a) => a.on && a.note !== "Alternative viewer");
   const viewers = list.apps.some((a) => a.on && a.note === "Alternative viewer");
-  const sites = list.sites.filter((s) => s.on && !s.site.startsWith("list:"));
+  const sites = list.sites.filter((s) => s.on && !s.allowed && !s.site.startsWith("list:"));
   const parts: string[] = [];
   if (apps.length === 1) parts.push("App");
   else if (apps.length > 1) parts.push(`${apps.length} apps`);
@@ -55,12 +55,22 @@ export const LIST_COLORS = [swatch("Rose"), swatch("Deep rose"), swatch("Orange"
 /** Whether `host` is `site` or one of its subdomains: youtube.com covers m.youtube.com. */
 export const onSite = (host: string, site: string) => host === site || host.endsWith(`.${site}`);
 
+/** Whether a blocklist names `host` as a Distraction: the most specific of
+ *  its sites covering the host wins, so a switched-on Allowed site
+ *  (music.youtube.com) stays apart from a blocked one (youtube.com). A
+ *  blocked site switched off still names its past minutes. */
+export function listBlocks(list: Blocklist, host: string): boolean {
+  const covering = list.sites.filter((s) => (s.on || !s.allowed) && !s.site.startsWith("list:") && onSite(host, s.site));
+  const best = covering.reduce<BlockedSite | null>((a, s) => (!a || s.site.length > a.site.length || (s.site.length === a.site.length && !s.allowed) ? s : a), null);
+  return !!best && !best.allowed;
+}
+
 /** The id of the blocklist naming a Distraction: an app by its name, or a
  *  site by its domain (Distraction time names sites by domain). */
 export function blocklistOf(name: string, blocklists: Record<string, Blocklist>): string | undefined {
   const key = name.toLowerCase();
   return Object.entries(blocklists).find(([, l]) => l.apps.some((a) => a.label.toLowerCase() === key))?.[0]
-    ?? (isDomain(key) ? Object.entries(blocklists).find(([, l]) => l.sites.some((s) => onSite(key, s.site)))?.[0] : undefined);
+    ?? (isDomain(key) ? Object.entries(blocklists).find(([, l]) => listBlocks(l, key))?.[0] : undefined);
 }
 
 /** The colour of the blocklist an app or site is on, or grey when it's on
