@@ -18,8 +18,8 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "What my history turned up, and rule changes worth trying.",
     read: [
       "Each row is one finding, the biggest and surest first; the top one is raised. After three, the rest follow under \"N more\".",
-      "The sentence says what was found, with sources and blocklists in {sources:their own colors}. The pill is the change, {green:green} when better and {crimson:crimson} when worse, or a new best in {gold:gold}.",
-      "In the picture, hollow is without and filled is with, a {gray:dashed} line is the usual, and {crimson:crimson hours} are the ones the sentence names.",
+      "The sentence says what was found, with sources and blocklists in {sources:their own colors}. The pill is the change, {green:green} when better and {crimson:red} when worse, or a new best in {gold:gold}.",
+      "In the picture, hollow is without and filled is with, a {gray:dashed} line is the usual, and {crimson:red hours} are the ones the sentence names.",
       "The bars say how sure: 1 bar Low, 2 Medium, and 3 High. Records and lapses are plain counts, so they have none.",
       "Tap a row to see what it rests on. The × hides a finding until it changes a lot, and ranks that kind lower for a while.",
       "\"Try …\" opens the rule change, when it starts, and when its verdict comes. Starting it sets a {marker:Marker}.",
@@ -113,7 +113,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "Whether meeting the Daily goal is becoming a habit.",
     read: [
       "The {gold:gold line} is a habit score from 0% to 100%. Each goal Day nudges it up and each miss nudges it down, so a miss dents it but never resets it.",
-      "{green:Green ticks} along the bottom are goal Days. A {crimson:crimson bar} is a lapse, a run of missed Days, drawn once a goal Day ends it. A {crimson:faint crimson band} marks a lapse longer than usual.",
+      "{green:Green ticks} along the bottom are goal Days. A {crimson:red bar} is a lapse, a run of missed Days, drawn once a goal Day ends it. A {crimson:faint red band} marks a lapse longer than usual.",
       "The number at the right is the latest score. The {gold:ring} two weeks back shows that Day's score, to compare.",
       "\"Lapses: usually 2 Days\" is how long a lapse usually lasts, once there are 3. From 9 on it covers the last 6, and \"down from 3\" is what earlier ones were.",
       "{marker:Thin lines} mark Markers. Today joins once it's over.",
@@ -169,17 +169,17 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "The table counts your answers to the Curfew question, \"Did today go the way you wanted?\", over the last 8 weeks, split by goal met or missed.",
       "Look at the mismatches: goal Days that went badly and missed Days that went well. Many of them mean the goal or the sources may be weighing the wrong things.",
-      "The strip is the last 4 weeks, a square a Day: {green:bright green} Yes, {mostly:half-filled} Mostly, {crimson:crimson} No, and {gray:gray} no answer. A {gold:gold frame} means the goal was met; a {marker:corner tick} marks a Marker.",
+      "The strip is the last 4 weeks, a square a Day: {green:bright green} Yes, {mostly:half-filled} Mostly, {crimson:red} No, and {gray:gray} no answer. A {gold:gold frame} means the goal was met; a {marker:corner tick} marks a Marker.",
       "From 10 answers on, the line underneath says what the mismatches suggest.",
     ],
   },
   compare: {
     for: "Whether a change worked.",
     read: [
-      "Pick a Marker with the arrows in the title. Before is up to 14 Days before it. After skips the Marker's Day and the next 2 while things settle, then takes up to 14.",
-      "The arrow is {green:green} when a row moved the good way and {crimson:crimson} when it moved the bad way. Calendar events have no good way, so theirs is {ink:ink}. \"=\" means it barely moved: under 15%, 2 points for a share, or 20 minutes for sleep.",
+      "Pick a Marker with the arrows in the title. The card compares the 14 Days before it with 14 Days after, skipping the Marker's Day and the next 2 while things settle. A recent Marker has fewer Days after.",
+      "The arrow points the way the number moved. It's {green:green} when that's good and {crimson:red} when it's bad. Calendar events have no good way, so theirs is {ink:white}. \"=\" means it barely moved: under 15%, 2 points for a share, or 20 minutes for sleep.",
       "Rows that come from devices or calendars leave out Days with no record. Vouchers and goal Days count every Day.",
-      "The line underneath asks whether the change in Vouchers could be luck. \"Likely real\" means at most 1 in 10 same-length stretches elsewhere in your history differ as much.",
+      "The line underneath asks whether the change in Vouchers could be luck. \"Likely real\" means at most 1 in 10 same-length stretches elsewhere in your history differ as much; otherwise it says \"Could be chance\".",
     ],
   },
   reasons: {
