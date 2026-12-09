@@ -176,11 +176,12 @@ export const ABOUT = defineAbout<PanelId>()({
   compare: {
     for: "Whether a change worked.",
     read: [
-      "The card compares the 14 Days before a Marker with 14 Days after, skipping the Marker's Day and the next 2 while things settle. Pick the Marker with the arrows at the top.",
+      "The card compares the 14 Days before a Marker with 14 Days after, skipping the Marker's Day and the next 2 while things settle. Step through the Markers with the arrows at the top.",
       "Each row's arrow points the way its number moved. It's {green:green} when that's good and {crimson:red} when it's bad. For calendar events neither way is better, so their arrow is {ink:white}.",
-      "\"=\" means a row barely moved: under 15%, under 2 points for a row in %, or under 20 minutes for sleep.",
-      "With enough history, a line under the table says whether the change in Vouchers could be luck. \"Likely real\" means at most 1 in 10 other stretches of the same length in your history swing as much; otherwise it says \"Could be chance\".",
-      "A Marker near the start of your history has fewer Days before it, and a recent one fewer after. Rows from devices or calendars leave out Days with no record; Vouchers, goal Days, and Unlocked minutes count every Day.",
+      "\"=\" means the change was small: under 2 points for rows shown in %, under 20 minutes for sleep, or under 15% for the rest.",
+      "With enough history, the line under the table shows how often Vouchers a Day swung at least this much elsewhere in your history. At 10% or less it says \"Likely real\"; otherwise it says \"Could be chance\".",
+      "A Marker near the start of your history has fewer Days before it, and a recent one fewer after.",
+      "Rows from devices or calendars leave out Days with no record. Vouchers, goal Days, and Unlocked minutes count every Day.",
     ],
   },
   reasons: {

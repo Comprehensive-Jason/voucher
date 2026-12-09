@@ -7,7 +7,7 @@
 // line, a Marker's flag, Curfew's shading, a salmon Unlock), is written
 // {hue:words}, and the explanation shows those words in that color. Hues are
 // the keys of HUES; an unknown one fails type-check. Neutral outlines and
-// rings aren't marked unless the text names their color ("gray", "ink").
+// rings aren't marked unless the text names their color ("gray", "white").
 import { swatch } from "./palette";
 
 /** Each hue's color on the card (`mark`, its theme token) and as 13px text on
