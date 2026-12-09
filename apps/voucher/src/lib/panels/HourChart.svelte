@@ -889,9 +889,12 @@
   .flag { position: absolute; z-index: 3; top: 0; left: 50%; width: 2px; height: 14px; margin-left: -1px; background: var(--marker); border-radius: 1px; pointer-events: none; }
   /* The notched flag of every Marker (the button, the Log, the keys). */
   .flag::after { content: ""; position: absolute; top: 0; left: 2px; width: 7px; height: 6px; background: inherit; clip-path: polygon(0 0, 100% 0, 72% 50%, 100% 100%, 0 100%); }
-  /* Curfew's hours: a night-coloured band behind the bars, across the gaps too. */
+  /* Curfew's hours: a night-coloured band behind the bars, across the gaps between them too. */
   .col.night::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(var(--gap, 4px) / -2); right: calc(var(--gap, 4px) / -2); background: var(--night-band); pointer-events: none; }
   .tall .col.night::before { --gap: 6px; }
+  /* Except past the chart's own ends, so the band stops where the sleep band does. */
+  .col.night:first-of-type::before { left: 0; }
+  .col.night:last-of-type::before { right: 0; }
   .axis.hours { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; }
   .tall .axis.hours { gap: 6px; }
   .axis.hours span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; }
