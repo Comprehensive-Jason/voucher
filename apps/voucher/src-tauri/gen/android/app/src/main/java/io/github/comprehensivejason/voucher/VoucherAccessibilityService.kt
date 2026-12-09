@@ -16,9 +16,10 @@ import android.view.accessibility.AccessibilityNodeInfo
  *
  * - **Apps:** when a blocked app comes to the front, Voucher's blocked
  *   screen opens over it for that app.
- * - **Sites:** it reads the address bar of Chrome and Brave. A blocked site is
- *   left (Back) and the blocked screen opens; any other change of host is
- *   logged for site time (see Sites).
+ * - **Sites:** it reads the address bar of Chrome and Brave, and the header of
+ *   a page previewed from a link's menu. A blocked site is left (Back, or the
+ *   preview's Close) and the blocked screen opens; any other change of host
+ *   is logged for site time (see Sites).
  * - **Its own settings:** once Voucher has seen all four of its permissions
  *   on (see [Store.armed]), Voucher's App info, its
  *   Accessibility page, and its device admin page send you home with a note
@@ -159,11 +160,15 @@ class VoucherAccessibilityService : AccessibilityService() {
         showBlocked("/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}", after = 0)
     }
 
-    /** Leaves a blocked site (Back keeps the browser usable) and opens the blocked screen for it. */
-    private fun leaveSite(browser: String, domain: String) {
+    /**
+     * Leaves a blocked site and opens the blocked screen for it. A preview
+     * is closed with its own Close button; a tab goes Back, which keeps the
+     * browser usable.
+     */
+    private fun leaveSite(browser: String, domain: String, close: AccessibilityNodeInfo? = null) {
         if (recentlyBlocked(Sites.PREFIX + domain)) return
         Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), Sites.PREFIX + domain)
-        performGlobalAction(GLOBAL_ACTION_BACK)
+        if (close?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) performGlobalAction(GLOBAL_ACTION_BACK)
         showBlocked("/blocked?pkg=${Uri.encode(browser)}&label=${Uri.encode(domain)}&site=1")
     }
 
@@ -246,12 +251,25 @@ class VoucherAccessibilityService : AccessibilityService() {
         }
     }
 
-    /** Leaves a blocked site, or logs the host in the address bar of the browser in front. */
+    /**
+     * Leaves a blocked site, or logs the host the browser in front shows: a
+     * page previewed over the tab if there is one, else the address bar.
+     */
     private fun readAddressBar() {
         lastReadAt = SystemClock.uptimeMillis()
         val root = rootInActiveWindow ?: return
         val pkg = root.packageName?.toString() ?: return
         if (pkg !in Sites.BROWSERS) return
+        // A preview covers the tab, whose address bar still shows the page under it.
+        preview(root, pkg)?.let { (origin, close) ->
+            val host = Sites.host(origin.text?.toString())
+            val blocked = host?.let { Sites.match(it, Store.enforcedSites(this)) }
+            if (blocked != null) {
+                log(pkg, null)
+                leaveSite(pkg, blocked, close)
+            } else log(pkg, host)
+            return
+        }
         // No bar, as in full-screen video: the page, and so the host, is unchanged.
         val bar = addressBar(root, pkg) ?: return
         // While it is being typed in, the bar shows the typing, not the page.
@@ -283,6 +301,20 @@ class VoucherAccessibilityService : AccessibilityService() {
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.addLast(it) }
         }
         return null
+    }
+
+    /**
+     * A page opened with "Preview page" from a link's menu, in a sheet over
+     * the tab: its header's origin line and Close button. Chromium's
+     * ids, which Brave keeps; null when no preview is showing. The sheet is
+     * looked in, since the header's own frame isn't reported to services,
+     * and while the sheet is open neither is the tab's address bar.
+     */
+    private fun preview(root: AccessibilityNodeInfo, pkg: String): Pair<AccessibilityNodeInfo, AccessibilityNodeInfo?>? {
+        val sheet = root.findAccessibilityNodeInfosByViewId("$pkg:id/bottom_sheet")
+            .firstOrNull { it.isVisibleToUser } ?: return null
+        val origin = sheet.findAccessibilityNodeInfosByViewId("$pkg:id/origin").firstOrNull() ?: return null
+        return origin to sheet.findAccessibilityNodeInfosByViewId("$pkg:id/close").firstOrNull()
     }
 
     private fun log(pkg: String, host: String?) {
