@@ -1,8 +1,8 @@
 // Sample sleep and calendar load for the browser preview, added to
 // $core/sample.ts's Days (and so to `?history=N`). A hash of each date picks
 // its figures, so any span agrees and screenshots are stable. Like the
-// Ledger: nights are later and longer at the weekend, about one in seven is
-// estimated (no Health Connect session), and weekdays carry most events.
+// Ledger: nights are later and longer at the weekend, one in 25 has no
+// Health Connect session, and weekdays carry most events.
 // Also each Day's Unlocks, focus
 // stretches with their starts, and Distraction spans, fitted to sample.ts's
 // tears and stretch lengths.
@@ -15,7 +15,7 @@
 //
 // And something of every kind for Insights to find (see `forInsights`):
 // this week's Distraction up, mostly YouTube after 21:00; lost planned time
-// mostly 14:00 to 16:00; a site on no blocklist most Days; a record six
+// mostly 14:00 to 16:00; a record six
 // Days ago and a lapse since; and the Ledger's side of Insights (an
 // Experiment due for its verdict, and with `?experiment=running` one
 // running instead).
@@ -52,16 +52,17 @@ const LATE_P = 0.3, LATE_BED = 135, AFTER_BREAK_P = 0.5, AFTER_BREAK = 0.6;
 
 /** The night ending on `day`'s morning, or null for one with no data at all;
  *  `later` puts bedtime that many minutes later, for a shorter night. */
+/** The browser preview's `?sleep=none`: no nights at all, as before any
+ *  device reads Health Connect. */
+const noSleep = typeof location !== "undefined" && new URLSearchParams(location.search).get("sleep") === "none";
+
 export function sampleSleep(day: string, later = 0): Sleep | null {
-  if (hash(day, 1) < 0.04) return null;
+  if (noSleep || hash(day, 1) < 0.04) return null;
   // Friday and Saturday nights (waking Saturday and Sunday) run later and longer.
   const weekend = weekday(day) === 6 || weekday(day) === 0;
   const bed = (weekend ? 50 : -15) + Math.round((hash(day, 2) - 0.5) * 90) + (lateEvening(shift(day, -1)) ? LATE_BED : 0) + later;
   const wake = (weekend ? 9 * 60 + 20 : 7 * 60 + 25) + Math.round((hash(day, 3) - 0.5) * 70);
   const length = wake - bed;
-  if (hash(day, 4) < 0.14) {
-    return { bedtime: local(shift(day, -1), 1440 + bed), wake: local(day, wake), asleep: length - (hash(day, 5) < 0.3 ? 6 : 0), source: "estimated" };
-  }
   return { bedtime: local(shift(day, -1), 1440 + bed), wake: local(day, wake), asleep: Math.round(length * (0.86 + hash(day, 6) * 0.1)),
     source: "health_connect", origin: "Samsung Health", device: "SM-S928U-4f2a" };
 }
@@ -227,8 +228,6 @@ function forInsights(d: DayTotal): DayTotal {
   const out: DayTotal = { ...d, used: { ...d.used }, by_source: { ...d.by_source }, hours: [...(d.hours ?? [])], source_hours: { ...d.source_hours } };
   // This week: more YouTube, in the evening (lateSpans times it).
   if (n <= 7 && d.reported) out.used!.YouTube = (out.used!.YouTube ?? 0) + 30 + Math.floor(hash(d.day, 170) * 20);
-  // A site on no blocklist, most Days of the last two weeks.
-  if (n <= 14 && d.reported && hash(d.day, 171) < 0.72) out.used!["news.ycombinator.com"] = 6 + Math.floor(hash(d.day, 172) * 14);
   // A record six Days ago: 23 Vouchers.
   if (n === 6) {
     const more = 23 - d.earned;

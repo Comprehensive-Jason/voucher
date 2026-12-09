@@ -8,7 +8,7 @@ import { styleOf } from "../sources";
 import type { Context } from "./context";
 import { experimentFindings, markerFindings } from "./experiments";
 import { goalFindings } from "./goals";
-import { goalFitFindings, lateFindings, unlistedFindings } from "./patterns";
+import { goalFitFindings, lateFindings } from "./patterns";
 import { plannedFindings } from "./planned";
 import { rank } from "./rank";
 import { lapseFindings, recordFindings } from "./records";
@@ -29,7 +29,7 @@ export function cheapFindings(ctx: Context): Finding[] {
   // Late Distraction as a pattern only when no shift already says it.
   const late = shifts.some((f) => f.id === "shift:late" || (f.id === "shift:distraction" && f.sentence.some((r) => r.text.includes(" after ")))) ? [] : lateFindings(ctx);
   return [
-    ...shifts, ...late, ...plannedFindings(ctx), ...unlistedFindings(ctx), ...goalFitFindings(ctx),
+    ...shifts, ...late, ...plannedFindings(ctx), ...goalFitFindings(ctx),
     ...markerFindings(ctx), ...experimentFindings(ctx), ...recordFindings(ctx), ...lapseFindings(ctx),
     ...goalFindings(ctx),
   ];

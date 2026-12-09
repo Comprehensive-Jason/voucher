@@ -422,13 +422,11 @@ fn watch_blocks(app: AppHandle) {
                 open_blocked_window(&app, format!("label={}&path={}", encode(&label), encode(&member)));
                 continue;
             }
-            let sites: Vec<String> = decision["sites"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(|s| s.as_str().map(String::from))
-                .collect();
-            let site = foreground_title().and_then(|title| site_in_title(&title, &sites));
+            let domains = |field: &str| -> Vec<String> {
+                decision[field].as_array().into_iter().flatten().filter_map(|s| sites::domain(s.as_str()?)).collect()
+            };
+            let (blocked, allowed) = (domains("sites"), domains("allowed_sites"));
+            let site = foreground_title().and_then(|title| site_in_title(&title, &blocked, &allowed));
             if site.is_some() && site != seen_site {
                 let s = site.clone().unwrap();
                 *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true, "window": foreground_window() }));
@@ -455,8 +453,9 @@ fn watch_blocks(app: AppHandle) {
 /// Edge profile whose own name holds " - " can't be told from a page's part,
 /// so its tabs are missed: the browser still blocks them, without Voucher's
 /// window to explain; so are those of a profile named like a search engine
-/// ("Google Workspace").
-fn site_in_title(title: &str, sites: &[String]) -> Option<String> {
+/// ("Google Workspace"). An Allowed site inside a blocked one
+/// (music.youtube.com) isn't blocked.
+fn site_in_title(title: &str, sites: &[String], allowed: &[String]) -> Option<String> {
     const SEARCH: [&str; 13] = ["search", "suche", "recherche", "google", "bing", "ecosia", "duckduckgo", "startpage", "yahoo", "kagi", "qwant", "yandex", "baidu"];
     let title = title.replace(" \u{2014} ", " - ");
     let parts: Vec<&str> = title.split(" - ").collect();
@@ -480,7 +479,7 @@ fn site_in_title(title: &str, sites: &[String]) -> Option<String> {
         }
     }
     let host = sites::host_of(tab)?;
-    sites.iter().find(|s| sites::domain(s).is_some_and(|d| sites::matches(&host, &d))).cloned()
+    sites::blocking(&host, sites, allowed)
 }
 
 fn encode(text: &str) -> String {
@@ -550,7 +549,7 @@ fn blocked_tab_in_front() -> bool {
     window.is_some()
         && foreground_window().map(|w| w as i64) == window
         && window.and_then(|w| sites::program_of_window(w as isize)).is_some_and(|p| sites::BROWSERS.contains(&p.as_str()))
-        && foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()]).is_some())
+        && foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()], &[]).is_some())
 }
 
 /// The window in front and its web app's id, when it is an installed web
@@ -887,19 +886,25 @@ fn usage(app: &AppHandle) -> Value {
                 .filter_map(|id| Some(format!("pwa:{}", id.as_str()?))),
         )
         .collect();
-    let blocked_sites: Vec<String> = guard["decision"]["sites"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(|s| sites::domain(s.as_str()?))
-        .collect();
+    let domains = |field: &str| -> Vec<String> {
+        guard["decision"][field].as_array().into_iter().flatten().filter_map(|s| sites::domain(s.as_str()?)).collect()
+    };
+    let (blocked_sites, allowed_sites) = (domains("sites"), domains("allowed_sites"));
     let status = crate::connection::load(app).and_then(|c| ledger_request(&c, "GET", "/status", None));
     if let Some(status) = &status {
         sites::remember_day_start(status);
     }
     let today = status.as_ref().and_then(|s| s["today"]["day"].as_str()?.parse::<jiff::civil::Date>().ok());
     let by_app = today.map(sites::seconds_by_program).unwrap_or_default();
-    let by_site = today.map(|today| sites::seconds_by_domain(today, &blocked_sites, &programs)).unwrap_or_default();
+    // Allowed sites are counted apart, as the longest domain covering their
+    // hosts, and then left out: time there isn't Distraction time.
+    let counted: Vec<String> = blocked_sites.iter().chain(&allowed_sites).cloned().collect();
+    let by_site: Vec<(String, f64)> = today
+        .map(|today| sites::seconds_by_domain(today, &counted, &programs))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(site, _)| blocked_sites.contains(site))
+        .collect();
     let measured = sites::sampling();
     let mut apps: Vec<(String, u32)> = by_app
         .into_iter()
@@ -985,7 +990,7 @@ mod tests {
     #[test]
     fn a_blocked_page_is_found_by_its_host_in_the_title() {
         let sites = vec!["youtube.com".to_string(), "reddit.com".to_string()];
-        let found = |title: &str| site_in_title(title, &sites);
+        let found = |title: &str| site_in_title(title, &sites, &[]);
         assert_eq!(found("youtube.com - Google Chrome").as_deref(), Some("youtube.com"));
         assert_eq!(found("www.youtube.com - Google Chrome").as_deref(), Some("youtube.com"));
         assert_eq!(found("m.youtube.com - Brave").as_deref(), Some("youtube.com"));
@@ -995,6 +1000,10 @@ mod tests {
         // The browser's own name last, even one named like a search engine.
         assert_eq!(found("www.youtube.com - Yandex").as_deref(), Some("youtube.com"));
         assert_eq!(found("youtube.com - Ecosia").as_deref(), Some("youtube.com"));
+        // An Allowed site inside a blocked one isn't its blocked page.
+        let allowed = vec!["music.youtube.com".to_string()];
+        assert_eq!(site_in_title("music.youtube.com - Brave", &sites, &allowed), None);
+        assert_eq!(site_in_title("www.youtube.com - Brave", &sites, &allowed).as_deref(), Some("youtube.com"));
         // Searching for the site, other sites, and pages about it are not its blocked page.
         assert_eq!(found("youtube.com - Google Search - Google Chrome"), None);
         assert_eq!(found("youtube.com - Search - Microsoft\u{200b} Edge"), None);

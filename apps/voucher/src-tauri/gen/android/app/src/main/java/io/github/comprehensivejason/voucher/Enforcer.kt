@@ -136,6 +136,14 @@ object Enforcer {
 
     private fun strings(arr: JSONArray?): List<String> = arr?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
 
+    /** The blocked domains in a status, without maintained lists' names, and the Allowed sites inside them. */
+    private class SiteRules(status: JSONObject?) {
+        private val blocked = status?.optJSONObject("blocked")
+        val sites = strings(blocked?.optJSONArray("sites")).filterNot { it.startsWith("list:") }
+        val allowed = strings(blocked?.optJSONArray("allowed_sites")).filterNot { it.startsWith("list:") || it in sites }
+        fun blocking(host: String) = Sites.blocking(host, sites, allowed)
+    }
+
     /**
      * The installed packages the blocklists cover. "category:game" stands for
      * every app Android marks as a game.
@@ -163,9 +171,9 @@ object Enforcer {
      */
     private fun block(ctx: Context, d: Decision) {
         val block = !d.unlocked
-        val sites = strings(d.status?.optJSONObject("blocked")?.optJSONArray("sites")).filterNot { it.startsWith("list:") }
+        val rules = SiteRules(d.status)
         Store.setBlockedApps(ctx, if (block) blockedPackages(ctx, d.status) else emptySet())
-        Store.setEnforcedSites(ctx, if (block) sites.toSet() else emptySet())
+        if (block) Store.setEnforcedSites(ctx, rules.sites.toSet(), rules.allowed.toSet()) else Store.setEnforcedSites(ctx, emptySet())
         Store.setGuarded(ctx, d.status?.optBoolean("setup_complete") == true)
         VoucherAccessibilityService.recheck()
     }
@@ -463,11 +471,11 @@ object Enforcer {
      * clock hour, as foregroundByHour gives apps.
      */
     private fun siteHours(ctx: Context, status: JSONObject, from: Long, to: Long, zone: ZoneId): Map<String, IntArray> {
-        val blocked = strings(status.optJSONObject("blocked")?.optJSONArray("sites")).filterNot { it.startsWith("list:") }
-        if (blocked.isEmpty()) return emptyMap()
+        val rules = SiteRules(status)
+        if (rules.sites.isEmpty()) return emptyMap()
         val millis = mutableMapOf<String, LongArray>()
         siteSpans(ctx, from, to) { _, host, a, b ->
-            val domain = Sites.match(host, blocked) ?: return@siteSpans
+            val domain = rules.blocking(host) ?: return@siteSpans
             addByHour(millis.getOrPut(domain) { LongArray(24) }, a, b, zone)
         }
         return millis.mapValues { (_, ms) -> hourMinutes(ms) }.filterValues { h -> h.any { it > 0 } }
@@ -548,8 +556,8 @@ object Enforcer {
     private fun distractionSpans(ctx: Context, status: JSONObject, packages: Set<String>, from: Long, to: Long): List<Pair<Long, Long>> {
         val spans = mutableListOf<Pair<Long, Long>>()
         if (packages.isNotEmpty()) foregroundSpans(ctx, packages, from, to) { _, a, b -> spans.add(a to b) }
-        val blocked = strings(status.optJSONObject("blocked")?.optJSONArray("sites")).filterNot { it.startsWith("list:") }
-        if (blocked.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b -> if (Sites.match(host, blocked) != null) spans.add(a to b) }
+        val rules = SiteRules(status)
+        if (rules.sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b -> if (rules.blocking(host) != null) spans.add(a to b) }
         val out = mutableListOf<Pair<Long, Long>>()
         for ((a, b) in spans.sortedBy { it.first }) {
             val last = out.lastOrNull()
@@ -639,7 +647,7 @@ object Enforcer {
         val on = lists.keys().asSequence().filter { lists.optJSONObject(it)?.optBoolean("on") == true }.toList()
         fun sites(id: String): List<String> {
             val sites = lists.optJSONObject(id)?.optJSONArray("sites") ?: return emptyList()
-            return (0 until sites.length()).mapNotNull { sites.optJSONObject(it)?.takeIf { s -> s.optBoolean("on", true) }?.optString("site") }
+            return (0 until sites.length()).mapNotNull { sites.optJSONObject(it)?.takeIf { s -> s.optBoolean("on", true) && !s.optBoolean("allowed") }?.optString("site") }
         }
         on.firstOrNull { domain in sites(it) }?.let { return it }
         // The status names a maintained list's domains but not which list each came from.

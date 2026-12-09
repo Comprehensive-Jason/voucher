@@ -99,6 +99,11 @@ pub struct BlockedSite {
     pub on: bool,
     #[serde(default)]
     pub added: bool,
+    /// An Allowed site: a domain kept open inside the sites this blocklist
+    /// blocks, such as music.youtube.com inside youtube.com. The most
+    /// specific entry wins, so it covers its own subdomains too.
+    #[serde(default)]
+    pub allowed: bool,
 }
 
 /// Everything blocked right now, merged across switched-on blocklists.
@@ -108,6 +113,11 @@ pub struct Blocked {
     pub apps: Vec<String>,
     /// Domains, and `list:` names for maintained lists.
     pub sites: Vec<String>,
+    /// Allowed sites: domains kept open although a domain in `sites` covers
+    /// them. A host is blocked when the most specific of these and `sites`
+    /// covering it is in `sites`. None is also in `sites`, so a site one
+    /// list blocks and another allows stays blocked.
+    pub allowed_sites: Vec<String>,
 }
 
 /// The blocklist entry for every app Android marks as a game.
@@ -148,6 +158,11 @@ pub fn premade_blocklist(id: &str) -> Option<Blocklist> {
         note: note.map(String::from),
         on: true,
         added: false,
+        allowed: false,
+    };
+    let allow = |domain: &str, note: Option<&str>| BlockedSite {
+        allowed: true,
+        ..site(domain, note)
     };
     let viewer = Some("Alternative viewer");
     let all = Some("All subdomains");
@@ -173,6 +188,7 @@ pub fn premade_blocklist(id: &str) -> Option<Blocklist> {
                 site("youtu.be", None),
                 site("list:invidious", maintained),
                 site("list:piped", maintained),
+                allow("music.youtube.com", Some("YouTube Music")),
             ],
         ),
         // One entry stands for every app Android marks as a game, and one
@@ -1020,11 +1036,9 @@ struct State {
     /// Each Day's calendar load from the reporting device.
     #[serde(default)]
     calendar: BTreeMap<Date, CalendarDay>,
-    /// When focus minutes arrived from a device, for estimating sleep: per
-    /// local date, minutes since local midnight, one per five minutes. Kept
-    /// as long as the log.
-    #[serde(default)]
-    activity: BTreeMap<Date, Vec<u16>>,
+    // `activity` (when focus minutes arrived, for estimating sleep) was
+    // dropped 2026-12-08 with the estimate; an older state.json's copy is
+    // ignored on load, as the state has no unknown-field guard.
     // Added 2026-10-11, empty when an older state.json loads; an older
     // Ledger reading a newer file ignores it.
     /// Time blocks from task managers, by the Day they start in, as they
@@ -1093,7 +1107,6 @@ impl Ledger {
                 sleep: BTreeMap::new(),
                 calendars: CalendarChoice::default(),
                 calendar: BTreeMap::new(),
-                activity: BTreeMap::new(),
                 planned: BTreeMap::new(),
                 dismissed: BTreeMap::new(),
                 experiments: Vec::new(),
@@ -1292,11 +1305,6 @@ impl Ledger {
         if minutes <= before {
             score.reported.insert(key, before);
             return nothing;
-        }
-        // New focus minutes mean someone is using a device now: a clue for
-        // estimating sleep. Workout and steps arrive whenever a watch syncs.
-        if kind == SourceKind::Focus {
-            self.note_activity(now);
         }
         // Minutes reported during Curfew with earning off there are taken
         // into the running total above, so they never pay later either.
@@ -2066,8 +2074,14 @@ impl Ledger {
                 let mut after = self.state.settings.clone();
                 apply_to(&mut after, blocklist_change.clone());
                 let (before, after) = (blocked_by(&self.state.settings), blocked_by(&after));
+                // A new Allowed site opens something, even inside a site
+                // that stays listed; one taken away only closes things.
                 !(before.apps.iter().all(|a| after.apps.contains(a))
-                    && before.sites.iter().all(|s| after.sites.contains(s)))
+                    && before.sites.iter().all(|s| after.sites.contains(s))
+                    && after
+                        .allowed_sites
+                        .iter()
+                        .all(|s| before.allowed_sites.contains(s)))
             }
         }
     }
@@ -2392,7 +2406,6 @@ impl Ledger {
                 sleep.map_or(String::new(), |s| s.asleep.to_string()),
                 match sleep.map(|s| s.source) {
                     Some(SleepSource::HealthConnect) => "health_connect",
-                    Some(SleepSource::Estimated) => "estimated",
                     None => "",
                 },
                 d.calendar.as_ref().map_or(String::new(), |c| c.events.to_string()),
@@ -2488,7 +2501,12 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
         Change::BlockSite { list: l, site } => format!(
             "{} {} in {}",
             site.site,
-            if site.on { "blocked" } else { "unblocked" },
+            match (site.allowed, site.on) {
+                (false, true) => "blocked",
+                (false, false) => "unblocked",
+                (true, true) => "allowed",
+                (true, false) => "no longer allowed",
+            },
             list(l)
         ),
         Change::RemoveApp { list: l, package } => {
@@ -2767,13 +2785,24 @@ fn apply_to(settings: &mut Settings, change: Change) {
 fn blocked_by(settings: &Settings) -> Blocked {
     let mut apps = std::collections::BTreeSet::new();
     let mut sites = std::collections::BTreeSet::new();
+    let mut allowed = std::collections::BTreeSet::new();
     for list in settings.blocklists.values().filter(|l| l.on) {
         apps.extend(list.apps.iter().filter(|a| a.on).map(|a| a.package.clone()));
-        sites.extend(list.sites.iter().filter(|s| s.on).map(|s| s.site.clone()));
+        for site in list.sites.iter().filter(|s| s.on) {
+            match site.allowed {
+                // Only a domain can be allowed, never a maintained list.
+                true if !site.site.starts_with("list:") => allowed.insert(site.site.clone()),
+                true => false,
+                false => sites.insert(site.site.clone()),
+            };
+        }
     }
+    // A site one list blocks and another allows stays blocked.
+    allowed.retain(|s| !sites.contains(s));
     Blocked {
         apps: apps.into_iter().collect(),
         sites: sites.into_iter().collect(),
+        allowed_sites: allowed.into_iter().collect(),
     }
 }
 

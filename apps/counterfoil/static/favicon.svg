@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0.9 -0.5 23 23">
+  <!-- Counterfoil's icon: Voucher's ticket (apps/voucher/src-tauri/icons/voucher.svg) torn in two.
+       The green Voucher half leaves; the lavender stub, the counterfoil, stays as the record, with
+       two rising bars for looking back. Same outline, corners, and end bumps as Voucher's ticket.
+       favicon.png is this at 192 px; remake it from this file if this changes. -->
+  <path fill="#D3CCFF" d="M3,8a2,2 0,0 0,0 4v4a2,2 0,0 0,2 2H13.4L14.6,14.5 13.4,11 14.6,7.5 13.4,4H5a2,2 0,0 0,-2 2z"/>
+  <path fill="#3DDC84" d="M15.4,4L16.6,7.5 15.4,11 16.6,14.5 15.4,18H19.8a2,2 0,0 0,2 -2v-4a2,2 0,0 0,0 -4V6a2,2 0,0 0,-2 -2z"/>
+  <path fill="none" stroke="#1A1630" stroke-width="2" stroke-linecap="round" d="M7.4,14.6v-3M10.4,14.6v-6.2"/>
+</svg>

@@ -14,7 +14,7 @@ export type Kind =
   | "shift"
   /** Where lost planned time falls in the Day. */
   | "planned"
-  /** Something that keeps happening: an app on no blocklist, Unlocks into planned time, goal Days that went badly. */
+  /** Something that keeps happening: Unlocks into planned time, goal Days that went badly. */
   | "pattern"
   /** Before and after on a Marker or an Experiment. */
   | "verdict"

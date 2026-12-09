@@ -6,9 +6,7 @@ use jiff::{
     civil::{Date, date, time},
     tz::TimeZone,
 };
-use voucher_ledger::{
-    CalendarId, CalendarRefusal, Completion, Ledger, Settings, SleepSession, SleepSource,
-};
+use voucher_ledger::{CalendarId, CalendarRefusal, Ledger, Settings, SleepSession, SleepSource};
 
 fn settings() -> Settings {
     Settings {
@@ -102,7 +100,7 @@ fn an_older_ledger_reading_the_new_state_ignores_the_new_fields() {
     let mut ledger = set_up();
     ledger.set_energy(date(2026, 10, 5), Some(3), at("2026-10-05T23:00-07:00"));
     let saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
-    for key in ["energy", "sleep", "calendars", "calendar", "activity"] {
+    for key in ["energy", "sleep", "calendars", "calendar"] {
         assert!(saved.get(key).is_some(), "{key} is saved");
     }
 }
@@ -283,70 +281,45 @@ fn impossible_sessions_are_refused() {
     assert!(!ledger.report_sleep("phone", at("2026-10-08T00:00Z"), vec![], now));
 }
 
-// ---- Estimated sleep ----
-
-/// Focus minutes arriving at `moment`, as a phone reports them.
-fn focus_at(ledger: &mut Ledger, moment: &str, total: u32) {
-    let now = at(moment);
-    let day = ledger.today(now).day;
-    ledger.report_from("phone", "obsidian", day, total, None, now);
-}
+// ---- No sleep without Health Connect ----
 
 #[test]
-fn without_health_connect_sleep_is_estimated_from_device_use() {
+fn without_health_connect_no_night_is_guessed() {
+    // Use either side of a night used to make an estimate; now it makes none.
     let mut ledger = set_up();
-    focus_at(&mut ledger, "2026-10-05T21:10-07:00", 5);
-    focus_at(&mut ledger, "2026-10-05T23:42-07:00", 10);
-    // A glance at 03:05 doesn't end the night.
-    focus_at(&mut ledger, "2026-10-06T03:05-07:00", 11);
-    ledger.record(
-        &[Completion {
-            task: "todoist:1".into(),
-            title: "Make bed".into(),
-            at: at("2026-10-06T07:55-07:00"),
-            minutes: 30,
-        }],
-        at("2026-10-06T08:00-07:00"),
-    );
-    let now = at("2026-10-06T12:00-07:00");
-    let night = history_day(&mut ledger, date(2026, 10, 6), now)
-        .sleep
-        .unwrap();
-    assert_eq!(night.source, SleepSource::Estimated);
-    assert_eq!(night.bedtime, at("2026-10-05T23:42-07:00"));
-    assert_eq!(night.wake, at("2026-10-06T07:55-07:00"));
-    assert_eq!(night.asleep, 8 * 60 + 13);
-    assert_eq!(night.device, None);
-}
-
-#[test]
-fn health_connect_wins_over_an_estimate_and_no_use_means_no_estimate() {
-    let mut ledger = set_up();
-    focus_at(&mut ledger, "2026-10-05T23:00-07:00", 5);
-    focus_at(&mut ledger, "2026-10-06T07:30-07:00", 10);
-    let now = at("2026-10-06T12:00-07:00");
-    ledger.report_sleep(
+    let day = ledger.today(at("2026-10-05T21:10-07:00")).day;
+    ledger.report_from(
         "phone",
-        at("2026-10-01T00:00Z"),
-        vec![session(
-            "2026-10-05T23:15-07:00",
-            "2026-10-06T07:20-07:00",
-            460,
-            true,
-            "A",
-        )],
-        now,
+        "obsidian",
+        day,
+        5,
+        None,
+        at("2026-10-05T21:10-07:00"),
     );
-    let night = history_day(&mut ledger, date(2026, 10, 6), now)
-        .sleep
-        .unwrap();
-    assert_eq!(night.source, SleepSource::HealthConnect);
-    // The night before had no use on either side, so nothing is guessed.
+    let morning = ledger.today(at("2026-10-06T07:55-07:00")).day;
+    ledger.report_from(
+        "phone",
+        "obsidian",
+        morning,
+        10,
+        None,
+        at("2026-10-06T07:55-07:00"),
+    );
+    let now = at("2026-10-06T12:00-07:00");
     assert!(
-        history_day(&mut ledger, date(2026, 10, 5), now)
+        history_day(&mut ledger, date(2026, 10, 6), now)
             .sleep
             .is_none()
     );
+}
+
+#[test]
+fn a_state_with_the_old_activity_moments_still_loads() {
+    let mut saved: serde_json::Value = serde_json::from_str(&set_up().save()).unwrap();
+    saved["activity"] = serde_json::json!({ "2026-10-05": [1270, 1422], "2026-10-06": [185, 475] });
+    let ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let again: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    assert!(again.get("activity").is_none(), "dropped on the next save");
 }
 
 // ---- Calendar load ----

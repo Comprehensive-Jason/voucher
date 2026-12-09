@@ -227,11 +227,10 @@ export interface TimedStretch { start: string; minutes: number; source: string }
 export interface Sleep {
   bedtime: string;
   wake: string;
-  /** Minutes asleep: Health Connect's session less its awake stages, or an
-   *  estimate's whole stretch less brief use in the small hours. */
+  /** Minutes asleep: Health Connect's session less its awake stages. */
   asleep: number;
-  /** "health_connect", or "estimated" from when devices were last and first used. */
-  source: "health_connect" | "estimated";
+  /** Always "health_connect": nights are no longer estimated from device use. */
+  source: "health_connect";
   /** The app that recorded it (Health Connect only), such as "Samsung Health". */
   origin?: string;
   /** The device that read it from Health Connect. */
@@ -363,5 +362,8 @@ export interface Status {
 }
 
 export interface BlockedApp { package: string; label: string; note: string | null; on: boolean; added: boolean }
-export interface BlockedSite { site: string; note: string | null; on: boolean; added: boolean }
+/** A blocklist's site. An Allowed site (`allowed`) is kept open inside the
+ *  sites the list blocks, as music.youtube.com inside youtube.com; older
+ *  Ledgers leave the field out. */
+export interface BlockedSite { site: string; note: string | null; on: boolean; added: boolean; allowed?: boolean }
 export interface Blocklist { name: string; color: string; premade: boolean; on: boolean; apps: BlockedApp[]; sites: BlockedSite[] }

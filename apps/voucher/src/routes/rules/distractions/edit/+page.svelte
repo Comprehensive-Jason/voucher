@@ -1,7 +1,9 @@
 <script lang="ts">
   // Edit one blocklist. Every switch, add, or remove is sent to the Ledger at
-  // once: adding blocks now; switching off or removing waits for 06:00. On a
-  // wide screen, Apps, Sites, and the installed apps sit side by side.
+  // once: adding blocks now; switching off or removing waits for 06:00.
+  // Allowed sites, kept open inside the list's sites, go the other way:
+  // allowing waits, taking one away is immediate. On a wide screen, Apps,
+  // Sites, and the installed apps sit side by side.
   import { shownByNotice } from "$core/health.svelte";
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
@@ -17,14 +19,14 @@
   import ColorSheet from "$lib/components/ColorSheet.svelte";
   import SiteField from "$lib/components/SiteField.svelte";
   import { wide } from "$core/wide.svelte";
-  import { siteName } from "$core/blocklists";
+  import { onSite, siteName } from "$core/blocklists";
   import { hhmm } from "$lib/rules";
-  import type { Status } from "$core/types";
+  import type { BlockedSite, Status } from "$core/types";
 
   const id = page.url.searchParams.get("id") ?? "";
   let status = $state<Status | null>(null);
   let name = $state("");
-  let adding = $state<"app" | "site" | null>(null);
+  let adding = $state<"app" | "site" | "allow" | null>(null);
   let error = $state<string | null>(null);
   let note = $state<string | null>(null);
   let coloring = $state(false);
@@ -32,6 +34,18 @@
 
   const list = $derived(status?.settings.blocklists[id] ?? null);
   const morning = $derived(status ? hhmm(status.settings.morning_boundary) : "06:00");
+  const blockedSites = $derived(list?.sites.filter((s) => !s.allowed) ?? []);
+  /** Allowed sites waiting for the morning to be added: not in the list yet. */
+  const allowing = $derived<BlockedSite[]>((status?.pending ?? []).flatMap(([c]) => {
+    const ch = (c as any).BlockSite;
+    return ch?.list === id && ch.site.allowed && ch.site.on && !list?.sites.some((s) => s.site === ch.site.site) ? [ch.site as BlockedSite] : [];
+  }));
+  const allowedSites = $derived([...(list?.sites.filter((s) => s.allowed) ?? []), ...allowing]);
+  /** Every site in the list, so none is added twice. */
+  const taken = $derived(Object.fromEntries([...(list?.sites ?? []), ...allowing].map((s) => [`site:${s.site}`, list?.name ?? ""])));
+  /** An Allowed site must sit inside one of the sites this list blocks. */
+  const outside = (domain: string) =>
+    blockedSites.some((s) => s.site !== domain && !s.site.startsWith("list:") && onSite(domain, s.site)) ? null : "Not inside a blocked site";
 
   /** A pending change that will switch off or remove this entry. */
   function waiting(kind: "app" | "site", key: string): string | null {
@@ -39,6 +53,7 @@
       const ch = c as any;
       if (kind === "app" && ch.BlockApp?.list === id && ch.BlockApp.app.package === key && !ch.BlockApp.app.on) return `Off at ${morning}`;
       if (kind === "app" && ch.RemoveApp?.list === id && ch.RemoveApp.package === key) return `Removed at ${morning}`;
+      if (kind === "site" && ch.BlockSite?.list === id && ch.BlockSite.site.site === key && ch.BlockSite.site.allowed && ch.BlockSite.site.on) return `Allowed at ${morning}`;
       if (kind === "site" && ch.BlockSite?.list === id && ch.BlockSite.site.site === key && !ch.BlockSite.site.on) return `Off at ${morning}`;
       if (kind === "site" && ch.RemoveSite?.list === id && ch.RemoveSite.site === key) return `Removed at ${morning}`;
     }
@@ -79,8 +94,18 @@
   }
   const addSite = (site: string) => {
     adding = null;
-    send({ BlockSite: { list: id, site: { site, note: null, on: true, added: true } } });
+    send({ BlockSite: { list: id, site: { site, note: null, on: true, added: true, allowed: false } } });
   };
+  const allowSite = (site: string) => {
+    adding = null;
+    send({ BlockSite: { list: id, site: { site, note: null, on: true, added: true, allowed: true } } });
+  };
+  /** Switching an Allowed site that is still waiting off just cancels it. */
+  function toggleAllowed(key: string, on: boolean) {
+    const s = allowedSites.find((x) => x.site === key)!;
+    if (!on && !list?.sites.some((x) => x.site === key)) send({ RemoveSite: { list: id, site: key } });
+    else send({ BlockSite: { list: id, site: { ...s, on } } });
+  }
 
   onMount(load);
 </script>
@@ -109,7 +134,7 @@
 
         {#if !wide.on}{@render sites()}{/if}
 
-        <div class="footnote">Adding: now. Switching off or removing: at {morning}.</div>
+        <div class="footnote">Adding: now. Switching off or removing: at {morning}.{#if blockedSites.length}{` Allowing a site: at ${morning}. Taking one away: now.`}{/if}</div>
         {#if note}<div class="footnote">{note}</div>{/if}
 
         <div class="actions">
@@ -125,7 +150,7 @@
       </div>
       {#if wide.on}
         <div class="pane">
-          <SiteField onadd={addSite} />
+          <SiteField onadd={addSite} {taken} />
           {@render sites()}
         </div>
         <AppPicker members={list.apps.map((a) => a.package)} games onadd={addApp} />
@@ -137,13 +162,22 @@
 {#snippet sites()}
   {#if list}
     <EntryList title="Sites" empty="No sites yet" onadd={wide.on ? undefined : () => (adding = "site")}
-      rows={list.sites.map((s) => ({ key: s.site, name: siteName(s.site), note: s.note, on: s.on, added: s.added, waiting: waiting("site", s.site) }))}
+      rows={blockedSites.map((s) => ({ key: s.site, name: siteName(s.site), note: s.note, on: s.on, added: s.added, waiting: waiting("site", s.site) }))}
       ontoggle={(key, on) => { const s = list.sites.find((x) => x.site === key)!; send({ BlockSite: { list: id, site: { ...s, on } } }); }}
       onremove={(key) => send({ RemoveSite: { list: id, site: key } })} />
+    <!-- Only a list that blocks sites can keep one open inside them. -->
+    {#if blockedSites.length || allowedSites.length}
+      {#if wide.on}<SiteField label="Allow sites" placeholder="music.example.com" verb="Allow" onadd={allowSite} {taken} refuse={outside} />{/if}
+      <EntryList title="Allowed sites" empty="None: everything on these sites is blocked" onadd={wide.on ? undefined : () => (adding = "allow")}
+        rows={allowedSites.map((s) => ({ key: s.site, name: s.site, note: s.note ?? "Open while the rest is blocked", on: s.on, added: s.added, waiting: waiting("site", s.site) }))}
+        ontoggle={toggleAllowed}
+        onremove={(key) => send({ RemoveSite: { list: id, site: key } })} />
+    {/if}
   {/if}
 {/snippet}
 
-<AddEntrySheets mode={adding} members={list?.apps.map((a) => a.package) ?? []} onclose={() => (adding = null)} onapps={addApps} onsite={addSite} />
+<AddEntrySheets mode={adding} members={list?.apps.map((a) => a.package) ?? []} {taken} refuse={adding === "allow" ? outside : undefined}
+  onclose={() => (adding = null)} onapps={addApps} onsite={(site) => (adding === "allow" ? allowSite : addSite)(site)} />
 
 {#if coloring && list}
   <ColorSheet title="{list.name} color" current={list.color} onpick={(c) => { coloring = false; if (c) send({ BlocklistColor: { id, color: c } }); }} onclose={() => (coloring = false)} />

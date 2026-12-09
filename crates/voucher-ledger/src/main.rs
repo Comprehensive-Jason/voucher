@@ -1217,6 +1217,9 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
             .extend(lists.get(&name).into_iter().flatten().cloned());
     }
     drop(lists);
+    // A list's domain is blocked even where a blocklist allows it.
+    let sites = &blocked.sites;
+    blocked.allowed_sites.retain(|s| !sites.contains(s));
     let setup_complete = ledger.setup_complete();
     let last_seen = ledger.last_seen().clone();
     let first_day = ledger.first_day(now);

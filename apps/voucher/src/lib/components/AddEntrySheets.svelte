@@ -16,8 +16,9 @@
   import { domainOf, isDomain } from "$core/blocklists";
 
   type App = { package: string; label: string; note?: string };
-  let { mode, onapps, onsite, onclose, games = true, members = [], taken = {}, counting = false }: {
-    mode: "app" | "site" | null;
+  let { mode, onapps, onsite, onclose, games = true, members = [], taken = {}, counting = false, refuse }: {
+    /** "allow" adds an Allowed site to a blocklist: one kept open inside the sites it blocks. */
+    mode: "app" | "site" | "allow" | null;
     onapps: (apps: { package: string; label: string }[]) => void;
     onsite?: (site: string) => void;
     onclose: () => void;
@@ -28,6 +29,8 @@
     taken?: Record<string, string>;
     /** Adding to a source group, which counts a site's time rather than blocking it. */
     counting?: boolean;
+    /** Why a site can't be added, or null if it can. */
+    refuse?: (domain: string) => string | null;
   } = $props();
 
   let apps = $state<App[]>([]);
@@ -70,7 +73,8 @@
   const confirm = () => { if (picked.length) onapps(picked.map(({ package: p, label }) => ({ package: p, label }))); };
   const domain = $derived(domainOf(site));
   const owner = $derived(taken[`site:${domain}`]);
-  const valid = $derived(isDomain(domain) && !owner);
+  const refusal = $derived(owner ? `Already in ${owner}` : isDomain(domain) ? refuse?.(domain) ?? null : null);
+  const valid = $derived(isDomain(domain) && !refusal);
   /** The Add button, or Enter in the field. */
   const addSite = () => { if (valid) { onsite?.(domain); site = ""; } };
 </script>
@@ -110,12 +114,13 @@
       {/each}
     </div>
   </Sheet>
-{:else if mode === "site"}
+{:else if mode === "site" || mode === "allow"}
+  {@const allowing = mode === "allow"}
   <Sheet {onclose} label="add-site-title">
-    <h2 id="add-site-title">Add a site</h2>
-    <p class="body">{counting ? "Counts time on the site and all its subdomains in your browser." : "Blocks the site and all its subdomains in your browsers."}</p>
-    <input class="mono" placeholder="example.com" autocapitalize="off" autocomplete="off" bind:value={site} onkeydown={(e) => { if (e.key === "Enter") addSite(); }} />
-    <button class="btn primary wide" disabled={!valid} onclick={addSite}>{owner ? `Already in ${owner}` : `Add ${valid ? domain : "site"}`}</button>
+    <h2 id="add-site-title">{allowing ? "Allow a site" : "Add a site"}</h2>
+    <p class="body">{allowing ? "Keeps the site and all its subdomains open inside the sites this list blocks." : counting ? "Counts time on the site and all its subdomains in your browser." : "Blocks the site and all its subdomains in your browsers."}</p>
+    <input class="mono" placeholder={allowing ? "music.example.com" : "example.com"} autocapitalize="off" autocomplete="off" bind:value={site} onkeydown={(e) => { if (e.key === "Enter") addSite(); }} />
+    <button class="btn primary wide" disabled={!valid} onclick={addSite}>{refusal ?? `${allowing ? "Allow" : "Add"} ${valid ? domain : "site"}`}</button>
   </Sheet>
 {/if}
 

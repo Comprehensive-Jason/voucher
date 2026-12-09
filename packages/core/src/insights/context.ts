@@ -1,6 +1,5 @@
 // What every Insights generator reads, and the small helpers they share.
 import type { Context as MeasureContext } from "../beforeAfter";
-import { blocklistOf } from "../blocklists";
 import { minutesIntoDay } from "../time";
 import type { Goal } from "../goals";
 import type { Blocklist, DayTotal, Marker, Pending, Settings, Source } from "../types";
@@ -39,14 +38,7 @@ export const measureContext = (ctx: Context): MeasureContext => ({
   timeZone: ctx.timeZone, startHour: ctx.dayStart / 60,
   // Late: the hour before Curfew, and Curfew itself.
   lateFrom: ((ctx.curfewStart - 60 - ctx.dayStart) % 1440 + 1440) % 1440,
-  listed: (app, d) => listOf(ctx, app, d) !== undefined,
 });
-
-/** The blocklist an app or site counted on that Day, as Distraction time counts it. */
-export function listOf(ctx: Context, app: string, d: DayTotal): string | undefined {
-  const said = d.used_lists?.[app];
-  return said && ctx.blocklists[said] ? said : blocklistOf(app, ctx.blocklists);
-}
 
 export const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
 export const sd = (xs: number[]) => {

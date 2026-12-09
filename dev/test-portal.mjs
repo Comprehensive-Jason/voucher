@@ -685,19 +685,12 @@ function at(state, date, minutes) {
   // momentOf counts hours before 06:00 as the next date, so ask from the Day before.
   return m < 360 ? momentOf(state, shiftDay(day, -1), Math.floor(m / 60), m % 60) : momentOf(state, day, Math.floor(m / 60), m % 60);
 }
-/** A moment's local date and minutes after midnight, in the Ledger's zone. */
-function localOf(state, iso) {
-  const tz = state.settings.time_zone;
-  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
-    .formatToParts(new Date(iso)).map((p) => [p.type, p.value]));
-  return { date: `${parts.year}-${parts.month}-${parts.day}`, minute: Number(parts.hour) * 60 + Number(parts.minute) };
-}
-/** One night ending on `day`'s morning: bed and wake in minutes after the evening's midnight, and whether it's estimated. Late Distraction the evening before puts bed about two hours later. */
+/** One night ending on `day`'s morning: bed and wake in minutes after the evening's midnight, and whether Health Connect missed it (the watch was off). Late Distraction the evening before puts bed about two hours later. */
 function planNight(day, late = false) {
   const weekend = [0, 6].includes(weekdayOf(day));
   const bed = 1440 + (weekend ? 45 : -20) + Math.round(rand(-45, 45)) + (late ? Math.round(rand(110, 150)) : 0);
   const wake = 1440 + (weekend ? 560 : 450) + Math.round(rand(-35, 35));
-  return { bed, wake, estimated: Math.random() < 0.16 };
+  return { bed, wake, missed: Math.random() < 0.16 };
 }
 /** The Days from `days` back to today, oldest first. */
 const span = (today, days) => Array.from({ length: days + 1 }, (_, i) => shiftDay(today, i - days));
@@ -705,34 +698,22 @@ const span = (today, days) => Array.from({ length: days + 1 }, (_, i) => shiftDa
 async function fillSleep(days) {
   const status = await call("GET", "/status");
   const today = status.today.day, state = { settings: status.settings };
-  const sessions = [], estimated = [];
-  let nights = [];
-  // Use either side of each estimated night: a few moments before bed and after waking.
+  const sessions = [];
+  let nights = [], missed = 0;
   await editState((st) => {
     const late = lateDays(st);
     nights = span(today, days).map((day) => ({ day, ...planNight(day, late.has(shiftDay(day, -1))) }));
     for (const n of nights) {
       const bedtime = at(state, shiftDay(n.day, -1), n.bed), wake = at(state, shiftDay(n.day, -1), n.wake);
       if (Date.parse(wake) > Date.now()) continue;
-      if (n.estimated) { estimated.push({ bedtime, wake }); continue; }
+      if (n.missed) { missed++; continue; }
       const length = n.wake - n.bed;
       sessions.push({ start: bedtime, end: wake, asleep: Math.round(length * rand(0.84, 0.95)), stages: Math.random() < 0.9, origin: "Samsung Health" });
-    }
-    st.activity ??= {};
-    for (const e of estimated) {
-      for (const [iso, offsets] of [[e.bedtime, [-50, -25, 0]], [e.wake, [0, 15, 40]]]) {
-        for (const off of offsets) {
-          const { date, minute } = localOf(st, new Date(Date.parse(iso) + off * 60_000).toISOString());
-          const list = (st.activity[date] ??= []);
-          if (!list.includes(minute)) list.push(minute);
-          list.sort((a, b) => a - b);
-        }
-      }
     }
   });
   const since = at(state, shiftDay(today, -days - 1), 12 * 60);
   await call("POST", "/sleep", { device: "portal-phone", since, sessions });
-  return "Sleep on " + nights.length + " nights: " + sessions.length + " from Health Connect, " + estimated.length + " left to estimate from device use";
+  return "Sleep on " + nights.length + " nights: " + sessions.length + " from Health Connect, " + missed + " with none";
 }
 
 async function fillCalendar(days) {
@@ -763,7 +744,7 @@ async function clearMeasures(days) {
   // An empty choice clears the calendar load the Ledger keeps.
   await call("POST", "/calendars", { device: "portal", calendars: [] }).catch(() => {});
   // Energy is no longer asked; any answers left from before go too.
-  await editState((st, today) => { st.activity = {}; for (const day of span(today, days)) delete st.energy?.[day]; });
+  await editState((st, today) => { for (const day of span(today, days)) delete st.energy?.[day]; });
   return "Sleep and calendar cleared";
 }
 
@@ -924,7 +905,7 @@ const PAGE = String.raw`<!doctype html>
     <div class="src"><span class="name">Distraction time</span>
       <div class="buttons"><button data-past="usage">Make up this Day's</button></div></div>
     <div class="src"><span class="name">Sleep and calendar</span>
-      <span class="detail">Fills the Days back set above (calendar: at most 183). Sleep runs later at the weekend and after late Distraction (from Breaks before stretches), about one night in six estimated; events mostly on weekdays.</span>
+      <span class="detail">Fills the Days back set above (calendar: at most 183). Sleep runs later at the weekend and after late Distraction (from Breaks before stretches), about one night in six with none from Health Connect; events mostly on weekdays.</span>
       <div class="buttons"><button class="go" data-measures="all">Fill every Day</button><button data-measures="sleep">Sleep</button><button data-measures="calendar">Calendar</button><button class="danger" data-measures="clear">Clear</button></div></div>
   </div>
   <div class="buttons"><button id="history">Add 4 more weeks of made-up history</button><button id="usagehistory">Fill in Distraction time for past Days</button><button id="grace">Start a 2-day grace period</button><button class="danger" id="reset">Fresh test Ledger: empty Bank, empty Day</button></div>

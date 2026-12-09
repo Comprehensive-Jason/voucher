@@ -7,7 +7,7 @@
 <script lang="ts">
   // The Log: one Day's earnings and Unlocks, newest first, with the moment
   // the Daily goal was met marked in place, and the night that led into the
-  // Day at its wake-up (a moon in the sleep colour, hollow when estimated).
+  // Day at its wake-up (a moon in the sleep colour).
   // Arrows step through past Days.
   // One line per entry, each naming its app ("Todoist, Weekly review"), the
   // same on the phone and the tablet. `compact` is the tablet's slot: the
@@ -53,8 +53,8 @@
     const marks: { at: string; row: Row }[] = (shown.markers ?? []).map((m) => ({ at: m.at, row: { time: clock(m.at, timeZone), title: m.text,
       color: "", value: "", tone: "note" as const, marker: m.rule ? "rule" as const : "note" as const, at: m.rule ? undefined : m.at } }));
     const s = shown.sleep;
-    if (s) marks.push({ at: s.wake, row: { time: clock(s.wake, timeZone), title: `Slept ${clock(s.bedtime, timeZone)} to ${clock(s.wake, timeZone)}, ${hoursAndMinutes(s.asleep)}${s.source === "estimated" ? ", estimated" : ""}`,
-      color: "var(--sleep)", value: "", tone: "sleep", marker: s.source === "estimated" ? "sleep-estimated" : "sleep" } });
+    if (s) marks.push({ at: s.wake, row: { time: clock(s.wake, timeZone), title: `Slept ${clock(s.bedtime, timeZone)} to ${clock(s.wake, timeZone)}, ${hoursAndMinutes(s.asleep)}`,
+      color: "var(--sleep)", value: "", tone: "sleep", marker: "sleep" } });
     marks.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     // A long task or a long focus session logs several Vouchers at the same
     // moment; the milestone goes above the first of them only.

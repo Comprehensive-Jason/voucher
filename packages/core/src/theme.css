@@ -102,7 +102,6 @@
   --sleep: #4e52da;
   --sleep-text: #6e7bfe;
   --sleep-band: color-mix(in srgb, var(--sleep) 12%, transparent); /* a night asleep behind an hour chart, under a solid --sleep top edge */
-  --sleep-hatch: repeating-linear-gradient(135deg, color-mix(in srgb, var(--sleep) 45%, transparent) 0 2px, transparent 2px 5px); /* the same, estimated */
 
   /* Calendar events: thin bars under the hour axis. */
   --calendar: #a800f9;
@@ -126,7 +125,7 @@
   --night-glow: color-mix(in srgb, var(--night) 30%, transparent);
 
   /* Overlays: ink at fixed alphas, so every chart hatches and highlights the same way. */
-  --hatch: color-mix(in srgb, var(--ink) 9%, transparent);      /* silent hours and estimated stripes */
+  --hatch: color-mix(in srgb, var(--ink) 9%, transparent);      /* silent hours */
   --hatch-key: color-mix(in srgb, var(--ink) 35%, transparent); /* the same stripe in a 10px legend chip */
   --select: color-mix(in srgb, var(--ink) 4.5%, transparent);   /* the chosen column or row */
 

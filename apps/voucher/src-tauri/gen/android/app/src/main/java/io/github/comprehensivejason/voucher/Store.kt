@@ -124,7 +124,6 @@ object Store {
         prefs(ctx).edit().putString("site_marks", obj.toString()).apply()
     }
 
-    /** Sites the browsers are blocking right now, so a blocked page's address isn't taken for a visit. */
     /** The apps to block right now, for the Accessibility service (set by the Enforcer). */
     fun blockedApps(ctx: Context): Set<String> = prefs(ctx).getStringSet("blocked_apps", emptySet())!!.toSet()
     fun setBlockedApps(ctx: Context, packages: Set<String>) =
@@ -147,9 +146,12 @@ object Store {
     fun armed(ctx: Context): Boolean = prefs(ctx).getBoolean("armed", false)
     fun setArmed(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("armed", on).apply()
 
+    /** Sites the browsers are blocking right now, so a blocked page's address isn't taken for a visit. */
     fun enforcedSites(ctx: Context): Set<String> = prefs(ctx).getStringSet("enforced_sites", emptySet())!!.toSet()
-    fun setEnforcedSites(ctx: Context, sites: Set<String>) =
-        prefs(ctx).edit().putStringSet("enforced_sites", sites).apply()
+    /** The Allowed sites kept open inside them (music.youtube.com inside youtube.com). */
+    fun allowedSites(ctx: Context): Set<String> = prefs(ctx).getStringSet("allowed_sites", emptySet())!!.toSet()
+    fun setEnforcedSites(ctx: Context, sites: Set<String>, allowed: Set<String> = emptySet()) =
+        prefs(ctx).edit().putStringSet("enforced_sites", sites).putStringSet("allowed_sites", allowed).apply()
 
     /** One-shot markers, such as which moment notifications were already sent. */
     fun once(ctx: Context, key: String): Boolean {

@@ -32,6 +32,11 @@ pub struct Decision {
     pub web_apps: Vec<String>,
     /// Blocked domains; maintained lists arrive already expanded.
     pub sites: Vec<String>,
+    /// Allowed sites: domains kept open inside a blocked one, such as
+    /// music.youtube.com inside youtube.com. A Ledger older than them sends
+    /// none, so everything under a blocked domain stays blocked.
+    #[serde(default)]
+    pub allowed_sites: Vec<String>,
 }
 
 /// Works out the decision from the Ledger's `/status` reply. Anything
@@ -103,6 +108,14 @@ pub fn decide(status: &Value, key: &VerifyingKey, device: &str, now: Timestamp) 
         .filter_map(Value::as_str)
         .filter(|s| !s.starts_with("list:"))
         .map(String::from)
+        .collect::<Vec<_>>();
+    let allowed_sites = status["blocked"]["allowed_sites"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .filter(|s| !s.starts_with("list:") && !sites.iter().any(|b| b == s))
+        .map(String::from)
         .collect();
     Decision {
         allowed: released || (unlock_ends_at.is_some() && !curfew),
@@ -114,6 +127,7 @@ pub fn decide(status: &Value, key: &VerifyingKey, device: &str, now: Timestamp) 
         games,
         web_apps,
         sites,
+        allowed_sites,
     }
 }
 
@@ -164,38 +178,52 @@ pub struct Policy {
 }
 
 /// Browser policy for the decision: a site blocklist for Chrome, Brave, and
-/// Edge (Chromium's URLBlocklist) and Firefox (WebsiteFilter), or none while
-/// Distractions are allowed.
+/// Edge (Chromium's URLBlocklist) and Firefox (WebsiteFilter), with the
+/// Allowed sites as their exceptions (URLAllowlist, where the more specific
+/// entry wins; WebsiteFilter's Exceptions), or none while Distractions are
+/// allowed.
 pub fn policies(decision: &Decision) -> Vec<Policy> {
     let block = !decision.allowed;
-    let chromium = |key| Policy {
-        key,
-        values: if block {
-            numbered(decision.sites.iter().cloned())
+    let listed = |domains: &[String]| if block { numbered(domains.iter().cloned()) } else { Vec::new() };
+    // Firefox matches URL patterns, so each domain needs both its bare and subdomain forms.
+    let patterns = |domains: &[String]| {
+        if block {
+            numbered(domains.iter().flat_map(|s| [format!("*://{s}/*"), format!("*://*.{s}/*")]))
         } else {
             Vec::new()
-        },
+        }
     };
-    vec![
-        chromium("SOFTWARE\\Policies\\Google\\Chrome\\URLBlocklist"),
-        chromium("SOFTWARE\\Policies\\BraveSoftware\\Brave\\URLBlocklist"),
-        chromium("SOFTWARE\\Policies\\Microsoft\\Edge\\URLBlocklist"),
-        Policy {
-            key: "SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Block",
-            values: if block {
-                // Firefox matches URL patterns, so each domain needs both its bare and subdomain forms.
-                numbered(
-                    decision
-                        .sites
-                        .iter()
-                        .flat_map(|s| [format!("*://{s}/*"), format!("*://*.{s}/*")]),
-                )
-            } else {
-                Vec::new()
-            },
-        },
-    ]
+    let mut out = Vec::new();
+    for (blocklist, allowlist) in CHROMIUM {
+        out.push(Policy { key: blocklist, values: listed(&decision.sites) });
+        out.push(Policy { key: allowlist, values: listed(&decision.allowed_sites) });
+    }
+    out.push(Policy {
+        key: "SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Block",
+        values: patterns(&decision.sites),
+    });
+    out.push(Policy {
+        key: "SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Exceptions",
+        values: patterns(&decision.allowed_sites),
+    });
+    out
 }
+
+/// Chrome's, Brave's, and Edge's URLBlocklist and URLAllowlist keys.
+const CHROMIUM: [(&str, &str); 3] = [
+    (
+        "SOFTWARE\\Policies\\Google\\Chrome\\URLBlocklist",
+        "SOFTWARE\\Policies\\Google\\Chrome\\URLAllowlist",
+    ),
+    (
+        "SOFTWARE\\Policies\\BraveSoftware\\Brave\\URLBlocklist",
+        "SOFTWARE\\Policies\\BraveSoftware\\Brave\\URLAllowlist",
+    ),
+    (
+        "SOFTWARE\\Policies\\Microsoft\\Edge\\URLBlocklist",
+        "SOFTWARE\\Policies\\Microsoft\\Edge\\URLAllowlist",
+    ),
+];
 
 /// Policy lists are registry values named "1", "2", and so on.
 fn numbered(items: impl Iterator<Item = String>) -> Vec<(String, String)> {

@@ -31,7 +31,8 @@ fn status(unlock_ends: Option<&str>, released: &[&str]) -> serde_json::Value {
         },
         "blocked": {
             "apps": ["category:game", "category:launcher-game", "win:steam.exe", "com.instagram.android", "pwa:abcdefghijklmnopabcdefghijklmnop"],
-            "sites": ["youtube.com", "list:invidious", "inv.nadeko.net"]
+            "sites": ["youtube.com", "list:invidious", "inv.nadeko.net"],
+            "allowed_sites": ["music.youtube.com"]
         }
     })
 }
@@ -137,12 +138,14 @@ fn browser_policy_lists_sites_while_blocked_and_is_cleared_while_allowed() {
         "laptop",
         at("2026-10-07T12:00-07:00"),
     );
-    let chrome = &policies(&blocked)[0];
+    let all = policies(&blocked);
+    let policy = |key: &str| all.iter().find(|p| p.key == key).unwrap();
+    let chrome = policy("SOFTWARE\\Policies\\Google\\Chrome\\URLBlocklist");
     assert_eq!(
         chrome.values[0],
         ("1".to_string(), "youtube.com".to_string())
     );
-    let firefox = &policies(&blocked)[3];
+    let firefox = policy("SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Block");
     assert_eq!(
         firefox.values[1],
         ("2".to_string(), "*://*.youtube.com/*".to_string())
@@ -173,4 +176,38 @@ fn blocked_web_apps_are_listed_for_the_tray_app_by_app_id() {
 
     assert_eq!(d.web_apps, vec!["abcdefghijklmnopabcdefghijklmnop"]);
     assert_eq!(d.programs, vec!["steam.exe"]);
+}
+
+#[test]
+fn allowed_sites_become_each_browsers_exceptions() {
+    let d = decide(&status(None, &[]), &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+    assert_eq!(d.allowed_sites, vec!["music.youtube.com"]);
+
+    let all = policies(&d);
+    let values = |key: &str| all.iter().find(|p| p.key == key).unwrap().values.clone();
+    for browser in ["Google\\Chrome", "BraveSoftware\\Brave", "Microsoft\\Edge"] {
+        assert_eq!(
+            values(&format!("SOFTWARE\\Policies\\{browser}\\URLAllowlist")),
+            vec![("1".to_string(), "music.youtube.com".to_string())]
+        );
+    }
+    assert_eq!(
+        values("SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Exceptions"),
+        vec![
+            ("1".to_string(), "*://music.youtube.com/*".to_string()),
+            ("2".to_string(), "*://*.music.youtube.com/*".to_string()),
+        ]
+    );
+}
+
+#[test]
+fn a_ledger_without_allowed_sites_or_one_also_blocking_them_allows_none() {
+    let mut s = status(None, &[]);
+    s["blocked"].as_object_mut().unwrap().remove("allowed_sites");
+    let d = decide(&s, &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+    assert!(d.allowed_sites.is_empty());
+
+    s["blocked"]["allowed_sites"] = json!(["youtube.com", "list:piped"]);
+    let d = decide(&s, &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+    assert!(d.allowed_sites.is_empty());
 }

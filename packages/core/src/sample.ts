@@ -7,7 +7,7 @@ import { measuresRoute, SAMPLE_TODAY, sampleCalendarChoice, sampleExperimentMark
 
 const app = (pkg: string, label: string, note: string | null = null, added = false) =>
   ({ package: pkg, label, note, on: true, added });
-const site = (s: string, note: string | null = null, added = false) => ({ site: s, note, on: true, added });
+const site = (s: string, note: string | null = null, added = false, allowed = false) => ({ site: s, note, on: true, added, allowed });
 
 const TODAY = SAMPLE_TODAY;
 
@@ -190,7 +190,8 @@ const settings = {
       apps: [app("com.google.android.youtube", "YouTube"), app("org.schabi.newpipe", "NewPipe", "Alternative viewer"),
         app("com.github.libretube", "LibreTube", "Alternative viewer")],
       sites: [site("youtube.com", "All subdomains"), site("youtu.be"),
-        site("list:invidious", "Known public instances, kept up to date"), site("list:piped", "Known public instances, kept up to date")] },
+        site("list:invidious", "Known public instances, kept up to date"), site("list:piped", "Known public instances, kept up to date"),
+        site("music.youtube.com", "YouTube Music", false, true)] },
     reddit: { name: "Reddit", color: swatch("Orange"), premade: true, on: true,
       apps: [app("com.reddit.frontpage", "Reddit")], sites: [site("reddit.com", "All subdomains")] },
     games: { name: "Games", color: swatch("Purple"), premade: false, on: true,
@@ -252,7 +253,7 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
       setup_complete: !asked("fresh"),
       first_day: "2026-06-29", log_first_day: "2026-06-29",
       grace_until: asked("grace") ? "2026-10-11T13:00:00Z" : null,
-      blocked: { apps: [], sites: [] }, calendars: sampleCalendarChoice(), experiments: sampleOpenExperiments() };
+      blocked: { apps: [], sites: [], allowed_sites: [] }, calendars: sampleCalendarChoice(), experiments: sampleOpenExperiments() };
   }
   if (route === "/goals") return goalList();
   if (route === "/goal" && method === "POST") {
