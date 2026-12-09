@@ -380,6 +380,64 @@ class WidgetSizesTest {
         }
     }
 
+    /** A view's top left corner in [root]'s pixels. */
+    private fun origin(v: View, root: View): android.graphics.PointF {
+        var x = 0f; var y = 0f; var p = v
+        while (p !== root) { x += p.left; y += p.top; p = p.parent as View }
+        return android.graphics.PointF(x, y)
+    }
+
+    /** Where a one-line text's ink sits, in [root]'s pixels: tighter than its box. */
+    private fun ink(t: TextView, root: View): RectF {
+        val s = t.text.toString(); val b = android.graphics.Rect()
+        t.paint.getTextBounds(s, 0, s.length, b)
+        val o = origin(t, root)
+        val x = o.x + t.totalPaddingLeft + t.layout.getLineLeft(0)
+        val base = o.y + t.totalPaddingTop + t.layout.getLineBaseline(0)
+        return RectF(x + b.left, base + b.top, x + b.right, base + b.bottom)
+    }
+
+    /** Visible, and so is everything it sits in up to [root]. */
+    private fun shown(v: View, root: View): Boolean {
+        var p = v
+        while (p !== root) { if (p.visibility != View.VISIBLE) return false; p = p.parent as View }
+        return true
+    }
+
+    private fun view(root: View, name: String): View? = root.findViewById(ctx.resources.getIdentifier(name, "id", ctx.packageName))
+
+    /** The chart's numbers reach the widget's edge, as the Vouchers and the
+     *  goal do, and beside the sources its day letters end where the last
+     *  badge does, at every size that shows the chart under or beside them. */
+    @Test
+    fun chartMeetsTheEdges() {
+        val problems = mutableListOf<String>()
+        var checked = 0
+        for (state in listOf("locked", "few", "four", "many", "goal-40")) {
+            val d = states.getValue(state)
+            for ((w, h) in SIZES) {
+                val f = pick(d, w.toFloat(), h.toFloat())
+                val split = f.layout == R.layout.widget_split
+                if (f.chart == 0f || !(split || f.layout == R.layout.widget_column)) continue
+                checked++
+                val root = render(d, w, h)
+                val numbers = (0 until 5).map { ink(view(root, "grid$it") as TextView, root) }
+                val inside = if (split) root.width - root.paddingRight - numbers.maxOf { it.right } else numbers.minOf { it.left } - root.paddingLeft
+                if (kotlin.math.abs(inside) > density) problems += "$state ${w}x$h (${name(f)}): numbers ${"%.1f".format(inside / density)} dp in from the edge"
+                // Fewer sources than rows leave the column's foot empty.
+                val last = view(root, "src${f.sources - 1}_badge")
+                if (!split || last == null || !shown(last, root)) continue
+                val badge = origin(last, root).y + last.height
+                val letters = (0 until 7).map { view(root, "letter$it") as TextView }.filter { it.text.isNotEmpty() }
+                    .maxOf { ink(it, root).bottom }
+                if (kotlin.math.abs(letters - badge) > density) problems += "$state ${w}x$h (${name(f)}): day letters ${"%.1f".format((letters - badge) / density)} dp below the last badge"
+            }
+        }
+        assertTrue("no size shows the chart", checked > 0)
+        File(ctx.getExternalFilesDir(null), "chart-edges.txt").writeText(problems.joinToString("\n"))
+        assertTrue("${problems.size} of $checked charts miss an edge:\n" + problems.take(60).joinToString("\n"), problems.isEmpty())
+    }
+
     @Test
     fun everySizeFits() {
         val dir = File(ctx.getExternalFilesDir(null), "widget-sizes").apply { deleteRecursively(); mkdirs() }
