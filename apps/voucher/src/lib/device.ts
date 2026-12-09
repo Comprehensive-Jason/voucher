@@ -205,10 +205,23 @@ export async function connect(url: string, code: string): Promise<string> {
   return invoke<string>("connect", { url, code: code.trim() || null });
 }
 
-/** Asks for Health Connect access to exercise and heart rate. */
+/** Asks for Health Connect access to workouts, steps, and sleep. */
 export async function requestHealth(): Promise<boolean> {
   if (!inTauri) return true;
   try { return await device<boolean>("requestHealth"); } catch { return false; }
+}
+
+/** Whether this device has Health Connect access (never on Windows). A
+ *  browser preview shows it missing, or granted with `?health=1`. */
+export async function healthGranted(): Promise<boolean> {
+  if (!inTauri) return typeof location !== "undefined" && new URLSearchParams(location.search).get("health") === "1";
+  try { return await device<boolean>("healthGranted"); } catch { return false; }
+}
+
+/** Opens Health Connect's own page for Voucher, for when Android has stopped
+ *  showing its prompt (after two refusals). */
+export async function openHealthConnect(): Promise<void> {
+  if (inTauri) await device("openSettings", { part: "healthConnect" });
 }
 
 /** This device's name for the Ledger, such as "SM-S928U-4f2a". */
