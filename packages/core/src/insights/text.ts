@@ -43,8 +43,6 @@ export function correlation(driver: Run[], outcome: Run[]): Run[] {
 /** Planned time: "Lost planned time, mostly 14:00 to 16:00". */
 export const planned = (at: string): Run[] => [plain(`Lost planned time, mostly ${at}`)];
 
-/** An app or site on no blocklist: "news.example.com, on no blocklist, 9 of the last 14 Days". */
-export const unlisted = (app: string, days: number, of: number): Run[] => [plain(`${app}, on no blocklist, ${days} of the last ${of} Days`)];
 
 /** Late Distraction: "Distraction after 21:00, 5 of the last 7 Days". */
 export const late = (from: string, days: number, of: number): Run[] => [plain(`Distraction after ${from}, ${days} of the last ${of} Days`)];

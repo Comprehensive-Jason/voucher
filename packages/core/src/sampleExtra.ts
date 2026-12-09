@@ -15,7 +15,7 @@
 //
 // And something of every kind for Insights to find (see `forInsights`):
 // this week's Distraction up, mostly YouTube after 21:00; lost planned time
-// mostly 14:00 to 16:00; a site on no blocklist most Days; a record six
+// mostly 14:00 to 16:00; a record six
 // Days ago and a lapse since; and the Ledger's side of Insights (an
 // Experiment due for its verdict, and with `?experiment=running` one
 // running instead).
@@ -228,8 +228,6 @@ function forInsights(d: DayTotal): DayTotal {
   const out: DayTotal = { ...d, used: { ...d.used }, by_source: { ...d.by_source }, hours: [...(d.hours ?? [])], source_hours: { ...d.source_hours } };
   // This week: more YouTube, in the evening (lateSpans times it).
   if (n <= 7 && d.reported) out.used!.YouTube = (out.used!.YouTube ?? 0) + 30 + Math.floor(hash(d.day, 170) * 20);
-  // A site on no blocklist, most Days of the last two weeks.
-  if (n <= 14 && d.reported && hash(d.day, 171) < 0.72) out.used!["news.ycombinator.com"] = 6 + Math.floor(hash(d.day, 172) * 14);
   // A record six Days ago: 23 Vouchers.
   if (n === 6) {
     const more = 23 - d.earned;

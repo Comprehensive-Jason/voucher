@@ -1,12 +1,8 @@
 // Suggestions: a rule change worth trying, framed as an Experiment, on the
-// finding that calls for it. Only four rules, and only a change the rules
+// finding that calls for it. Only three rules, and only a change the rules
 // allow right now:
 //   - Curfew 30 minutes earlier, for late Distraction or late Distraction
 //     rising, while Curfew can still start at 18:00 or later.
-//   - A site on no blocklist that keeps taking Distraction time, onto the
-//     switched-on blocklist that fits it. (An app can be added only where a
-//     blocklist already has it switched off: Distraction time names apps,
-//     and a blocklist needs the app's package.)
 //   - Unlocks 5 minutes shorter, for Unlocks running into planned blocks or
 //     Distraction per Unlock rising, down to 5 minutes.
 //   - The Daily goal 2 higher when goal Days often went badly, or 2 lower
@@ -19,8 +15,7 @@
 // verdicts don't muddle each other), and none for a rule with a change
 // already waiting for the morning.
 import type { MeasureId } from "../beforeAfter";
-import { isDomain } from "../blocklists";
-import type { Blocklist, Pending, Settings } from "../types";
+import type { Pending, Settings } from "../types";
 import type { Context } from "./context";
 import { hhmm, tryButton } from "./text";
 import type { Finding, Suggestion } from "./types";
@@ -33,25 +28,6 @@ const GOAL_LOWEST = 1, GOAL_HIGHEST = 30, GOAL_STEP = 2;
 const minutesOf = (t: string) => { const [h, m] = t.split(":").map(Number); return h * 60 + m; };
 const timeOf = (m: number) => `${hhmm(m)}:00`;
 const waiting = (pending: Pending[], key: string) => pending.some(([c]) => key in c);
-
-/** Which kinds of site go on which blocklist, by words in the site and the list. */
-const FITS: [RegExp, RegExp][] = [
-  [/youtube|youtu\.be|twitch|vimeo|netflix|bilibili|nebula|dailymotion|crunchyroll|hulu|disney|piped|invidious/, /youtube|video|watch|stream/i],
-  [/instagram|facebook|twitter|x\.com|threads|tiktok|snapchat|bsky|mastodon|rednote|xiaohongshu|weibo|pinterest|tumblr/, /instagram|social/i],
-  [/reddit|news|ycombinator|lemmy|forum|substack|medium|digg|slashdot/, /reddit|news|forum/i],
-  [/game|steam|chess|hoyo|genshin|epicgames|itch\.io|roblox/, /games?/i],
-];
-
-/** The switched-on blocklist a site fits, or the first switched-on one of your own. */
-export function fittingList(site: string, lists: Record<string, Blocklist>): string | undefined {
-  const on = Object.entries(lists).filter(([, l]) => l.on);
-  for (const [sitePattern, listPattern] of FITS) {
-    if (!sitePattern.test(site)) continue;
-    const found = on.find(([id, l]) => listPattern.test(id) || listPattern.test(l.name));
-    if (found) return found[0];
-  }
-  return on.find(([, l]) => !l.premade)?.[0];
-}
 
 function curfew(s: Settings, measure: MeasureId): Suggestion | null {
   const start = minutesOf(s.curfew_start), end = s.curfew_end.slice(0, 5);
@@ -92,32 +68,6 @@ function goal(s: Settings, up: boolean, measure: MeasureId = "went_well"): Sugge
   };
 }
 
-function block(s: Settings, app: string): Suggestion | null {
-  const lists = s.blocklists;
-  if (isDomain(app)) {
-    const list = fittingList(app, lists);
-    if (!list) return null;
-    return {
-      change: { BlockSite: { list, site: { site: app, note: null, on: true, added: true } } },
-      text: `${app} on ${lists[list].name}`, button: tryButton("blocking it"),
-      rule: `Blocklist ${lists[list].name}`, was: `without ${app}`, now: `with ${app}`,
-      tightens: true, measure: "distraction", back: `Unblock ${app}`,
-    };
-  }
-  // An app switched off on a switched-on blocklist can be switched on.
-  for (const [id, l] of Object.entries(lists)) {
-    const off = l.on ? l.apps.find((a) => !a.on && a.label.toLowerCase() === app.toLowerCase()) : undefined;
-    if (!off) continue;
-    return {
-      change: { BlockApp: { list: id, app: { ...off, on: true } } },
-      text: `${off.label} on ${l.name}`, button: tryButton("blocking it"),
-      rule: `Blocklist ${l.name}`, was: `${off.label} off`, now: `${off.label} on`,
-      tightens: true, measure: "distraction", back: `Unblock ${off.label}`,
-    };
-  }
-  return null;
-}
-
 /** A goal hit rate finding's last 4 weeks, from its picture. */
 function recentRate(f: Finding): number {
   if (f.visual.kind !== "rates") return 0;
@@ -154,13 +104,6 @@ export function suggest(findings: Finding[], ctx: Context): Finding[] {
     const f = out.find((x) => calls(x) && !x.suggestion);
     const suggestion = f ? make(f) : null;
     if (f && suggestion) { f.suggestion = suggestion; used.add(key); }
-  }
-  for (const f of out) {
-    if (!f.id.startsWith("pattern:unlisted:") || f.suggestion) continue;
-    const app = f.id.slice("pattern:unlisted:".length);
-    if (waiting(ctx.pending, "BlockSite") || waiting(ctx.pending, "BlockApp")) continue;
-    const suggestion = block(s, app);
-    if (suggestion) { f.suggestion = suggestion; break; }
   }
   return out;
 }
