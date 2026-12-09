@@ -82,7 +82,7 @@ export const ABOUT = defineAbout<PanelId>()({
   trend: {
     for: "Whether I'm earning more and spending less than before.",
     read: [
-      "{green:Green} is Vouchers earned a Day, {salmon:salmon} is Vouchers torn on Unlocks, and the {ink:dotted ink line} is what you kept, earned minus torn. Each is a 7-day average.",
+      "{green:Green} is Vouchers earned a Day, {salmon:salmon} is Vouchers torn on Unlocks, and the {ink:dotted white line} is what you kept, earned minus torn. Each is a 7-day average.",
       "Earned and torn show their latest average in bold at the right, and where they started, faint, at the left.",
       "The {gold:dashed gold line} is the Daily goal. {marker:Thin lines} mark Markers, so a bend can be matched to what changed.",
       "The switch picks 12 weeks or 6 months. Today joins once it's over.",
@@ -123,7 +123,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "Which sources I'm keeping up, Day after Day.",
     read: [
       "A row per source that's on, and a square per Day, filled in {sources:the source's color} when it earned at least one Voucher.",
-      "The number at the right is how many Days in a row the source has earned. Today doesn't break a run while it's still going. The longest run is in {ink:ink}.",
+      "The number at the right is how many Days in a row the source has earned. Today doesn't break a run while it's still going. The longest run is in {ink:white}.",
       "Scroll sideways for earlier Days. A {marker:corner tick} marks a Day with a Marker.",
       "Tap a square to pick its Day for the other cards; its column gets an outline.",
     ],
@@ -148,7 +148,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "How a week, month, or year went, in eight numbers.",
     read: [
       "Top row: Vouchers a Day in {green:green}, and the share of Days that met the Daily goal in {gold:gold}.",
-      "Middle row: the top source {sources:in its own color} with its share of Vouchers, the clock hour that earned the most in {green:green}, and Distraction minutes a Day in {ink:ink}.",
+      "Middle row: the top source {sources:in its own color} with its share of Vouchers, the clock hour that earned the most in {green:green}, and Distraction minutes a Day in {ink:white}.",
       "Bottom row: the share of Days that went well (Yes or Mostly at Curfew) in {green:green}, time asleep a night in {sleep:the sleep color}, and calendar events a Day in {calendar:the calendar color}.",
       "It shows the period holding the picked Day; the arrows step through periods. Week and Month switch with the other cards; Year is this card's own.",
       "Sleep, calendar, Distraction, and Curfew numbers leave out Days with no record, instead of counting them as none. Today counts only when it's the period's only Day.",
@@ -159,7 +159,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "A stretch is unbroken time in one source. Switching between its apps or sites, or a break under 2 minutes, doesn't end it.",
       "A column is a Day in Week, a week in Month, or a month in Year: the last 7, 5, or 12 that have stretches.",
-      "The {ink:ink line} is each column's typical stretch. The number at its right end is the latest; the faint one over the first column is where it started.",
+      "The {ink:white line} is each column's typical stretch. The number at its right end is the latest; the faint one over the first column is where it started.",
       "Each {gray:gray column} is the usual range: half of that period's stretches fall inside it.",
       "A {marker:flag} over a column marks a Marker.",
     ],
@@ -176,10 +176,11 @@ export const ABOUT = defineAbout<PanelId>()({
   compare: {
     for: "Whether a change worked.",
     read: [
-      "Pick a Marker with the arrows in the title. The card compares the 14 Days before it with 14 Days after, skipping the Marker's Day and the next 2 while things settle. A recent Marker has fewer Days after.",
-      "The arrow points the way the number moved. It's {green:green} when that's good and {crimson:red} when it's bad. Calendar events have no good way, so theirs is {ink:white}. \"=\" means it barely moved: under 15%, 2 points for a share, or 20 minutes for sleep.",
-      "Rows that come from devices or calendars leave out Days with no record. Vouchers and goal Days count every Day.",
-      "The line underneath asks whether the change in Vouchers could be luck. \"Likely real\" means at most 1 in 10 same-length stretches elsewhere in your history differ as much; otherwise it says \"Could be chance\".",
+      "The card compares the 14 Days before a Marker with 14 Days after, skipping the Marker's Day and the next 2 while things settle. Pick the Marker with the arrows at the top.",
+      "Each row's arrow points the way its number moved. It's {green:green} when that's good and {crimson:red} when it's bad. For calendar events neither way is better, so their arrow is {ink:white}.",
+      "\"=\" means a row barely moved: under 15%, under 2 points for a row in %, or under 20 minutes for sleep.",
+      "With enough history, a line under the table says whether the change in Vouchers could be luck. \"Likely real\" means at most 1 in 10 other stretches of the same length in your history swing as much; otherwise it says \"Could be chance\".",
+      "A Marker near the start of your history has fewer Days before it, and a recent one fewer after. Rows from devices or calendars leave out Days with no record; Vouchers, goal Days, and Unlocked minutes count every Day.",
     ],
   },
   reasons: {
