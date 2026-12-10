@@ -40,7 +40,7 @@ export interface SourceProgress {
   color?: string;
   kind: SourceKind;
   on: boolean;
-  /** One Voucher per this many minutes (planned minutes, for Tasks) or steps. */
+  /** One Voucher per this many minutes or steps. */
   every: number;
   /** Minutes or steps toward the next Voucher. */
   progress: number;

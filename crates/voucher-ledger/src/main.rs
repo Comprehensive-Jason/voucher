@@ -978,7 +978,7 @@ struct TestTask {
     /// The task's id within its service; a new one each time if left out.
     #[serde(default)]
     id: Option<String>,
-    /// Its planned minutes; one Voucher's worth at the default rate if left out.
+    /// Its task minutes; one Voucher's worth at the default rate if left out.
     #[serde(default = "test_task_minutes")]
     minutes: u32,
 }

@@ -33,7 +33,7 @@
     // By share done, as NextVoucher ranks them: steps and minutes don't compare.
     const best = ticking.reduce((a, b) => (b.progress / b.every > a.progress / a.every ? b : a));
     return { name: styleOf(best.id).short, color: styleOf(best.id).color, remaining: best.every - best.progress,
-      unit: { tasks: "planned minutes", workout: "zone minutes", steps: "steps", focus: "minutes" }[best.kind], fraction: best.progress / best.every };
+      unit: { tasks: "task minutes", workout: "zone minutes", steps: "steps", focus: "minutes" }[best.kind], fraction: best.progress / best.every };
   });
 </script>
 

@@ -214,7 +214,7 @@
               rows={["todoist", "clickup"].map((p) => ({ key: p, name: p === "todoist" ? "Todoist" : "ClickUp", note: null, on: members.includes(p), added: false,
                 waiting: !group.packages.includes(p) && members.includes(p) ? `Counts from ${morning}` : null }))}
               ontoggle={(key, on) => on ? setMembers([...members, key], { todoist: "Todoist", clickup: "ClickUp" }) : remove(key)} />
-            <div class="footnote">Each finished task counts the minutes planned for it: its Todoist duration or ClickUp time estimate. A task with none counts nothing.</div>
+            <div class="footnote">Finished ClickUp tasks count tracked time, or the estimate if no time was logged. Todoist tasks count their planned duration.</div>
             <div class="footnote">Switching a service off: now. On: at {morning}.</div>
           {:else}
             <div class="footnote">{group.kind === "workout" ? "Heart rate zone minutes" : "Steps"} from Health Connect, reported by your phone.</div>

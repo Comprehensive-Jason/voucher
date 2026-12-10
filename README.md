@@ -32,7 +32,7 @@ The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are in
 | 1 | Ledger, Todoist and ClickUp Activity sources, manual CLI Enforcer | Running against real accounts |
 | 2 | Android app (Tauri v2 with Kotlin plugins, Accessibility blocking): phone and tablet layouts, blocked-app screen, notification with the Unlock as a Live Update, tile, homescreen widget, wallpaper, and the Galaxy Watch app | Working on an emulator; first real device next |
 | 3 | Windows app (same Tauri project) and Enforcer service | Built: guard service, tray pop-up, blocked window, installer from CI; first real PC next |
-| 4 | Focused time (usage stats), workouts and steps (Health Connect), and Tasks scored by planned minutes | Built; Focused time checked on an emulator |
+| 4 | Focused time (usage stats), workouts and steps (Health Connect), and Tasks scored by Todoist duration or ClickUp tracked or estimated minutes | Built; Focused time checked on an emulator |
 | 5 | Tamper-hardening | Guarded settings pages, device admin, a clock that can't be wound back, Gaps when blocking is off, fail-closed |
 
 ## Installing on Android

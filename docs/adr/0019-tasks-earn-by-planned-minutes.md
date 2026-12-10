@@ -21,3 +21,7 @@ A Ledger saved before this converts once on load: "one Voucher per N tasks" beco
 - Durations are planned effort, not time worked, so the score is only as honest as the estimates. Shrinking an estimate to match a fast finish lowers its score.
 - An older Ledger reading a newer state.json reads the minutes as tasks, which only makes Tasks slower to pay.
 - The apps show Tasks like the other sources, as a bar toward the next Voucher in planned minutes, instead of a tally of task Vouchers.
+
+## ClickUp tracked time
+
+As of 2026-12-10, a finished ClickUp task counts the tracked time in `time_spent` when it is positive. Otherwise it counts its estimate. The Ledger selects the value when it first counts the checkoff and rounds it to the nearest minute. Later edits leave that checkoff’s credit in place. Todoist continues to use planned duration.

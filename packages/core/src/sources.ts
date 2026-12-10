@@ -90,17 +90,15 @@ export const RATE_RANGE: Record<SourceKind, { min: number; max: number; step: nu
   steps: { min: 500, max: 10000, step: 500 },
 };
 
-/** What a kind of source counts toward a Voucher, short: finished tasks
- *  count the minutes planned for them (their Todoist duration or ClickUp
- *  time estimate), not the time they took. */
+/** Short unit for a source’s progress toward a Voucher. */
 export function unitOf(kind: SourceKind): string {
-  if (kind === "tasks") return "planned min";
+  if (kind === "tasks") return "task min";
   if (kind === "workout") return "zone min";
   if (kind === "steps") return "steps";
   return "min";
 }
 
-/** "1 per 30 min", "1 per 30 planned min", "1 per 2,000 steps". */
+/** "1 per 30 min", "1 per 30 task min", "1 per 2,000 steps". */
 export function rateText(kind: SourceKind, every: number): string {
   return `1 per ${every.toLocaleString("en-US")} ${unitOf(kind)}`;
 }
