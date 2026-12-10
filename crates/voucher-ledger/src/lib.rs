@@ -284,7 +284,7 @@ pub struct Source {
     pub name: String,
     pub kind: SourceKind,
     pub on: bool,
-    /// One Voucher per this many minutes: planned minutes of finished tasks
+    /// One Voucher per this many minutes: minutes of finished tasks
     /// (Tasks), zone minutes (Workout), or minutes on screen (Focus); or per
     /// this many steps (Steps). The Earning rate. Bigger is slower, so
     /// stricter.
@@ -314,9 +314,8 @@ pub struct Source {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
-    /// Finished tasks, polled from an API by the Ledger. Each scores the
-    /// minutes planned for it (its Todoist duration or ClickUp time
-    /// estimate), so a heavy task outearns a quick one.
+    /// Finished tasks, scored by Todoist duration or by ClickUp tracked time
+    /// with the estimate as a fallback.
     Tasks,
     /// Heart-rate zone minutes, reported by the phone from Health Connect.
     Workout,
@@ -560,9 +559,8 @@ pub struct Completion {
     /// The task's name, for the log.
     pub title: String,
     pub at: Timestamp,
-    /// The minutes planned for it, as it stood when it was done: its Todoist
-    /// duration or ClickUp time estimate. 0 when it had none, so it earns
-    /// nothing (it still marks its time block done).
+    /// Minutes credited when first counted. A task with zero minutes still
+    /// marks its time block done.
     pub minutes: u32,
 }
 
@@ -1205,11 +1203,11 @@ impl Ledger {
             && !self.curfew_unpaid(at)
     }
 
-    /// Counts finished tasks' planned minutes toward their sources, but each
+    /// Counts finished tasks' minutes toward their sources, but each
     /// task counts at most once per Day. Re-polling, or ticking a task off,
     /// on, and off again, counts nothing extra; a recurring habit done again
-    /// tomorrow counts again. A source pays one Voucher per `every` planned
-    /// minutes, carrying the rest toward the next; a task with none planned
+    /// tomorrow counts again. A source pays one Voucher per `every` task
+    /// minutes, carrying the rest toward the next; a task with zero minutes
     /// earns nothing. A switched off source counts nothing, and its tasks
     /// never count later.
     ///
@@ -2475,7 +2473,7 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
         Change::Source { id, on: false, .. } => format!("{} off", source(id)),
         Change::Source { id, every, .. } => {
             let unit = match settings.sources.get(id).map(|s| s.kind) {
-                Some(SourceKind::Tasks) => "planned min",
+                Some(SourceKind::Tasks) => "task min",
                 Some(SourceKind::Steps) => "steps",
                 _ => "min",
             };

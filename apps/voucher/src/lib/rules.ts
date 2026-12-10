@@ -12,7 +12,7 @@ export const hhmm = (t: string) => t.slice(0, 5);
 
 /** A source as Rules names it ("Reading", "Tasks"), never its id. */
 const sourceName = (id: string) => styleOf(id).name;
-/** "45 min", "30 planned min", "15 zone min", "2,000 steps": a source's rate, with its unit. */
+/** "45 min", "30 task min", "15 zone min", "2,000 steps": a source's rate, with its unit. */
 function rateOf(id: string, every: number, s: Settings): string {
   return `${every.toLocaleString("en-US")} ${unitOf(s.sources[id]?.kind ?? "focus")}`;
 }

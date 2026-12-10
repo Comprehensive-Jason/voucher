@@ -211,10 +211,10 @@
             <div class="footnote">Taking an app or site out: now. Adding one: at {morning}.</div>
           {:else if group.kind === "tasks"}
             <EntryList title="Services" empty="No services"
-              rows={["todoist", "clickup"].map((p) => ({ key: p, name: p === "todoist" ? "Todoist" : "ClickUp", note: null, on: members.includes(p), added: false,
+              rows={["todoist", "clickup"].map((p) => ({ key: p, name: p === "todoist" ? "Todoist" : "ClickUp",
+                note: p === "todoist" ? "Counts planned duration" : "Counts tracked time, or else the estimate", on: members.includes(p), added: false,
                 waiting: !group.packages.includes(p) && members.includes(p) ? `Counts from ${morning}` : null }))}
               ontoggle={(key, on) => on ? setMembers([...members, key], { todoist: "Todoist", clickup: "ClickUp" }) : remove(key)} />
-            <div class="footnote">Each finished task counts the minutes planned for it: its Todoist duration or ClickUp time estimate. A task with none counts nothing.</div>
             <div class="footnote">Switching a service off: now. On: at {morning}.</div>
           {:else}
             <div class="footnote">{group.kind === "workout" ? "Heart rate zone minutes" : "Steps"} from Health Connect, reported by your phone.</div>
