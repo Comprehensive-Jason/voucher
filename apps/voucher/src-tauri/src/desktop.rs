@@ -424,14 +424,14 @@ fn foreground_title() -> Option<String> {
 
 /// The window in front, as a number, to tell one browser window from another.
 #[cfg(windows)]
-fn foreground_window() -> Option<isize> {
+pub fn foreground_window() -> Option<isize> {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let window = unsafe { GetForegroundWindow() }.0 as isize;
     (window != 0).then_some(window)
 }
 
 #[cfg(not(windows))]
-fn foreground_window() -> Option<isize> {
+pub fn foreground_window() -> Option<isize> {
     None
 }
 

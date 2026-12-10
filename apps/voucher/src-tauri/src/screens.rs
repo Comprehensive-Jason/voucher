@@ -223,8 +223,13 @@ impl Screens {
                     .background_color(self.background())
                     .build()?;
                 let app = self.app.clone();
+                let own = own_window(&tray);
                 tray.on_window_event(move |event| {
                     if let WindowEvent::Focused(false) = event {
+                        // WebView2 also says so while a new pop-up settles, still in front.
+                        if own.is_some() && crate::desktop::foreground_window() == own {
+                            return;
+                        }
                         dismiss(&app, "tray");
                         *TRAY_HIDDEN_AT.lock().unwrap() = Some(Instant::now());
                     }
@@ -287,6 +292,17 @@ impl Screens {
     fn background(&self) -> Color {
         self.app.config().app.windows[0].background_color.unwrap_or(Color(0, 0, 0, 255))
     }
+}
+
+/// A window as a number, as `desktop::foreground_window` gives it.
+#[cfg(windows)]
+fn own_window(window: &WebviewWindow) -> Option<isize> {
+    window.hwnd().ok().map(|hwnd| hwnd.0 as isize)
+}
+
+#[cfg(not(windows))]
+fn own_window(_window: &WebviewWindow) -> Option<isize> {
+    None
 }
 
 fn app_url(route: String) -> WebviewUrl {
