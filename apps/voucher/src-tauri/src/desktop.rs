@@ -13,18 +13,18 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{LazyLock, Mutex},
     thread,
-    time::{Duration, Instant},
+    time::Duration,
 };
 
 use serde_json::{Value, json};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::{shell, sites, stretches, webapps};
+use crate::{screens, shell, sites, stretches, webapps};
 
 const GUARD: &str = "http://127.0.0.1:8790";
 
@@ -35,14 +35,16 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn get_json(url: &str) -> Option<Value> {
-    let text = agent().get(url).call().ok()?.body_mut().read_to_string().ok()?;
-    serde_json::from_str(&text).ok()
+/// One for the guard, asked every second, so each ask reuses the last one's connection.
+static TO_GUARD: LazyLock<ureq::Agent> = LazyLock::new(agent);
+
+fn get_text(url: &str) -> Option<String> {
+    TO_GUARD.get(url).call().ok()?.body_mut().read_to_string().ok()
 }
 
 /// What the guard reports at `GET /state`, or null if it isn't running.
 pub fn guard_state() -> Option<Value> {
-    get_json(&format!("{GUARD}/state"))
+    serde_json::from_str(&get_text(&format!("{GUARD}/state"))?).ok()
 }
 
 /// Points the guard at the Ledger by running `voucher-guard connect` through
@@ -266,32 +268,21 @@ pub fn move_old_data() {
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    // Closing the main window keeps Voucher running in the tray.
-    if let Some(main) = app.get_webview_window("main") {
-        let window = main.clone();
-        main.on_window_event(move |event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-            }
-        });
-        // Started at login with --tray: stay in the tray until asked.
-        if std::env::args().any(|a| a == "--tray") {
-            let _ = main.hide();
-        }
+    screens::start(app.clone());
+    // Started at login with --tray: stay in the tray until asked.
+    if !std::env::args().any(|a| a == "--tray") {
+        screens::show_main(None);
     }
     TrayIconBuilder::with_id("voucher")
         .icon(app.default_window_icon().cloned().expect("the app has an icon"))
         .tooltip("Voucher")
-        .on_tray_icon_event(|tray, event| {
+        .on_tray_icon_event(|_tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
-                let position = rect.position.to_physical::<f64>(1.0);
-                toggle_tray_window(tray.app_handle(), position);
+                screens::toggle_tray(rect.position.to_physical::<f64>(1.0));
             }
         })
         .build(app)?;
-    let handle = app.clone();
-    thread::spawn(move || watch_blocks(handle));
+    thread::spawn(watch_blocks);
     // The saved tally first, so the first report doesn't send an empty Day.
     sites::start(app.path().app_data_dir().ok().map(|dir| dir.join("sites.json")));
     let handle = app.clone();
@@ -300,97 +291,28 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// When the tray pop-up last hid for losing focus. Clicking the tray icon
-/// takes focus from it before the click arrives, so a click just after is
-/// the one that closed it, and leaves it closed.
-static TRAY_HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
-
-/// The tray pop-up: shown just above the tray icon, hidden when it loses focus.
-fn toggle_tray_window(app: &AppHandle, icon: PhysicalPosition<f64>) {
-    const WIDTH: f64 = 380.0;
-    const HEIGHT: f64 = 480.0;
-    let window = match app.get_webview_window("tray") {
-        Some(w) => w,
-        None => {
-            let Ok(w) = WebviewWindowBuilder::new(app, "tray", WebviewUrl::App("/tray".into()))
-                .title("Voucher")
-                .inner_size(WIDTH, HEIGHT)
-                .decorations(false)
-                .resizable(false)
-                .skip_taskbar(true)
-                .always_on_top(true)
-                .visible(false)
-                .build()
-            else {
-                return;
-            };
-            let hide = w.clone();
-            w.on_window_event(move |event| {
-                if let WindowEvent::Focused(false) = event {
-                    let _ = hide.hide();
-                    *TRAY_HIDDEN_AT.lock().unwrap() = Some(Instant::now());
-                }
-            });
-            w
-        }
-    };
-    if window.is_visible().unwrap_or(false) {
-        let _ = window.hide();
-        return;
-    }
-    // Taken, so only the click that closed it is swallowed, not a quick reopen after.
-    if TRAY_HIDDEN_AT.lock().unwrap().take().is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
-        return;
-    }
-    let scale = window.scale_factor().unwrap_or(1.0);
-    let x = (icon.x - WIDTH * scale + 40.0 * scale).max(0.0);
-    let y = (icon.y - HEIGHT * scale - 12.0 * scale).max(0.0);
-    let _ = window.set_position(PhysicalPosition::new(x, y));
-    let _ = window.show();
-    let _ = window.set_focus();
-}
-
-/// Opens the main window, at a route if given.
-pub fn show_main(app: &AppHandle, route: Option<&str>) {
-    if let Some(main) = app.get_webview_window("main") {
-        if let Some(route) = route {
-            let _ = main.eval(format!("window.location.assign({})", json!(route)));
-        }
-        let _ = main.show();
-        let _ = main.unminimize();
-        let _ = main.set_focus();
-    }
-}
-
 /// The program or site most recently blocked, for the blocked window.
 static LAST_BLOCK: Mutex<Option<Value>> = Mutex::new(None);
 
-fn open_blocked_window(app: &AppHandle, query: String) {
-    let url = WebviewUrl::App(format!("/pc-blocked?{query}").into());
-    if let Some(window) = app.get_webview_window("blocked") {
-        let _ = window.eval(format!("window.location.assign({})", json!(format!("/pc-blocked?{query}"))));
-        let _ = window.show();
-        let _ = window.set_focus();
-        return;
-    }
-    let _ = WebviewWindowBuilder::new(app, "blocked", url)
-        .title("Voucher")
-        .inner_size(440.0, 460.0)
-        .resizable(false)
-        .always_on_top(true)
-        .center()
-        .focused(true)
-        .build();
-}
-
 /// Watches for blocks to explain: programs the guard closed, and browser
 /// windows showing a blocked site's "blocked by your organization" page.
-fn watch_blocks(app: AppHandle) {
+fn watch_blocks() {
     let mut seen_close: i64 = 0;
     let mut seen_site: Option<String> = None;
+    // The guard's last answer, read again only when it changes.
+    let (mut last, mut state) = (String::new(), Value::Null);
+    let (mut blocked, mut allowed): (Vec<String>, Vec<String>) = Default::default();
     loop {
         thread::sleep(Duration::from_secs(1));
-        let Some(state) = guard_state() else { continue };
+        let Some(text) = get_text(&format!("{GUARD}/state")) else { continue };
+        if text != last {
+            let Ok(changed) = serde_json::from_str(&text) else { continue };
+            (last, state) = (text, changed);
+            let domains = |field: &str| -> Vec<String> {
+                state["decision"][field].as_array().into_iter().flatten().filter_map(|s| sites::domain(s.as_str()?)).collect()
+            };
+            (blocked, allowed) = (domains("sites"), domains("allowed_sites"));
+        }
         let decision = &state["decision"];
         if let Some(closed) = state["last_closed"].as_object() {
             let at = closed.get("at").and_then(Value::as_i64).unwrap_or(0);
@@ -402,7 +324,7 @@ fn watch_blocks(app: AppHandle) {
                     let label = closed.get("label").and_then(Value::as_str).unwrap_or("This program");
                     let path = closed.get("path").and_then(Value::as_str).unwrap_or("");
                     *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": label, "path": path }));
-                    open_blocked_window(&app, format!("label={}&path={}", encode(label), encode(path)));
+                    screens::show_blocked(format!("label={}&path={}", encode(label), encode(path)));
                 }
             }
         }
@@ -419,18 +341,14 @@ fn watch_blocks(app: AppHandle) {
                 let label = webapps::find(&id).map(|a| a.name).unwrap_or_else(|| "This web app".into());
                 let member = format!("pwa:{id}");
                 *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": label, "path": member }));
-                open_blocked_window(&app, format!("label={}&path={}", encode(&label), encode(&member)));
+                screens::show_blocked(format!("label={}&path={}", encode(&label), encode(&member)));
                 continue;
             }
-            let domains = |field: &str| -> Vec<String> {
-                decision[field].as_array().into_iter().flatten().filter_map(|s| sites::domain(s.as_str()?)).collect()
-            };
-            let (blocked, allowed) = (domains("sites"), domains("allowed_sites"));
             let site = foreground_title().and_then(|title| site_in_title(&title, &blocked, &allowed));
             if site.is_some() && site != seen_site {
                 let s = site.clone().unwrap();
                 *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true, "window": foreground_window() }));
-                open_blocked_window(&app, format!("label={}&site=1", encode(&s)));
+                screens::show_blocked(format!("label={}&site=1", encode(&s)));
             }
             seen_site = site;
         } else {
@@ -508,14 +426,14 @@ fn foreground_title() -> Option<String> {
 
 /// The window in front, as a number, to tell one browser window from another.
 #[cfg(windows)]
-fn foreground_window() -> Option<isize> {
+pub fn foreground_window() -> Option<isize> {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let window = unsafe { GetForegroundWindow() }.0 as isize;
     (window != 0).then_some(window)
 }
 
 #[cfg(not(windows))]
-fn foreground_window() -> Option<isize> {
+pub fn foreground_window() -> Option<isize> {
     None
 }
 
@@ -800,9 +718,7 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             Value::Null
         }
         "goHome" => {
-            if let Some(window) = app.get_webview_window("blocked") {
-                let _ = window.hide();
-            }
+            screens::dismiss(app, "blocked");
             if args["closeTab"] == true {
                 thread::sleep(Duration::from_millis(250));
                 // Only into the blocked page: with this window gone, whatever
@@ -815,10 +731,8 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             Value::Null
         }
         "showMain" => {
-            if let Some(tray) = app.get_webview_window("tray") {
-                let _ = tray.hide();
-            }
-            show_main(app, args["route"].as_str());
+            screens::dismiss(app, "tray");
+            screens::show_main(args["route"].as_str());
             Value::Null
         }
         // A newer release the guard found, and having it install that. The

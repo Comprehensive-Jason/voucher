@@ -200,7 +200,6 @@ jobs:
           "Voucher is open in session $($before.SessionId) as process $($before.Id)"
           $mine = Join-Path $env:LOCALAPPDATA 'Voucher'
           Get-ChildItem $mine | Format-Table Name
-          if (-not (Test-Path "$mine\EBWebView")) { throw 'the window''s WebView2 data is not in LocalAppData\Voucher' }
           if ((Get-Content "$mine\probe.txt") -ne 'from 0.1.0') { throw '0.1.0''s data was not moved into LocalAppData\Voucher' }
           if ((Get-Content "$mine\probe-local.txt") -ne 'from 0.1.0') { throw '0.1.0''s Local data was not moved into LocalAppData\Voucher' }
 
@@ -217,6 +216,7 @@ jobs:
               [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
               [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
               [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr window, StringBuilder text, int max);
+              [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint message, IntPtr w, IntPtr l);
               // -1: no window titled Voucher; 0: hidden; 1: visible.
               public static int State(int pid) {
                   int state = -1;
@@ -232,17 +232,48 @@ jobs:
                   }, IntPtr.Zero);
                   return state;
               }
+              // Closes the visible window titled Voucher, as its close button does.
+              public static void Close(int pid) {
+                  EnumWindows((window, data) => {
+                      uint owner;
+                      GetWindowThreadProcessId(window, out owner);
+                      if (owner != pid || !IsWindowVisible(window)) return true;
+                      var text = new StringBuilder(256);
+                      GetWindowText(window, text, 256);
+                      if (text.ToString() == "Voucher") PostMessage(window, 0x0010, IntPtr.Zero, IntPtr.Zero);
+                      return true;
+                  }, IntPtr.Zero);
+              }
           }
           '@
-          $inTray = [VoucherWindow]::State($before.Id)
-          if ($inTray -ne 0) { throw "Voucher started with --tray, but its window state is $inTray, not hidden" }
+          # In the tray Voucher has no window, so none of WebView2's processes run for it.
+          function Assert-TrayOnly($when) {
+            $state = [VoucherWindow]::State($before.Id)
+            if ($state -ne -1) { throw "${when}: Voucher should have no window, but its state is $state" }
+            $browsers = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object CommandLine -match 'Local\\Voucher\\EBWebView')
+            if ($browsers) { throw "${when}: $($browsers.Count) WebView2 processes are running for Voucher" }
+            if (-not (Get-Process -Id $before.Id -ErrorAction SilentlyContinue)) { throw "${when}: Voucher is no longer running" }
+            "${when}: in the tray with no window and no WebView2: OK"
+          }
+          Assert-TrayOnly 'Started with --tray'
           Start-Process 'C:\Program Files\Voucher\Voucher.exe'
           Start-Sleep 8
           $running = @(Get-Process Voucher)
           if ($running.Count -ne 1 -or $running[0].Id -ne $before.Id) { throw "opening Voucher again started another: $($running.Id -join ', ')" }
           $opened = [VoucherWindow]::State($before.Id)
-          "Voucher's window in the tray: hidden; after opening it again: $(if ($opened -eq 1) { 'visible' } else { "state $opened" })"
-          if ($opened -ne 1) { throw 'opening Voucher again did not show the one running' }
+          if ($opened -ne 1) { throw "opening Voucher again did not show the one running (state $opened)" }
+          if (-not (Test-Path "$mine\EBWebView")) { throw 'the window''s WebView2 data is not in LocalAppData\Voucher' }
+          # Closed, its window is destroyed within a minute and a bit; opening it again makes another.
+          [VoucherWindow]::Close($before.Id)
+          Start-Sleep 5
+          $closed = [VoucherWindow]::State($before.Id)
+          if ($closed -ne 0) { throw "closing Voucher's window left its state at $closed, not hidden" }
+          Start-Sleep 70
+          Assert-TrayOnly 'A minute after closing the window'
+          Start-Process 'C:\Program Files\Voucher\Voucher.exe'
+          Start-Sleep 8
+          $reopened = [VoucherWindow]::State($before.Id)
+          if ($reopened -ne 1) { throw "opening Voucher after its window was destroyed left its state at $reopened" }
           if ((Test-Path $old) -or (Test-Path $oldLocal)) { throw '0.1.0''s folders are still there' }
 
           # A test release: this build, signed with a throwaway key and offered as 99.0.0.

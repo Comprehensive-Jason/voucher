@@ -7,7 +7,7 @@ use std::{
     path::{Path, PathBuf},
     process::Command,
     ptr::{null, null_mut},
-    sync::{Arc, Mutex, OnceLock},
+    sync::{Arc, OnceLock, mpsc},
     time::Duration,
 };
 
@@ -67,13 +67,12 @@ fn report(state: ServiceState, accept: ServiceControlAccept, wait_hint: Duration
 }
 
 fn service_entry(_arguments: Vec<OsString>) {
-    let stop = Arc::new(Mutex::new(false));
-    let stop_flag = Arc::clone(&stop);
+    let (stop, stopped) = mpsc::channel();
     let handle: Arc<OnceLock<ServiceStatusHandle>> = Arc::new(OnceLock::new());
     let stopping = Arc::clone(&handle);
     let handler = move |control| match control {
         ServiceControl::Stop | ServiceControl::Shutdown => {
-            *stop_flag.lock().unwrap() = true;
+            let _ = stop.send(());
             // Say so at once, so whoever asked (an update, `net stop`) waits
             // for Stopped instead of taking the guard as still running.
             if let Some(status) = stopping.get() {
@@ -97,7 +96,7 @@ fn service_entry(_arguments: Vec<OsString>) {
         ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
         Duration::default(),
     ));
-    crate::run(stop);
+    crate::run(stopped);
     let _ = status.set_service_status(report(
         ServiceState::Stopped,
         ServiceControlAccept::empty(),
