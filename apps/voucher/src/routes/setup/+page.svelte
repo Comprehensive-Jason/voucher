@@ -8,7 +8,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { ledger } from "$core/api";
-  import { connect, connection, device, fixProtection, onWindows, openAppInfo, protection, protectionParts, requestHealth } from "$lib/device";
+  import { connect, connection, device, fixProtection, HEALTH_STEPS, onWindows, openAppInfo, protection, protectionParts, requestHealth } from "$lib/device";
   import Switch from "$core/components/Switch.svelte";
   import TokenSheet from "$lib/components/TokenSheet.svelte";
   import { compareSources, isSite, memberName, needsToken, serviceOf, styleOf } from "$core/sources";
@@ -282,7 +282,7 @@
       {/each}
       {#if !onWindows}
       <div class="li">
-        <span class="lt"><b>Health Connect</b><small>Optional. Needed for Workout, Steps, and sleep</small></span>
+        <span class="lt"><b>Health Connect</b><small>Optional. Needed for Workout, Steps, and sleep.{health ? "" : ` ${HEALTH_STEPS}`}</small></span>
         {#if health}<span class="ok">Connected</span>{:else}<button class="sm out" onclick={async () => (health = await requestHealth())}>Connect</button>{/if}
       </div>
       {/if}

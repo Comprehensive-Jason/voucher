@@ -205,6 +205,12 @@ export async function connect(url: string, code: string): Promise<string> {
   return invoke<string>("connect", { url, code: code.trim() || null });
 }
 
+/** What to switch on in Health Connect's prompt. Background access is needed
+ *  (Voucher reads while closed), and past data lets the first sleep history
+ *  reach back half a year. Both sit under Additional access, which the prompt
+ *  folds away, so "Allow all" alone leaves Health Connect off. */
+export const HEALTH_STEPS = "Allow all, then under Additional access turn on Access past data and Access data in the background.";
+
 /** Asks for Health Connect access to workouts, steps, and sleep. */
 export async function requestHealth(): Promise<boolean> {
   if (!inTauri) return true;
