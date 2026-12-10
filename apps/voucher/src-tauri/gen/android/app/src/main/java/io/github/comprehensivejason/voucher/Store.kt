@@ -41,8 +41,7 @@ object Store {
     }
 
     fun saveStatus(ctx: Context, status: JSONObject) {
-        prefs(ctx).edit().putString("status", status.toString())
-            .putLong("status_at", System.currentTimeMillis()).apply()
+        prefs(ctx).edit().putString("status", status.toString()).apply()
     }
 
     fun lastStatus(ctx: Context): JSONObject? =

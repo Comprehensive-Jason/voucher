@@ -20,9 +20,14 @@ class EnforcerService : Service() {
     private lateinit var thread: HandlerThread
     private lateinit var handler: Handler
 
+    /** Set when something asked for a pass, rather than the 30 seconds being up: it reports everything. */
+    @Volatile private var asked = false
+
     private val loop = object : Runnable {
         override fun run() {
-            val d = runCatching { Enforcer.tick(this@EnforcerService) }
+            val everything = asked
+            asked = false
+            val d = runCatching { Enforcer.tick(this@EnforcerService, everything) }
                 .onFailure { Log.w("VoucherEnforcer", "pass failed", it) }.getOrNull()
             handler.removeCallbacks(this)
             // Next pass in 30 s, or just after the Unlock ends if that is sooner.
@@ -52,6 +57,7 @@ class EnforcerService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Every start asks for a pass now: after a tear, a boot, or opening the app.
+        asked = true
         handler.post(loop)
         return START_STICKY
     }

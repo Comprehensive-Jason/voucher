@@ -10,9 +10,12 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
+import android.os.SystemClock
 import android.service.quicksettings.TileService
+import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Everything outside the app that shows the Bank: the persistent
@@ -31,7 +34,13 @@ object Surfaces {
     /** Held while the card is posted, so a redraw never posts over a newer pass's card. */
     private val posting = Any()
 
+    /** The card last posted, and whether it was Curfew's: one like it isn't posted again. */
+    private var posted: Pair<StatusCard, Boolean>? = null
+
+    private val channelsMade = AtomicBoolean(false)
+
     fun channels(ctx: Context) {
+        if (!channelsMade.compareAndSet(false, true)) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(STATUS, "Bank and Unlock", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Your Bank and its Unlock button. Hiding it doesn't stop blocking"
@@ -77,13 +86,15 @@ object Surfaces {
         ))
     }
 
+    private fun night(d: Decision?) = d?.status != null && d.curfew && !d.released
+
     fun notification(ctx: Context, d: Decision?, c: StatusCard = card(ctx, d)): Notification {
         val b = Notification.Builder(ctx, STATUS)
             .setSmallIcon(R.drawable.ic_voucher)
             .setContentIntent(openIntent(ctx))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setColor(if (d?.status != null && d.curfew && !d.released) VoucherColors.NIGHT else VoucherColors.VOUCHER)
+            .setColor(if (night(d)) VoucherColors.NIGHT else VoucherColors.VOUCHER)
             .setContentTitle(c.title)
             .setShowWhen(c.countdownTo != null)
         c.text?.let { b.setContentText(it) }
@@ -117,7 +128,10 @@ object Surfaces {
         val n = notification(ctx, d, c)
         synchronized(posting) {
             // A pass on another thread may have posted a newer card meanwhile; keep it.
-            if (last === d) ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, n)
+            if (last === d) {
+                posted = c to night(d)
+                ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, n)
+            }
         }
         return step
     }
@@ -150,16 +164,39 @@ object Surfaces {
     fun refresh(ctx: Context, d: Decision) {
         channels(ctx)
         val c = card(ctx, d)
-        val n = notification(ctx, d, c)
+        val nm = ctx.getSystemService(NotificationManager::class.java)
         synchronized(posting) {
             last = d
-            ctx.getSystemService(NotificationManager::class.java).notify(STATUS_ID, n)
+            // The same card again only if it was swiped away.
+            if (posted != c to night(d) || nm.activeNotifications.none { it.id == STATUS_ID }) {
+                posted = c to night(d)
+                nm.notify(STATUS_ID, notification(ctx, d, c))
+            }
         }
         // Whoever ran the pass (the service, a tear from the notification, tile,
         // widget, or watch), a running Unlock's bar starts draining now.
         EnforcerService.countdown(StatusCard.stepMillis(c))
-        runCatching { TileService.requestListeningState(ctx, ComponentName(ctx, TearTileService::class.java)) }
-        VoucherWidget.updateAll(ctx, d)
         WatchLink.send(ctx, d)
+        runCatching { TileService.requestListeningState(ctx, ComponentName(ctx, TearTileService::class.java)) }
+        // The widgets, every size of each: only when what they show has
+        // changed, and every 5 minutes in case one lost its drawing.
+        val shows = shows(d)
+        val now = SystemClock.elapsedRealtime()
+        if (shows == drawn && now - drawnAt < 5 * 60_000) return
+        VoucherWidget.updateAll(ctx, d)
+        drawn = shows
+        drawnAt = now
+    }
+
+    /** What the widgets were last drawn from, and when. */
+    @Volatile private var drawn: String? = null
+    @Volatile private var drawnAt = 0L
+
+    /** Parts of the status that change by the minute and show on none. */
+    private val UNSEEN = setOf("last_seen", "room_before_curfew")
+
+    private fun shows(d: Decision): String {
+        val status = d.status?.let { s -> JSONObject(s, s.keys().asSequence().filterNot { it in UNSEEN }.toList().toTypedArray()) }
+        return "${d.unlockEndsAt}|${d.curfew}|${d.released}|${d.day}|$status"
     }
 }
