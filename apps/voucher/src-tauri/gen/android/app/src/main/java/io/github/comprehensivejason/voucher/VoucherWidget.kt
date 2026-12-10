@@ -470,6 +470,10 @@ class VoucherWidget : AppWidgetProvider() {
                     v.tint(bg, l.deep.getOrElse(k - 1) { surface })
                     v.tint(id(ctx, "layer${k}_notch"), behindOf(k))
                     v.setViewLayoutWidth(id(ctx, "layer${k}_lead"), stub, TypedValue.COMPLEX_UNIT_DIP)
+                    // The tear line runs through the Vouchers behind too, as on Today:
+                    // each one's first hole shows in the notch of the one in front.
+                    v.show(id(ctx, "hole$k"), behind >= k)
+                    v.tint(id(ctx, "hole$k"), surface)
                 }
             }
             v.tint(R.id.ticket_bg, l.fill)

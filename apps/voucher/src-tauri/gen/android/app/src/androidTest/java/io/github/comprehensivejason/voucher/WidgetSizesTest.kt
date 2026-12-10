@@ -331,6 +331,43 @@ class WidgetSizesTest {
         }
     }
 
+    /** The tear line runs through every Voucher in the stack, in every layout
+     *  that draws one: a hole in the front Voucher's notch once there's one
+     *  behind it, and in the next one's notch once there are two, also after
+     *  a launcher applies one Bank onto another. */
+    @Test
+    fun holesRunThroughTheStack() {
+        val seen = mutableSetOf<Int>()
+        for ((w, h) in listOf(110 to 110, 180 to 340, 110 to 700, 420 to 110, 350 to 230)) {
+            val f = VoucherWidget.fitFor(w.toFloat(), h.toFloat(), 8)
+            seen += f.layout
+            fun rv(bank: Int) = VoucherWidget.build(ctx, Decision(status(bank), null, false, false, "2026-12-06", "07:00"), f, Week.cached)
+            lateinit var v: View
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { v = rv(3).apply(ctx, FrameLayout(ctx)) }
+            for (bank in listOf(3, 1, 2, 0, 3)) {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    rv(bank).reapply(ctx, v)
+                    val wp = (w * density).roundToInt(); val hp = (h * density).roundToInt()
+                    v.measure(View.MeasureSpec.makeMeasureSpec(wp, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hp, View.MeasureSpec.EXACTLY))
+                    v.layout(0, 0, wp, hp)
+                }
+                val b = bitmap(v)
+                for ((hole, needs) in listOf(R.id.hole1 to 2, R.id.hole2 to 3)) {
+                    val at = v.findViewById<View>(hole)
+                    val name = "${w}x$h, Bank $bank, ${ctx.resources.getResourceEntryName(hole)}"
+                    assertTrue(name, shown(at, v) == (bank >= needs))
+                    if (bank < needs) continue
+                    val o = origin(at, v)
+                    val x = (o.x + at.width / 2f).toInt(); val y = (o.y + at.height / 2f).toInt()
+                    assertTrue("$name isn't the widget's color", b.getPixel(x, y) == VoucherColors.SURFACE)
+                    val beside = b.getPixel(x - (2.5f * density).toInt(), y)
+                    assertTrue("$name has no Voucher round it", beside != VoucherColors.SURFACE && beside != VoucherColors.VOUCHER)
+                }
+            }
+        }
+        assertTrue("every layout with a stack", seen == setOf(R.layout.widget_column, R.layout.widget_column_tall, R.layout.widget_side, R.layout.widget_split))
+    }
+
     /** Rows the size reserves beyond the person's sources are as tall as a
      *  filled one, and bare rows no taller than the 9 dp [VoucherWidget.fitFor]
      *  budgets, drawn fresh and after a launcher switches between a bare, a
