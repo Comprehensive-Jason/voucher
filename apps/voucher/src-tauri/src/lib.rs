@@ -15,6 +15,8 @@ mod hotkey;
 mod icons;
 mod ledger;
 #[cfg(desktop)]
+mod screens;
+#[cfg(desktop)]
 mod shell;
 #[cfg(desktop)]
 mod sites;
@@ -201,13 +203,20 @@ pub fn run() {
     #[cfg(windows)]
     desktop::move_old_data();
     let builder = tauri::Builder::default();
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // Windows are made when asked for (screens.rs).
+    #[cfg(desktop)]
+    for window in &mut context.config_mut().app.windows {
+        window.create = false;
+    }
     // Opening Voucher while it runs (in the tray, say) shows that one instead
     // of starting a second. Registered first, so a second one quits before
     // it sets anything up. The sign-in start (`--tray`) stays in the tray.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|_app, args, _cwd| {
         if !args.iter().any(|a| a == "--tray") {
-            desktop::show_main(app, None);
+            screens::show_main(None);
         }
     }));
     // The optional shortcut that opens Voucher from anywhere (hotkey.rs).
@@ -226,8 +235,15 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![today, tear, ledger, connection, connect, device])
-        .run(tauri::generate_context!())
-        .expect("error while running the Voucher app");
+        .build(context)
+        .expect("error while starting the Voucher app")
+        .run(|_app, _event| {
+            // In the tray Voucher has no windows, and keeps running.
+            #[cfg(desktop)]
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = _event {
+                api.prevent_exit();
+            }
+        });
 }
 
 #[cfg(test)]
