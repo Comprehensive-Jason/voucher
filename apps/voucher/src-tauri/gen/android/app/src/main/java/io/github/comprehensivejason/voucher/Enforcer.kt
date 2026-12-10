@@ -2,11 +2,11 @@ package io.github.comprehensivejason.voucher
 
 import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageEvents
-import android.app.usage.UsageStatsManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -55,12 +55,18 @@ object Enforcer {
     /** Held while a pass reports to the Ledger, which takes several requests and reads. */
     private val reporting = Any()
 
+    /** How often a pass reports, and checks in (the Ledger calls 10 minutes of silence a Gap). */
+    private const val REPORT_MS = 2 * 60_000L
+    /** When one last did, by [SystemClock.elapsedRealtime]; null for not yet. */
+    private var reportedAt: Long? = null
+
     /**
-     * A full pass: [apply] the Ledger's answer, then report this Day's
-     * numbers and post any notifications due. The two halves lock apart, so a
-     * tear applied with [apply] never waits behind a pass's reporting.
+     * A pass: [apply] the Ledger's answer, report this Day's numbers when
+     * that's due (or if [everything] is asked for), and post any
+     * notifications due. The halves lock apart, so a tear applied with
+     * [apply] never waits behind a pass's reporting.
      */
-    fun tick(ctx: Context): Decision {
+    fun tick(ctx: Context, everything: Boolean = true): Decision {
         val (decision, connection, fresh) = apply(ctx)
         val status = decision.status
         val day = decision.day
@@ -68,14 +74,19 @@ object Enforcer {
         val zone = runCatching { ZoneId.of(settings?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
         val end = time(settings?.optString("curfew_end"), "06:00")
         synchronized(reporting) {
-            if (connection != null && status != null && fresh) {
-                report(ctx, connection, status, zone, end, day)
-                reportUsage(ctx, connection, status, zone, end, day)
+            val now = SystemClock.elapsedRealtime()
+            val due = everything || reportedAt?.let { now - it >= REPORT_MS } ?: true
+            if (connection != null && status != null && fresh && due) {
+                UsageLog.shared(ctx, LocalDate.parse(day).minusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()) {
+                    report(ctx, connection, status, zone, end, day)
+                    reportUsage(ctx, connection, status, zone, end, day)
+                }
                 reportSleep(ctx, connection, day)
                 Calendars.report(ctx, connection, status, zone, end, day)
                 // Silences between check-ins show in the Log as Gaps, so a device whose
                 // blocking was switched off stops checking in.
                 if (decision.released || Permissions.blocking(ctx)) runCatching { LedgerClient.post(connection, "/check-in?device=${android.net.Uri.encode(Store.deviceId(ctx))}") }
+                reportedAt = now
             }
             Moments.check(ctx, decision)
             Questions.check(ctx, decision)
@@ -144,12 +155,23 @@ object Enforcer {
         fun blocking(host: String) = Sites.blocking(host, sites, allowed)
     }
 
+    /** [blockedPackages]' last answer: right until the blocklists, or the apps installed (Android's count of changes to them), change. */
+    private class Blocked(val entries: List<String>, val changes: Int, val packages: Set<String>)
+    @Volatile private var blocked: Blocked? = null
+
     /**
      * The installed packages the blocklists cover. "category:game" stands for
      * every app Android marks as a game.
      */
     fun blockedPackages(ctx: Context, status: JSONObject?): Set<String> {
         val entries = strings(status?.optJSONObject("blocked")?.optJSONArray("apps"))
+        blocked?.let { if (it.entries == entries && ctx.packageManager.getChangedPackages(it.changes) == null) return it.packages }
+        // Counted before looking, so an app installed meanwhile is looked for again.
+        val changes = ctx.packageManager.getChangedPackages(0)?.sequenceNumber ?: 0
+        return findBlocked(ctx, entries).also { blocked = Blocked(entries, changes, it) }
+    }
+
+    private fun findBlocked(ctx: Context, entries: List<String>): Set<String> {
         val out = entries.filter { !it.startsWith("category:") && installed(ctx, it) }.toMutableSet()
         if ("category:game" in entries) {
             val pm = ctx.packageManager
@@ -330,27 +352,23 @@ object Enforcer {
         ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, Long, Long) -> Unit,
     ): Unit? {
         if (!Permissions.usageAccess(ctx)) return null
-        val usm = ctx.getSystemService(UsageStatsManager::class.java)
-        val events = usm.queryEvents(fromMillis, toMillis)
         var current: String? = null
         var since = 0L
         fun close(at: Long) {
             current?.let { if (at > since) span(it, since, at) }
             current = null
         }
-        val e = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            when (e.eventType) {
+        for (e in UsageLog.events(ctx, fromMillis, toMillis)) {
+            when (e.type) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    close(e.timeStamp)
-                    if (e.packageName in packages) { current = e.packageName; since = e.timeStamp }
+                    close(e.at)
+                    if (e.pkg in packages) { current = e.pkg; since = e.at }
                 }
-                UsageEvents.Event.ACTIVITY_PAUSED -> if (e.packageName == current) close(e.timeStamp)
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> close(e.timeStamp)
+                UsageEvents.Event.ACTIVITY_PAUSED -> if (e.pkg == current) close(e.at)
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> close(e.at)
             }
         }
-        close(minOf(toMillis, System.currentTimeMillis()))
+        close(minOf(toMillis, UsageLog.now()))
         return Unit
     }
 
@@ -432,9 +450,8 @@ object Enforcer {
      */
     private fun serviceSpans(ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long, span: (String, Long, Long) -> Unit): Unit? {
         if (!Permissions.usageAccess(ctx)) return null
-        val usm = ctx.getSystemService(UsageStatsManager::class.java)
         // A Day back, for a service started earlier and still running.
-        val events = usm.queryEvents(fromMillis - 86_400_000L, toMillis)
+        val events = UsageLog.events(ctx, fromMillis - 86_400_000L, toMillis)
         val running = mutableMapOf<String, MutableSet<String>>()
         val since = mutableMapOf<String, Long>()
         fun close(pkg: String, at: Long) {
@@ -444,24 +461,22 @@ object Enforcer {
             val b = minOf(at, toMillis)
             if (b > a) span(pkg, a, b)
         }
-        val e = UsageEvents.Event()
-        while (events.hasNextEvent()) {
-            events.getNextEvent(e)
-            val pkg = e.packageName
-            when (e.eventType) {
+        for (e in events) {
+            val pkg = e.pkg
+            when (e.type) {
                 UsageEvents.Event.FOREGROUND_SERVICE_START -> if (pkg in packages) {
-                    if (pkg !in since) since[pkg] = e.timeStamp
-                    running.getOrPut(pkg) { mutableSetOf() }.add(e.className.orEmpty())
+                    if (pkg !in since) since[pkg] = e.at
+                    running.getOrPut(pkg) { mutableSetOf() }.add(e.cls)
                 }
                 UsageEvents.Event.FOREGROUND_SERVICE_STOP -> running[pkg]?.let { classes ->
-                    classes.remove(e.className.orEmpty())
-                    if (classes.isEmpty()) close(pkg, e.timeStamp)
+                    classes.remove(e.cls)
+                    if (classes.isEmpty()) close(pkg, e.at)
                 }
                 // Nothing outlives a restart.
-                UsageEvents.Event.DEVICE_SHUTDOWN, UsageEvents.Event.DEVICE_STARTUP -> since.keys.toList().forEach { close(it, e.timeStamp) }
+                UsageEvents.Event.DEVICE_SHUTDOWN, UsageEvents.Event.DEVICE_STARTUP -> since.keys.toList().forEach { close(it, e.at) }
             }
         }
-        since.keys.toList().forEach { close(it, minOf(toMillis, System.currentTimeMillis())) }
+        since.keys.toList().forEach { close(it, minOf(toMillis, UsageLog.now())) }
         return Unit
     }
 
