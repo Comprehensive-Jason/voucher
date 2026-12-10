@@ -28,16 +28,18 @@ use crate::{screens, shell, sites, stretches, webapps};
 
 const GUARD: &str = "http://127.0.0.1:8790";
 
-/// One for every request, so each reuses the last one's connection.
-static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
+fn agent() -> ureq::Agent {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(3)))
         .build()
         .into()
-});
+}
+
+/// One for the guard, asked every second, so each ask reuses the last one's connection.
+static TO_GUARD: LazyLock<ureq::Agent> = LazyLock::new(agent);
 
 fn get_text(url: &str) -> Option<String> {
-    AGENT.get(url).call().ok()?.body_mut().read_to_string().ok()
+    TO_GUARD.get(url).call().ok()?.body_mut().read_to_string().ok()
 }
 
 /// What the guard reports at `GET /state`, or null if it isn't running.
@@ -224,11 +226,11 @@ fn ledger_request(c: &crate::connection::Connection, method: &str, path: &str, b
     let url = format!("{}{path}", c.url);
     let auth = c.code.as_ref().map(|code| format!("Bearer {code}"));
     let reply = if method == "GET" {
-        let mut r = AGENT.get(&url);
+        let mut r = agent().get(&url);
         if let Some(a) = &auth { r = r.header("Authorization", a); }
         r.call()
     } else {
-        let mut r = AGENT.post(&url).header("Content-Type", "application/json");
+        let mut r = agent().post(&url).header("Content-Type", "application/json");
         if let Some(a) = &auth { r = r.header("Authorization", a); }
         r.send(body.unwrap_or(Value::Null).to_string())
     };

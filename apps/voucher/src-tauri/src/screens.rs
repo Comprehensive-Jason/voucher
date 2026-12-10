@@ -88,8 +88,9 @@ static TRAY_HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
 /// How the main window was when it was destroyed, to come back the same.
 struct Was {
     route: Option<String>,
-    /// None if it was minimized or maximized, which have no size of their own.
-    place: Option<(PhysicalPosition<i32>, PhysicalSize<u32>)>,
+    /// None if it was minimized. If maximized, just which screen it was on.
+    position: Option<PhysicalPosition<i32>>,
+    size: Option<PhysicalSize<u32>>,
     maximized: bool,
 }
 
@@ -168,9 +169,12 @@ impl Screens {
         });
         if let Some(was) = was {
             // Unless the screen it was on is gone.
-            if let Some((position, size)) = was.place.filter(|(position, _)| self.on_a_screen(*position)) {
-                let _ = main.set_size(size);
+            if let Some(position) = was.position.filter(|position| self.on_a_screen(*position)) {
+                // Placed first: a screen's scaling changes the size.
                 let _ = main.set_position(position);
+                if let Some(size) = was.size {
+                    let _ = main.set_size(size);
+                }
             }
             if was.maximized {
                 let _ = main.maximize();
@@ -227,7 +231,12 @@ impl Screens {
                 tray.on_window_event(move |event| {
                     if let WindowEvent::Focused(false) = event {
                         // WebView2 also says so while a new pop-up settles, still in front.
+                        // It only says so again once it has the keyboard back.
                         if own.is_some() && crate::desktop::foreground_window() == own {
+                            if let Some(tray) = app.get_webview_window("tray") {
+                                let webview: &tauri::Webview = tray.as_ref();
+                                let _ = webview.set_focus();
+                            }
                             return;
                         }
                         dismiss(&app, "tray");
@@ -250,7 +259,7 @@ impl Screens {
         self.dismissed.remove("blocked");
         let route = format!("/pc-blocked?{query}");
         if let Some(blocked) = self.app.get_webview_window("blocked") {
-            blocked.eval(format!("window.location.assign({})", json!(route)))?;
+            let _ = blocked.eval(format!("window.location.assign({})", json!(route)));
             blocked.show()?;
             return blocked.set_focus();
         }
@@ -315,10 +324,12 @@ fn was(main: &WebviewWindow) -> Was {
         Some(query) => format!("{}?{query}", url.path()),
         None => url.path().to_string(),
     });
-    let place = if maximized || main.is_minimized().unwrap_or(false) {
-        None
+    let (position, size) = if maximized {
+        (main.current_monitor().ok().flatten().map(|screen| *screen.position()), None)
+    } else if main.is_minimized().unwrap_or(false) {
+        (None, None)
     } else {
-        main.outer_position().ok().zip(main.inner_size().ok())
+        (main.outer_position().ok(), main.inner_size().ok())
     };
-    Was { route, place, maximized }
+    Was { route, position, size, maximized }
 }
