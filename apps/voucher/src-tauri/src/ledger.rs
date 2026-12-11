@@ -28,6 +28,9 @@ struct Status {
     /// Minutes a tear could still add before Curfew; older Ledgers omit it.
     #[serde(default)]
     room_before_curfew: Option<u32>,
+    /// Differs once anything has changed; older Ledgers omit it.
+    #[serde(default)]
+    revision: Option<String>,
 }
 
 /// The current Day's score.
@@ -130,9 +133,18 @@ impl Client {
         }
     }
 
-    pub fn today(&self) -> Result<Today, String> {
-        let body = self
-            .get("/status")
+    /// Today as it is now or, with the `revision` last seen, as soon as the
+    /// Ledger moves on from it, or in 25 seconds if it doesn't.
+    pub fn today(&self, revision: Option<&str>) -> Result<Today, String> {
+        let request = match revision {
+            None => self.get("/status"),
+            Some(seen) => self
+                .get(&format!("/status?revision={seen}&wait=25"))
+                .config()
+                .timeout_global(Some(Duration::from_secs(35)))
+                .build(),
+        };
+        let body = request
             .call()
             .map_err(|e| match e {
                 ureq::Error::StatusCode(401) => "The Ledger wants its access code: reconnect in Setup.".to_string(),
@@ -178,6 +190,7 @@ impl Client {
                 .filter(|l| l.on)
                 .map(|l| l.name)
                 .collect(),
+            revision: status.revision,
         })
     }
 
@@ -224,7 +237,7 @@ impl Client {
     /// say it failed and invite a second one.
     pub fn tear(&self, count: u32) -> Result<Option<Today>, String> {
         self.redeem(count)?;
-        Ok(self.today().ok())
+        Ok(self.today(None).ok())
     }
 }
 

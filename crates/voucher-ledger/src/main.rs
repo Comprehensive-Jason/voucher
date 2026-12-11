@@ -1,12 +1,16 @@
 //! The Ledger server. Runs on a home server, reachable only over Tailscale.
 //!
-//! Two threads share one Ledger behind a lock: one answers HTTP requests from
-//! Enforcers and the CLI, the other checks Todoist and ClickUp every few
-//! minutes. The state is saved to disk after every change.
+//! Three threads share one Ledger behind a lock: one answers HTTP requests
+//! from Enforcers and the CLI, one answers those held until something changes
+//! (see `held`), and one checks Todoist and ClickUp every few minutes, or every
+//! few seconds while someone is looking. The state is saved to disk after
+//! every change.
 //!
 //! Configuration comes from environment variables (see `Config::from_env`).
 //! API tokens are read from files that only their owner can read; they are
 //! never logged.
+
+mod held;
 
 use std::{
     collections::BTreeMap,
@@ -14,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -125,6 +129,8 @@ fn main() {
         (Arc::clone(&config), Arc::clone(&ledger), state_path.clone());
     thread::spawn(move || poll_forever(&poll_config, &poll_ledger, &poll_state_path));
     thread::spawn(refresh_lists_forever);
+    let (held_ledger, held_state_path) = (Arc::clone(&ledger), state_path.clone());
+    thread::spawn(move || answer_held_forever(&held_ledger, &held_state_path));
 
     let server = Server::http(&config.listen).expect("bind the listen address");
     eprintln!("voucher-ledger listening on {}", config.listen);
@@ -173,12 +179,35 @@ static SOURCE_ERRORS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new
 /// one on; they reset when the Ledger restarts.
 static FAULTS: Mutex<Faults> = Mutex::new(Faults::new());
 
-fn note_poll(source: &str, result: &Result<(), String>) {
+/// Requests for the status, held until it changes.
+static HELD: held::Held = held::Held::new();
+
+fn answer_held_forever(ledger: &Mutex<Ledger>, state_path: &Path) {
+    loop {
+        for request in HELD.due() {
+            let mut ledger = ledger.lock().unwrap();
+            let body = status_json(&mut ledger, Timestamp::now());
+            save(&ledger, state_path);
+            drop(ledger);
+            let response = Response::from_string(body)
+                .with_header(Header::from_bytes("Content-Type", "application/json").unwrap());
+            let _ = request.respond(response);
+        }
+    }
+}
+
+/// Says whether that's a new problem, or a changed one.
+fn note_poll(source: &str, result: &Result<(), String>) -> bool {
     let mut errors = SOURCE_ERRORS.lock().unwrap();
     match result {
-        Ok(()) => errors.remove(source),
-        Err(problem) => errors.insert(source.to_string(), problem.clone()),
-    };
+        Ok(()) => {
+            errors.remove(source);
+            false
+        }
+        Err(problem) => {
+            errors.insert(source.to_string(), problem.clone()).as_ref() != Some(problem)
+        }
+    }
 }
 
 /// A short, user-facing name for a polling failure.
@@ -313,6 +342,21 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         return;
     }
     let mut ledger = ledger.lock().unwrap();
+    // `GET /status?revision=<the last one seen>&wait=<seconds>`: no answer
+    // until the Ledger moves on from that revision, or the wait is up.
+    if method == "GET"
+        && path == "/status"
+        && let (Some(Some(wait)), Some(seen)) = (number(query, "wait"), param(query, "revision"))
+    {
+        // A change due by now has happened, whoever looks first.
+        ledger.settings(now);
+        if ledger.revision() == seen {
+            match HELD.hold(request, seen.to_string(), Duration::from_secs(wait.into())) {
+                Some(back) => request = back,
+                None => return,
+            }
+        }
+    }
     let mut content_type = "application/json";
     let (status, body) = match (request.method(), path) {
         (Method::Get, "/status") => (200, status_json(&mut ledger, now)),
@@ -1197,6 +1241,8 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         /// Experiments running or waiting for Keep it or Go back: the phone
         /// raises one notification for each verdict that's in.
         experiments: Vec<voucher_ledger::Experiment>,
+        /// Differs once anything has changed, for `?revision=&wait=`.
+        revision: String,
     }
     let settings = ledger.settings(now).clone();
     let unlock = ledger.current_unlock(now).cloned();
@@ -1237,6 +1283,7 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         .lock()
         .unwrap()
         .source_errors(SOURCE_ERRORS.lock().unwrap().clone(), task_services);
+    let revision = ledger.revision();
     json(&Status {
         bank,
         curfew_active,
@@ -1254,6 +1301,7 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         grace_until,
         calendars,
         experiments,
+        revision,
     })
 }
 
@@ -1262,11 +1310,13 @@ fn json(value: &impl Serialize) -> String {
 }
 
 /// Writes the state to a temporary file, then renames it into place, so a
-/// crash mid-write can never leave a half-written state.json.
+/// crash mid-write can never leave a half-written state.json. Then answers
+/// the requests waiting to hear of a change, if there was one.
 fn save(ledger: &Ledger, path: &Path) {
     let temporary = path.with_extension("json.tmp");
     fs::write(&temporary, ledger.save()).expect("write state");
     fs::rename(&temporary, path).expect("replace state.json");
+    HELD.changed(|| ledger.revision());
 }
 
 /// Loads the signing key, or creates one on first run. The public half is
@@ -1298,8 +1348,15 @@ fn restrict_to_owner(path: &Path) {
 #[cfg(not(unix))]
 fn restrict_to_owner(_path: &Path) {}
 
+/// How often to check the task managers while someone is looking, so a task
+/// done there shows here soon after. Todoist allows 1,000 requests in 15
+/// minutes and ClickUp 100 in one; this is about 120 and 12.
+const WATCHED_POLL: Duration = Duration::from_secs(15);
+
 fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
     loop {
+        let started = Instant::now();
+        let mut trouble = false;
         let now = Timestamp::now();
         let zone = ledger.lock().unwrap().settings(now).time_zone.clone();
         let would_earn =
@@ -1310,18 +1367,20 @@ fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
             ("todoist", poll_todoist(config, &zone, now, &would_earn)),
             ("clickup", poll_clickup(config, now)),
         ] {
-            let outcome = match polled {
+            match polled {
                 Ok(found) => {
                     completions.extend(found.completions);
                     blocks.extend(found.blocks.map(|b| (source, b)));
-                    Ok(())
+                    note_poll(source, &Ok(()));
                 }
                 Err(error) => {
-                    eprintln!("{source}: {error}");
-                    Err(describe_poll_error(error.as_ref()))
+                    trouble |= !error.is::<NotConnected>();
+                    // Said once, not at every check until it's put right.
+                    if note_poll(source, &Err(describe_poll_error(error.as_ref()))) {
+                        eprintln!("{source}: {error}");
+                    }
                 }
-            };
-            note_poll(source, &outcome);
+            }
         }
         let mut ledger = ledger.lock().unwrap();
         let mut changed = false;
@@ -1344,7 +1403,15 @@ fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
             save(&ledger, state_path);
         }
         drop(ledger);
-        thread::sleep(Duration::from_secs(config.poll_minutes * 60));
+        // A service having trouble is left alone for the whole wait.
+        let wait = Duration::from_secs(config.poll_minutes * 60);
+        loop {
+            let left = wait.saturating_sub(started.elapsed());
+            thread::sleep(left.min(WATCHED_POLL));
+            if started.elapsed() >= wait || (!trouble && HELD.watched()) {
+                break;
+            }
+        }
     }
 }
 

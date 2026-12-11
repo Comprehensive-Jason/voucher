@@ -6,6 +6,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { inTauri, ledger, watched } from "$core/api";
 import { rememberSources } from "$core/colors.svelte";
+import { noteSuccess } from "$core/health.svelte";
 import { sampleLedger } from "$core/sample";
 import { sampleDeviceCalendars } from "$core/sampleExtra";
 import type { DeviceCalendars, DeviceUsage, Protection, SourceProgress, Today } from "$core/types";
@@ -27,6 +28,18 @@ export async function today(): Promise<Today> {
     return inTauri ? invoke<Today>("today") : sampleToday();
   }, "GET", "today");
   // Today names each source and carries its colour; older desktop builds send only colours.
+  rememberSources(t.sources?.some((s) => s.name) ? t.sources : t.sourceColors ?? {});
+  return t;
+}
+
+/** Today as soon as it changes from the `revision` last seen, or in 25
+ *  seconds if it doesn't. Null if the Ledger can't be waited on, which says
+ *  nothing yet about whether it can be reached. */
+export async function nextToday(revision: string): Promise<Today | null> {
+  if (!inTauri) return null;
+  let t: Today;
+  try { t = await invoke<Today>("today", { revision }); } catch { return null; }
+  noteSuccess();
   rememberSources(t.sources?.some((s) => s.name) ? t.sources : t.sourceColors ?? {});
   return t;
 }

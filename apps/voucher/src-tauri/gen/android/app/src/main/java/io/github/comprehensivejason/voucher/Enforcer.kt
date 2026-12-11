@@ -61,6 +61,21 @@ object Enforcer {
     private const val REPORT_MS = 2 * 60_000L
     /** When one last did, by [SystemClock.elapsedRealtime]; null for not yet. */
     private var reportedAt: Long? = null
+    /** Milliseconds from the last pass until a Focused time source has another whole minute; null if none is growing. */
+    @Volatile var untilMinute: Long? = null
+        private set
+
+    /**
+     * The Ledger's last answer, whom it came from, when, and when [follow]
+     * last heard that nothing had changed since, by [SystemClock.elapsedRealtime].
+     */
+    private class Heard(val status: JSONObject, val from: Connection, val at: Long, val still: Long = at) {
+        /** Whether it can stand in for asking. Not for long even so: the Day can turn with nothing else changing. */
+        fun fresh(now: Long) = now - still < HEARD_MS && now - at < REPORT_MS
+    }
+    @Volatile private var heard: Heard? = null
+    /** Longer than the Ledger holds an answer back. */
+    private const val HEARD_MS = 30_000L
 
     /**
      * A pass: [apply] the Ledger's answer, report this Day's numbers when
@@ -69,7 +84,7 @@ object Enforcer {
      * [apply] never waits behind a pass's reporting.
      */
     fun tick(ctx: Context, everything: Boolean = true): Decision {
-        val (decision, connection, fresh) = apply(ctx)
+        val (decision, connection, fresh) = apply(ctx, ask = everything)
         val status = decision.status
         val day = decision.day
         val settings = status?.optJSONObject("settings")
@@ -78,6 +93,7 @@ object Enforcer {
         synchronized(reporting) {
             val now = SystemClock.elapsedRealtime()
             val due = everything || reportedAt?.let { now - it >= REPORT_MS } ?: true
+            untilMinute = null
             if (connection != null && status != null && fresh && (due || focusing(ctx, status))) {
                 UsageLog.shared(ctx, LocalDate.parse(day).minusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()) {
                     reportFocus(ctx, connection, status, zone, end, day)
@@ -106,18 +122,60 @@ object Enforcer {
     /**
      * Asks the Ledger for its status and applies it at once: what the
      * Accessibility service blocks, and the notification, tile, widgets,
-     * and watch. With no answer, the last one is applied again.
+     * and watch. With no answer, the last one is applied again. Unless told
+     * to [ask], an answer [follow] got just now will do.
      */
-    fun apply(ctx: Context): Applied = synchronized(applying) {
+    fun apply(ctx: Context, ask: Boolean = true): Applied = synchronized(applying) {
         val connection = Store.connection(ctx)
-        val fresh = connection?.let { runCatching { LedgerClient.get(it, "/status") }.getOrNull() }
-        fresh?.let { Store.saveStatus(ctx, it) }
+        val known = heard?.takeIf { !ask && it.from == connection && it.fresh(SystemClock.elapsedRealtime()) }?.status
+        val fresh = known ?: connection?.let { runCatching { LedgerClient.get(it, "/status") }.getOrNull() }
+        if (known == null) hear(ctx, connection, fresh)
+        show(ctx, connection, fresh)
+    }
+
+    /** Keeps an answer from the Ledger (null for none). Called with [applying] held. */
+    private fun hear(ctx: Context, from: Connection?, status: JSONObject?) {
+        heard = if (from == null || status == null) null else Heard(status, from, SystemClock.elapsedRealtime())
+        status?.let { Store.saveStatus(ctx, it) }
+    }
+
+    /**
+     * Waits for the Ledger's status to change and applies it the moment it
+     * does: it holds the request open until then, or for 25 seconds. False,
+     * at once, if there is nothing to wait on: no answer yet for a pass to
+     * have found, or an older Ledger, which can't say when it changes.
+     */
+    fun follow(ctx: Context): Boolean {
+        val last = heard?.takeIf { it.from == Store.connection(ctx) } ?: return false
+        val seen = last.status.optString("revision").ifEmpty { return false }
+        val status = try {
+            LedgerClient.nextStatus(last.from, seen)
+        } catch (e: Exception) {
+            // The next pass asks plainly, and finds out whether it's reachable.
+            synchronized(applying) { if (heard === last) heard = null }
+            return false
+        }
+        synchronized(applying) {
+            // Asked plainly meanwhile, after a tear or a long sleep, say: that answer may be newer, so wait on from it.
+            if (heard !== last || Store.connection(ctx) != last.from) return true
+            if (status == null) {
+                heard = Heard(last.status, last.from, last.at, SystemClock.elapsedRealtime())
+            } else {
+                hear(ctx, last.from, status)
+                show(ctx, last.from, status)
+            }
+        }
+        return true
+    }
+
+    /** Applies the Ledger's answer, or the last one if [fresh] is null. Called with [applying] held. */
+    private fun show(ctx: Context, connection: Connection?, fresh: JSONObject?): Applied {
         val decision = decide(ctx, fresh ?: Store.lastStatus(ctx), connection)
         // Device Owner is no longer used (ADR 0012); a device set up with it is let go once.
         if (isOwner(ctx)) leaveDeviceOwner(ctx)
         if (decision.released) letGo(ctx) else block(ctx, decision)
         Surfaces.refresh(ctx, decision)
-        Applied(decision, connection, fresh != null)
+        return Applied(decision, connection, fresh != null)
     }
 
     /**
@@ -276,7 +334,11 @@ object Enforcer {
         val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
         val spans = focusSpans(ctx, status, focus, dayStart, System.currentTimeMillis(), bedtime(day, zone, status)) ?: return
         for (id in focus.values.toSet()) {
-            val total = ((spans[id] ?: emptyList()).sumOf { it.to - it.from } / 60_000).toInt()
+            val windows = spans[id] ?: emptyList()
+            val millis = windows.sumOf { it.to - it.from }
+            // Still counting when the log was read: note when its next minute is up.
+            if (windows.lastOrNull()?.let { UsageLog.now() - it.to < 1_000 } == true) untilMinute = minOf(untilMinute ?: 60_000L, 60_000 - millis % 60_000)
+            val total = (millis / 60_000).toInt()
             if (total <= Store.reported(ctx, id, day)) continue
             val body = JSONObject().put("source", id).put("day", day).put("minutes", total)
                 .put("device", Store.deviceId(ctx))
