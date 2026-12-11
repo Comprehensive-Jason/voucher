@@ -15,7 +15,7 @@
   // time lost in what's in view, leaving out no data; lower is better.
   //
   // Day: the picked Day's blocks at their times on the 06:00 to 06:00 Day,
-  // Curfew shaded, each a column split by its minutes (bottom to top: what
+  // Curfew shaded, a thin line at the current time on today, each a column split by its minutes (bottom to top: what
   // the Unlocks held, then Distraction outside them, sources, elsewhere, no
   // data, and what's still to come), framed, with a check over each done block. Week and Month: a column
   // per Day, as tall as the share lost, split by blocklist with the
@@ -43,7 +43,8 @@
   import { selection, type Span } from "$core/selection.svelte";
   import { minutesByList } from "$core/blocklists";
   import { mondayOf } from "$core/trends";
-  import { clock, shiftDay, shortDate } from "$core/time";
+  import { clock, minutesIntoDay, shiftDay, shortDate } from "$core/time";
+  import { now } from "$core/now.svelte";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
   import { fullSplit } from "$core/api";
   import type { Blocklist, DayTotal, PlannedBlock } from "$core/types";
@@ -184,6 +185,12 @@
   /** Curfew's stretches on the chart: two when it ends after 06:00, the rest of it at the chart's left;
    *  none when it starts and ends at the same time, which the Ledger takes as no Curfew. */
   const nights = $derived(curfew.start === curfew.end ? [] : night.from < night.to ? [night] : [{ from: 0, to: night.to }, { from: night.from, to: 1440 }]);
+  /** The current time on the Day view, in minutes from 06:00: only on today, and not past its end. */
+  const nowAt = $derived.by(() => {
+    if (span !== "day" || chosen !== today) return null;
+    const m = minutesIntoDay(now.iso, chosen, timeZone);
+    return m >= 0 && m < 1440 ? m : null;
+  });
   const dayBlocks = $derived(span === "day" ? blocksOn(chosen).map(({ b, d }) => {
     const a = minuteOf(b.start);
     return { b, parts: partsOf(b, d), a, z: Math.min(1440, a + b.minutes) };
@@ -308,6 +315,7 @@
             {@render bar(a, bTop, w, bBottom - bTop, blk.parts, true, `b${i}`, `${clock(blk.b.start, timeZone)}, ${blk.b.minutes} min${blk.b.done_at ? ", done" : ""}: ${partsText(blk.parts)}; ${pct(lost)} lost`, openOf(blk.parts), 0.75 * k, true)}
             {#if blk.b.done_at}<path d="M{a + w / 2 - 3.5 * k} {bTop - 5 * k}l{2.3 * k} {2.3 * k} {4.4 * k} {-4.8 * k}" fill="none" stroke="var(--ink)" stroke-width={1.6 * k} stroke-linecap="round" stroke-linejoin="round" />{/if}
           {/each}
+          {#if nowAt !== null}<line x1={dayX(nowAt)} x2={dayX(nowAt)} y1={nTop} y2={bBottom} stroke="var(--now)" stroke-width={1.5 * k} />{/if}
           <line x1="0" x2={W} y1={bBottom + 0.5 * k} y2={bBottom + 0.5 * k} stroke="var(--line)" stroke-width={k} />
           {#if !dayBlocks.length}<text x={W / 2} y={(bTop + bBottom) / 2} text-anchor="middle">No time blocks this Day</text>{/if}
           {#each Array.from({ length: 9 }, (_, i) => i * 180) as m (m)}

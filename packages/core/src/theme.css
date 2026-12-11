@@ -128,6 +128,7 @@
   --hatch: color-mix(in srgb, var(--ink) 9%, transparent);      /* silent hours */
   --hatch-key: color-mix(in srgb, var(--ink) 35%, transparent); /* the same stripe in a 10px legend chip */
   --select: color-mix(in srgb, var(--ink) 4.5%, transparent);   /* the chosen column or row */
+  --now: color-mix(in srgb, var(--ink) 55%, transparent);       /* the current-time line on a chart of today */
 
   /* Old names, kept as aliases until their uses are renamed. */
   --heat-0: var(--well);
