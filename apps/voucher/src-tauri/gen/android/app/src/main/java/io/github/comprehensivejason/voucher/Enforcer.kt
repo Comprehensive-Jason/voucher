@@ -5,7 +5,9 @@ import android.app.usage.UsageEvents
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Bundle
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import org.json.JSONArray
@@ -55,15 +57,15 @@ object Enforcer {
     /** Held while a pass reports to the Ledger, which takes several requests and reads. */
     private val reporting = Any()
 
-    /** How often a pass reports, and checks in (the Ledger calls 10 minutes of silence a Gap). */
+    /** How often a pass reports everything, and checks in (the Ledger calls 10 minutes of silence a Gap). */
     private const val REPORT_MS = 2 * 60_000L
     /** When one last did, by [SystemClock.elapsedRealtime]; null for not yet. */
     private var reportedAt: Long? = null
 
     /**
      * A pass: [apply] the Ledger's answer, report this Day's numbers when
-     * that's due (or if [everything] is asked for), and post any
-     * notifications due. The halves lock apart, so a tear applied with
+     * that's due (or if [everything] is asked for) and its Focused time
+     * whenever it could be growing, and post any notifications due. The halves lock apart, so a tear applied with
      * [apply] never waits behind a pass's reporting.
      */
     fun tick(ctx: Context, everything: Boolean = true): Decision {
@@ -76,11 +78,14 @@ object Enforcer {
         synchronized(reporting) {
             val now = SystemClock.elapsedRealtime()
             val due = everything || reportedAt?.let { now - it >= REPORT_MS } ?: true
-            if (connection != null && status != null && fresh && due) {
+            if (connection != null && status != null && fresh && (due || focusing(ctx, status))) {
                 UsageLog.shared(ctx, LocalDate.parse(day).minusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()) {
-                    report(ctx, connection, status, zone, end, day)
-                    reportUsage(ctx, connection, status, zone, end, day)
+                    reportFocus(ctx, connection, status, zone, end, day)
+                    if (due) reportUsage(ctx, connection, status, zone, end, day)
                 }
+            }
+            if (connection != null && status != null && fresh && due) {
+                reportHealth(ctx, connection, status, zone, end, day)
                 reportSleep(ctx, connection, day)
                 Calendars.report(ctx, connection, status, zone, end, day)
                 // Silences between check-ins show in the Log as Gaps, so a device whose
@@ -227,12 +232,8 @@ object Enforcer {
         runCatching { dpm.clearDeviceOwnerApp(ctx.packageName) }
     }
 
-    /**
-     * Sends Workout zone minutes, Steps, and each Focused time source's minutes
-     * so far this Day (its apps', its sites', and listening to it, together),
-     * when they have grown.
-     */
-    private fun report(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
+    /** Sends Workout zone minutes and Steps so far this Day, when they have grown. */
+    private fun reportHealth(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
         val sources = status.optJSONObject("settings")?.optJSONObject("sources") ?: return
         val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
         val workout = sources.optJSONObject("workout")
@@ -258,8 +259,21 @@ object Enforcer {
                 }
             }
         }
+    }
+
+    /** Whether Focused time could be growing: there are sources of it, and the screen is on or sound is playing. */
+    private fun focusing(ctx: Context, status: JSONObject): Boolean =
+        focusPackages(status).isNotEmpty() &&
+            (ctx.getSystemService(PowerManager::class.java).isInteractive || ctx.getSystemService(AudioManager::class.java).isMusicActive)
+
+    /**
+     * Sends each Focused time source's minutes so far this Day (its apps', its
+     * sites', and listening to it, together), when they have grown.
+     */
+    private fun reportFocus(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
         val focus = focusPackages(status)
         if (focus.isEmpty()) return
+        val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
         val spans = focusSpans(ctx, status, focus, dayStart, System.currentTimeMillis(), bedtime(day, zone, status)) ?: return
         for (id in focus.values.toSet()) {
             val total = ((spans[id] ?: emptyList()).sumOf { it.to - it.from } / 60_000).toInt()
