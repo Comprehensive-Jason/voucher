@@ -21,6 +21,7 @@
   // The Day view also shades time asleep behind the bars (nightsOf) and marks
   // the calendar's busy stretches in a thin lane under them (busyOf), each
   // keyed in the list when there is one; Week and Month leave them out.
+  // Today's page has a thin line at the current time ($core/now.svelte.ts).
   //
   // Distraction time's list also says how often a blocked open (opening a
   // blocklisted app while nothing is unlocked) ended without an Unlock:
@@ -43,6 +44,7 @@
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
   import type { Marker as MarkerNote } from "$core/types";
   import { healthGranted, onWindows, requestHealth } from "$lib/device";
+  import { now as clockNow } from "$core/now.svelte";
 
   let listEl = $state<HTMLDivElement>();
   /** One page's exact width. Pages fill the scroller, which can be a fraction
@@ -239,6 +241,13 @@
    *  between. --g is the columns' gap. */
   const xOf = (m: number) => `(100% - 23 * var(--g)) / 24 * ${m / 60} + var(--g) * ${Math.min(23, Math.floor(m / 60))}`;
   const spanStyle = (s: Span) => `left: calc(${xOf(s.a)}); width: calc(${xOf(s.b)} - (${xOf(s.a)}))`;
+  /** Where the current time falls on a Day, in minutes from its 06:00: only
+   *  on today, and not past its end (after 06:00, before the new Day's answer). */
+  const nowOn = (day: string) => {
+    if (day !== today.day) return null;
+    const m = minutesIntoDay(clockNow.iso, day, timeZone);
+    return m >= 0 && m < 1440 ? m : null;
+  };
   /** A night as the list and tooltips write it: "Slept 23:40 to 07:10". */
   const sleptText = (s: { bedtime: string; wake: string }) => `Slept ${clock(s.bedtime, timeZone)} to ${clock(s.wake, timeZone)}`;
 
@@ -642,6 +651,7 @@
       {@const unit = unitOf(cols)}
       {@const here = days[shown] === day}
       {@const goalCol = goalColOf(summaryOf(day))}
+      {@const nowAt = nowOn(day)}
       <div class="day" class:here>
         <div class="chart" style="height: {chart + LANE}px; padding-top: {LANE}px">
           <!-- The Markers' lane: a flag over each hour holding one, above the bars and their counts. -->
@@ -654,6 +664,7 @@
           <!-- The night's sleep behind the bars, to the minute, and the calendar's busy stretches in a thin lane just under the baseline. -->
           {#each nightsOf(day) as n (n.sleep.wake)}<i class="asleep" style="{spanStyle(n)}; top: {LANE}px" title={sleptText(n.sleep)}></i>{/each}
           <div class="events">{#each busyOf(day) as s (s.a)}<i style={spanStyle(s)}></i>{/each}</div>
+          {#if nowAt !== null}<i class="now" style="left: calc({xOf(nowAt)}); top: {LANE}px"></i>{/if}
           <div class="tick" style="bottom: {plot / 2}px"><span class="mono">{topOf(cols) / 2}</span></div>
           <div class="tick" style="bottom: {plot}px"><span class="mono">{topOf(cols)}</span></div>
           {#each cols as c, i}
@@ -893,6 +904,9 @@
   /* Calendar events: a thin lane under the baseline, a bar per busy stretch. */
   .events { position: absolute; left: 0; right: 0; top: calc(100% + 4px); height: 4px; pointer-events: none; }
   .events i, .eventmark { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--calendar); }
+  /* The current time on today's page: a thin line from the top of the plot to
+     the baseline, behind the bars and their counts as the night's band is. */
+  .now { position: absolute; z-index: -1; bottom: 0; width: 1.5px; margin-left: -0.75px; background: var(--now); pointer-events: none; }
   .eventmark { position: static; display: block; width: 12px; height: 4px; }
   .silentmark { display: block; width: 10px; height: 10px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--hatch-key) 0 2px, transparent 2px 4px); }
   /* The Markers' lane across the top of the chart, in the plot's columns: the

@@ -7,7 +7,7 @@
   // at that hour, and the usual goal time on the gold tick. The Day runs from
   // 06:00; hours after midnight count as 24 to 29. A thin lane under the
   // baseline holds the Day's calendar events, so a flat stretch of the line
-  // has its reason.
+  // has its reason. On today, a thin line runs up the plot at the current time.
   import TrendCard from "$core/components/TrendCard.svelte";
   import ChartAxis from "$core/components/ChartAxis.svelte";
   import MarkerLines from "$core/components/MarkerLines.svelte";
@@ -197,6 +197,8 @@
       <line x1={x0} x2={x1} y1={yAt(goal)} y2={yAt(goal)} stroke="var(--goal)" stroke-dasharray="5 5" />
       <text class="tag" x={x0 + 4 * k} y={goalY - 5 * k} style="fill: var(--goal)">{goalText}</text>
       {#if !Number.isNaN(usualGoal)}<line x1={xAt(usualGoal)} x2={xAt(usualGoal)} y1={goalY - 5 * k} y2={goalY + 5 * k} stroke="var(--goal)" stroke-width="2" />{/if}
+      <!-- The current time, on today only: a thin line up the plot, behind the whisker and the dot. -->
+      {#if isToday && nowH < END}<line x1={nowX} x2={nowX} {y1} y2={y0} stroke="var(--now)" stroke-width={1.5 * k} />{/if}
       <!-- The usual range at now: a whisker through the dot's hour. -->
       <line x1={nowX} x2={nowX} y1={yAt(usualNow.hi)} y2={yAt(usualNow.lo)} stroke="var(--voucher)" stroke-opacity=".7" stroke-width="1.5" />
       {#each [usualNow.hi, usualNow.lo] as v}<line x1={nowX - 4 * k} x2={nowX + 4 * k} y1={yAt(v)} y2={yAt(v)} stroke="var(--voucher)" stroke-opacity=".7" stroke-width="1.5" />{/each}
