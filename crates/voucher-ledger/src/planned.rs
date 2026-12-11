@@ -1,6 +1,6 @@
 //! Time blocks: tasks planned for a time, with a duration, in a task manager
-//! (Todoist's due time and duration). Each block's minutes split four ways:
-//! in Distraction, in an earning source, in anything else, and not known (no
+//! (Todoist's due time and duration, or ClickUp's start and due times). Each
+//! block's minutes split four ways: in Distraction, in an earning source, in anything else, and not known (no
 //! device was reporting). Unlocks lie over that split: how much of the block
 //! one was open for, and what those minutes went to. Nothing here matches a
 //! task to an app.

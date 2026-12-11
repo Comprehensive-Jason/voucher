@@ -1308,7 +1308,7 @@ fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
         let mut blocks = Vec::new();
         for (source, polled) in [
             ("todoist", poll_todoist(config, &zone, now, &would_earn)),
-            ("clickup", poll_clickup(config, now)),
+            ("clickup", poll_clickup(config, &zone, now)),
         ] {
             let outcome = match polled {
                 Ok(found) => {
@@ -1355,8 +1355,7 @@ const LOOK_BACK: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 struct Found {
     completions: Vec<voucher_ledger::Completion>,
     /// Its time blocks, and the span they are all of the blocks for (see
-    /// `Ledger::plan`). None from a service that doesn't read them yet
-    /// (ClickUp), or when reading them failed this time.
+    /// `Ledger::plan`). None when reading them failed this time.
     blocks: Option<Blocks>,
 }
 
@@ -1480,20 +1479,27 @@ fn todoist_minutes(token: &str, id: &str) -> Result<u32, Box<dyn std::error::Err
     }
 }
 
+/// Local midnight today to midnight after tomorrow.
+fn today_and_tomorrow(
+    zone: &TimeZone,
+    now: Timestamp,
+) -> Result<(Timestamp, Timestamp), jiff::Error> {
+    let midnight = now.to_zoned(zone.clone()).start_of_day()?;
+    Ok((
+        midnight.timestamp(),
+        midnight.checked_add(jiff::Span::new().days(2))?.timestamp(),
+    ))
+}
+
 /// Todoist's time blocks today and tomorrow (its own "today | tomorrow"
-/// filter, by calendar date), and the span that covers: local midnight today
-/// to midnight after tomorrow.
+/// filter, by calendar date), and the span that covers.
 fn todoist_blocks(
     token: &str,
     excluded: &[&str],
     zone: &TimeZone,
     now: Timestamp,
 ) -> Result<Blocks, Box<dyn std::error::Error>> {
-    let midnight = now.to_zoned(zone.clone()).start_of_day()?;
-    let covers = (
-        midnight.timestamp(),
-        midnight.checked_add(jiff::Span::new().days(2))?.timestamp(),
-    );
+    let covers = today_and_tomorrow(zone, now)?;
     let mut blocks = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
@@ -1515,7 +1521,7 @@ fn todoist_blocks(
     }
 }
 
-fn poll_clickup(config: &Config, now: Timestamp) -> Polled {
+fn poll_clickup(config: &Config, zone: &TimeZone, now: Timestamp) -> Polled {
     let token = read_token(&config.clickup_token_file)?;
     // Without configured IDs, use the token's own user and first workspace.
     let user_id = match config.clickup_user_id {
@@ -1532,32 +1538,78 @@ fn poll_clickup(config: &Config, now: Timestamp) -> Polled {
             .to_string(),
     };
     let since_ms = now.checked_sub(LOOK_BACK)?.as_millisecond().to_string();
+    // Time blocks before completions, as for Todoist.
+    let blocks = match clickup_blocks(&token, &team_id, user_id, zone, now) {
+        Ok(found) => Some(found),
+        Err(error) => {
+            eprintln!("clickup time blocks: {error}");
+            None
+        }
+    };
     let mut completions = Vec::new();
+    let done = [("include_closed", "true"), ("date_done_gt", &since_ms)];
+    for page in clickup_tasks(&token, &team_id, user_id, &done)? {
+        completions.extend(clickup::completions(&page, user_id)?);
+    }
+    Ok(Found {
+        completions,
+        blocks,
+    })
+}
+
+/// ClickUp's time blocks today and tomorrow, and the span that covers.
+fn clickup_blocks(
+    token: &str,
+    team_id: &str,
+    user_id: u64,
+    zone: &TimeZone,
+    now: Timestamp,
+) -> Result<Blocks, Box<dyn std::error::Error>> {
+    let covers = today_and_tomorrow(zone, now)?;
+    // By due date, so one starting late tomorrow can be due the Day after.
+    let last = covers.1.checked_add(jiff::SignedDuration::from_hours(
+        clickup::LONGEST_BLOCK_HOURS,
+    ))?;
+    let (from, to) = (
+        covers.0.as_millisecond().to_string(),
+        (last.as_millisecond() + 1).to_string(),
+    );
+    let mut blocks = Vec::new();
+    let due = [("due_date_gt", from.as_str()), ("due_date_lt", &to)];
+    for page in clickup_tasks(token, team_id, user_id, &due)? {
+        blocks.extend(clickup::scheduled(&page, user_id, zone)?);
+    }
+    Ok((blocks, covers))
+}
+
+/// Every page of the user's ClickUp tasks that `filters` let through.
+fn clickup_tasks(
+    token: &str,
+    team_id: &str,
+    user_id: u64,
+    filters: &[(&str, &str)],
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let mut pages = Vec::new();
     for page in 0.. {
-        let body = ureq::get(format!(
+        let mut request = ureq::get(format!(
             "https://api.clickup.com/api/v2/team/{team_id}/task"
         ))
-        .header("Authorization", &token)
-        .query("include_closed", "true")
+        .header("Authorization", token)
         .query("subtasks", "true")
         .query("assignees[]", user_id.to_string())
-        .query("date_done_gt", &since_ms)
-        .query("page", page.to_string())
-        .call()?
-        .body_mut()
-        .read_to_string()?;
-        completions.extend(clickup::completions(&body, user_id)?);
+        .query("page", page.to_string());
+        for (key, value) in filters {
+            request = request.query(*key, *value);
+        }
+        let body = request.call()?.body_mut().read_to_string()?;
         // ClickUp returns up to 100 tasks per page; a shorter page is the last.
         let on_page = serde_json::from_str::<serde_json::Value>(&body)?["tasks"]
             .as_array()
             .map_or(0, Vec::len);
+        pages.push(body);
         if on_page < 100 {
             break;
         }
     }
-    // No time blocks from ClickUp yet: see clickup.rs.
-    Ok(Found {
-        completions,
-        blocks: None,
-    })
+    Ok(pages)
 }

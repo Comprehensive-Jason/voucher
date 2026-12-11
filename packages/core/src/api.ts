@@ -154,7 +154,7 @@ export const chooseCalendars = (device: string, calendars: CalendarId[]) =>
   ledger<CalendarChoice>("POST", "/calendars", { device, calendars });
 
 // ---- Planned vs actual ----
-// Time blocks from Todoist, with how each one's minutes went. The Ledger
+// Time blocks from Todoist and ClickUp, with how each one's minutes went. The Ledger
 // sends them with each Day in GET /history and GET /day.
 
 /** One Day's planned time blocks. `spansKnown` is false when some device
