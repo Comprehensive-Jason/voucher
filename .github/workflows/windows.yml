@@ -75,6 +75,22 @@ jobs:
       - name: Test the app
         run: cargo test --release -p voucher-app --lib --features tauri/custom-protocol
 
+      # This runner has the Visual C++ runtime, and a new PC may not, so a
+      # program that needs it would start here and fail there.
+      - name: Check that the programs start on a new PC
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+          $dumpbin = Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -Last 1
+          foreach ($program in 'voucher-guard.exe', 'Voucher.exe') {
+            $needs = @(& $dumpbin /nologo /dependents "target/release/$program" | Select-String '^\s+(\S+\.dll)$' | ForEach-Object { $_.Matches[0].Groups[1].Value })
+            "$program needs: $($needs -join ', ')"
+            if ($needs -notcontains 'KERNEL32.dll') { throw "couldn't read what $program needs" }
+            $runtime = @($needs | Where-Object { $_ -match '^(vcruntime|msvcp|concrt)' })
+            if ($runtime) { throw "$program needs the Visual C++ runtime ($($runtime -join ', ')), which a new PC may not have" }
+          }
+
       - name: Note what the PC holds before Voucher, with a second user
         shell: pwsh
         env:

@@ -21,6 +21,7 @@ voucher-protocol = { path = "../voucher-protocol" }
 
 [build-dependencies]
 serde_json = "1.0.151"
+static_vcruntime = "3.0.0"
 
 [target.'cfg(windows)'.dependencies]
 # HTTPS for updates from GitHub, through Windows' own TLS and certificates.
