@@ -190,11 +190,11 @@ export const ABOUT = defineAbout<PanelId>()({
   planned: {
     for: "Whether time I planned went where I planned it.",
     read: [
-      "Time blocks are tasks with a start time and a duration in your task manager. Each block's minutes split into Distraction in {sources:each blocklist's color}, {green:in sources}, elsewhere (other apps, or away from devices), and hatched no data.",
+      "Time blocks are Todoist tasks with a time and a duration, and ClickUp tasks with a start and a due time. Each block's minutes split into Distraction in {sources:each blocklist's color}, {green:in sources}, elsewhere (other apps, or away from devices), and hatched no data. The hollow part hasn't come yet.",
       "As on Distraction time, the minutes an Unlock was open are a {salmon:salmon outline}, with the Distraction used in it filled inside. An Unlock you didn't use costs nothing: its minutes show as whatever your devices saw. Distraction outside any Unlock, from a device that wasn't enforcing, is filled with no outline.",
-      "Only Distraction counts as lost, and nothing claims source time was spent on the block's task. The bar and number at the top are the share of planned time lost in what's in view, leaving out no data.",
+      "Only Distraction counts as lost, and nothing claims source time was spent on the block's task. The bar and number at the top are the share of planned time lost in what's in view, leaving out no data. In a third of a column, only the number shows.",
       "Day shows the picked Day's blocks at their times from 06:00 to 06:00, with {night:Curfew's hours} shaded and a check over each done block.",
-      "Week and Month show a column per Day, as tall as its share lost, split by blocklist with the Distraction inside Unlocks at the bottom, and the share an Unlock was open {salmon:outlined}. {marker:Thin lines} mark Markers, and the picked Day is lit.",
+      "Week and Month show a column per Day, as tall as its share lost, split by blocklist with the Distraction inside Unlocks at the bottom, and the share an Unlock was open {salmon:outlined}. A low gray mark is a Day with blocks and none lost. {marker:Thin lines} mark Markers, and the picked Day is lit.",
       "A block's Distraction is shared among blocklists by the Day's Distraction minutes, since devices don't say which app each minute was in. On a Day a device sent its Distraction minutes without their times, or none sent any (Windows doesn't), Distraction isn't known, so elsewhere shows as no data.",
     ],
   },
