@@ -10,6 +10,9 @@ import { current } from "./palette";
 /** Fired after any change to the Ledger's settings, for panels to reload. */
 export const RULES_CHANGED = "voucher:rules-changed";
 
+/** Fired when anything in the Ledger has changed, for panels to reload. */
+export const LEDGER_CHANGED = "voucher:ledger-changed";
+
 /** Running inside the app's Tauri shell, rather than a plain browser. */
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 

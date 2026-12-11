@@ -20,8 +20,8 @@
   import { LEDGER_NOTICE } from "$lib/notices";
   import { health, shownByNotice } from "$core/health.svelte";
   import { onMount, tick } from "svelte";
-  import { ledger, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
-  import { POLL_MS } from "$lib/live.svelte";
+  import { ledger, LEDGER_CHANGED, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
+  import { Live, POLL_MS } from "$lib/live.svelte";
   import { wheelScroll } from "$core/wheel";
   import { deviceUsage } from "$lib/device";
   import Card from "$lib/Card.svelte";
@@ -102,7 +102,10 @@
     const onVisible = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener(RULES_CHANGED, load);
+    window.addEventListener(LEDGER_CHANGED, load);
+    const unfollow = new Live().start();
     return () => {
+      unfollow(); window.removeEventListener(LEDGER_CHANGED, load);
       clearInterval(poll); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(RULES_CHANGED, load);
       again = false;
       if (phonePages.go === go) phonePages.go = null; phonePages.arranging = false;

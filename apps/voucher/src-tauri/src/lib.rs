@@ -70,6 +70,8 @@ pub struct Today {
     pub source_colors: std::collections::BTreeMap<String, String>,
     /// Names of the switched-on blocklists.
     pub blocklists: Vec<String>,
+    /// Differs once anything has changed; none from older Ledgers.
+    pub revision: Option<String>,
 }
 
 fn client(app: &tauri::AppHandle) -> Result<ledger::Client, String> {
@@ -82,9 +84,10 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + 
     tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
 }
 
+/// Today, or with the `revision` last seen, Today once it changes (see `Client::today`).
 #[tauri::command]
-async fn today(app: tauri::AppHandle) -> Result<Today, String> {
-    blocking(move || client(&app)?.today()).await
+async fn today(app: tauri::AppHandle, revision: Option<String>) -> Result<Today, String> {
+    blocking(move || client(&app)?.today(revision.as_deref())).await
 }
 
 /// Redeems `count` Vouchers at once; together they extend the Unlock. None

@@ -15,7 +15,7 @@
   import { onMount, untrack } from "svelte";
   import { shownByNotice } from "$core/health.svelte";
   import { selection } from "$core/selection.svelte";
-  import { ledger } from "$core/api";
+  import { ledger, LEDGER_CHANGED } from "$core/api";
   import { POLL_MS } from "../live.svelte";
   import { serviceOf, sourceOf } from "$core/sources";
   import Marker, { type MarkerKind } from "$core/components/Marker.svelte";
@@ -153,8 +153,10 @@
   // Today's Log keeps itself current; a past Day doesn't change.
   onMount(() => {
     load();
-    const timer = setInterval(() => { if (back === 0) load(); }, POLL_MS);
-    return () => clearInterval(timer);
+    const again = () => { if (back === 0) load(); };
+    const timer = setInterval(again, POLL_MS);
+    window.addEventListener(LEDGER_CHANGED, again);
+    return () => { clearInterval(timer); window.removeEventListener(LEDGER_CHANGED, again); };
   });
 </script>
 

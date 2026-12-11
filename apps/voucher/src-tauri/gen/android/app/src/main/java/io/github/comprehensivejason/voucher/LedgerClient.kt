@@ -27,12 +27,15 @@ object LedgerClient {
             c.code?.let { setRequestProperty("Authorization", "Bearer $it") }
         }
 
-    fun get(c: Connection, path: String): JSONObject {
+    fun get(c: Connection, path: String): JSONObject = JSONObject(text(c, path))
+
+    private fun text(c: Connection, path: String, readMs: Int = 5000): String {
         val conn = open(c, path, "GET")
+        conn.readTimeout = readMs
         try {
             if (conn.responseCode != 200) throw IllegalStateException("Ledger answered ${conn.responseCode}")
             noteDate(conn)
-            return JSONObject(conn.inputStream.bufferedReader().readText())
+            return conn.inputStream.bufferedReader().readText()
         } finally {
             conn.disconnect()
         }
@@ -64,6 +67,16 @@ object LedgerClient {
         } finally {
             conn.disconnect()
         }
+    }
+
+    /**
+     * The Ledger's status as soon as it changes from the [revision] last seen,
+     * or null in 25 seconds if it doesn't.
+     */
+    fun nextStatus(c: Connection, revision: String): JSONObject? {
+        val text = text(c, "/status?revision=$revision&wait=25", readMs = 35_000)
+        // Not worth reading again: most of what following would cost.
+        return if ("\"revision\":\"$revision\"" in text) null else JSONObject(text)
     }
 
     private fun b64url(s: String): ByteArray = Base64.decode(s, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)

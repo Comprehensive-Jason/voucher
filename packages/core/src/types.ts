@@ -28,6 +28,8 @@ export interface Today {
   sourceColors: Record<string, string>;
   /** Names of the switched-on blocklists. */
   blocklists: string[];
+  /** Differs once anything has changed; none from older Ledgers. */
+  revision?: string | null;
 }
 
 export type SourceKind = "tasks" | "workout" | "focus" | "steps";

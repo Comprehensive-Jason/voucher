@@ -1121,6 +1121,20 @@ impl Ledger {
         serde_json::to_string_pretty(&self.state).expect("the state always serializes")
     }
 
+    /// Names the Ledger as it is now: another name means something changed.
+    /// An Enforcer checking in doesn't count, as every one does every minute
+    /// or two.
+    pub fn revision(&self) -> String {
+        use std::hash::{DefaultHasher, Hash, Hasher};
+        let mut state = serde_json::to_value(&self.state).expect("the state always serializes");
+        if let Some(state) = state.as_object_mut() {
+            state.remove("last_seen");
+        }
+        let mut hash = DefaultHasher::new();
+        state.to_string().hash(&mut hash);
+        format!("{:016x}", hash.finish())
+    }
+
     /// Rebuilds a Ledger from saved JSON and its signing key.
     pub fn load(saved: &str, key: SigningKey) -> Result<Self, serde_json::Error> {
         let mut state: State = serde_json::from_str(saved)?;
