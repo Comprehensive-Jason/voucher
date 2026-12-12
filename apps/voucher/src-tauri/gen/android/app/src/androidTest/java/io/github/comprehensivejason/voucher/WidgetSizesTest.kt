@@ -23,9 +23,10 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * Draws the home-screen widget at every size a launcher can give it (110 to
- * 520 dp wide, 110 to 1000 tall, as voucher_widget.xml allows, and the strips
- * narrower or shorter than that some launchers allow anyway), in each state,
+ * Draws the home-screen widget at every size a launcher can give it (40 to
+ * 520 dp wide, 40 to 1000 tall, as voucher_widget.xml allows: strips under
+ * 110 dp on either side, and down to 32 dp for launchers that ignore its
+ * least), in each state,
  * laid out for that exact size as launchers that report sizes get it. Fails on
  * any size where content spills out of the widget, text other than a source's
  * name is cut short, or a blank band is taller than [MAX_GAP_DP] (see [holey]).

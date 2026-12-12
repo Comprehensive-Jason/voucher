@@ -106,8 +106,9 @@ class VoucherWidget : AppWidgetProvider() {
         private const val MAX_SCALE = 1.4f // named sources on a tall widget: 21 dp rows, 15 sp names
         // The split layout's fixed parts: the lift, gap_goal, the goal, gap_src, and the sources' padding.
         private const val SPLIT_FIXED = LIFT + 8 + GOAL_H + 10 + 6
-        // Strips, for launchers that let a widget be narrower or shorter than
-        // voucher_widget.xml's 110 dp least: their padding, the least space
+        // Strips, for a widget narrower or shorter than 110 dp (voucher_widget.xml
+        // lets it shrink to 40 dp, one cell, and some launchers go further
+        // anyway): their padding, the least space
         // between parts (small enough that two parts never stand more than 48 dp
         // apart), the rings' largest, and the Voucher's short side at most.
         private const val STRIP_BELOW = 110f
@@ -268,7 +269,7 @@ class VoucherWidget : AppWidgetProvider() {
         }
 
         /**
-         * A widget narrower or shorter than 110 dp, as some launchers allow: a
+         * A widget narrower or shorter than 110 dp, down to one cell: a
          * strip along its longer side. One Voucher, upright in a tall strip,
          * twice as long as it is wide (and in a flat strip at least 80 dp long,
          * so its stub holds the count; a box with less room than that stands
