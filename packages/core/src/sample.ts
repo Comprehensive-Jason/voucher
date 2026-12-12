@@ -191,8 +191,7 @@ const settings = {
         app("com.github.libretube", "LibreTube", "Alternative viewer")],
       sites: [site("youtube.com", "All subdomains"), site("youtu.be"),
         site("list:invidious", "Known public instances, kept up to date"), site("list:piped", "Known public instances, kept up to date"),
-        site("music.youtube.com", "YouTube Music", false, true),
-        site("accounts.youtube.com", "Google sign-in", false, true)] },
+        site("music.youtube.com", "YouTube Music", false, true)] },
     reddit: { name: "Reddit", color: swatch("Orange"), premade: true, on: true,
       apps: [app("com.reddit.frontpage", "Reddit")], sites: [site("reddit.com", "All subdomains")] },
     games: { name: "Games", color: swatch("Purple"), premade: false, on: true,
@@ -255,6 +254,16 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
       first_day: "2026-06-29", log_first_day: "2026-06-29",
       grace_until: asked("grace") ? "2026-10-11T13:00:00Z" : null,
       blocked: { apps: [], sites: [], allowed_sites: [] }, calendars: sampleCalendarChoice(), experiments: sampleOpenExperiments() };
+  }
+  // A premade list as shipped: the sample's own, less what was added to it.
+  if (route === "/premade") {
+    const list = settings.blocklists[params.get("id") ?? ""];
+    if (!list?.premade) throw new Error("The Ledger refused this (404)");
+    // The sample's YouTube list predates Google sign-in's Allowed site, as
+    // Ledgers made before 2026-12-11 do, so Reset has something to add.
+    const extra = params.get("id") === "youtube" ? [site("accounts.youtube.com", "Google sign-in", false, true)] : [];
+    return { ...list, apps: list.apps.filter((a) => !a.added).map((a) => ({ ...a, on: true })),
+      sites: [...list.sites.filter((s) => !s.added).map((s) => ({ ...s, on: true })), ...extra] };
   }
   if (route === "/goals") return goalList();
   if (route === "/goal" && method === "POST") {

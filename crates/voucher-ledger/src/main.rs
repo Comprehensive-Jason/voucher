@@ -729,6 +729,17 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         (Method::Get, "/export.json") => (200, json(&ledger.export_json(now))),
         // The public key, for a device connecting for the first time.
         (Method::Get, "/key") => (200, json(&ledger.public_key())),
+        // `?id=youtube`: a premade blocklist as shipped, so the app can say
+        // what Reset would change before it's sent.
+        (Method::Get, "/premade") => match param(query, "id").and_then(voucher_ledger::premade_blocklist) {
+            Some(list) => (200, json(&list)),
+            None => (
+                404,
+                json(&Message {
+                    message: "no premade blocklist has that id",
+                }),
+            ),
+        },
         (Method::Post, "/change") => {
             let mut body = String::new();
             let parsed = request
