@@ -6,7 +6,8 @@
 //! minute it checks in, so a stopped guard shows in the Log as a Gap.
 //!
 //! The Voucher app talks to it on 127.0.0.1:8790: `GET /state` (to show the
-//! blocked-program window and any update) and on Windows `POST /update`
+//! blocked-program window and any update), `POST /pass` (a pass now, after a
+//! tear, rather than up to five seconds later), and on Windows `POST /update`
 //! (installs the newer release) and `POST /check` (looks for one now; see
 //! `updates`).
 //!
@@ -161,8 +162,34 @@ impl LastStatus {
     }
 }
 
-/// The loop: a pass every five seconds, a check-in every minute, until
-/// something arrives on `stop`.
+/// What ends the loop's wait between passes early.
+enum Wake {
+    Stop,
+    /// The app asked for a pass now: something was just torn.
+    Pass,
+}
+
+/// Passes come this often, and never closer together than `SOONEST`, however
+/// often the app asks: each one reads the Ledger.
+const EVERY: Duration = Duration::from_secs(5);
+const SOONEST: Duration = Duration::from_secs(1);
+
+/// Waits for the next pass, which `began` the last one: five seconds after
+/// it, or a second after it once the app asks for a pass. False once asked
+/// to stop.
+fn wait_for_next(wake: &mpsc::Receiver<Wake>, began: Instant) -> bool {
+    let mut until = began + EVERY;
+    loop {
+        match wake.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Err(RecvTimeoutError::Timeout) => return true,
+            Ok(Wake::Pass) => until = until.min(began + SOONEST),
+            Ok(Wake::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
+        }
+    }
+}
+
+/// The loop: a pass every five seconds, or sooner when the app asks, a
+/// check-in every minute, until something arrives on `stop`.
 pub fn run(stop: mpsc::Receiver<()>) {
     fs::create_dir_all(data_dir()).ok();
     #[cfg(windows)]
@@ -171,8 +198,16 @@ pub fn run(stop: mpsc::Receiver<()>) {
         device: device_name(),
         ..State::default()
     }));
+    // One waiting place for both: room for one ask, since asks made while
+    // one is waiting add nothing, and a stop always gets through.
+    let (wake, woken) = mpsc::sync_channel(1);
+    let stopping = wake.clone();
+    thread::spawn(move || {
+        let _ = stop.recv();
+        let _ = stopping.send(Wake::Stop);
+    });
     let api_state = Arc::clone(&state);
-    thread::spawn(move || serve(api_state));
+    thread::spawn(move || serve(api_state, wake));
     #[cfg(windows)]
     updates::start(Arc::clone(&state));
 
@@ -180,6 +215,7 @@ pub fn run(stop: mpsc::Receiver<()>) {
     let mut last_check_in = Instant::now() - Duration::from_secs(120);
     let mut last = LastStatus::load(data_dir().join("status.json"));
     loop {
+        let began = Instant::now();
         let connection = load_connection();
         let now = Timestamp::now();
         let mut fresh = false;
@@ -233,7 +269,7 @@ pub fn run(stop: mpsc::Receiver<()>) {
             }
         }
         // A stop request ends the wait at once.
-        if stop.recv_timeout(Duration::from_secs(5)) != Err(RecvTimeoutError::Timeout) {
+        if !wait_for_next(&woken, began) {
             return;
         }
     }
@@ -265,7 +301,7 @@ fn close_distractions(system: &mut System, d: &Decision) -> Option<Closed> {
 }
 
 /// The app's window onto the guard, on the loopback interface only.
-fn serve(state: Arc<Mutex<State>>) {
+fn serve(state: Arc<Mutex<State>>, wake: mpsc::SyncSender<Wake>) {
     let Ok(server) = Server::http("127.0.0.1:8790") else {
         eprintln!("voucher-guard: port 8790 is taken");
         return;
@@ -286,6 +322,12 @@ fn serve(state: Arc<Mutex<State>>) {
         let (code, body) = match (request.method(), request.url()) {
             (Method::Get, "/state") => {
                 (200, serde_json::to_string(&*state.lock().unwrap()).unwrap())
+            }
+            // Full means a pass is already asked for. Safe from anyone: the
+            // pass still only believes what the Ledger signed.
+            (Method::Post, "/pass") => {
+                let _ = wake.try_send(Wake::Pass);
+                (200, "true".into())
             }
             _ => (404, "\"unknown\"".into()),
         };
@@ -364,5 +406,47 @@ fn main() {
         #[cfg(windows)]
         "uninstall" => windows::uninstall(env::args().any(|a| a == "--purge")),
         _ => eprintln!("usage: voucher-guard run | connect <url> <key> [code] | install | uninstall [--purge]"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ask_brings_the_next_pass_to_a_second_after_the_last() {
+        let (wake, woken) = mpsc::sync_channel(1);
+        let began = Instant::now();
+        wake.send(Wake::Pass).unwrap();
+        assert!(wait_for_next(&woken, began));
+        let waited = began.elapsed();
+        assert!(waited >= SOONEST && waited < Duration::from_secs(2), "{waited:?}");
+    }
+
+    #[test]
+    fn an_ask_long_after_the_last_pass_starts_one_at_once() {
+        let (wake, woken) = mpsc::sync_channel(1);
+        let began = Instant::now() - Duration::from_secs(3);
+        let asked = Instant::now();
+        wake.send(Wake::Pass).unwrap();
+        assert!(wait_for_next(&woken, began));
+        assert!(asked.elapsed() < Duration::from_millis(200));
+    }
+
+    #[test]
+    fn a_stop_ends_the_wait_at_once() {
+        let (wake, woken) = mpsc::sync_channel(1);
+        let began = Instant::now();
+        wake.send(Wake::Stop).unwrap();
+        assert!(!wait_for_next(&woken, began));
+        assert!(began.elapsed() < Duration::from_millis(200));
+    }
+
+    #[test]
+    fn without_an_ask_the_pass_waits_five_seconds() {
+        let (_wake, woken) = mpsc::sync_channel::<Wake>(1);
+        let began = Instant::now() - Duration::from_millis(4800);
+        assert!(wait_for_next(&woken, began));
+        assert!(began.elapsed() >= EVERY);
     }
 }
