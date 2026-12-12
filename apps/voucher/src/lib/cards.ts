@@ -7,8 +7,7 @@ import { createArrangement, type Panel } from "$core/arrangement.svelte";
 export type PanelId = "insights" | "earned" | "heat" | "distraction" | "log"
   | "trend" | "when" | "pace" | "runway" | "strength" | "streaks" | "records"
   | "best" | "replay" | "focus"
-  | "verdicts" | "compare" | "reasons"
-  | "planned";
+  | "verdicts" | "compare" | "reasons";
 
 export const PANELS: Record<PanelId, Panel> = {
   insights: { name: "Insights", min: 1, max: 3, size: 1 },
@@ -29,11 +28,10 @@ export const PANELS: Record<PanelId, Panel> = {
   verdicts: { name: "Goal vs how the Day went", min: 1, max: 1, size: 1 },
   compare: { name: "Before and after", min: 1, max: 2, size: 1 },
   reasons: { name: "Why you unlock", min: 1, max: 1, size: 1 },
-  planned: { name: "Planned vs actual", min: 1, max: 2, size: 2 },
 };
 
 // Insights first: a saved arrangement from before it gets it at the front too.
-const DEFAULT: PanelId[] = ["insights", "earned", "heat", "distraction", "pace", "log", "when", "trend", "runway", "strength", "records", "streaks", "replay", "planned", "best", "focus", "verdicts", "compare", "reasons"];
+const DEFAULT: PanelId[] = ["insights", "earned", "heat", "distraction", "pace", "log", "when", "trend", "runway", "strength", "records", "streaks", "replay", "best", "focus", "verdicts", "compare", "reasons"];
 
 /** Kept as "voucher:tablet-arrangement", the name it has always had. */
 export const arrangement = createArrangement<PanelId>({

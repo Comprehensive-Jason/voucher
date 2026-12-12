@@ -2,7 +2,7 @@
 // on a dev machine) it serves sample data instead; `?state=` picks which situation.
 import { noteFailure, noteSuccess } from "./health.svelte";
 import { invoke } from "@tauri-apps/api/core";
-import type { CalendarChoice, CalendarDay, CalendarId, DayTotal, PlannedBlock, PlannedSplit, Sleep, Status } from "./types";
+import type { CalendarChoice, CalendarDay, CalendarId, DayTotal, Sleep, Status } from "./types";
 import { sampleLedger } from "./sample";
 import { rememberSources } from "./colors.svelte";
 import { current } from "./palette";
@@ -156,33 +156,8 @@ export const calendarChoice = () => ledger<CalendarChoice>("GET", "/calendars");
 export const chooseCalendars = (device: string, calendars: CalendarId[]) =>
   ledger<CalendarChoice>("POST", "/calendars", { device, calendars });
 
-// ---- Planned vs actual ----
-// Time blocks from Todoist and ClickUp, with how each one's minutes went. The Ledger
-// sends them with each Day in GET /history and GET /day.
-
-/** One Day's planned time blocks. `spansKnown` is false when some device
- *  sent Distraction minutes without their times (older Enforcers), or none
- *  sent any (Windows sends no Distraction), so the blocks' Distraction isn't
- *  known: show it as unknown, not as none. */
-export interface DayPlanned { day: string; planned: PlannedBlock[]; spansKnown: boolean }
-
-/** A block's split with every Unlock field: as the Ledger sent them, or from
- *  an older Ledger, which counted Unlocks inside `distraction`, its minutes
- *  inside `unlocks` (the Day's), counted as used. */
-export function fullSplit(b: PlannedBlock, unlocks: [string, string][]): Required<PlannedSplit> {
-  const s = b.split;
-  if (s.unlocked != null) return { unlocked_sources: 0, unlocked_other: 0, unlocked_unknown: 0, distraction_unlocked: 0, ...s, unlocked: s.unlocked };
-  const from = Date.parse(b.start), to = from + b.minutes * 60_000;
-  const open = unlocks.reduce((t, [a, z]) => t + Math.max(0, Math.min(to, Date.parse(z)) - Math.max(from, Date.parse(a))), 0) / 60_000;
-  const unlocked = Math.min(s.distraction, Math.round(open));
-  return { ...s, unlocked, distraction_unlocked: unlocked, unlocked_sources: 0, unlocked_other: 0, unlocked_unknown: 0 };
-}
-
-/** The last `days` Days' time blocks, oldest first. */
-export async function plannedBlocks(days: number): Promise<DayPlanned[]> {
-  const history = await ledger<DayTotal[]>("GET", `/history?days=${days}`);
-  return history.map((d) => ({ day: d.day, planned: d.planned ?? [], spansKnown: d.distraction_spans != null }));
-}
+// ---- Time blocks ----
+// Todoist and ClickUp time blocks come with each Day in GET /history and GET /day.
 
 /** How many time blocks the Ledger has for today, from the last status any screen fetched (0 from older Ledgers). */
 export const plannedToday = (status: Status | null) => status?.today.planned?.length ?? 0;

@@ -585,7 +585,7 @@ function fillBreaks(state, today) {
   return "Stretch starts on " + days + " Days, Distraction spans on the " + spanDays + " with made-up Distraction time; about half the shorter stretches follow an Unlock";
 }
 // ---- Time blocks ----
-// For Planned vs actual: Todoist time blocks (a task with a due time and a
+// For the Insights on planned time: Todoist time blocks (a task with a due time and a
 // duration) on past weekdays, as the Ledger keeps them once seen: an opaque
 // task id, the start, the minutes, and when it was done. Days without timed
 // stretches or Distraction spans get those first (as Breaks before stretches
@@ -897,7 +897,7 @@ const PAGE = String.raw`<!doctype html>
       <div class="row"><input id="slist" type="text" autocomplete="off" data-form-type="other" placeholder="25, 40, 90 (blank: random)" aria-label="Stretch minutes"><button data-past="stretches">Set</button><button data-past="stretches-all" title="Every Day the log keeps, longer toward today">Fill every Day</button></div>
       <div class="row"><button data-past="breaks" title="Every past Day the log keeps: when each stretch started, and Distraction spans from its made-up minutes">Breaks before stretches</button><span class="detail">For Focus stretch length. Fill Distraction time first.</span></div></div>
     <div class="src"><span class="name">Time blocks</span>
-      <div class="row"><button data-past="planned" title="Every past weekday the log keeps: 2 to 5 Todoist blocks, about 70% done">Fill past weekdays</button><span class="detail">For Planned vs actual. Fills stretch starts and Distraction spans first where a Day has none.</span></div></div>
+      <div class="row"><button data-past="planned" title="Every past weekday the log keeps: 2 to 5 Todoist blocks, about 70% done">Fill past weekdays</button><span class="detail">For the Insights on planned time. Fills stretch starts and Distraction spans first where a Day has none.</span></div></div>
     <div class="src"><span class="name">Blocked opens</span>
       <div class="row"><label>opens <input type="number" id="opens" value="8" min="0"></label><label>walked away <input type="number" id="walked" value="5" min="0"></label><button data-past="opens">Set</button></div></div>
     <div class="src"><span class="name">Phone silent</span>
