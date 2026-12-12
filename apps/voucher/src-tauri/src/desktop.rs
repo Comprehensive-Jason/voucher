@@ -15,7 +15,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
@@ -45,6 +45,28 @@ fn get_text(url: &str) -> Option<String> {
 /// What the guard reports at `GET /state`, or null if it isn't running.
 pub fn guard_state() -> Option<Value> {
     serde_json::from_str(&get_text(&format!("{GUARD}/state"))?).ok()
+}
+
+/// Asks the guard to read the Ledger now, so a tear opens things in about a
+/// second rather than at its next pass, up to five seconds away. A guard
+/// from before `POST /pass` answers 404 and keeps its own pace.
+fn hurry_guard() -> bool {
+    TO_GUARD.post(format!("{GUARD}/pass")).send_empty().is_ok()
+}
+
+/// Waits, up to `limit`, until the guard says Distractions are allowed: by
+/// then it has stopped closing programs and cleared the browsers' blocklist.
+fn wait_until_allowed(limit: Duration) -> bool {
+    let began = Instant::now();
+    loop {
+        if guard_state().is_some_and(|g| g["decision"]["allowed"] == true) {
+            return true;
+        }
+        if began.elapsed() >= limit {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
 }
 
 /// Points the guard at the Ledger by running `voucher-guard connect` through
@@ -470,6 +492,28 @@ fn blocked_tab_in_front() -> bool {
         && foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()], &[]).is_some())
 }
 
+/// After a tear over a blocked site: reloads its tab until the site shows,
+/// so nobody has to. The guard clears the blocklist first; the browser then
+/// takes a few seconds more to read it again, and nothing says when, so the
+/// tab is reloaded each second while it still shows the blocked page, for
+/// up to 20 seconds. Moving to another tab or window stops it. Firefox reads
+/// its policy only as it starts, so its tabs are left alone.
+fn reload_blocked_tab() {
+    const LIMIT: Duration = Duration::from_secs(20);
+    let began = Instant::now();
+    if !wait_until_allowed(LIMIT) {
+        return;
+    }
+    while began.elapsed() < LIMIT {
+        thread::sleep(Duration::from_secs(1));
+        let firefox = foreground_window().and_then(sites::program_of_window).is_some_and(|p| p == "firefox.exe");
+        if firefox || !blocked_tab_in_front() {
+            return;
+        }
+        reload_front_tab();
+    }
+}
+
 /// The window in front and its web app's id, when it is an installed web
 /// app the guard's `decision` blocks.
 fn blocked_web_app_in_front(decision: &Value) -> Option<(isize, String)> {
@@ -492,28 +536,43 @@ fn close_window(window: isize) {
 #[cfg(not(windows))]
 fn close_window(_window: isize) {}
 
-/// Closes the browser tab in front (Ctrl+W), for "Close this tab".
+/// Presses keys together in the window in front, as the user would: each
+/// down in order, then each up in reverse.
 #[cfg(windows)]
-fn close_front_tab() {
+fn press(keys: &[windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY]) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL,
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
     };
     let key = |vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
     };
-    let w = VIRTUAL_KEY(b'W' as u16);
-    let inputs = [
-        key(VK_CONTROL, KEYBD_EVENT_FLAGS(0)),
-        key(w, KEYBD_EVENT_FLAGS(0)),
-        key(w, KEYEVENTF_KEYUP),
-        key(VK_CONTROL, KEYEVENTF_KEYUP),
-    ];
+    let inputs: Vec<INPUT> = keys
+        .iter()
+        .map(|&vk| key(vk, KEYBD_EVENT_FLAGS(0)))
+        .chain(keys.iter().rev().map(|&vk| key(vk, KEYEVENTF_KEYUP)))
+        .collect();
     unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+}
+
+/// Closes the browser tab in front (Ctrl+W), for "Close this tab".
+#[cfg(windows)]
+fn close_front_tab() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_CONTROL};
+    press(&[VK_CONTROL, VIRTUAL_KEY(b'W' as u16)]);
 }
 
 #[cfg(not(windows))]
 fn close_front_tab() {}
+
+/// Reloads the browser tab in front (F5).
+#[cfg(windows)]
+fn reload_front_tab() {
+    press(&[windows::Win32::UI::Input::KeyboardAndMouse::VK_F5]);
+}
+
+#[cfg(not(windows))]
+fn reload_front_tab() {}
 
 /// Focused time: minutes each program was in front while the user was
 /// present, since the Day began, reported per source every two minutes. A
@@ -701,13 +760,15 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             Value::Null
         }
         "openApp" => {
-            // After a tear the guard stops closing it within five seconds; start it again for the user.
+            // After a tear, start it again for the user once the guard has
+            // stopped closing it: about a second, or up to six with a guard
+            // from before `POST /pass`.
             if let Some(path) = args["pkg"].as_str().filter(|p| !p.is_empty()) {
                 // A web app opens through its shortcut, which starts its browser.
                 let shortcut = path.strip_prefix("pwa:").map(|id| webapps::find(id).map(|a| a.shortcut));
                 let path = path.to_string();
                 thread::spawn(move || {
-                    thread::sleep(Duration::from_secs(6));
+                    wait_until_allowed(Duration::from_secs(6));
                     let _ = match shortcut {
                         Some(Some(shortcut)) => std::process::Command::new("explorer.exe").arg(shortcut).spawn(),
                         Some(None) => return,
@@ -728,6 +789,9 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
                     close_front_tab();
                 }
             }
+            if args["reload"] == true {
+                thread::spawn(reload_blocked_tab);
+            }
             Value::Null
         }
         "showMain" => {
@@ -745,7 +809,9 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         "installUpdate" => return install_update(),
         "checkUpdate" => return check_update(),
         "lastBlock" => LAST_BLOCK.lock().unwrap().clone().unwrap_or(Value::Null),
-        "refresh" | "requestHealth" | "healthGranted" => json!(false),
+        // Torn: the guard reads the Ledger now, not at its next pass.
+        "refresh" => json!(hurry_guard()),
+        "requestHealth" | "healthGranted" => json!(false),
         // Calendars are chosen and read on Android; the sheet shows the choice here.
         "calendars" | "requestCalendar" => Value::Null,
         "pickProgram" => {
