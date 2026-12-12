@@ -2,7 +2,7 @@
 // on a dev machine) it serves sample data instead; `?state=` picks which situation.
 import { noteFailure, noteSuccess } from "./health.svelte";
 import { invoke } from "@tauri-apps/api/core";
-import type { CalendarChoice, CalendarDay, CalendarId, DayTotal, Sleep, Status } from "./types";
+import type { Blocklist, CalendarChoice, CalendarDay, CalendarId, DayTotal, Sleep, Status } from "./types";
 import { sampleLedger } from "./sample";
 import { rememberSources } from "./colors.svelte";
 import { current } from "./palette";
@@ -123,6 +123,12 @@ export async function ledger<T>(method: "GET" | "POST", path: string, body?: unk
     if (sources) rememberSources(sources);
   }
   return reply;
+}
+
+/** A premade blocklist as shipped, so Reset can say what it would change.
+ *  Null from a Ledger too old to answer. */
+export async function premadeList(id: string): Promise<Blocklist | null> {
+  try { return await ledger<Blocklist>("GET", `/premade?id=${encodeURIComponent(id)}`); } catch { return null; }
 }
 
 /** The sample Ledger's answer, with `?fault=token` turning Todoist's token down. */
