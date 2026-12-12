@@ -2,7 +2,7 @@
 
 Amended by ADR 0012 (2026-12-01): on Android, where Voucher is no longer Device Owner, sites are blocked by reading Chrome's and Brave's address bar instead of managed configuration. Windows is unchanged.
 
-Amended 2026-12-09: a blocklist can hold Allowed sites, kept open inside the sites it blocks (music.youtube.com inside youtube.com). The Ledger sends them as `allowed_sites`; Windows writes them to Chromium's `URLAllowlist`, where the more specific entry wins, and to Firefox's `WebsiteFilter` exceptions; Android and the tray app pick the most specific entry covering the address bar's host. A site also blocked outright never reaches `allowed_sites`, so the browsers' rule for a tie never matters. An Enforcer older than this ignores the field and keeps the whole domain blocked.
+Amended 2026-12-09: a blocklist can hold Allowed sites, kept open inside the sites it blocks (music.youtube.com inside youtube.com). The Ledger sends them as `allowed_sites`; Windows writes them to Chromium's `URLAllowlist`, where the more specific entry wins, and to Firefox's `WebsiteFilter` exceptions; Android and the tray app pick the most specific entry covering the address bar's host. A site also blocked outright never reaches `allowed_sites`, so the browsers' rule for a tie never matters. An Enforcer older than this ignores the field and keeps the whole domain blocked. Amended 2026-12-11: the premade YouTube list also allows accounts.youtube.com, because every Google sign-in redirects through it to sign in to YouTube, so blocking it breaks signing in to Google itself.
 
 Enforcers block websites by writing the Chromium `URLBlocklist` policy (registry on Windows, managed configuration on Android) and suspending or removing every other browser.
 

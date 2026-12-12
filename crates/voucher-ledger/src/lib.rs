@@ -189,6 +189,9 @@ pub fn premade_blocklist(id: &str) -> Option<Blocklist> {
                 site("list:invidious", maintained),
                 site("list:piped", maintained),
                 allow("music.youtube.com", Some("YouTube Music")),
+                // Google signs in to YouTube on every sign-in by passing
+                // through here, so blocking it breaks signing in to Google.
+                allow("accounts.youtube.com", Some("Google sign-in")),
             ],
         ),
         // One entry stands for every app Android marks as a game, and one

@@ -379,6 +379,16 @@ fn youtube_music_is_allowed_inside_the_premade_youtube_list() {
 }
 
 #[test]
+fn google_sign_in_passes_through_the_premade_youtube_list() {
+    let mut ledger = fresh();
+
+    // Signing in to Google redirects through accounts.youtube.com.
+    assert!(allowed(&mut ledger, NOON, "accounts.youtube.com"));
+    assert!(!blocks(&mut ledger, NOON, "accounts.youtube.com"));
+    assert!(blocks(&mut ledger, NOON, "youtube.com"));
+}
+
+#[test]
 fn allowing_a_site_waits_for_morning_and_taking_it_away_is_immediate() {
     let mut ledger = fresh();
     let allow = Change::BlockSite {
@@ -467,4 +477,5 @@ fn a_ledger_saved_before_allowed_sites_loads_every_site_as_blocked() {
     let reset = ledger.request(Change::ResetBlocklist("youtube".into()), at(NOON));
     assert!(matches!(reset, Effect::At(_)));
     assert!(allowed(&mut ledger, NEXT_MORNING, "music.youtube.com"));
+    assert!(allowed(&mut ledger, NEXT_MORNING, "accounts.youtube.com"));
 }
