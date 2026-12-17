@@ -424,6 +424,32 @@ pub fn program_of_window(_window: isize) -> Option<String> {
     None
 }
 
+/// What a browser window's address bar shows.
+pub struct Shown {
+    pub host: String,
+    /// The bar has keyboard focus, so this may be an address being typed.
+    pub typing: bool,
+}
+
+/// The front tab of every Chromium browser window, in front or behind others:
+/// which site it shows. Only Windows has any.
+#[cfg(windows)]
+pub use sampler::Tabs;
+
+#[cfg(not(windows))]
+pub struct Tabs;
+
+#[cfg(not(windows))]
+impl Tabs {
+    pub fn new() -> Option<Self> {
+        None
+    }
+
+    pub fn showing(&mut self) -> Vec<(isize, Shown)> {
+        Vec::new()
+    }
+}
+
 /// The Windows part: the window in front, its program, whether the user is
 /// present, and the address bar read through UI Automation.
 #[cfg(windows)]
@@ -458,15 +484,15 @@ mod sampler {
                 },
                 Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
                 WindowsAndMessaging::{
-                    EnumChildWindows, GetForegroundWindow, GetWindowThreadProcessId, IsWindow, SPI_GETSCREENSAVERRUNNING,
-                    SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
+                    EnumChildWindows, EnumWindows, GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsWindow,
+                    IsWindowVisible, SPI_GETSCREENSAVERRUNNING, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, SystemParametersInfoW,
                 },
             },
         },
         core::{BOOL, BSTR, Interface, PWSTR},
     };
 
-    use super::{AWAY_AFTER_MS, BROWSERS, Presence, SAMPLING, Sample, TALLY, host_of, record, save};
+    use super::{AWAY_AFTER_MS, BROWSERS, Presence, SAMPLING, Sample, Shown, TALLY, host_of, record, save};
 
     const SAMPLE_EVERY: Duration = Duration::from_secs(5);
     const AWAY_AFTER: Duration = Duration::from_millis(AWAY_AFTER_MS as u64);
@@ -536,7 +562,8 @@ mod sampler {
             return Some((format!("pwa:{id}"), None));
         }
         let host = match bars {
-            Some(bars) if BROWSERS.contains(&program.as_str()) => bars.host_in(window),
+            // An address being typed isn't a site being visited.
+            Some(bars) if BROWSERS.contains(&program.as_str()) => bars.shown_in(window).filter(|s| !s.typing).map(|s| s.host),
             _ => None,
         };
         Some((program, host))
@@ -658,8 +685,9 @@ mod sampler {
     /// Finds and reads browsers' address bars, remembering each window's.
     struct AddressBars {
         automation: IUIAutomation,
-        /// Chromium's omnibox (class `OmniboxViewViews`) or Firefox's
-        /// `urlbar-input`: names that aren't translated.
+        /// Chromium's omnibox (class `OmniboxViewViews`, and Brave's own
+        /// `BraveOmniboxViewViews`) or Firefox's `urlbar-input`: names that
+        /// aren't translated.
         known: IUIAutomationCondition,
         /// Any Edit control, in case a browser renames its address bar.
         edit: IUIAutomationCondition,
@@ -680,24 +708,27 @@ mod sampler {
                 let edit = automation.CreatePropertyCondition(UIA_ControlTypePropertyId, &control);
                 let _ = VariantClear(&mut control);
                 let edit = edit?;
-                let mut class = text("OmniboxViewViews");
-                let omnibox = automation.CreatePropertyCondition(UIA_ClassNamePropertyId, &class);
-                let _ = VariantClear(&mut class);
+                let by_class = |name: &str| {
+                    let mut class = text(name);
+                    let condition = automation.CreatePropertyCondition(UIA_ClassNamePropertyId, &class);
+                    let _ = VariantClear(&mut class);
+                    condition
+                };
+                let omnibox = automation.CreateOrCondition(&by_class("OmniboxViewViews")?, &by_class("BraveOmniboxViewViews")?)?;
                 let mut id = text("urlbar-input");
                 let urlbar = automation.CreatePropertyCondition(UIA_AutomationIdPropertyId, &id);
                 let _ = VariantClear(&mut id);
-                let known = automation.CreateAndCondition(&edit, &automation.CreateOrCondition(&omnibox?, &urlbar?)?)?;
+                let known = automation.CreateAndCondition(&edit, &automation.CreateOrCondition(&omnibox, &urlbar?)?)?;
                 Ok(AddressBars { automation, known, edit, found: HashMap::new() })
             }
         }
 
-        /// The host a browser window shows. None while its address bar has
-        /// keyboard focus (the user is typing) or shows no site.
-        fn host_in(&mut self, window: HWND) -> Option<String> {
+        /// What a browser window's address bar shows, if it's a site.
+        fn shown_in(&mut self, window: HWND) -> Option<Shown> {
             let key = window.0 as isize;
             if let Some(bar) = self.found.get(&key) {
                 match read(bar) {
-                    Ok(host) => return host,
+                    Ok(shown) => return shown,
                     // The window's controls were rebuilt: look again.
                     Err(_) => {
                         self.found.remove(&key);
@@ -705,15 +736,16 @@ mod sampler {
                 }
             }
             let (bar, sure) = self.find(window)?;
-            let host = read(&bar).ok().flatten();
-            // A guessed Edit control is kept only once it shows an address.
-            if sure || host.is_some() {
+            // A guessed Edit control counts only once it shows an address
+            // nobody is typing.
+            let shown = read(&bar).ok().flatten().filter(|shown| sure || !shown.typing);
+            if sure || shown.is_some() {
                 if self.found.len() >= 32 {
                     self.found.retain(|&k, _| unsafe { IsWindow(Some(HWND(k as _))) }.as_bool());
                 }
                 self.found.insert(key, bar);
             }
-            host
+            shown
         }
 
         /// The window's address bar, and whether it was found by name.
@@ -730,14 +762,72 @@ mod sampler {
         }
     }
 
-    /// The host an address bar shows; None while it has keyboard focus.
-    fn read(bar: &IUIAutomationElement) -> windows::core::Result<Option<String>> {
-        unsafe {
-            if bar.CurrentHasKeyboardFocus()?.as_bool() {
-                return Ok(None);
+    /// Reads the front tab of every Chromium browser window.
+    pub struct Tabs {
+        bars: AddressBars,
+        /// Windows without an address bar (a pop-out video, a program built
+        /// on Chromium), and when that was found: looking through one takes
+        /// a while, so it isn't looked through again for `LOOK_AGAIN`.
+        barless: HashMap<isize, Instant>,
+    }
+
+    const LOOK_AGAIN: Duration = Duration::from_secs(30);
+
+    impl Tabs {
+        pub fn new() -> Option<Self> {
+            // UI Automation is COM; this thread is its own apartment.
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            Some(Tabs { bars: AddressBars::new().ok()?, barless: HashMap::new() })
+        }
+
+        /// Each browser window and what its address bar shows. Firefox is
+        /// left out: it reads its policy only as it starts, so reloading its
+        /// tabs blocks nothing.
+        pub fn showing(&mut self) -> Vec<(isize, Shown)> {
+            self.barless.retain(|_, found| found.elapsed() < LOOK_AGAIN);
+            let mut tabs = Vec::new();
+            for window in chromium_windows() {
+                let key = window.0 as isize;
+                if self.barless.contains_key(&key) {
+                    continue;
+                }
+                let browser = program_of_window(key).is_some_and(|p| p != "firefox.exe" && BROWSERS.contains(&p.as_str()));
+                if !browser || crate::webapps::of_window(key).is_some() {
+                    continue;
+                }
+                if let Some(shown) = self.bars.shown_in(window) {
+                    tabs.push((key, shown));
+                } else if !self.bars.found.contains_key(&key) {
+                    self.barless.insert(key, Instant::now());
+                }
             }
+            tabs
+        }
+    }
+
+    /// Every visible window of a Chromium browser or a program built on
+    /// Chromium: they share a window class.
+    fn chromium_windows() -> Vec<HWND> {
+        unsafe extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
+            let found = unsafe { &mut *(found.0 as *mut Vec<HWND>) };
+            let mut class = [0u16; 32];
+            let len = unsafe { GetClassNameW(window, &mut class) } as usize;
+            if unsafe { IsWindowVisible(window) }.as_bool() && String::from_utf16_lossy(&class[..len]) == "Chrome_WidgetWin_1" {
+                found.push(window);
+            }
+            BOOL(1)
+        }
+        let mut found = Vec::new();
+        let _ = unsafe { EnumWindows(Some(each), LPARAM(&mut found as *mut Vec<HWND> as isize)) };
+        found
+    }
+
+    /// The site an address bar shows, if any.
+    fn read(bar: &IUIAutomationElement) -> windows::core::Result<Option<Shown>> {
+        unsafe {
+            let typing = bar.CurrentHasKeyboardFocus()?.as_bool();
             let value: IUIAutomationValuePattern = bar.GetCurrentPatternAs(UIA_ValuePatternId)?;
-            Ok(host_of(&value.CurrentValue()?.to_string()))
+            Ok(host_of(&value.CurrentValue()?.to_string()).map(|host| Shown { host, typing }))
         }
     }
 

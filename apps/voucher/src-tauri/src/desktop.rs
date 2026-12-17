@@ -24,7 +24,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::{screens, shell, sites, stretches, webapps};
+use crate::{relock::{Open, Relock}, screens, shell, sites, stretches, webapps};
 
 const GUARD: &str = "http://127.0.0.1:8790";
 
@@ -318,12 +318,14 @@ static LAST_BLOCK: Mutex<Option<Value>> = Mutex::new(None);
 
 /// Watches for blocks to explain: programs the guard closed, and browser
 /// windows showing a blocked site's "blocked by your organization" page.
+/// Also reloads tabs still on a blocked site when an Unlock ends (`relock`).
 fn watch_blocks() {
     let mut seen_close: i64 = 0;
     let mut seen_site: Option<String> = None;
     // The guard's last answer, read again only when it changes.
     let (mut last, mut state) = (String::new(), Value::Null);
     let (mut blocked, mut allowed): (Vec<String>, Vec<String>) = Default::default();
+    let (mut tabs, mut relock) = (sites::Tabs::new(), Relock::default());
     loop {
         thread::sleep(Duration::from_secs(1));
         let Some(text) = get_text(&format!("{GUARD}/state")) else { continue };
@@ -351,6 +353,18 @@ fn watch_blocks() {
             }
         }
         if decision["allowed"].as_bool() == Some(false) {
+            // First, since a tab beside Voucher's own window counts too.
+            if let Some(tabs) = &mut tabs {
+                let open = tabs.showing().into_iter().filter_map(|(window, shown)| {
+                    let site = sites::blocking(&shown.host, &blocked, &allowed)?;
+                    // Already on the browser's blocked page.
+                    let shut = window_title(window).is_some_and(|title| site_in_title(&title, &blocked, &allowed).is_some());
+                    (!shut).then_some(Open { window, site, typing: shown.typing })
+                });
+                for window in relock.due(Instant::now(), open.collect()) {
+                    reload_window(window);
+                }
+            }
             // Voucher's own window in front (the blocked window itself) says
             // nothing about the browser: keep what was seen, or closing that
             // window, or tearing in it while the guard catches up, would find
@@ -376,6 +390,7 @@ fn watch_blocks() {
         } else {
             // Unlocked: a tab still on the site is blocked again when it ends.
             seen_site = None;
+            relock.allowed();
         }
     }
 }
@@ -433,16 +448,20 @@ fn encode(text: &str) -> String {
 
 /// The title of the window in front: a browser on a blocked site shows the
 /// site's domain as its title ("youtube.com - Google Chrome").
-#[cfg(windows)]
 fn foreground_title() -> Option<String> {
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+    window_title(foreground_window()?)
+}
+
+#[cfg(windows)]
+fn window_title(window: isize) -> Option<String> {
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::GetWindowTextW};
     let mut buffer = [0u16; 512];
-    let len = unsafe { GetWindowTextW(GetForegroundWindow(), &mut buffer) };
+    let len = unsafe { GetWindowTextW(HWND(window as _), &mut buffer) };
     (len > 0).then(|| String::from_utf16_lossy(&buffer[..len as usize]))
 }
 
 #[cfg(not(windows))]
-fn foreground_title() -> Option<String> {
+fn window_title(_window: isize) -> Option<String> {
     None
 }
 
@@ -535,6 +554,23 @@ fn close_window(window: isize) {
 
 #[cfg(not(windows))]
 fn close_window(_window: isize) {}
+
+/// Reloads a browser window's front tab by sending the window the Refresh
+/// command some keyboards have a key for. Unlike F5, it works behind other
+/// windows, and it doesn't touch the keyboard.
+#[cfg(windows)]
+fn reload_window(window: isize) {
+    use windows::Win32::{
+        Foundation::{HWND, LPARAM, WPARAM},
+        UI::WindowsAndMessaging::{PostMessageW, WM_APPCOMMAND},
+    };
+    const APPCOMMAND_BROWSER_REFRESH: isize = 3;
+    let command = LPARAM(APPCOMMAND_BROWSER_REFRESH << 16);
+    let _ = unsafe { PostMessageW(Some(HWND(window as _)), WM_APPCOMMAND, WPARAM(window as _), command) };
+}
+
+#[cfg(not(windows))]
+fn reload_window(_window: isize) {}
 
 /// Presses keys together in the window in front, as the user would: each
 /// down in order, then each up in reverse.
