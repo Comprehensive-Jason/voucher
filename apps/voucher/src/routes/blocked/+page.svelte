@@ -131,7 +131,10 @@
     <div class="mono bigclock">{clock}</div>
     <h1>Time to sleep.</h1>
     <p>{label} and everything else wake up at {data.curfewEnd}. Put the phone down; it will all be here in the morning.</p>
-    <div class="foot"><button class="btn wide night" onclick={() => close(false)}>Good night</button></div>
+    <div class="foot">
+      <button class="btn wide night" onclick={() => close(false)}>Good night</button>
+      <button class="btn wide ghost" onclick={leave}>Open Voucher</button>
+    </div>
   </main>
 {:else}
   <main>
@@ -184,6 +187,9 @@
     <div class="foot">
       <button class="btn wide" onclick={() => close(true)}>{named ? `Close ${named}` : "Close"}</button>
       <div class="hint">{data?.bank === 0 ? "Come back when there is a Voucher to tear." : `${named ?? "It"} opens the moment the Voucher tears.`}</div>
+      <!-- Into Voucher itself, as Digital Wellbeing's pause offers its Settings.
+           Nothing opens: the paused app is still paused under Voucher. -->
+      <button class="btn wide ghost" onclick={leave}>Open Voucher</button>
     </div>
   </main>
 {/if}
