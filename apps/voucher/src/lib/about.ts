@@ -102,7 +102,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "A {salmon:hollow dot} in the \"none\" column is a Day with no Unlock at all.",
       "A {sleep:tick} on each Day marks when you woke, from Health Connect, and at 06:00 when you woke before it. From tick to dot is how long you held out after waking.",
       "The {gold:dashed gold line} is the middle first Unlock of the last 4 weeks. A {gray:fainter gray one} marks the 4 weeks before, shown when the two are 10 minutes or more apart.",
-      "{night:Curfew's hours} are shaded. A {marker:flag} beside a week's date marks a Marker.",
+      "{night:Curfew's hours} are shaded. A {marker:flag} on a dot marks a Marker that Day; tap the dot for its date.",
       "Tap a dot to pick its Day for the other cards. The picked Day is ringed.",
       "In Arrange mode, the From wake switch measures each dot from that Day's wake-up instead of 06:00, on an axis of hours after waking, and the dashed lines become the usual time from waking to the first Unlock. Days without a wake-up from Health Connect are left out.",
     ],
