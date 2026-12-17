@@ -207,7 +207,7 @@
               </g>
               {#if marksOn.has(d.day)}
                 <!-- The Day's Markers: a small notched flag planted on its dot, as in the keys, sized to fit inside a week's row. -->
-                <g class="dayflag" transform="translate({cx} {cy}) scale({k * 0.62})" pointer-events="none">
+                <g transform="translate({cx} {cy}) scale({k * 0.62})" pointer-events="none">
                   <path d="M0 0V-10" stroke="var(--marker)" stroke-width="1.6" stroke-linecap="round" />
                   <path d="M0 -10h7l-2 2.75 2 2.75h-7z" fill="var(--marker)" />
                 </g>
@@ -240,7 +240,8 @@
 <style>
   .wrap { display: flex; flex-direction: column; gap: 2px; }
   /* About eight weeks in view on a phone; in a tablet slot, whatever height is left. */
-  .rows { max-height: 190px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  /* Room at the top for a Marker's flag on the oldest week's first Days, which rises past the row. */
+  .rows { max-height: 190px; padding-top: 4px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .rows::-webkit-scrollbar { display: none; }
   .wrap.fit { flex: 1; min-height: 0; }
   .wrap.fit .rows { flex: 1; min-height: 0; max-height: none; }
