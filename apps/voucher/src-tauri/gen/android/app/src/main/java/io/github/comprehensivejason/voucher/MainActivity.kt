@@ -23,9 +23,20 @@ class MainActivity : TauriActivity() {
     remember(intent)
   }
 
-  /** A screen asked for by the blocked-app watcher; the interface picks it up when it becomes visible. */
+  /** Home, Recents, or another app: a blocked or locked screen showing now is done (see [Store.LEFT]). */
+  override fun onUserLeaveHint() {
+    super.onUserLeaveHint()
+    Store.setPendingRoute(this, Store.LEFT)
+  }
+
+  /**
+   * A screen asked for by the blocked-app watcher or a notification; the
+   * interface picks it up when it becomes visible. Opened without one (its
+   * icon, the widget, the status notification), Voucher shows its own
+   * screens, not a blocked screen left from before.
+   */
   private fun remember(intent: Intent?) {
-    intent?.getStringExtra("route")?.let { Store.setPendingRoute(this, it) }
+    Store.setPendingRoute(this, intent?.getStringExtra("route") ?: Store.LEFT)
     // `--ez pinWidget true` asks the launcher to add Voucher's widget (it asks the user first).
     if (intent?.getBooleanExtra("pinWidget", false) == true) {
       val manager = android.appwidget.AppWidgetManager.getInstance(this)
