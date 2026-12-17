@@ -227,6 +227,11 @@ jobs:
           $oldLocal = Join-Path $env:LOCALAPPDATA 'io.github.comprehensivejason.voucher'
           New-Item -ItemType Directory $oldLocal | Out-Null
           Set-Content (Join-Path $oldLocal 'probe-local.txt') 'from 0.1.0'
+          # As it starts, Voucher opens its blocked window for a program closed in the
+          # last 10 seconds, as steam.exe just was.
+          Wait-Until 'steam.exe was closed too long ago to explain' {
+            [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - (Invoke-RestMethod http://127.0.0.1:8790/state).last_closed.at -gt 12
+          }
           Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray'
           $mine = Join-Path $env:LOCALAPPDATA 'Voucher'
           Wait-Until 'Voucher is open and has moved 0.1.0''s data' { (Get-Process Voucher) -and (Test-Path "$mine\probe.txt") -and (Test-Path "$mine\probe-local.txt") }
