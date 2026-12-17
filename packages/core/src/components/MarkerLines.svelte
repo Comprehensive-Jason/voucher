@@ -28,10 +28,10 @@
 </script>
 
 <g class="markers">
-  {#each lines as l (l.x)}
+  {#each lines as l}
     <line x1={l.x} x2={l.x} y1={y1} y2={y0} stroke="var(--marker)" stroke-width="1" opacity=".4"><title>{l.text}</title></line>
   {/each}
-  {#each flags as f (f.x)}
+  {#each flags as f}
     <path d="M{f.x},{y1} h7 l-2,2.75 2,2.75 h-7 z" fill="var(--marker)"><title>{f.text}</title></path>
   {/each}
 </g>

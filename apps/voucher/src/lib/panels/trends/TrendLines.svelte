@@ -136,7 +136,7 @@
       <!-- Markers first, so the goal and its label read over their lines. -->
       <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text, rule: m.rule }))} {y0} {y1} />
       <line x1={x0} x2={x1} y1={yAt(goal)} y2={yAt(goal)} stroke="var(--goal)" stroke-dasharray="5 5" opacity=".7" />
-      <text class="tag" x={x1} y={yAt(goal) - 5} text-anchor="end" style="fill: var(--goal)">goal {goal}</text>
+      <text class="tag" x={x1} y={yAt(goal) - 5 * k} text-anchor="end" style="fill: var(--goal)">goal {goal}</text>
       <path d={line(net)} fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="2 3" opacity=".8" />
       <path d={line(torn)} fill="none" style="stroke: var(--spend)" stroke-width="2.2" stroke-linejoin="round" />
       <path d={line(earned)} fill="none" stroke="var(--voucher)" stroke-width="2.4" stroke-linejoin="round" />
