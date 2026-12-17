@@ -716,9 +716,9 @@
         {@const gap = n > 7 ? 2 : tall ? 10 : 8}
         <!-- A month's columns can be narrower than a two-digit count (a phone's are about 7 px): when any
              count on the page would run into the next, every Day shows a triangle instead, and the list
-             gives the count of the Day tapped. A count is about 0.6 em wide per digit in the mono font. -->
+             gives the count of the Day tapped. A digit is at most about 0.62 em wide in the mono fonts it may get. -->
         {@const digits = Math.max(0, ...cols.map((c) => (c.redeemed ? String(c.redeemed).length : 0)))}
-        {@const countsFit = n <= 7 || !stripWidth || digits * (tall ? 10 : 9) * 0.6 <= (stripWidth - gap * (n - 1)) / n + gap - 2}
+        {@const countsFit = n <= 7 || !stripWidth || digits * (tall ? 10 : 9) * 0.62 <= (stripWidth - gap * (n - 1)) / n + gap - 2}
         <div class="day period" class:here style="--g: {gap}px">
           <div class="chart" style="height: {chart + LANE}px; padding-top: {LANE}px; grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
             <div class="lane" style="height: {LANE}px; grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
