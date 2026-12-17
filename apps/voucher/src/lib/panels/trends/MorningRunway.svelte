@@ -14,9 +14,9 @@
   // the two are 10 minutes or more apart. The hours sit under the scroller
   // and never move, drawn as HourAxis draws them.
   // It follows the shared Day: that Day's dot is ringed and its week scrolled
-  // into view, and tapping a dot shares its Day. A week holding a Marker has
-  // a small notched flag beside its date,
-  // the Markers' Days and texts in its tooltip and in their Days' dots'.
+  // into view, and tapping a dot shares its Day. A Day holding a Marker has
+  // a small notched flag planted on its dot, so it's clear which morning it
+  // was (tap it for its date), and the Markers' texts in the dot's tooltip.
   //
   // With From wake on (an Arrange-mode switch, PANELS' options), each dot
   // sits at the hours from that Day's wake-up to its first Unlock, on an
@@ -125,9 +125,7 @@
   const k = $derived(W / (width || W));
   /** Where the hours start: room for the widest week's date ("09-07", or
    *  "2025-09-07" from another year) at the axis size, however narrow the card. */
-  /** Room between the dates and the hours for a week's Marker flag, when any week has one. */
-  const flagRoom = $derived(marks.length ? Math.round(12 * k) : 0);
-  const x0 = $derived(Math.max(52, Math.round((10 + 5.6 * Math.max(5, ...weeks.map((w) => shortDate(w.monday, today).length))) * k)) + flagRoom);
+  const x0 = $derived(Math.max(52, Math.round((10 + 5.6 * Math.max(5, ...weeks.map((w) => shortDate(w.monday, today).length))) * k)));
   /** From wake's axis: whole hours after waking, labeled every `step`, out
    *  past the longest morning drawn (at least 6, at most 24). */
   const wakeAxis = $derived.by(() => {
@@ -187,18 +185,7 @@
           {#if chosenRow >= 0}<rect x="0" y={chosenRow * ROW} width={W} height={ROW} rx="4" fill="var(--select)" />{/if}
           {#each weeks as w, r (w.monday)}
             {@const y = r * ROW + ROW / 2}
-            {@const wm = w.list.flatMap((d) => marksOn.get(d.day) ?? [])}
-            <text x={x0 - 8 - flagRoom} y={y + 3} text-anchor="end">{shortDate(w.monday, today)}</text>
-            {#if wm.length}
-              {@const color = "var(--marker)"}
-              <!-- The week's Markers: a notched flag, as in the keys, in the Marker colour. -->
-              <g class="flag" transform="translate({x0 - 4 - 10 * k} {y - 6 * k}) scale({k})">
-                <title>{wm.map((m) => `${shortDate(dayOfMoment(m.at), today)}: ${m.text}`).join("\n")}</title>
-                <rect x="-1" y="-1" width="12" height="14" fill="transparent" />
-                <path d="M1.6 11.2V1" stroke={color} stroke-width="1.6" stroke-linecap="round" />
-                <path d="M1.6 1h7l-2 2.75 2 2.75h-7z" fill={color} />
-              </g>
-            {/if}
+            <text x={x0 - 8} y={y + 3} text-anchor="end">{shortDate(w.monday, today)}</text>
             <line x1={x0} x2={x1} y1={y} y2={y} stroke="var(--divider)" />
             {#each w.list as d, i (d.day)}
               {@const v = valueOf(d)}
@@ -218,6 +205,13 @@
                 {#if d.t === null}<circle {cx} {cy} r="4" fill="none" stroke="var(--spend)" stroke-width="1.5"><title>{said}</title></circle>
                 {:else}<circle {cx} {cy} r="4" fill="var(--spend)" opacity=".8"><title>{said}</title></circle>{/if}
               </g>
+              {#if marksOn.has(d.day)}
+                <!-- The Day's Markers: a small notched flag planted on its dot, as in the keys, sized to fit inside a week's row. -->
+                <g transform="translate({cx} {cy}) scale({k * 0.62})" pointer-events="none">
+                  <path d="M0 0V-10" stroke="var(--marker)" stroke-width="1.6" stroke-linecap="round" />
+                  <path d="M0 -10h7l-2 2.75 2 2.75h-7z" fill="var(--marker)" />
+                </g>
+              {/if}
             {/each}
           {/each}
         </svg>
@@ -246,7 +240,8 @@
 <style>
   .wrap { display: flex; flex-direction: column; gap: 2px; }
   /* About eight weeks in view on a phone; in a tablet slot, whatever height is left. */
-  .rows { max-height: 190px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  /* Room at the top for a Marker's flag on the oldest week's first Days, which rises past the row. */
+  .rows { max-height: 190px; padding-top: 4px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .rows::-webkit-scrollbar { display: none; }
   .wrap.fit { flex: 1; min-height: 0; }
   .wrap.fit .rows { flex: 1; min-height: 0; max-height: none; }
