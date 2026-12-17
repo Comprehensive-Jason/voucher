@@ -50,7 +50,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "Bars are minutes in Distractions as your devices report them, {sources:one color per blocklist}. Apps on no blocklist count as Other.",
       "Day shows one Day hour by hour, with a {ink:thin white line} at the time now on today. Week and Month show a bar per Day.",
-      "The {salmon:salmon outline} behind a bar is the time Unlocks allowed. A {salmon:salmon triangle} under it counts the Vouchers torn.",
+      "The {salmon:salmon outline} behind a bar is the time Unlocks allowed. A {salmon:salmon triangle} and number under it count the Vouchers torn; where a month is too narrow for the numbers, tap a bar to see its count.",
       "A hatched hour is one Voucher wasn't watching for 15 minutes or more, so a low bar there means unknown, not none.",
       "In Day only, a {sleep:faint band with a solid top edge} is time asleep from Health Connect (with none shown, Connect lets this phone read it), and a {calendar:thin lane} under the bars marks your calendar's busy stretches.",
       "\"Walked away 49 of 67\" counts the times you opened a blocked app while nothing was unlocked, and how many of those ended without an Unlock. Tap a bar to list that hour or Day.",
