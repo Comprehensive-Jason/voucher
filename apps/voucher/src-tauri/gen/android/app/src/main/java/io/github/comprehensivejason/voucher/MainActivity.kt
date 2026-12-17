@@ -14,7 +14,9 @@ class MainActivity : TauriActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
     super.onCreate(savedInstanceState)
-    remember(intent)
+    // Recreated (after Android stopped Voucher in the background, say), the
+    // intent is the one that first opened it, maybe a block long since left.
+    if (savedInstanceState == null) remember(intent)
     EnforcerService.start(this)
   }
 

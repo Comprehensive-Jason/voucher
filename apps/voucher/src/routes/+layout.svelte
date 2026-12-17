@@ -46,9 +46,12 @@
    *  it until Voucher is closed. Any other screen stays as it was. */
   async function followDevice() {
     const route = await device<string | null>("pendingRoute").catch(() => null);
+    // A pause screen never stays in history under the next screen, so Back
+    // from Today can't bring back a block that is done.
+    const paused = ["/blocked", "/locked"].some((p) => page.url.pathname.startsWith(p));
     if (route === "left") {
-      if (["/blocked", "/locked"].some((p) => page.url.pathname.startsWith(p))) goto("/", { replaceState: true });
-    } else if (route) goto(route);
+      if (paused) goto("/", { replaceState: true });
+    } else if (route) goto(route, { replaceState: paused });
   }
 
   onMount(() => {
