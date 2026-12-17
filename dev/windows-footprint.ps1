@@ -23,9 +23,13 @@ $lines = foreach ($folder in $folders) {
 
 $keys = 'HKLM:\SOFTWARE', 'HKLM:\SOFTWARE\WOW6432Node', 'HKCU:\Software',
   'Registry::HKEY_USERS\S-1-5-18\Software',
-  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
-  'HKLM:\SYSTEM\CurrentControlSet\Services'
+  'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall'
 $lines += foreach ($key in $keys) { Get-ChildItem $key | ForEach-Object { "key: $($_.Name)" } }
+# Windows registers drivers (types 1 and 2) by itself at any time, as it does
+# for the runner's network card, so they are left out. Voucher installs a
+# service and no drivers.
+$lines += Get-ChildItem HKLM:\SYSTEM\CurrentControlSet\Services |
+  Where-Object { $_.GetValue('Type') -notin 1, 2 } | ForEach-Object { "key: $($_.Name)" }
 $lines += Get-ChildItem HKLM:\SOFTWARE\Policies -Recurse | ForEach-Object { "key: $($_.Name)" }
 
 $startup = 'Microsoft\Windows\CurrentVersion\Run', 'Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run'
