@@ -5,6 +5,10 @@
 # way an update does, checks the guard end to end, has the guard install an
 # update from a test release signed with a throwaway key, and checks that
 # uninstalling leaves the PC as it was before Voucher.
+#
+# To check something that takes a moment, use Wait-Until (dev/windows-wait.ps1),
+# never Start-Sleep and then a check: a slow runner fails those at random. A
+# fixed sleep is only for giving something that must not happen time to happen.
 name: Windows installer
 
 on:
@@ -19,6 +23,7 @@ on:
       - "package-lock.json"
       - "Cargo.lock"
       - "dev/windows-footprint.ps1"
+      - "dev/windows-wait.ps1"
       - ".github/workflows/windows.yml"
   pull_request:
     paths:
@@ -29,6 +34,7 @@ on:
       - "package-lock.json"
       - "Cargo.lock"
       - "dev/windows-footprint.ps1"
+      - "dev/windows-wait.ps1"
       - ".github/workflows/windows.yml"
 
 jobs:
@@ -98,7 +104,14 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           # The last release, fetched first: gh keeps a folder of its own in LocalAppData.
-          gh release download --repo $env:GITHUB_REPOSITORY --pattern 'Voucher_*_x64-setup.exe' --dir last
+          # The last one with an installer, that is: a new release has only the phone and
+          # watch APKs for its first few minutes, while Actions builds its installer.
+          $releases = gh api "repos/$env:GITHUB_REPOSITORY/releases?per_page=20" | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'could not list the releases' }
+          $last = $releases | Where-Object { -not $_.draft -and ($_.assets | Where-Object { $_.name -like 'Voucher_*_x64-setup.exe' -and $_.state -eq 'uploaded' }) } | Select-Object -First 1
+          if (-not $last) { throw 'no release has a Windows installer' }
+          gh release download $last.tag_name --repo $env:GITHUB_REPOSITORY --pattern 'Voucher_*_x64-setup.exe' --dir last
+          if ($LASTEXITCODE -ne 0) { throw "could not download the installer of $($last.tag_name)" }
           # A second account with a profile, whose Voucher folder the uninstaller must also find.
           $plain = "V0ucher-$(New-Guid)"
           Set-Content (Join-Path $env:RUNNER_TEMP 'other.txt') $plain
@@ -114,11 +127,11 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          . ./dev/windows-wait.ps1
           $last = Get-ChildItem last/Voucher_*.exe | Select-Object -First 1
           "Installing $($last.Name)"
           Start-Process $last.FullName -ArgumentList '/S' -Wait
-          Start-Sleep 5
-          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the last release''s guard is not running' }
+          Wait-Until 'the last release''s guard is running' { (Get-Service VoucherGuard).Status -eq 'Running' }
           # A connection, as 0.1.0 keeps it once set up, for the update to carry over.
           # Made here too when the last release is newer than 0.1.0 and has no such folder.
           New-Item -ItemType Directory -Force C:\ProgramData\Voucher | Out-Null
@@ -131,17 +144,18 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          . ./dev/windows-wait.ps1
           $setup = Get-ChildItem target/release/bundle/nsis/Voucher_*.exe | Select-Object -First 1
           # What the updater runs, silent rather than passive: no uninstall
           # first, so the installer must stop the running guard itself.
           Start-Process $setup.FullName -ArgumentList '/S', '/UPDATE' -Wait
-          Start-Sleep 5
-          if ((Get-Service VoucherGuard).Status -ne 'Running') {
+          try { Wait-Until 'the guard is running after the update' { (Get-Service VoucherGuard).Status -eq 'Running' } }
+          catch {
             Get-Service VoucherGuard | Format-List *
             sc.exe qc VoucherGuard
             Get-Process voucher-guard -ErrorAction SilentlyContinue
             Get-ChildItem 'C:\Program Files\Voucher' | Format-Table Name, Length, LastWriteTime
-            throw 'the guard service is not running after the update'
+            throw
           }
           $installed = (Get-FileHash 'C:\Program Files\Voucher\voucher-guard.exe').Hash
           if ($installed -ne (Get-FileHash target/release/voucher-guard.exe).Hash) { throw 'the update left the old guard in place' }
@@ -162,7 +176,10 @@ jobs:
           New-Item -ItemType Directory $data | Out-Null
           $env:VOUCHER_DATA_DIR = $data; $env:VOUCHER_LISTEN = '127.0.0.1:8788'; $env:VOUCHER_POLL_MINUTES = '600'
           Start-Process target/release/voucher-ledger.exe -WindowStyle Hidden
-          Start-Sleep 3
+          Wait-Until 'the throwaway Ledger answers' {
+            $try = (Get-Content "$data/access.code").Trim()
+            (Test-Path "$data/public.key") -and (Invoke-RestMethod -Uri http://127.0.0.1:8788/status -Headers @{ Authorization = "Bearer $try" })
+          }
           $code = (Get-Content "$data/access.code").Trim()
           $key = (Get-Content "$data/public.key").Trim()
           # Only an administrator can point the guard at a Ledger: the guard no
@@ -185,20 +202,20 @@ jobs:
           New-Item -ItemType Directory C:\fake | Out-Null
           Copy-Item C:\Windows\System32\PING.EXE C:\fake\steam.exe
           $steam = Start-Process C:\fake\steam.exe -ArgumentList '-n 600 127.0.0.1' -PassThru -WindowStyle Hidden
-          Start-Sleep 20
-          $state = Invoke-RestMethod http://127.0.0.1:8790/state
-          $state | ConvertTo-Json -Depth 6
-          if (-not $steam.HasExited) { throw 'the guard did not close steam.exe' }
+          Wait-Until 'the guard closed steam.exe' { $steam.HasExited }
+          Wait-Until 'a Chrome URLBlocklist is written' { (Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist').'1' }
+          Wait-Until 'the guard has checked in with the Ledger' {
+            (Invoke-RestMethod -Uri http://127.0.0.1:8788/status -Headers @{ Authorization = "Bearer $code" }).last_seen.$($env:COMPUTERNAME)
+          }
+          Invoke-RestMethod http://127.0.0.1:8790/state | ConvertTo-Json -Depth 6
           $chrome = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist'
-          if (-not $chrome.'1') { throw 'no Chrome URLBlocklist was written' }
           "Chrome blocklist starts with: $($chrome.'1')"
-          $status = Invoke-RestMethod -Uri http://127.0.0.1:8788/status -Headers @{ Authorization = "Bearer $code" }
-          if (-not $status.last_seen.$($env:COMPUTERNAME)) { throw 'the guard never checked in with the Ledger' }
 
       - name: Have the guard install an update, and open Voucher again
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          . ./dev/windows-wait.ps1
           $setup = Get-ChildItem target/release/bundle/nsis/Voucher_*.exe | Select-Object -First 1
           $installed = 'C:\Program Files\Voucher\voucher-guard.exe'
           $realGuard = (Get-FileHash $installed).Hash
@@ -210,11 +227,16 @@ jobs:
           $oldLocal = Join-Path $env:LOCALAPPDATA 'io.github.comprehensivejason.voucher'
           New-Item -ItemType Directory $oldLocal | Out-Null
           Set-Content (Join-Path $oldLocal 'probe-local.txt') 'from 0.1.0'
+          # As it starts, Voucher opens its blocked window for a program closed in the
+          # last 10 seconds, as steam.exe just was.
+          Wait-Until 'steam.exe was closed too long ago to explain' {
+            [DateTimeOffset]::UtcNow.ToUnixTimeSeconds() - (Invoke-RestMethod http://127.0.0.1:8790/state).last_closed.at -gt 12
+          }
           Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray'
-          Start-Sleep 10
+          $mine = Join-Path $env:LOCALAPPDATA 'Voucher'
+          Wait-Until 'Voucher is open and has moved 0.1.0''s data' { (Get-Process Voucher) -and (Test-Path "$mine\probe.txt") -and (Test-Path "$mine\probe-local.txt") }
           $before = Get-Process Voucher | Select-Object -First 1
           "Voucher is open in session $($before.SessionId) as process $($before.Id)"
-          $mine = Join-Path $env:LOCALAPPDATA 'Voucher'
           Get-ChildItem $mine | Format-Table Name
           if ((Get-Content "$mine\probe.txt") -ne 'from 0.1.0') { throw '0.1.0''s data was not moved into LocalAppData\Voucher' }
           if ((Get-Content "$mine\probe-local.txt") -ne 'from 0.1.0') { throw '0.1.0''s Local data was not moved into LocalAppData\Voucher' }
@@ -271,25 +293,20 @@ jobs:
             if (-not (Get-Process -Id $before.Id -ErrorAction SilentlyContinue)) { throw "${when}: Voucher is no longer running" }
             "${when}: in the tray with no window and no WebView2: OK"
           }
+          # Time for a window that shouldn't open to open.
+          Start-Sleep 10
           Assert-TrayOnly 'Started with --tray'
           Start-Process 'C:\Program Files\Voucher\Voucher.exe'
-          Start-Sleep 8
-          $running = @(Get-Process Voucher)
-          if ($running.Count -ne 1 -or $running[0].Id -ne $before.Id) { throw "opening Voucher again started another: $($running.Id -join ', ')" }
-          $opened = [VoucherWindow]::State($before.Id)
-          if ($opened -ne 1) { throw "opening Voucher again did not show the one running (state $opened)" }
-          if (-not (Test-Path "$mine\EBWebView")) { throw 'the window''s WebView2 data is not in LocalAppData\Voucher' }
+          Wait-Until 'opening Voucher again shows the one running' { [VoucherWindow]::State($before.Id) -eq 1 }
+          Wait-Until 'the second Voucher has quit, leaving the one running' { $running = @(Get-Process Voucher); $running.Count -eq 1 -and $running[0].Id -eq $before.Id }
+          Wait-Until 'the window''s WebView2 data is in LocalAppData\Voucher' { Test-Path "$mine\EBWebView" }
           # Closed, its window is destroyed within a minute and a bit; opening it again makes another.
+          Start-Sleep 3
           [VoucherWindow]::Close($before.Id)
-          Start-Sleep 5
-          $closed = [VoucherWindow]::State($before.Id)
-          if ($closed -ne 0) { throw "closing Voucher's window left its state at $closed, not hidden" }
-          Start-Sleep 70
-          Assert-TrayOnly 'A minute after closing the window'
+          Wait-Until 'closing Voucher''s window hides it' { [VoucherWindow]::State($before.Id) -eq 0 } 30
+          Wait-Until 'the closed window and its WebView2 are gone' { Assert-TrayOnly 'A minute after closing the window' } 180
           Start-Process 'C:\Program Files\Voucher\Voucher.exe'
-          Start-Sleep 8
-          $reopened = [VoucherWindow]::State($before.Id)
-          if ($reopened -ne 1) { throw "opening Voucher after its window was destroyed left its state at $reopened" }
+          Wait-Until 'opening Voucher after its window was destroyed makes another' { [VoucherWindow]::State($before.Id) -eq 1 }
           if ((Test-Path $old) -or (Test-Path $oldLocal)) { throw '0.1.0''s folders are still there' }
 
           # A test release: this build, signed with a throwaway key and offered as 99.0.0.
@@ -305,6 +322,8 @@ jobs:
           @{ version = '99.0.0'; platforms = @{ 'windows-x86_64' = @{ url = 'http://127.0.0.1:8791/setup.exe'; signature = $signature } } } |
             ConvertTo-Json -Depth 4 | Set-Content (Join-Path $feed 'latest.json')
           Start-Process python -ArgumentList '-m', 'http.server', '8791', '--bind', '127.0.0.1', '--directory', $feed -WindowStyle Hidden
+          # Answering before the guard starts, since a guard whose first look fails waits 5 minutes to look again.
+          Wait-Until 'the test release can be fetched' { (Invoke-RestMethod http://127.0.0.1:8791/latest.json).version -eq '99.0.0' }
 
           # A guard that trusts the throwaway key and reads that release, in place of the installed one.
           $env:VOUCHER_UPDATE_FEED = 'http://127.0.0.1:8791/latest.json'
@@ -316,12 +335,7 @@ jobs:
           Copy-Item target/release/voucher-guard.exe $installed -Force
           Start-Service VoucherGuard
 
-          $offered = $null
-          foreach ($i in 1..30) {
-            $offered = (Invoke-RestMethod http://127.0.0.1:8790/state).update
-            if ($offered) { break }; Start-Sleep 1
-          }
-          if ($offered -ne '99.0.0') { throw "the guard offered '$offered', not 99.0.0" }
+          Wait-Until 'the guard offers 99.0.0' { (Invoke-RestMethod http://127.0.0.1:8790/state).update -eq '99.0.0' }
           # Check for updates, as the tray's button asks: it looks at once and names both versions.
           $checked = Invoke-RestMethod -Method Post http://127.0.0.1:8790/check -TimeoutSec 60
           if ($checked.update -ne '99.0.0' -or -not $checked.current) { throw "checking now answered $($checked | ConvertTo-Json -Compress)" }
@@ -351,6 +365,7 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          . ./dev/windows-wait.ps1
           $setup = Get-ChildItem target/release/bundle/nsis/Voucher_*.exe | Select-Object -First 1
           function Wait-NoGuard {
             # Windows removes a deleted service once the last handle to it closes.
@@ -366,9 +381,8 @@ jobs:
           if (-not (Test-Path 'C:\Program Files\Voucher\data\connection.json')) { throw 'a reinstall lost the guard''s connection' }
           if (-not (Test-Path (Join-Path $env:LOCALAPPDATA 'Voucher'))) { throw 'a reinstall lost the app''s data' }
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
-          Start-Sleep 5
-          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard is not running after the reinstall' }
-          if (-not (Invoke-RestMethod http://127.0.0.1:8790/state).connected) { throw 'the reinstalled guard lost its Ledger' }
+          Wait-Until 'the guard is running after the reinstall' { (Get-Service VoucherGuard).Status -eq 'Running' }
+          Wait-Until 'the reinstalled guard still has its Ledger' { (Invoke-RestMethod http://127.0.0.1:8790/state).connected }
 
           # The second user's Voucher folder, and a link a user could plant in place of one,
           # pointing at a folder the uninstaller must not empty.
@@ -385,10 +399,11 @@ jobs:
           $other = [pscredential]::new('voucher-other', (ConvertTo-SecureString (Get-Content (Join-Path $env:RUNNER_TEMP 'other.txt')) -AsPlainText -Force))
           Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray'
           Start-Process 'C:\Program Files\Voucher\Voucher.exe' -ArgumentList '--tray' -Credential $other -LoadUserProfile -WorkingDirectory C:\
-          Start-Sleep 15
-          $owners = Get-CimInstance Win32_Process -Filter "Name = 'Voucher.exe'" | Invoke-CimMethod -MethodName GetOwner | ForEach-Object User
-          "Voucher is open for: $($owners -join ', ')"
-          if ($owners -notcontains $env:USERNAME) { throw 'Voucher is not open' }
+          function Get-Owners { Get-CimInstance Win32_Process -Filter "Name = 'Voucher.exe'" | Invoke-CimMethod -MethodName GetOwner | ForEach-Object User }
+          Wait-Until 'Voucher is open' { @(Get-Owners) -contains $env:USERNAME }
+          # Time for the other account's copy to open, if it will.
+          Start-Sleep 10
+          "Voucher is open for: $(@(Get-Owners) -join ', ')"
 
           # A real uninstall, as Settings runs it: a copy from a temporary folder,
           # so wait for it to finish, which removes its Apps entry last.
@@ -413,8 +428,7 @@ jobs:
 
           # A first install, as on a new PC: the guard is created, not updated.
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
-          Start-Sleep 5
-          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard is not running after a fresh install' }
+          Wait-Until 'the guard is running after a fresh install' { (Get-Service VoucherGuard).Status -eq 'Running' }
           'Guard end to end: OK'
 
       - uses: actions/upload-artifact@v5
