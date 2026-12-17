@@ -4,6 +4,8 @@ Amended by ADR 0012 (2026-12-01): on Android, where Voucher is no longer Device 
 
 Amended 2026-12-09: a blocklist can hold Allowed sites, kept open inside the sites it blocks (music.youtube.com inside youtube.com). The Ledger sends them as `allowed_sites`; Windows writes them to Chromium's `URLAllowlist`, where the more specific entry wins, and to Firefox's `WebsiteFilter` exceptions; Android and the tray app pick the most specific entry covering the address bar's host. A site also blocked outright never reaches `allowed_sites`, so the browsers' rule for a tie never matters. An Enforcer older than this ignores the field and keeps the whole domain blocked. Amended 2026-12-11: the premade YouTube list also allows accounts.youtube.com, because every Google sign-in redirects through it to sign in to YouTube, so blocking it breaks signing in to Google itself.
 
+Amended 2026-12-16: a browser checks `URLBlocklist` only as it loads a page, so a tab open when an Unlock ends stayed usable until it was reloaded by hand. While Distractions are blocked, the Windows tray app now reads the address bar of every Chromium browser window, in front, behind, or minimized, and reloads a tab still on a blocked site, which then shows the blocked page. It posts the window the Reload media command (`APPCOMMAND_BROWSER_REFRESH`), which needs neither focus nor the keyboard, so typing elsewhere isn't interrupted. A tab behind another tab in the same window can't be read, so it plays on until it's switched to. Firefox is left alone, since it reads its policy only as it starts.
+
 Enforcers block websites by writing the Chromium `URLBlocklist` policy (registry on Windows, managed configuration on Android) and suspending or removing every other browser.
 
 ## Considered Options
