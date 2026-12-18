@@ -108,7 +108,7 @@
       { kind: "box", color: "var(--calendar)", label: "Busy" },
       { kind: "box", color: "var(--voucher)", label: "Vouchers" },
       { kind: "dash", color: "var(--goal)", label: "Daily goal" },
-      ...markerKeys(marks),
+      ...markerKeys(marks, "markerline"),
     ]} />
   {/if}
 </TrendCard>

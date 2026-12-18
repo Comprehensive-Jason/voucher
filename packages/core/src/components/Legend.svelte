@@ -2,11 +2,11 @@
   /** One key in a chart's legend: what the mark looks like, and what it means. */
   export type LegendItem = {
     /** line: a solid stroke; dash: a dotted stroke; box: a filled square; outline: a dashed hollow square;
-     *  frame: a solid hollow square; corner: a square with a Marker's corner tick (heat grids); tick: a short upright mark (Habit strength's goal Days); dot: a filled circle; flag: a Marker; usual: a dashed
+     *  frame: a solid hollow square; corner: a square with a Marker's corner tick (heat grids); tick: a short upright mark (Habit strength's goal Days); dot: a filled circle; flag: a Marker's flag on its pole; markerline: a Marker's hairline across a chart (MarkerLines); usual: a dashed
      *  vertical line; hatch: unwatched time; goalbar: a green bar with the gold
      *  Daily goal tick across it (Vouchers earned); split: a bar in a few colors side by side (`colors`,
      *  such as Distraction by blocklist). */
-    kind: "line" | "dash" | "box" | "outline" | "frame" | "corner" | "tick" | "dot" | "flag" | "usual" | "hatch" | "goalbar" | "split";
+    kind: "line" | "dash" | "box" | "outline" | "frame" | "corner" | "tick" | "dot" | "flag" | "markerline" | "usual" | "hatch" | "goalbar" | "split";
     color?: string;
     /** A split key's colors, left to right. */
     colors?: string[];
@@ -23,6 +23,7 @@
   // too long for one line splits into two even rows (3 and 3) rather than
   // leaving one or two keys alone on the second. The note comes first so it
   // floats to the first row's right end.
+  import MarkerLines from "./MarkerLines.svelte";
   let { items = [], scale, note }: { items?: LegendItem[]; scale?: { from: string; colors: string[]; to: string }; note?: string } = $props();
 </script>
 
@@ -33,8 +34,11 @@
   {/if}
   {#each items as it (it.label)}
     {#if it.kind === "flag"}
-      <!-- A Marker's key is its flag, drawn as on the charts and the Marker button. -->
+      <!-- A Marker's key is its flag, drawn as on the Marker button and the charts that plant one. -->
       <span><svg class="flagkey" width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M1.6 11.2V1" stroke={it.color ?? "var(--marker)"} stroke-width="1.6" stroke-linecap="round" /><path d="M1.6 1h7l-2 2.75 2 2.75h-7z" fill={it.color ?? "var(--marker)"} /></svg>{it.label}</span>
+    {:else if it.kind === "markerline"}
+      <!-- Drawn by the charts' own component, near its size on a tablet, so the key always looks like the mark. -->
+      <span><svg class="flagkey" width="7" height="14" viewBox="0 0 8 16" aria-hidden="true"><MarkerLines marks={[{ x: 0.5, text: it.label, rule: false }]} y0={16} y1={0} /></svg>{it.label}</span>
     {:else if it.kind === "split"}
       <span><i class="split">{#each it.colors ?? [] as c}<b style="background: {c}"></b>{/each}</i>{it.label}</span>
     {:else}
