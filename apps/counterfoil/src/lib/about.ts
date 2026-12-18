@@ -43,7 +43,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "A column per Day over 4 weeks. Time in your chosen calendars' events rises above the middle line in {calendar:the calendar color}, and Vouchers hang below it in {green:green}.",
       "Any timed event counts: a calendar can't say which events are meetings. All-day, declined, and free ones don't.",
-      "The {gold:dashed gold line} is the Daily goal, stepping where it changed. {marker:Thin lines} mark Markers.",
+      "The {gold:dashed gold line} is the Daily goal, stepping where it changed, with its number in gold at the left. {marker:Thin lines} with a flag mark Markers.",
       "The arrows step a week at a time. Tap a column to pick its Day for the other cards, and its column is lit.",
       "Calendars are chosen in Voucher, under Rules, Sources; until one is, the card says so.",
     ],

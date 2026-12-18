@@ -72,8 +72,8 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "The {green:green line} climbs with each Voucher today, or on the picked Day. The {green:dot} is where it stands now, with the count beside it.",
       "The {green:faint green band} is your usual Day, the middle half of the 30 Days before it, hour by hour. The whisker through the dot is the usual range at this hour.",
-      "The {gold:dashed gold line} is the Daily goal. The {gold:gold tick} on it, with its time, is when you usually reach it.",
-      "The Day runs 06:00 to 06:00 with {night:Curfew's hours} shaded. A {marker:thin line} marks a Marker, and on today a {ink:thin white line} marks the time now.",
+      "The {gold:dashed gold line} is the Daily goal, with its number in gold at the left. The {gold:gold tick} on it, with its time, is when you usually reach it.",
+      "The Day runs 06:00 to 06:00 with {night:Curfew's hours} shaded. A {marker:thin line} with a flag marks a Marker, and on today a {ink:thin white line} marks the time now.",
       "A {calendar:thin lane} under the baseline marks the Day's calendar events, so a flat stretch of the line has its reason.",
     ],
   },
@@ -82,7 +82,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "{green:Green} is Vouchers earned a Day and {salmon:salmon} is Vouchers torn on Unlocks, each a 7-day average. The {ink:dotted ink line} is what you kept, earned minus torn.",
       "The bold number at each line's right end is its latest average. The faint one at the left is where it started.",
-      "The {gold:dashed gold line} is the Daily goal. {marker:Thin lines} mark Markers, so a bend in the lines can be matched to what changed.",
+      "The {gold:dashed gold line} is the Daily goal, with its number in gold at the left. {marker:Thin lines} with a flag mark Markers, so a bend in the lines can be matched to what changed.",
       "The switch shows 12 weeks or 6 months. Today joins once it's over.",
     ],
   },
@@ -114,7 +114,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "{green:Green ticks} along the bottom are goal Days. A {crimson:crimson bar} there is a lapse, missed Days in a row ended by a goal Day. A {crimson:faint crimson band} marks a lapse longer than usual.",
       "The number at the right end is the latest score. The {gold:ring} two weeks back carries that Day's score for comparison.",
       "\"Lapses: usually 2 Days\" is the middle lapse length once there are 3. From 9 lapses on it gives the last 6, and what earlier ones were if that differs.",
-      "{marker:Thin lines} mark Markers. Today joins once it's over.",
+      "{marker:Thin lines} with a flag mark Markers. Today joins once it's over.",
     ],
   },
   streaks: {

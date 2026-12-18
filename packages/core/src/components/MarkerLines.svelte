@@ -1,6 +1,13 @@
+<script lang="ts" module>
+  /** The strip above a chart's plot that holds the Markers' flags, in drawing
+   *  units (`k` is units per screen pixel): pass its top as `y1`, and start the
+   *  plot this far below, so no label inside the plot can cover a flag. */
+  export const flagLane = (k: number) => Math.round(6 + 4 * k);
+</script>
+
 <script lang="ts">
   // Markers drawn across a chart, inside its SVG: a faint hairline at each
-  // one's place with a small notched flag at the top (the same flag as the
+  // one's place with a small notched flag above the plot (the same flag as the
   // Marker button, the Log, and the keys), in the Marker colour, its text in
   // the tooltip. The same on every chart.
   //
