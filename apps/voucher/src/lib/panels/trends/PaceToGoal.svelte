@@ -156,7 +156,9 @@
       const box = boxOf(x, y, n, 10, "end");
       if (inside(box) && !hits(box, goalLine)) return { x, y, anchor: "end" as const, box };
     }
-    return { x, y: nowY - 7 * k, anchor: "end" as const, box: boxOf(x, nowY - 7 * k, n, 10, "end") };
+    // Neither is clear: above, unless that would reach up into the Markers' flags.
+    const y = boxOf(x, nowY - 7 * k, n, 10, "end").t < y1 - 2 * k ? nowY + 15 * k : nowY - 7 * k;
+    return { x, y, anchor: "end" as const, box: boxOf(x, y, n, 10, "end") };
   });
   const range = $derived.by(() => {
     const yHi = yAt(usualNow.hi), yLo = yAt(usualNow.lo), mid = (yHi + yLo) / 2;
@@ -176,7 +178,7 @@
     const x = Math.min(Math.max(xAt(usualGoal), x0 + 15 * k), W - 15 * k), text = clockOfHours(Math.round(usualGoal * 60) / 60);
     for (const y of [goalY - 7 * k, goalY + 14 * k]) {
       const box = boxOf(x, y, text.length, 9, "middle");
-      if (!hits(box, count.box) && !hits(box, range.box) && box.t >= y1 - 4 * k) return { x, y, text };
+      if (!hits(box, count.box) && !hits(box, range.box) && box.t >= y1 - 2 * k) return { x, y, text };
     }
     return null;
   });
