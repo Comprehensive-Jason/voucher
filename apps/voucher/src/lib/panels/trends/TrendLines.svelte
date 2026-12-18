@@ -152,7 +152,7 @@
       { kind: "line", color: "var(--voucher)", label: "Earned" },
       { kind: "line", color: "var(--spend)", label: "Torn" },
       { kind: "dash", color: "var(--ink)", label: "Kept" },
-      ...markerKeys(marks),
+      ...markerKeys(marks, "markerline"),
     ]} />
   {/if}
 </TrendCard>

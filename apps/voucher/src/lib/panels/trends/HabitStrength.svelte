@@ -157,7 +157,7 @@
       ...(days.some((d) => d.goal_met) ? [{ kind: "tick" as const, color: "var(--voucher)", label: "Goal Day" }] : []),
       ...(runs.length ? [{ kind: "line" as const, color: "var(--worse)", label: "Lapse" }] : []),
       ...(runs.some(isLong) ? [{ kind: "box" as const, color: "color-mix(in srgb, var(--worse) 16%, transparent)", label: "Long lapse" }] : []),
-      ...markerKeys(marks),
+      ...markerKeys(marks, "markerline"),
     ]} />
   {/if}
   <!-- What the score is can't be drawn, so it keeps one line of definition. -->
