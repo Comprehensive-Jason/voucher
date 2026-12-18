@@ -8,7 +8,7 @@
   // salmon, Unlocks' colour everywhere.
   import TrendCard from "$core/components/TrendCard.svelte";
   import ChartAxis from "$core/components/ChartAxis.svelte";
-  import MarkerLines from "$core/components/MarkerLines.svelte";
+  import MarkerLines, { flagLane } from "$core/components/MarkerLines.svelte";
   import Legend from "$core/components/Legend.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { monthOf, rolling } from "$core/trends";
@@ -33,18 +33,19 @@
   const torn = $derived(week(lead.map((d) => d.redeemed)));
   const net = $derived(earned.map((e, i) => e - torn[i]));
 
-  const W = 600, y1 = 10;
+  const W = 600, FLAG_Y = 3;
   const one = (v: number) => v.toFixed(1).replace(/\.0$/, "");
   const H = $derived(fit ? drawHeight(pw, ph, 210) : 210);
   const y0 = $derived(H - 30);
   /** Drawing units per screen pixel: chart text is 11px on screen, 11 * k here. */
   const k = $derived(W / (pw || W));
+  const y1 = $derived(FLAG_Y + flagLane(k));
   const top = $derived(Math.max(goal, ...earned, ...torn) * 1.1 || 1);
   const bottom = $derived(Math.min(0, ...net));
   const ticks = $derived([0, Math.round(top / 2), Math.round(top)].filter((v, i, a) => a.indexOf(v) === i));
   // Room at the left for the axis's name and its widest number, held in
   // screen pixels so a narrow card doesn't crowd them together.
-  const x0 = $derived(Math.round(16 + k * (7 + 6.6 * Math.max(...ticks.map((t) => String(t).length)))));
+  const x0 = $derived(Math.round(16 + k * (7 + 6.6 * Math.max(...[...ticks, goal].map((t) => String(t).length)))));
   const xAt = (i: number) => x0 + (days.length > 1 ? (i / (days.length - 1)) * (x1 - x0) : 0);
   // Room at the right for the end values, in screen pixels like the axis's.
   const x1 = $derived(W - Math.max(8, Math.round(k * (7 + 5.6 * Math.max(one(earned.at(-1) ?? 0).length, one(torn.at(-1) ?? 0).length)))));
@@ -131,12 +132,11 @@
     {#key span}
     <div class="plot" bind:clientWidth={pw} bind:clientHeight={ph} in:zoomFade={{ out: span === "182" }}>
     <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="img" aria-label="Seven-day averages of Vouchers earned and torn">
-      <ChartAxis {ticks} {yAt} {x0} {x1} {y0} {y1} title={roomy ? AXIS : "Vouchers a Day"} />
+      <ChartAxis {ticks} {yAt} {x0} {x1} {y0} {y1} title={roomy ? AXIS : "Vouchers a Day"} {goal} {k} />
       {#if bottom < 0}<line x1={x0} x2={x1} y1={yAt(0)} y2={yAt(0)} stroke="var(--line-strong)" />{/if}
-      <!-- Markers first, so the goal and its label read over their lines. -->
-      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text, rule: m.rule }))} {y0} {y1} />
+      <!-- Markers first, so the goal's line and the values read over theirs. -->
+      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text, rule: m.rule }))} {y0} y1={FLAG_Y} />
       <line x1={x0} x2={x1} y1={yAt(goal)} y2={yAt(goal)} stroke="var(--goal)" stroke-dasharray="5 5" opacity=".7" />
-      <text class="tag" x={x1} y={yAt(goal) - 5 * k} text-anchor="end" style="fill: var(--goal)">goal {goal}</text>
       <path d={line(net)} fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="2 3" opacity=".8" />
       <path d={line(torn)} fill="none" style="stroke: var(--spend)" stroke-width="2.2" stroke-linejoin="round" />
       <path d={line(earned)} fill="none" stroke="var(--voucher)" stroke-width="2.4" stroke-linejoin="round" />
@@ -152,6 +152,7 @@
       { kind: "line", color: "var(--voucher)", label: "Earned" },
       { kind: "line", color: "var(--spend)", label: "Torn" },
       { kind: "dash", color: "var(--ink)", label: "Kept" },
+      { kind: "dash", color: "var(--goal)", label: "Goal" },
       ...markerKeys(marks, "markerline"),
     ]} />
   {/if}
