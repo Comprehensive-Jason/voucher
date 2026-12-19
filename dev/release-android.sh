@@ -31,7 +31,8 @@ android="apps/voucher/src-tauri/gen/android"
 [[ -n "${JAVA_HOME:-}" ]] && export PATH="$JAVA_HOME/bin:$PATH"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Android/Sdk}"
 export NDK_HOME="${NDK_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)}"
-apksigner="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+tools="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+apksigner="$tools/apksigner"
 
 (cd apps/voucher && npx tauri android build --apk)
 (cd "$android" && ./gradlew -q :wear:assembleRelease)
@@ -42,6 +43,9 @@ cert() { "$apksigner" verify --print-certs "$1" | sed -n 's/.*certificate SHA-25
 phone_cert="$(cert "$phone")"
 watch_cert="$(cert "$watch")"
 [[ -n "$phone_cert" && "$phone_cert" == "$watch_cert" ]] || { echo "The phone and watch APKs aren't signed with the same key." >&2; exit 1; }
+# The watch finds the phone by this capability, which only a release build can lose (res/raw/keep.xml).
+resources="$("$tools/aapt2" dump resources "$phone")"
+[[ "$resources" == *array/android_wear_capabilities*voucher_phone* ]] || { echo "The phone APK lost its voucher_phone capability, so the watch couldn't find it." >&2; exit 1; }
 
 out="$(mktemp -d)"
 cp "$phone" "$out/voucher-phone-$version.apk"
