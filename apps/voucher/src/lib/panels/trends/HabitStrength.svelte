@@ -20,16 +20,17 @@
   import Legend from "$core/components/Legend.svelte";
   import MarkerLines, { flagLane } from "$core/components/MarkerLines.svelte";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
+  import { finishedDays } from "$core/insights";
   import { monthOf } from "$core/trends";
   import type { DayTotal } from "$core/types";
   import { drawHeight, fitsSlot } from "$core/fit.svelte";
   const fit = fitsSlot();
   let pw = $state(0), ph = $state(0);
 
-  let { history }: { history: DayTotal[] } = $props();
+  let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
   const STEP = 1 - Math.pow(0.5, 1 / 13);
   // Finished Days only; today joins once it's over.
-  const days = $derived(history.slice(0, -1));
+  const days = $derived(finishedDays(history, firstDay));
   const scores = $derived.by(() => {
     let s = 0;
     return days.map((d) => (s += ((d.goal_met ? 1 : 0) - s) * STEP));
@@ -45,7 +46,7 @@
 
   // ---- Lapses ----
   /** Settled Days: today only once its goal is met, since it can still be. */
-  const settled = $derived(history.at(-1)?.goal_met ? history : history.slice(0, -1));
+  const settled = $derived(history.at(-1)?.goal_met ? [...days, history.at(-1)!] : days);
   /** Lengths of finished lapses: missed Days in a row, ended by a goal Day. */
   const lapses = $derived.by(() => {
     const out: number[] = [];
@@ -128,6 +129,9 @@
 </script>
 
 <TrendCard title="Habit strength">
+  {#if days.length < 2}
+    <p class="empty">Two finished Days draw the first line.</p>
+  {:else}
   <div class="plot" bind:clientWidth={pw} bind:clientHeight={ph}>
   <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="img" aria-label="Habit strength over time">
     <ChartAxis ticks={[0, 0.5, 1]} {yAt} {x0} {x1} {y0} {y1} title="Strength" format={(v) => `${v * 100}%`} />
@@ -148,18 +152,17 @@
       <text class="tag" x={back.lx} y={back.ly} style="fill: var(--goal); opacity: .65">{back.text}</text>
     {/if}
     {#if lapse}<text class="tag lapse" x={W} y={9 * k} text-anchor="end"><title>{lapse.title}</title>Lapses: usually <tspan>{lapse.usual}</tspan>{lapse.change}</text>{/if}
-    {#if days.length}<text class="tag end" x={x1 + 4 * k} y={yAt(now) + 3.2 * k} style="fill: var(--goal)">{pct(now)}</text>{/if}
+    <text class="tag end" x={x1 + 4 * k} y={yAt(now) + 3.2 * k} style="fill: var(--goal)">{pct(now)}</text>
   </svg>
   </div>
   <!-- A key for each mark in view; it wraps to a second row in a narrow slot, and the plot gives up the height. -->
-  {#if days.length}
-    <Legend items={[
-      { kind: "line", color: "var(--goal)", label: "Habit strength" },
-      ...(days.some((d) => d.goal_met) ? [{ kind: "tick" as const, color: "var(--voucher)", label: "Goal Day" }] : []),
-      ...(runs.length ? [{ kind: "line" as const, color: "var(--worse)", label: "Lapse" }] : []),
-      ...(runs.some(isLong) ? [{ kind: "box" as const, color: "color-mix(in srgb, var(--worse) 16%, transparent)", label: "Long lapse" }] : []),
-      ...markerKeys(marks, "markerline"),
-    ]} />
+  <Legend items={[
+    { kind: "line", color: "var(--goal)", label: "Habit strength" },
+    ...(days.some((d) => d.goal_met) ? [{ kind: "tick" as const, color: "var(--voucher)", label: "Goal Day" }] : []),
+    ...(runs.length ? [{ kind: "line" as const, color: "var(--worse)", label: "Lapse" }] : []),
+    ...(runs.some(isLong) ? [{ kind: "box" as const, color: "color-mix(in srgb, var(--worse) 16%, transparent)", label: "Long lapse" }] : []),
+    ...markerKeys(marks, "markerline"),
+  ]} />
   {/if}
   <!-- What the score is can't be drawn, so it keeps one line of definition. -->
   {#snippet foot()}Each goal Day lifts it, each miss dents it; it never resets.{/snippet}

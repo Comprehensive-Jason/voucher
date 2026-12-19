@@ -47,18 +47,18 @@
   {:else if id === "earned"}<HourChart {today} {timeZone} {firstDay} tall />
   {:else if id === "heat"}<Heatmap {history} goal={today.goal} {firstDay} selected={selection.day ?? today.day} onpick={(day) => selection.set("heat", { day, picked: true })} {keyBelow} />
   {:else if id === "distraction"}<HourChart measure="distraction" {today} {timeZone} {firstDay} {blocklists} device={usage} tall />
-  {:else if id === "trend"}<TrendLines {history} goal={today.goal} />
+  {:else if id === "trend"}<TrendLines {history} {firstDay} goal={today.goal} />
   {:else if id === "when"}<WhenYouEarn {history} />
   {:else if id === "pace"}<PaceToGoal {history} {today} {timeZone} />
   {:else if id === "runway"}<MorningRunway {history} {timeZone} />
-  {:else if id === "strength"}<HabitStrength {history} />
+  {:else if id === "strength"}<HabitStrength {history} {firstDay} />
   {:else if id === "streaks"}<SourceStreaks {history} sources={today.sources} />
   {:else if id === "records"}<PersonalRecords {history} {timeZone} />
   {:else if id === "best"}<BestHours {history} />
-  {:else if id === "replay"}<Replay {history} />
+  {:else if id === "replay"}<Replay {history} {firstDay} />
   {:else if id === "focus"}<FocusStretches {history} />
   {:else if id === "verdicts"}<Verdicts {history} />
-  {:else if id === "compare"}<Compare {history} />
+  {:else if id === "compare"}<Compare {history} {firstDay} />
   {:else if id === "reasons"}<Reasons {history} />{/if}
 {/if}
 
