@@ -5,7 +5,7 @@
 //!
 //! It looks for a newer release when it starts and every hour, and installs
 //! it by itself once that interrupts nobody
-//! (`voucher_guard::update::interrupts`). It tries each version once: an
+//! (`voucher_guard::update::Patience`). It tries each version once: an
 //! installer that fails would otherwise close Voucher again and again. Until
 //! it's installed, `GET /state` reports it, the app's tray pop-up offers it,
 //! and `POST /update` installs it at once. `POST /check` looks at once, for
@@ -123,7 +123,7 @@ fn tried(version: &str) -> bool {
 }
 
 fn ready(patience: &mut Patience) -> bool {
-    patience.ready(update::interrupts(&windows::open_apps()), Instant::now())
+    patience.ready(&windows::open_apps(), Instant::now())
 }
 
 /// Downloads and checks the newer installer, then runs it, unless someone

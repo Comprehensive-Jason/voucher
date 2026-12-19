@@ -6,7 +6,10 @@
 //! offered, so neither GitHub nor anyone between can hand over a different
 //! or older build.
 
-use std::time::{Duration, Instant};
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use minisign_verify::{PublicKey, Signature};
@@ -74,55 +77,40 @@ fn parse(version: &str) -> Option<(u64, u64, u64)> {
 /// A running copy of the Voucher app, as an update that closes it sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OpenApp {
+    pub session: u32,
     /// It has a window, or had one in the last minute. In the tray it has none.
     pub window: bool,
     /// Its session is locked, or another account's is in front.
     pub nobody_there: bool,
 }
 
-/// What installing an update unasked would interrupt: it closes Voucher and
-/// opens it again in the tray.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Interrupts {
-    /// Every copy is only in the tray.
-    Nothing,
-    /// A window left open with nobody there. It may hold a rule half edited,
-    /// so only once they've been gone a while.
-    LeftOpen,
-    /// A window in use. Or Voucher is open nowhere: nobody is signed in, or
-    /// someone is just signing in, and Voucher starting under the installer
-    /// might not be opened again.
-    Someone,
-}
-
-pub fn interrupts(open: &[OpenApp]) -> Interrupts {
-    if open.is_empty() || open.iter().any(|app| app.window && !app.nobody_there) {
-        Interrupts::Someone
-    } else if open.iter().any(|app| app.window) {
-        Interrupts::LeftOpen
-    } else {
-        Interrupts::Nothing
-    }
-}
-
-/// How long a window must have been left open with nobody there.
+/// How long a window must have been left open with nobody there. It may hold
+/// a rule half edited.
 pub const LEFT: Duration = Duration::from_secs(3600);
 
-/// Says when an update may install unasked, from one look to the next.
+/// Says when an update may install unasked, from one look to the next. It
+/// closes Voucher everywhere and opens it again in the tray.
 #[derive(Default)]
 pub struct Patience {
-    left_since: Option<Instant>,
+    /// Since when each session has had a window left open.
+    left: HashMap<u32, Instant>,
 }
 
 impl Patience {
-    /// Whether it may install now. Asked at every look, so that a window in
-    /// use, or closed, starts the wait for one left open over.
-    pub fn ready(&mut self, interrupts: Interrupts, now: Instant) -> bool {
-        if interrupts != Interrupts::LeftOpen {
-            self.left_since = None;
-            return interrupts == Interrupts::Nothing;
+    /// Whether it may install now: no copy of Voucher has a window, except
+    /// where one was left open long enough. Never with Voucher open nowhere:
+    /// nobody is signed in, or someone is just signing in, and Voucher
+    /// starting under the installer might not be opened again.
+    pub fn ready(&mut self, open: &[OpenApp], now: Instant) -> bool {
+        let left = |app: &&OpenApp| app.window && app.nobody_there;
+        self.left
+            .retain(|session, _| open.iter().filter(left).any(|app| app.session == *session));
+        let mut ready = !open.is_empty();
+        for app in open.iter().filter(|app| app.window) {
+            ready &= app.nobody_there
+                && now - *self.left.entry(app.session).or_insert(now) >= LEFT;
         }
-        now - *self.left_since.get_or_insert(now) >= LEFT
+        ready
     }
 }
 

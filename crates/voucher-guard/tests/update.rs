@@ -1,9 +1,7 @@
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use voucher_guard::update::{
-    Interrupts, LEFT, Offer, OpenApp, Patience, interrupts, newer, offer, tried, verify,
-};
+use voucher_guard::update::{LEFT, Offer, OpenApp, Patience, newer, offer, tried, verify};
 
 /// A throwaway key, and a file it signed with `tauri signer sign --app-version 1.2.3`.
 const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI3QTE0REYyREFGN0M4OTIKUldTU3lQZmE4azJoSjVPeTNXQjdoUm1XL3ZGTnRNcmVoYVAzV3hZVkozRyt2aWVMK0xORS9rU0gK";
@@ -73,37 +71,52 @@ fn versions_compare_by_number() {
     assert!(!newer("0.1.0.1", "0.0.1"));
 }
 
+fn app(session: u32, window: bool, nobody_there: bool) -> OpenApp {
+    OpenApp { session, window, nobody_there }
+}
+fn in_tray(session: u32) -> OpenApp {
+    app(session, false, false)
+}
+fn in_use(session: u32) -> OpenApp {
+    app(session, true, false)
+}
+fn left_open(session: u32) -> OpenApp {
+    app(session, true, true)
+}
+
 #[test]
-fn an_unasked_update_interrupts_nobody() {
-    let app = |window, nobody_there| OpenApp { window, nobody_there };
-    let (in_tray, in_use, left_open) = (app(false, false), app(true, false), app(true, true));
-    assert_eq!(interrupts(&[in_tray]), Interrupts::Nothing);
-    assert_eq!(interrupts(&[in_use]), Interrupts::Someone);
-    assert_eq!(interrupts(&[left_open]), Interrupts::LeftOpen);
+fn an_update_installs_unasked_while_voucher_is_only_in_the_tray() {
+    let ready = |open: &[OpenApp]| Patience::default().ready(open, Instant::now());
+    assert!(ready(&[in_tray(1)]));
+    assert!(!ready(&[in_use(1)]));
+    assert!(!ready(&[left_open(1)]));
     // Every account's Voucher is closed, so every one of them counts.
-    assert_eq!(interrupts(&[in_tray, left_open]), Interrupts::LeftOpen);
-    assert_eq!(interrupts(&[left_open, in_use]), Interrupts::Someone);
+    assert!(!ready(&[in_tray(1), in_use(2)]));
     // Nobody is signed in yet, or someone is just signing in.
-    assert_eq!(interrupts(&[]), Interrupts::Someone);
+    assert!(!ready(&[]));
 }
 
 #[test]
 fn a_window_left_open_holds_an_update_for_an_hour_without_a_break() {
-    use Interrupts::{LeftOpen, Nothing, Someone};
     let began = Instant::now();
     let at = |minutes: u64| began + Duration::from_secs(minutes * 60);
     let mut patience = Patience::default();
-    assert!(!patience.ready(LeftOpen, at(0)));
-    assert!(!patience.ready(LeftOpen, at(59)));
+    assert!(!patience.ready(&[left_open(1)], at(0)));
+    assert!(!patience.ready(&[left_open(1)], at(59)));
     // Back for a moment: the hour starts over.
-    assert!(!patience.ready(Someone, at(60)));
-    assert!(!patience.ready(LeftOpen, at(61)));
-    assert!(!patience.ready(LeftOpen, at(120)));
-    assert!(patience.ready(LeftOpen, at(61) + LEFT));
+    assert!(!patience.ready(&[in_use(1)], at(60)));
+    assert!(!patience.ready(&[left_open(1)], at(61)));
+    assert!(!patience.ready(&[left_open(1)], at(120)));
+    assert!(patience.ready(&[left_open(1)], at(61) + LEFT));
+    // Another account's window, left open since, has an hour of its own.
+    assert!(!patience.ready(&[left_open(1), left_open(2)], at(122)));
+    assert!(!patience.ready(&[left_open(1), in_use(2)], at(150)));
+    assert!(!patience.ready(&[left_open(1), left_open(2)], at(182)));
+    assert!(patience.ready(&[left_open(1), left_open(2)], at(242)));
     // In the tray it needn't wait, but a window opened and left while the
     // update downloads does, whatever was left open before.
-    assert!(patience.ready(Nothing, at(130)));
-    assert!(!patience.ready(LeftOpen, at(131)));
+    assert!(patience.ready(&[in_tray(1)], at(250)));
+    assert!(!patience.ready(&[left_open(1)], at(251)));
 }
 
 #[test]

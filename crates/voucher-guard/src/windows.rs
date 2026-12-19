@@ -552,7 +552,11 @@ pub fn open_apps() -> Vec<OpenApp> {
     };
     copies
         .into_iter()
-        .map(|(pid, session)| OpenApp { window: has_window(pid), nobody_there: nobody_there(session) })
+        .map(|(pid, session)| OpenApp {
+            session,
+            window: has_window(pid),
+            nobody_there: nobody_there(session),
+        })
         .collect()
 }
 
