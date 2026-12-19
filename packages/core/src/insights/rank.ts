@@ -3,6 +3,11 @@
 // generators each say theirs), and the bars weigh it: High counts in full,
 // Medium 0.8, Low 0.55, and a count with no bars (a record, a lapse) 0.8.
 //
+// What asks something of you comes before that order: first a judged
+// Experiment waiting for Keep it or Go back, then the best-ranked finding
+// with a suggestion. Only that one, as Experiments run one at a time; any
+// other suggestion keeps its own place.
+//
 // A dismissed finding stays hidden until it changes a lot: its number
 // flips sign, or moves by half of what it was when dismissed (and at least
 // its floor); a record or a lapse comes back at any new value past its
@@ -33,12 +38,14 @@ export function kindWeights(dismissed: Record<string, Dismissal>, now = Date.now
 
 export const scoreOf = (f: Finding, weights: Record<string, number>) => f.size * (f.confidence ? WEIGHT[f.confidence] : NO_BARS) * (weights[f.kind] ?? 1);
 
-/** The findings to show, best first: not dismissed (or changed a lot since), ranked. */
+/** Findings in the order to show them: judged Experiments, the best suggestion, then the rest, each best first. */
 export function rank(findings: Finding[], dismissed: Record<string, Dismissal>, now = Date.now()): Finding[] {
   const weights = kindWeights(dismissed, now);
-  return findings
-    .filter((f) => !stillHidden(f, dismissed[f.id]))
+  const ranked = findings
     .map((f) => ({ f, score: scoreOf(f, weights) }))
     .sort((a, b) => b.score - a.score || a.f.id.localeCompare(b.f.id))
     .map(({ f }) => f);
+  const judged = ranked.filter((f) => f.experiment !== undefined);
+  const suggested = ranked.find((f) => f.suggestion && f.experiment === undefined);
+  return [...judged, ...(suggested ? [suggested] : []), ...ranked.filter((f) => f.experiment === undefined && f !== suggested)];
 }

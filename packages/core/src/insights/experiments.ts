@@ -97,7 +97,7 @@ export function experimentFindings(ctx: Context): Finding[] {
     const m = measureOf(e.measure);
     const c = m ? around(ctx, e.start_day, m) : null;
     if (!c) return [];
-    return [verdictFinding(`experiment:${e.id}`, e.text.replace(/^./, (x) => x.toUpperCase()), c, { experiment: e.id, size: 5 })];
+    return [verdictFinding(`experiment:${e.id}`, e.text.replace(/^./, (x) => x.toUpperCase()), c, { experiment: e.id })];
   });
 }
 

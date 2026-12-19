@@ -18,7 +18,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "What my history turned up, and rule changes worth trying.",
     read: [
       "There are two kinds of rows. Most are observations: something changed, keeps happening, or goes with something else. Some also have a \"Try …\" button, which suggests changing a rule to improve what was found: Curfew, Unlock length, or the Daily goal.",
-      "The biggest and surest come first, and the top one sits raised. After the first three and any running Experiment, the rest follow under \"N more\".",
+      "An Experiment waiting for \"Keep it or go back\" comes first, then the strongest finding with a \"Try …\" button, then the biggest and surest. The top row sits raised. After the first three and any running Experiment, the rest follow under \"N more\".",
       "The sentence says what was found, with sources and blocklists in {sources:their own colors}. The pill is the number found: {green:green} when better, {crimson:red} when worse, and {gold:gold} for a new best.",
       "The picture matches the finding: dots for Days without (hollow) and with (filled), a line of recent Days over the usual ({gray:dashed}), an arrow from before a Marker to after it, the Day's hours with the ones named in {crimson:red}, a new best's bar in {gold:gold}, recent Days as squares, or a goal's weeks as bars, with the last 4 in color.",
       "The bars say how sure: 1 bar Low, 2 Medium, and 3 High. Records and lapses are plain counts, so they have none.",

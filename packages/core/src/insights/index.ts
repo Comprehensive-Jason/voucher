@@ -10,7 +10,7 @@ import { experimentFindings, markerFindings } from "./experiments";
 import { goalFindings } from "./goals";
 import { goalFitFindings, lateFindings } from "./patterns";
 import { plannedFindings } from "./planned";
-import { rank } from "./rank";
+import { rank, stillHidden } from "./rank";
 import { lapseFindings, recordFindings } from "./records";
 import { shiftFindings } from "./shifts";
 import { suggest } from "./suggest";
@@ -35,13 +35,15 @@ export function cheapFindings(ctx: Context): Finding[] {
   ];
 }
 
-/** The findings to show, best first: with suggestions where `suggestions`
+/** The findings to show, in order (rank.ts): with suggestions where `suggestions`
  *  (Voucher; Counterfoil only reads), without what dismissals hide, and
  *  without the finding an open Experiment came from. With `goals:
  *  "productive"` (Voucher), goal findings only where a goal is about work. */
 export function insights(ctx: Context, cheap: Finding[], correlations: Finding[], dismissed: Record<string, Dismissal>, { suggestions = true, goals = "all" as "all" | "productive" } = {}): Finding[] {
   const open = new Set(ctx.experiments.filter((e) => e.status === "running" || e.status === "ready").map((e) => e.finding));
   let all = [...cheap, ...(ctx.days.length < FIRST_DAYS ? [] : correlations)].filter((f) => !open.has(f.id) && (goals === "all" || f.productive !== false));
+  // Hidden ones go before suggestions are put on, so none lands on a row that isn't shown.
+  all = all.filter((f) => !stillHidden(f, dismissed[f.id]));
   if (!suggestions) all = all.filter((f) => f.experiment === undefined);
   else all = suggest(all, ctx);
   return rank(all, dismissed);
