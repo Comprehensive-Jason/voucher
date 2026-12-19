@@ -28,7 +28,7 @@ use std::{
 };
 
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-use voucher_guard::update::{self, Interrupts, Offer};
+use voucher_guard::update::{self, Offer, Patience};
 
 use crate::{State, data_dir, windows};
 
@@ -37,8 +37,9 @@ const EVERY: Duration = Duration::from_secs(3600);
 const RETRY: Duration = Duration::from_secs(5 * 60);
 /// How often to see whether a waiting update can install unasked.
 const LOOK: Duration = Duration::from_secs(30);
-/// How long a window must have been left open with nobody there.
-const LEFT: Duration = Duration::from_secs(3600);
+/// The app gives up on `POST /update` after 10 minutes and says it failed, so
+/// an update ready later than this mustn't close it.
+const ANSWER_WITHIN: Duration = Duration::from_secs(590);
 /// The last version installed without being asked, whether or not it worked.
 const TRIED: &str = "tried-update.txt";
 /// Sessions the app was closed in for an update, for the next guard.
@@ -89,7 +90,7 @@ pub fn start(state: Arc<Mutex<State>>) {
     thread::spawn(move || {
         let mut next_check = Instant::now();
         let mut next_try = Instant::now();
-        let mut left_since = None;
+        let mut patience = Patience::default();
         loop {
             if Instant::now() >= next_check {
                 let wait = match check() {
@@ -102,26 +103,11 @@ pub fn start(state: Arc<Mutex<State>>) {
                 next_check = Instant::now() + wait;
             }
             let waiting = state.lock().unwrap().update.clone();
-            let now = Instant::now();
-            let ready = match waiting {
-                Some(version) if !tried(&version) => {
-                    match update::interrupts(&windows::open_apps()) {
-                        Interrupts::Nothing => true,
-                        Interrupts::LeftOpen => now - *left_since.get_or_insert(now) >= LEFT,
-                        Interrupts::Someone => {
-                            left_since = None;
-                            false
-                        }
-                    }
-                }
-                _ => {
-                    left_since = None;
-                    false
-                }
-            };
-            if ready
-                && now >= next_try
-                && let Err(e) = install_unasked(&state)
+            if waiting.is_none_or(|version| tried(&version)) {
+                patience = Patience::default();
+            } else if ready(&mut patience)
+                && Instant::now() >= next_try
+                && let Err(e) = install_unasked(&state, &mut patience)
             {
                 eprintln!("voucher-guard: the update didn't install: {e}");
                 // Such as a download that failed: not again every LOOK.
@@ -133,12 +119,16 @@ pub fn start(state: Arc<Mutex<State>>) {
 }
 
 fn tried(version: &str) -> bool {
-    fs::read_to_string(data_dir().join(TRIED)).is_ok_and(|last| last.trim() == version)
+    fs::read_to_string(data_dir().join(TRIED)).is_ok_and(|last| update::tried(version, &last))
+}
+
+fn ready(patience: &mut Patience) -> bool {
+    patience.ready(update::interrupts(&windows::open_apps()), Instant::now())
 }
 
 /// Downloads and checks the newer installer, then runs it, unless someone
 /// opened Voucher meanwhile; then it waits for the next look.
-fn install_unasked(state: &Mutex<State>) -> Result<(), String> {
+fn install_unasked(state: &Mutex<State>, patience: &mut Patience) -> Result<(), String> {
     let _one = one_at_a_time();
     // The release may have changed since the hourly check. The version kept
     // in `state` must be the one tried, or a failure would be tried again.
@@ -148,7 +138,7 @@ fn install_unasked(state: &Mutex<State>) -> Result<(), String> {
         return Ok(());
     };
     let installer = download(&offer)?;
-    if update::interrupts(&windows::open_apps()) == Interrupts::Someone {
+    if !ready(patience) {
         return Ok(());
     }
     // Noted first, since the installer stops this guard. If it can't be, the
@@ -186,9 +176,16 @@ fn reopen_app() {
 /// `POST /update`: downloads and checks the newer installer, answers, and
 /// then runs it. Any failure before the installer starts is the answer.
 pub fn install(request: tiny_http::Request) {
+    let asked = Instant::now();
     let _one = one_at_a_time();
     let newest = check().and_then(|found| found.ok_or("Voucher is up to date".into()));
-    match newest.and_then(|offer| download(&offer)) {
+    let installer = newest
+        .and_then(|offer| download(&offer))
+        .and_then(|path| match asked.elapsed() < ANSWER_WITHIN {
+            true => Ok(path),
+            false => Err("the download took too long".into()),
+        });
+    match installer {
         Ok(installer) => {
             crate::respond(request, 200, "\"updating\"".into());
             run(&installer);

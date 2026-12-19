@@ -6,6 +6,8 @@
 //! offered, so neither GitHub nor anyone between can hand over a different
 //! or older build.
 
+use std::time::{Duration, Instant};
+
 use base64::{Engine, engine::general_purpose::STANDARD};
 use minisign_verify::{PublicKey, Signature};
 use serde_json::Value;
@@ -101,6 +103,34 @@ pub fn interrupts(open: &[OpenApp]) -> Interrupts {
     } else {
         Interrupts::Nothing
     }
+}
+
+/// How long a window must have been left open with nobody there.
+pub const LEFT: Duration = Duration::from_secs(3600);
+
+/// Says when an update may install unasked, from one look to the next.
+#[derive(Default)]
+pub struct Patience {
+    left_since: Option<Instant>,
+}
+
+impl Patience {
+    /// Whether it may install now. Asked at every look, so that a window in
+    /// use, or closed, starts the wait for one left open over.
+    pub fn ready(&mut self, interrupts: Interrupts, now: Instant) -> bool {
+        if interrupts != Interrupts::LeftOpen {
+            self.left_since = None;
+            return interrupts == Interrupts::Nothing;
+        }
+        now - *self.left_since.get_or_insert(now) >= LEFT
+    }
+}
+
+/// Whether `version` has had its unasked try, when `last` was the last one
+/// tried. An older version has too; a note that can't be read counts for none.
+pub fn tried(version: &str, last: &str) -> bool {
+    let last = last.trim();
+    last == version || newer(last, version)
 }
 
 /// Whether the downloaded installer may run: signed with `key` (base64, as

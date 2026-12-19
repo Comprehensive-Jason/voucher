@@ -1,5 +1,9 @@
+use std::time::{Duration, Instant};
+
 use serde_json::json;
-use voucher_guard::update::{Interrupts, Offer, OpenApp, interrupts, newer, offer, verify};
+use voucher_guard::update::{
+    Interrupts, LEFT, Offer, OpenApp, Patience, interrupts, newer, offer, tried, verify,
+};
 
 /// A throwaway key, and a file it signed with `tauri signer sign --app-version 1.2.3`.
 const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI3QTE0REYyREFGN0M4OTIKUldTU3lQZmE4azJoSjVPeTNXQjdoUm1XL3ZGTnRNcmVoYVAzV3hZVkozRyt2aWVMK0xORS9rU0gK";
@@ -81,4 +85,33 @@ fn an_unasked_update_interrupts_nobody() {
     assert_eq!(interrupts(&[left_open, in_use]), Interrupts::Someone);
     // Nobody is signed in yet, or someone is just signing in.
     assert_eq!(interrupts(&[]), Interrupts::Someone);
+}
+
+#[test]
+fn a_window_left_open_holds_an_update_for_an_hour_without_a_break() {
+    use Interrupts::{LeftOpen, Nothing, Someone};
+    let began = Instant::now();
+    let at = |minutes: u64| began + Duration::from_secs(minutes * 60);
+    let mut patience = Patience::default();
+    assert!(!patience.ready(LeftOpen, at(0)));
+    assert!(!patience.ready(LeftOpen, at(59)));
+    // Back for a moment: the hour starts over.
+    assert!(!patience.ready(Someone, at(60)));
+    assert!(!patience.ready(LeftOpen, at(61)));
+    assert!(!patience.ready(LeftOpen, at(120)));
+    assert!(patience.ready(LeftOpen, at(61) + LEFT));
+    // In the tray it needn't wait, but a window opened and left while the
+    // update downloads does, whatever was left open before.
+    assert!(patience.ready(Nothing, at(130)));
+    assert!(!patience.ready(LeftOpen, at(131)));
+}
+
+#[test]
+fn each_version_is_tried_unasked_once() {
+    assert!(tried("0.1.25", "0.1.25\n"));
+    assert!(tried("0.1.25", "0.1.26"));
+    assert!(!tried("0.1.26", "0.1.25"));
+    // Cut off as it was written.
+    assert!(!tried("0.1.25", ""));
+    assert!(!tried("0.1.25", "0.1."));
 }
