@@ -11,6 +11,7 @@
   import MarkerLines, { flagLane } from "$core/components/MarkerLines.svelte";
   import Legend from "$core/components/Legend.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
+  import { finishedDays } from "$core/insights";
   import { monthOf, rolling } from "$core/trends";
   import { zoomFade } from "$core/motion";
   import type { DayTotal } from "$core/types";
@@ -19,13 +20,13 @@
   const fit = fitsSlot();
   let pw = $state(0), ph = $state(0);
 
-  let { history, goal }: { history: DayTotal[]; goal: number } = $props();
+  let { history, firstDay, goal }: { history: DayTotal[]; firstDay: string | undefined; goal: number } = $props();
   let span = $state<"84" | "182">("84");
 
   // Today is still going, so the lines end yesterday. Each point averages a
   // full week where history allows, so the first one (and its label) isn't
   // a part-week average.
-  const finished = $derived(history.slice(0, -1));
+  const finished = $derived(finishedDays(history, firstDay));
   const days = $derived(finished.slice(-Number(span)));
   const lead = $derived(finished.slice(-(Number(span) + 6)));
   const week = (vals: number[]) => rolling(vals, 7).slice(lead.length - days.length);

@@ -3,7 +3,9 @@
   // week or month), a cell per hour from 06:00, brighter for more Vouchers.
   // Newest at the bottom; scroll up for earlier ones, as far as the log
   // keeps them. The busiest hour's column is outlined, with its time and
-  // "busiest over N Days" over it (every Day the log keeps hours for). The hours sit under the rows, outside the scroller,
+  // "busiest over N Days" over it (every finished Day the log keeps hours for). Today
+  // is still going, so it has its own row but joins the averages and the busiest
+  // hour once it's over (unless it's the only Day). The hours sit under the rows, outside the scroller,
   // so they never move. A row holding a Marker has a small notched flag after
   // its date, the texts in its tooltip.
   import TrendCard from "$core/components/TrendCard.svelte";
@@ -64,6 +66,9 @@
   };
   // Only Days whose hours the log still holds.
   const kept = $derived(history.filter((d) => d.hours && d.hours.length));
+  /** The Days to average: today, still going, only when it's the only one. */
+  const settled = (list: DayTotal[]) => (list.length > 1 ? list.filter((d) => d.day !== lastDay) : list);
+  const counted = $derived(settled(kept));
   // Markers by Day, oldest first.
   $effect(() => { notes.load(); });
   const marksOn = $derived.by(() => {
@@ -101,7 +106,7 @@
       groups.set(key, [...(groups.get(key) ?? []), d]);
     }
     return [...groups.entries()].map(([key, list]) => {
-      const hours = list.map((d) => cols(d.hours!));
+      const hours = settled(list).map((d) => cols(d.hours!));
       return {
         key, label: by === "week" ? shortDate(key, lastDay) : `${monthOf(key + "-01")}${key.slice(0, 4) === lastDay.slice(0, 4) ? "" : ` ${key.slice(0, 4)}`}`,
         cells: Array.from({ length: COLS }, (_, c) => hours.reduce((a, r) => a + r[c], 0) / hours.length),
@@ -125,13 +130,13 @@
   // Opens on the row holding the shared Day (today's, at first), and goes back to it after a switch.
   let scroller = $state<HTMLDivElement>();
 
-  /** The column of the busiest hour across every Day the log keeps hours for
+  /** The column of the busiest hour across every finished Day the log keeps hours for
    *  (not only the rows in view), or null with nothing earned. Summed by Day,
    *  not by row: a week or month two Days old counts for its two Days, not as
    *  much as a whole one, and the hour is the same on Day, Week, and Month. */
   const busiest = $derived.by(() => {
     const sums = Array<number>(COLS).fill(0);
-    for (const d of kept) cols(d.hours!).forEach((n, c) => (sums[c] += n));
+    for (const d of counted) cols(d.hours!).forEach((n, c) => (sums[c] += n));
     const top = Math.max(...sums);
     return top > 0 ? sums.indexOf(top) : null;
   });
@@ -155,7 +160,7 @@
         <!-- The busiest hour: a label beside its column, on the same columns as the rows. -->
         {#if busiest !== null}
           {@const time = `${String(hourOf(busiest)).padStart(2, "0")}:00`}
-          {@const over = `over ${kept.length} ${kept.length === 1 ? "Day" : "Days"}`}
+          {@const over = `over ${counted.length} ${counted.length === 1 ? "Day" : "Days"}`}
           <div class="cols peak" aria-hidden="true"><span style="grid-column: {peakSpan}" class:end={busiest >= COLS / 2}>{#if busiest >= COLS / 2}busiest {over} <b>{time}</b>{:else}<b>{time}</b> busiest {over}{/if}</span></div>
         {/if}
         <div class="rows" bind:this={scroller}>

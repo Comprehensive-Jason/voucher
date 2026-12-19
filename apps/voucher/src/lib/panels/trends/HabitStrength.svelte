@@ -20,16 +20,17 @@
   import Legend from "$core/components/Legend.svelte";
   import MarkerLines, { flagLane } from "$core/components/MarkerLines.svelte";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
+  import { finishedDays } from "$core/insights";
   import { monthOf } from "$core/trends";
   import type { DayTotal } from "$core/types";
   import { drawHeight, fitsSlot } from "$core/fit.svelte";
   const fit = fitsSlot();
   let pw = $state(0), ph = $state(0);
 
-  let { history }: { history: DayTotal[] } = $props();
+  let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
   const STEP = 1 - Math.pow(0.5, 1 / 13);
   // Finished Days only; today joins once it's over.
-  const days = $derived(history.slice(0, -1));
+  const days = $derived(finishedDays(history, firstDay));
   const scores = $derived.by(() => {
     let s = 0;
     return days.map((d) => (s += ((d.goal_met ? 1 : 0) - s) * STEP));

@@ -95,7 +95,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "Each row is a Day. In Week and Month, each row is the average Day of that week or month. Each cell is an hour from 06:00, and {green:brighter green} means more Vouchers.",
       "Newest is at the bottom; scroll up for earlier rows. The row with the picked Day has a bold label and outlined cells.",
-      "The outlined column is your busiest hour across all the rows, even ones scrolled out of view, with its time at the top.",
+      "The outlined column is your busiest hour across all the rows, even ones scrolled out of view, with its time at the top. Today joins it, and the averages, once it's over.",
       "Curfew hours with no Vouchers are tinted {night:the night color}. A {marker:flag} after a row's label marks a Marker.",
     ],
   },
@@ -161,7 +161,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "Whether I'm focusing in longer stretches.",
     read: [
       "A stretch is a minute or more of unbroken time in one source. Switching between its apps or sites, or a break under 2 minutes, doesn't end it; switching to another source does.",
-      "A column is a Day in Week, a week in Month, or a month in Year: the last 7 Days or 5 weeks that have stretches. Year goes back about half a year, as far as the Log keeps its entries.",
+      "Week has a column for each of the last 7 Days with stretches, Month for each of the last 5 weeks, and 6 months for each of the last 6 months.",
       "The {ink:white line} joins each column's typical stretch. The number at the right is the latest. With 4 or more columns, a faint number by the first one shows where it started.",
       "Each {gray:gray box} is the usual range: the middle half of that period's stretches fall inside it.",
       "A {marker:flag} over a column marks a Marker.",

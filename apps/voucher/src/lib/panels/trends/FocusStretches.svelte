@@ -2,7 +2,8 @@
   // Am I focusing in longer stretches? A stretch is unbroken time in a
   // source (switching between its apps or sites, or stepping away for under
   // 2 minutes, doesn't break it). A column per Day (Week: the last 7 Days),
-  // per week (Month: the last 5 weeks), or per month (Year: the last 12),
+  // per week (Month: the last 5 weeks), or per month (6 months, about as long
+  // as the log keeps stretches),
   // from a quarter to three quarters of that period's stretches, with a line
   // through each period's middle one. The line's latest value sits at its
   // right end, and its first, faint, over the first column.
@@ -22,18 +23,18 @@
   let { history }: { history: DayTotal[] } = $props();
   const fit = fitsSlot();
   let pw = $state(0), ph = $state(0);
-  type Range = "week" | "month" | "year";
+  type Range = "week" | "month" | "half";
   let range = $state<Range>("month");
   /** Whether the last switch went to a longer range, for the zoom's direction. */
   let widened = $state(true);
-  const RANGES: Range[] = ["week", "month", "year"];
+  const RANGES: Range[] = ["week", "month", "half"];
   function setRange(next: Range) { widened = RANGES.indexOf(next) > RANGES.indexOf(range); range = next; }
 
   const today = $derived(history.at(-1)?.day ?? "");
   const days = $derived(history.filter((d) => d.stretches && d.stretches.length));
-  /** Week: each of the last 7 Days; Month: each of the last 5 weeks; Year: each of the last 12 months. */
+  /** Week: each of the last 7 Days; Month: each of the last 5 weeks; 6 months: each of those. */
   const keyOf = (day: string) => (range === "week" ? day : range === "month" ? mondayOf(day) : day.slice(0, 7));
-  const COUNT: Record<Range, number> = { week: 7, month: 5, year: 12 };
+  const COUNT: Record<Range, number> = { week: 7, month: 5, half: 6 };
   const weeks = $derived.by(() => {
     const map = new Map<string, number[]>();
     for (const d of days) map.set(keyOf(d.day), [...(map.get(keyOf(d.day)) ?? []), ...d.stretches!]);
@@ -53,7 +54,7 @@
   /** A column's flag tooltip: each Marker's date, time, and text. */
   const flagTitle = (list: Marker[]) => list.map((m) => `${shortDate(dayOfMoment(m.at), today)} ${clock(m.at)} ${m.text}`).join("\n");
   /** The label under a column: the weekday's date, the week's Monday, or the month. */
-  const labelOf = (key: string) => (range === "year" ? monthOf(key + "-01") : shortDate(key, today));
+  const labelOf = (key: string) => (range === "half" ? monthOf(key + "-01") : shortDate(key, today));
 
   const W = 600;
   /** A Marker flag's pole, in screen pixels (the bar graph's flag). */
@@ -95,7 +96,7 @@
 
 <TrendCard title="Focus stretches">
   {#snippet tools()}
-    <ZoomSwitch options={[{ id: "week", label: "Week" }, { id: "month", label: "Month" }, { id: "year", label: "Year" }]} value={range} onchange={(v) => setRange(v as Range)} />
+    <ZoomSwitch options={[{ id: "week", label: "Week" }, { id: "month", label: "Month" }, { id: "half", label: "6 months" }]} value={range} onchange={(v) => setRange(v as Range)} />
   {/snippet}
   {#if !days.length}
     <p class="empty">Stretches show here once a device reports time in your sources.</p>

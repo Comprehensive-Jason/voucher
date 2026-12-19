@@ -11,15 +11,16 @@
   import { fitsSlot } from "$core/fit.svelte";
   import { dayOfMoment, notes } from "$core/notes.svelte";
   import type { DayTotal } from "$core/types";
+  import { finishedDays } from "$core/insights";
   import { shortDate } from "$core/time";
   import { MEASURES, SETTLE, measureOf, luck, same as alike, show, sides } from "$core/beforeAfter";
 
-  let { history }: { history: DayTotal[] } = $props();
+  let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
   const fit = fitsSlot();
   $effect(() => { notes.load(); });
 
   /** Settled Days only: today is still going. */
-  const days = $derived(history.slice(0, -1));
+  const days = $derived(finishedDays(history, firstDay));
   const today = $derived(history.at(-1)?.day ?? "");
   const index = $derived(new Map(days.map((d, i) => [d.day, i])));
   /** Markers with at least a week of Days before them, newest first. */
