@@ -40,7 +40,7 @@ type ShiftMeasure = {
   value: (d: DayTotal) => number | null;
   /** The least change that counts, in its units. */
   floor: number;
-  /** The pill as a percentage of the usual, or in minutes. */
+  /** The pill as a percentage of the usual; otherwise (or when the usual is 0) the change itself. */
   percent: boolean;
   /** Its parts on a Day, by id, with how each is named. */
   parts?: (d: DayTotal) => Record<string, number>;
@@ -174,7 +174,9 @@ export function shiftFindings(ctx: Context): Finding[] {
     const { part, hours, byPart } = drivers(m, week, usual, change, ctx);
     const at = hours ? when(ctx.dayStart + hours[0] * 60, ctx.dayStart + hours[1] * 60, ctx.curfewStart) : null;
     const pct = typical > 0 ? Math.round((change / typical) * 100) : null;
-    const show = (v: number) => (m.id === "unlocks" ? v.toFixed(1) : m.id === "earned" ? v.toFixed(1) : `${Math.round(v)} min`);
+    // Unlocks and Vouchers are counts, every other measure minutes.
+    const counted = m.id === "unlocks" || m.id === "earned";
+    const show = (v: number) => (counted ? v.toFixed(1) : `${Math.round(v)} min`);
     const series = days.slice(-14).map(m.value);
     out.push({
       id: `shift:${m.id}`,
@@ -184,7 +186,7 @@ export function shiftFindings(ctx: Context): Finding[] {
       sentence: say(m.name, part?.named, at),
       size: clamp(Math.abs(change) / (spread > 0 ? spread : Math.abs(change)), 0, 4),
       confidence,
-      pill: { text: m.percent && pct !== null ? `${signed(pct)}%` : `${signed(change)} min`, tone: good ? "good" : "worse" },
+      pill: { text: m.percent && pct !== null ? `${signed(pct)}%` : counted ? signed(change, 1) : `${signed(change)} min`, tone: good ? "good" : "worse" },
       visual: { kind: "spark", values: series, week: WEEK, usual: typical, good },
       proof: {
         facts: [

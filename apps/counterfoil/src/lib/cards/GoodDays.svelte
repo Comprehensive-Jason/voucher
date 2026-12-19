@@ -11,8 +11,8 @@
   // One-third slot (and the phone): group boxes in two columns that each keep
   // their own height, scrolling, with a fade while more is below. Two-thirds
   // and Full: one row a finding on one scale of ratios, fitted to the
-  // findings ($core/panels/trends/goodDayAxes.ts); a hollow dot for Days
-  // without, always at ×1, and a filled one for Days with.
+  // findings ($core/panels/trends/goodDayAxes.ts); a hollow dot for
+  // without, always at ×1, and a filled one for with.
   import TrendCard from "$core/components/TrendCard.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import { MIN_N, type Tested } from "$core/correlate";
@@ -219,7 +219,7 @@
             </section>
           {/each}
         </div>
-        <p class="aside">Correlations, not causes.</p>
+        <p class="aside">Not proof of a cause.</p>
       </div>
     {:else}
       <div class="edge">{@render axis(scale.axis)}</div>
@@ -258,8 +258,8 @@
       </div>
       <div class="edge">{@render axis(scale.axis)}</div>
       <div class="key">
-        <span><i class="ring"></i>Days without</span>
-        <span><i class="disc"></i>Days with</span>
+        <span><i class="ring"></i>Without</span>
+        <span><i class="disc"></i>With</span>
         <span>worse {@render both(false)} better</span>
         <span>{@render glyph()}confidence</span>
       </div>
@@ -274,8 +274,8 @@
     {/if}
   </div>
   {#snippet foot()}
-    {#if tall}From {days.length} Days. Correlations, not causes.
-    {:else}<span class="keyline"><span>Without {@render both(true)} with</span><span>worse {@render both(false)} better</span><span>{@render glyph()}confidence</span><span class="nb">Correlations, not causes.</span></span>{/if}
+    {#if tall}From {days.length} Days. Not proof of a cause.
+    {:else}<span class="keyline"><span>Without {@render both(true)} with</span><span>worse {@render both(false)} better</span><span>{@render glyph()}confidence</span><span class="nb">Not proof of a cause.</span></span>{/if}
   {/snippet}
 </TrendCard>
 
@@ -302,7 +302,7 @@
   .conf i.on { background: var(--muted); }
   .end { display: inline-flex; align-items: center; justify-self: end; gap: 6px; }
 
-  /* Days without (hollow) and with (filled), as one bar split by count. */
+  /* Days or stretches without (hollow) and with (filled), as one bar split by count. */
   .split { display: inline-flex; align-items: center; gap: 4px; font: 500 9px var(--mono); color: var(--muted); white-space: nowrap; }
   .sbar { display: flex; gap: 2px; height: 5px; }
   .sbar i { display: block; height: 100%; border-radius: 1.5px; }
