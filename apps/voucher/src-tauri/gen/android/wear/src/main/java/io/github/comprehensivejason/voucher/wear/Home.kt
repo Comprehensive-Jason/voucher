@@ -86,7 +86,7 @@ fun Home(
         when {
             !inReach -> Away(grid, g, lastSeen)
             g.released -> Released(grid, g, onToday)
-            curfew -> Curfew(grid, g)
+            curfew -> Curfew(grid, g, now)
             running -> Running(grid, g, g.unlockEndsAt!! - now, tearing, onTear)
             g.bank == 0 -> Empty(grid, g)
             else -> Ready(grid, g, tearing, onTear, onToday)
@@ -127,9 +127,10 @@ private fun Running(grid: Grid, g: Glance, left: Long, tearing: Boolean, onTear:
     Line(grid, 362) { Text("Locks again at ${clock(g.unlockEndsAt!! * 1000)}", color = Ink.faint, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
 }
 
+/** The ring is what's left of Curfew, running out as an Unlock's does; the Bank is in words below. */
 @Composable
-private fun Curfew(grid: Grid, g: Glance) {
-    EdgeRing(Ink.nightRaised, Ink.night, g.bank.toFloat() / g.limit)
+private fun Curfew(grid: Grid, g: Glance, now: Long) {
+    EdgeRing(Ink.nightRaised, Ink.night, g.curfewLeft(now))
     Slip(grid, top = 148, bank = g.bank, limit = null, cap = "OPENS AT", big = g.curfewEnd,
         fill = Ink.nightVoucher, ink = Ink.nightBright, stack = Ink.nightStack, tearable = false, tearing = false, onTear = {})
     Line(grid, 318) { Text("Nothing unlocks tonight", color = Ink.nightMuted, fontSize = grid.t(26), fontWeight = FontWeight.Medium) }
