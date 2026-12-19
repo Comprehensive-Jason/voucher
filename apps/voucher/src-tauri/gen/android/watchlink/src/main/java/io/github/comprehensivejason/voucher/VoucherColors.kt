@@ -22,14 +22,20 @@ object VoucherColors {
     const val VOUCHER = 0xFF3DDC84.toInt()       // --voucher
     const val VOUCHER_ON = 0xFF07170D.toInt()    // --voucher-on
     const val SOURCE_ON = 0xFF000000.toInt()     // --source-on: a count on a source's swatch
+    const val VOUCHER_DEEP = 0xFF2F9F61.toInt()  // --voucher-deep, resolved: one down the stack
+    const val VOUCHER_DEEPER = 0xFF226541.toInt() // --voucher-deeper, resolved: two down
     const val VOUCHER_WASH = 0xFF192821.toInt()  // --voucher-wash, resolved
     const val GOAL = 0xFFFFB547.toInt()          // --goal
+    const val GOAL_DEEP = 0xFFB78337.toInt()     // a full Bank's stack, shaded as the green one is
+    const val GOAL_DEEPER = 0xFF735428.toInt()
+    const val GOAL_TRACK = 0xFF4A3A24.toInt()    // --goal at 25% on --surface: the goal still to earn
     const val SPEND = 0xFFFFA09C.toInt()         // --spend
     const val WORSE_TEXT = 0xFFE7556F.toInt()    // --worse-text
 
     // Curfew (night)
     const val NIGHT = 0xFF7D8CFF.toInt()         // --night
     const val NIGHT_BG = 0xFF151935.toInt()      // --night-bg
+    const val NIGHT_STACK_1 = 0xFF242E63.toInt() // --night-stack-1
     const val NIGHT_STACK_2 = 0xFF1B2350.toInt() // --night-stack-2
     const val NIGHT_VOUCHER = 0xFF2E3A78.toInt() // --night-voucher
     const val NIGHT_MUTED = 0xFFB8BDE6.toInt()   // --night-muted

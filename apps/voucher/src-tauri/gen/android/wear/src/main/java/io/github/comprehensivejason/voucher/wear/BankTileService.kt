@@ -2,22 +2,21 @@ package io.github.comprehensivejason.voucher.wear
 
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ColorBuilders.argb
-import androidx.wear.protolayout.DimensionBuilders.degrees
+import androidx.wear.protolayout.DeviceParametersBuilders.DeviceParameters
 import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.DimensionBuilders.sp
 import androidx.wear.protolayout.LayoutElementBuilders
-import androidx.wear.protolayout.LayoutElementBuilders.Arc
-import androidx.wear.protolayout.LayoutElementBuilders.ArcLine
 import androidx.wear.protolayout.LayoutElementBuilders.Box
-import androidx.wear.protolayout.LayoutElementBuilders.Column
 import androidx.wear.protolayout.LayoutElementBuilders.FontStyle
+import androidx.wear.protolayout.LayoutElementBuilders.Image
 import androidx.wear.protolayout.LayoutElementBuilders.LayoutElement
 import androidx.wear.protolayout.LayoutElementBuilders.Text
 import androidx.wear.protolayout.ActionBuilders
 import androidx.wear.protolayout.ModifiersBuilders.Clickable
 import androidx.wear.protolayout.ModifiersBuilders.Modifiers
 import androidx.wear.protolayout.ModifiersBuilders.Padding
+import androidx.wear.protolayout.ModifiersBuilders.Semantics
 import androidx.wear.protolayout.ResourceBuilders
 import androidx.wear.protolayout.TimelineBuilders.TimeInterval
 import androidx.wear.protolayout.TimelineBuilders.Timeline
@@ -30,9 +29,8 @@ import io.github.comprehensivejason.voucher.VoucherColors
 import io.github.comprehensivejason.voucher.watch.Glance
 
 /**
- * The Bank Tile, as the preview on Rules (Extras, Wallpaper and watch) draws
- * it: the Bank as the outer ring, and inside it the three sources closest to
- * their next Voucher. Drawn from the phone's last Glance.
+ * The Bank Tile: one picture (TileArt), drawn from the phone's last Glance. The
+ * preview on Rules (Extras, Wallpaper and watch) draws the same.
  */
 class BankTileService : TileService() {
     override fun onTileRequest(request: RequestBuilders.TileRequest): ListenableFuture<TileBuilders.Tile> {
@@ -40,15 +38,15 @@ class BankTileService : TileService() {
         if (glance == null) Glances.fetch(this)
         val size = request.deviceConfiguration.screenWidthDp.toFloat()
         val now = System.currentTimeMillis() / 1000
-        // The Tile holds both rings: the daytime one as its default, and the
-        // Curfew one for the window the Glance names, so the ring changes at
-        // both edges on time even with the phone away.
+        // The Tile holds both pictures: the daytime one as its default, and the
+        // Curfew one for the window the Glance names, so it changes at both
+        // edges on time even with the phone away.
         val timeline = Timeline.Builder()
         for ((at, valid) in entries(glance, now)) timeline.addTimelineEntry(entry(layout(glance, size, at),
             valid?.let { TimeInterval.Builder().setStartMillis(it.first * 1000).setEndMillis((it.last + 1) * 1000).build() }))
         val window = glance?.let { curfewWindow(it, now) }
         val tile = TileBuilders.Tile.Builder()
-            .setResourcesVersion(RESOURCES)
+            .setResourcesVersion(version(glance, pixels(request.deviceConfiguration)))
             .setTileTimeline(timeline.build())
         // And asked for again at the next edge, for the window after that.
         window?.let { tile.setFreshnessIntervalMillis(((if (now < it.first) it.first else it.last + 1) - now) * 1000) }
@@ -75,18 +73,37 @@ class BankTileService : TileService() {
                     ).build()
                 ).build()
             ).build())
-            .addContent(if (glance == null) waiting(size) else rings(glance, size, at))
+            .addContent(if (glance == null) waiting(size) else picture(glance, glance.curfewAt(at)))
             .build()
     }
 
-    override fun onTileResourcesRequest(request: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> =
-        done(ResourceBuilders.Resources.Builder().setVersion(RESOURCES).build())
+    override fun onTileResourcesRequest(request: RequestBuilders.ResourcesRequest): ListenableFuture<ResourceBuilders.Resources> {
+        val resources = ResourceBuilders.Resources.Builder().setVersion(request.version)
+        Glances.last(this)?.let { glance ->
+            val art = TileArt(this)
+            val px = pixels(request.deviceConfiguration)
+            for (night in listOf(false, true)) resources.addIdToImageMapping(id(night),
+                ResourceBuilders.ImageResource.Builder().setInlineResource(
+                    ResourceBuilders.InlineImageResource.Builder()
+                        .setData(art.png(glance, night, px)).setWidthPx(px).setHeightPx(px)
+                        // Undefined means the bytes are a whole image file, here a PNG.
+                        .setFormat(ResourceBuilders.IMAGE_FORMAT_UNDEFINED)
+                        .build()
+                ).build())
+        }
+        return done(resources.build())
+    }
 
     internal companion object {
-        const val RESOURCES = "1"
+        /** Goes up when TileArt draws differently, so watches don't keep the old picture. */
+        private const val DRAWING = 1
 
-        /** The preview's drawing is 200 across; this scales it to the watch. */
-        const val DRAWN = 200f
+        /** Names the pictures: the watch asks for them again only when this changes. */
+        fun version(g: Glance?, px: Int) = "$DRAWING-$px-${g?.toJson()?.toString()?.hashCode() ?: 0}"
+
+        private fun id(night: Boolean) = if (night) "night" else "day"
+
+        private fun pixels(d: DeviceParameters) = Math.round(d.screenWidthDp * d.screenDensity)
 
         /** The running or next Curfew, in seconds since 1970 (its last
          *  second included), when the Glance names one that hasn't ended. */
@@ -106,31 +123,6 @@ class BankTileService : TileService() {
 
         fun <T> done(value: T): ListenableFuture<T> = CallbackToFutureAdapter.getFuture { it.set(value); "tile" }
 
-        /** A share of a color, for a ring's track. */
-        fun faded(color: Int, alpha: Float) = (Math.round(alpha * 255) shl 24) or (color and 0xFFFFFF)
-
-        /** One ring of the drawing: radius [r] and stroke [width] in the preview's units. */
-        fun ring(scale: Float, r: Float, width: Float, track: Int, fill: Int, share: Double): LayoutElement {
-            val arc = Arc.Builder()
-                .setAnchorAngle(degrees(0f))
-                .setAnchorType(LayoutElementBuilders.ARC_ANCHOR_START)
-                .addContent(line(360f, width * scale, track))
-            if (share > 0) arc.addContent(line((360 * share).toFloat(), width * scale, fill))
-            val inset = (DRAWN / 2 - r - width / 2) * scale
-            return Box.Builder()
-                .setWidth(expand()).setHeight(expand())
-                .setModifiers(Modifiers.Builder().setPadding(Padding.Builder().setAll(dp(inset)).build()).build())
-                .addContent(arc.build())
-                .build()
-        }
-
-        fun line(degreesLong: Float, thickness: Float, color: Int) = ArcLine.Builder()
-            .setLength(degrees(degreesLong))
-            .setThickness(dp(thickness))
-            .setColor(argb(color))
-            .setStrokeCap(LayoutElementBuilders.STROKE_CAP_ROUND)
-            .build()
-
         fun text(words: String, size: Float, color: Int, bold: Boolean) = Text.Builder()
             .setText(words)
             .setMaxLines(3)
@@ -143,25 +135,13 @@ class BankTileService : TileService() {
             )
             .build()
 
-        fun rings(g: Glance, size: Float, at: Long): LayoutElement {
-            val scale = size / DRAWN
-            val box = Box.Builder().setWidth(expand()).setHeight(expand())
-            // The Bank, the outer ring.
-            box.addContent(ring(scale, 88f, 12f, VoucherColors.VOUCHER_WASH,
-                if (g.curfewAt(at)) VoucherColors.NIGHT else VoucherColors.VOUCHER, g.bank.toDouble() / g.limit))
-            // The three sources closest to their next Voucher, inside it.
-            g.rings.forEachIndexed { i, s ->
-                box.addContent(ring(scale, 68f - i * 15, 9f, faded(s.color, 0.22f), s.color, s.share))
-            }
-            box.addContent(
-                Column.Builder()
-                    .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
-                    .addContent(text("${g.bank}", 34 * scale, VoucherColors.INK, bold = true))
-                    .addContent(text("of ${g.limit}", 12 * scale, VoucherColors.MUTED, bold = false))
-                    .build()
-            )
-            return box.build()
-        }
+        fun picture(g: Glance, night: Boolean): LayoutElement = Image.Builder()
+            .setResourceId(id(night))
+            .setWidth(expand()).setHeight(expand())
+            .setModifiers(Modifiers.Builder().setSemantics(
+                Semantics.Builder().setContentDescription(TileArt.says(g, night)).build()
+            ).build())
+            .build()
 
         /** Before the phone has sent anything. */
         fun waiting(size: Float): LayoutElement = Box.Builder()

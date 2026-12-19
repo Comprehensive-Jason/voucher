@@ -12,8 +12,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.wear.compose.material3.AppScaffold
 import androidx.wear.compose.material3.MaterialTheme
+import androidx.wear.compose.material3.ProvideTextStyle
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.navigation.SwipeDismissableNavHost
 import androidx.wear.compose.navigation.composable
@@ -72,7 +74,7 @@ fun WatchApp() {
     }
 
     MaterialTheme {
-        AppScaffold {
+        ProvideTextStyle(TextStyle(fontFamily = Face.text)) { AppScaffold {
             SwipeDismissableNavHost(navController = nav, startDestination = HOME) {
                 composable(HOME) {
                     val g = glance
@@ -105,7 +107,7 @@ fun WatchApp() {
                     }
                 }
             }
-        }
+        } }
     }
     LaunchedEffect(Unit) { if (glance == null) Glances.fetch(ctx) }
 }

@@ -20,7 +20,7 @@ class TileTimelineTest {
         curfewStartsAt = starts, curfewEndsAt = ends,
     )
 
-    /** Whether the Tile, built at [builtAt], shows the Curfew ring at [shownAt]. */
+    /** Whether the Tile, built at [builtAt], shows the Curfew picture at [shownAt]. */
     private fun night(builtAt: Long, shownAt: Long): Boolean {
         val g = glance()
         val entries = BankTileService.entries(g, builtAt)

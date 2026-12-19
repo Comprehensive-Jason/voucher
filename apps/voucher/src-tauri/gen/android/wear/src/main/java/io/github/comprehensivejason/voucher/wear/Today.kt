@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -44,10 +43,11 @@ fun Today(g: Glance, state: ScalingLazyListState) {
                 verticalArrangement = Arrangement.spacedBy(grid.d(18)),
             ) {
                 item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(grid.d(14)), verticalAlignment = Alignment.Bottom) {
-                        Text("Today", color = Ink.ink, fontSize = grid.t(32), fontWeight = FontWeight.Bold)
-                        if (g.goalTarget > 0) {
-                            Text("${g.goalDone} of ${g.goalTarget}", color = Ink.goal, fontSize = grid.t(26), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                    Row(horizontalArrangement = Arrangement.spacedBy(grid.d(14)), verticalAlignment = Alignment.CenterVertically) {
+                        Goal(grid, g, ring = 68, streak = false)
+                        Column {
+                            Text("Today", color = Ink.ink, fontSize = grid.t(32), fontWeight = FontWeight.Bold)
+                            if (g.goalTarget > 0) Text("Goal ${g.goalTarget}", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -73,8 +73,8 @@ private fun SourceRow(grid: Grid, s: Glance.Source) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(grid.d(12))) {
             androidx.compose.foundation.layout.Box(Modifier.size(grid.d(14)).background(color, CircleShape))
             Text(s.name, color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Medium, maxLines = 1, modifier = Modifier.weight(1f))
-            Text(s.left, color = Ink.muted, fontSize = grid.t(24), fontFamily = FontFamily.Monospace, maxLines = 1)
-            Text("+${s.earned}", color = Ink.voucher, fontSize = grid.t(24), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace,
+            Text(s.left, color = Ink.muted, fontSize = grid.t(24), fontFamily = Face.mono, maxLines = 1)
+            Text("+${s.earned}", color = Ink.voucher, fontSize = grid.t(24), fontWeight = FontWeight.Bold, fontFamily = Face.mono,
                 textAlign = TextAlign.End, modifier = Modifier.width(grid.d(44)))
         }
         Bar(grid, s.share.toFloat(), color)
