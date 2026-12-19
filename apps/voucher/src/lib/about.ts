@@ -17,14 +17,15 @@ export const ABOUT = defineAbout<PanelId>()({
   insights: {
     for: "What my history turned up, and rule changes worth trying.",
     read: [
-      "Each row is one finding, the biggest and surest first; the top one is raised. After three, the rest follow under \"N more\".",
-      "The sentence says what was found, with sources and blocklists in {sources:their own colors}. The pill is the change, {green:green} when better and {crimson:red} when worse, or a new best in {gold:gold}.",
-      "In the picture, hollow is without and filled is with, a {gray:dashed} line is the usual, and {crimson:red hours} are the ones the sentence names.",
+      "There are two kinds of rows. Most are observations: something changed, keeps happening, or goes with something else. Some also have a \"Try …\" button, which suggests changing a rule to improve what was found: Curfew, Unlock length, or the Daily goal.",
+      "The biggest and surest come first, and the top one sits raised. After the first three and any running Experiment, the rest follow under \"N more\".",
+      "The sentence says what was found, with sources and blocklists in {sources:their own colors}. The pill is the number found: {green:green} when better, {crimson:red} when worse, and {gold:gold} for a new best.",
+      "The picture matches the finding: dots for Days without (hollow) and with (filled), a line of recent Days over the usual ({gray:dashed}), an arrow from before a Marker to after it, the Day's hours with the ones named in {crimson:red}, a new best's bar in {gold:gold}, or recent Days as squares.",
       "The bars say how sure: 1 bar Low, 2 Medium, and 3 High. Records and lapses are plain counts, so they have none.",
-      "Tap a row to see what it rests on. The × hides a finding until it changes a lot, and ranks that kind lower for a while.",
-      "\"Try …\" opens the rule change, when it starts, and when its verdict comes. Starting it sets a {marker:Marker}.",
-      "A running Experiment is a dashed row, \"Trying …, Day 5 of 14\". After 3 Days to settle and 14 measured, Before and after gives the verdict, with one notification on the phone. One runs at a time.",
-      "With under two weeks of history, it counts down the Days to the first findings.",
+      "Tap a row for the evidence: a bigger picture with labels, and the numbers behind it. The × hides a finding until it changes a lot, and ranks that kind lower for a while.",
+      "\"Try …\" opens the rule change, when it starts, and when its verdict comes. Starting it begins an Experiment and sets a {marker:Marker}. A stricter rule starts at once; a looser one, or a new Daily goal, waits until 06:00.",
+      "A running Experiment is a dashed row, such as \"Trying …, Day 5 of 14\". Its first 3 Days settle and the next 14 are measured; then Before and after gives the verdict, with one notification on the phone, and the row asks \"Keep it or go back\". One runs at a time.",
+      "With under two weeks of history, it counts down the Days to the first findings, with a bar for how far along each kind is.",
     ],
   },
   earned: {
