@@ -171,7 +171,7 @@
 
 <TrendCard title="Sleep" date={{ day: selection.day ?? today, today, oldest: nights[0]?.d.day, onpick: (d) => selection.set("sleep-step", { day: d === today ? null : d, picked: false }) }}>
   {#if !nights.length}
-    <p class="empty">Nights show here once Health Connect, or your devices' last and first use, report one.</p>
+    <p class="empty">Nights show here once Health Connect reports one.</p>
   {:else}
     <div class="wrap" class:fit bind:clientWidth={width}>
       <!-- The usual times over their lines, and what each column at the right is, outside the scroller. -->

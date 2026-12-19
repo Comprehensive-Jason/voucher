@@ -43,7 +43,7 @@
 
 {#if id === "log"}<div class="logcard tile"><LogPanel compact /></div>
 {:else if today}
-  {#if id === "insights"}<Insights {history} {timeZone} {settings} {pending} {blocklists} />
+  {#if id === "insights"}<Insights {history} {firstDay} {timeZone} {settings} {pending} {blocklists} />
   {:else if id === "earned"}<HourChart {today} {timeZone} {firstDay} tall />
   {:else if id === "heat"}<Heatmap {history} goal={today.goal} {firstDay} selected={selection.day ?? today.day} onpick={(day) => selection.set("heat", { day, picked: true })} {keyBelow} />
   {:else if id === "distraction"}<HourChart measure="distraction" {today} {timeZone} {firstDay} {blocklists} device={usage} tall />

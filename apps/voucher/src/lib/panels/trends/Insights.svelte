@@ -9,7 +9,7 @@
   import InsightsCard from "$core/insights/InsightsCard.svelte";
   import { judge, progress } from "$core/insights/experiments";
   import { insights } from "$core/insights/store.svelte";
-  import type { Context } from "$core/insights";
+  import { finishedDays, type Context } from "$core/insights";
   import type { Actions, Experiment, Finding } from "$core/insights/types";
   import { curfew } from "$core/curfew.svelte";
   import { notes } from "$core/notes.svelte";
@@ -19,8 +19,8 @@
   import TrySheet from "$lib/components/TrySheet.svelte";
   import ExperimentSheet from "$lib/components/ExperimentSheet.svelte";
 
-  let { history, timeZone, settings, pending, blocklists }: {
-    history: DayTotal[]; timeZone: string; settings: Settings | null; pending: Pending[]; blocklists: Record<string, Blocklist>;
+  let { history, timeZone, firstDay, settings, pending, blocklists }: {
+    history: DayTotal[]; timeZone: string; firstDay: string | undefined; settings: Settings | null; pending: Pending[]; blocklists: Record<string, Blocklist>;
   } = $props();
   const today = $derived(history.at(-1)?.day ?? "");
 
@@ -39,7 +39,7 @@
   $effect(() => {
     if (!insights.kept || !history.length) return;
     const ctx: Context = {
-      days: history.slice(0, -1), today, current: history.at(-1) ?? null, timeZone,
+      days: finishedDays(history, firstDay), today, current: history.at(-1) ?? null, timeZone,
       dayStart: Math.round(curfew.end * 60), curfewStart: Math.round(curfew.start * 60),
       blocklists, markers: notes.markers, settings, pending, experiments: insights.state.experiments,
     };
@@ -55,6 +55,6 @@
 
 <!-- A Ledger from before Insights can't keep dismissals or run Experiments: then it shows findings only. -->
 <InsightsCard {history} {timeZone} {settings} {pending} {blocklists} actions={insights.kept ? actions : undefined}
-  sources={settings?.sources} logFirstDay={statusNow()?.log_first_day} dailyGoal={settings?.daily_goal} goalScope="productive" />
+  sources={settings?.sources} {firstDay} logFirstDay={statusNow()?.log_first_day} dailyGoal={settings?.daily_goal} goalScope="productive" />
 {#if trying?.suggestion}<TrySheet f={trying} s={trying.suggestion} {today} onclose={() => (trying = null)} />{/if}
 {#if running}<ExperimentSheet e={running} {today} onclose={() => (running = null)} />{/if}

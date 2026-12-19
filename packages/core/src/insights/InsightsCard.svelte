@@ -32,7 +32,7 @@
   import { reveal } from "../motion";
   import { actionFailed } from "../toast.svelte";
   import type { Blocklist, DayTotal, Pending, Settings, Source } from "../types";
-  import { cheapFindings, correlationFindings, FIRST_DAYS, insights as rankAll, waiting, type Context } from "./index";
+  import { cheapFindings, correlationFindings, finishedDays, FIRST_DAYS, insights as rankAll, waiting, type Context } from "./index";
   import { progress } from "./experiments";
   import { insights } from "./store.svelte";
   import { goals as goalStore } from "../goals.svelte";
@@ -43,12 +43,13 @@
   import Visual from "./Visual.svelte";
   import ProofSheet from "./ProofSheet.svelte";
 
-  let { history, timeZone, settings = null, pending = [], blocklists, actions, sources = {}, logFirstDay, dailyGoal, goalScope = "all" }: {
+  let { history, timeZone, settings = null, pending = [], blocklists, actions, sources = {}, firstDay, logFirstDay, dailyGoal, goalScope = "all" }: {
     history: DayTotal[];
     timeZone: string;
     /** The sources by id, for naming goals and telling work from health. */
     sources?: Record<string, Source>;
-    /** GET /status's log_first_day. */
+    /** GET /status's first_day and log_first_day. */
+    firstDay?: string;
     logFirstDay?: string;
     /** The Daily goal setting, for a Ledger that doesn't keep goals. */
     dailyGoal?: number;
@@ -68,7 +69,7 @@
 
   const TOP = 3;
   const dayStart = $derived(Math.round(curfew.end * 60));
-  const days = $derived(history.slice(0, -1));
+  const days = $derived(finishedDays(history, firstDay));
   const today = $derived(history.at(-1)?.day ?? "");
   const experiments = $derived(insights.state.experiments);
   const ctx = $derived<Context>({
