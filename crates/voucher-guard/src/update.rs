@@ -78,12 +78,29 @@ pub struct OpenApp {
     pub nobody_there: bool,
 }
 
-/// Whether an update may install without being asked: it closes Voucher and
-/// opens it again in the tray, so nobody may be looking at its windows. With
-/// Voucher open nowhere, nobody is signed in or someone is just signing in,
-/// and Voucher starting under the installer might not be opened again.
-pub fn unnoticed(open: &[OpenApp]) -> bool {
-    !open.is_empty() && open.iter().all(|app| !app.window || app.nobody_there)
+/// What installing an update unasked would interrupt: it closes Voucher and
+/// opens it again in the tray.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Interrupts {
+    /// Every copy is only in the tray.
+    Nothing,
+    /// A window left open with nobody there. It may hold a rule half edited,
+    /// so only once they've been gone a while.
+    LeftOpen,
+    /// A window in use. Or Voucher is open nowhere: nobody is signed in, or
+    /// someone is just signing in, and Voucher starting under the installer
+    /// might not be opened again.
+    Someone,
+}
+
+pub fn interrupts(open: &[OpenApp]) -> Interrupts {
+    if open.is_empty() || open.iter().any(|app| app.window && !app.nobody_there) {
+        Interrupts::Someone
+    } else if open.iter().any(|app| app.window) {
+        Interrupts::LeftOpen
+    } else {
+        Interrupts::Nothing
+    }
 }
 
 /// Whether the downloaded installer may run: signed with `key` (base64, as

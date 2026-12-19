@@ -1,5 +1,5 @@
 use serde_json::json;
-use voucher_guard::update::{Offer, OpenApp, newer, offer, unnoticed, verify};
+use voucher_guard::update::{Interrupts, Offer, OpenApp, interrupts, newer, offer, verify};
 
 /// A throwaway key, and a file it signed with `tauri signer sign --app-version 1.2.3`.
 const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI3QTE0REYyREFGN0M4OTIKUldTU3lQZmE4azJoSjVPeTNXQjdoUm1XL3ZGTnRNcmVoYVAzV3hZVkozRyt2aWVMK0xORS9rU0gK";
@@ -70,15 +70,15 @@ fn versions_compare_by_number() {
 }
 
 #[test]
-fn an_update_installs_unasked_only_when_nobody_would_notice() {
+fn an_unasked_update_interrupts_nobody() {
     let app = |window, nobody_there| OpenApp { window, nobody_there };
     let (in_tray, in_use, left_open) = (app(false, false), app(true, false), app(true, true));
-    assert!(unnoticed(&[in_tray]));
-    assert!(unnoticed(&[left_open]));
-    assert!(!unnoticed(&[in_use]));
+    assert_eq!(interrupts(&[in_tray]), Interrupts::Nothing);
+    assert_eq!(interrupts(&[in_use]), Interrupts::Someone);
+    assert_eq!(interrupts(&[left_open]), Interrupts::LeftOpen);
     // Every account's Voucher is closed, so every one of them counts.
-    assert!(unnoticed(&[in_tray, left_open]));
-    assert!(!unnoticed(&[in_tray, in_use]));
+    assert_eq!(interrupts(&[in_tray, left_open]), Interrupts::LeftOpen);
+    assert_eq!(interrupts(&[left_open, in_use]), Interrupts::Someone);
     // Nobody is signed in yet, or someone is just signing in.
-    assert!(!unnoticed(&[]));
+    assert_eq!(interrupts(&[]), Interrupts::Someone);
 }

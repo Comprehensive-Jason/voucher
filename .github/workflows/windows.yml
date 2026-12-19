@@ -170,6 +170,11 @@ jobs:
           "The guard's folder is open to: $($access -join ', ')"
           if ($access | Where-Object { $_ -notmatch 'SYSTEM|Administrators' }) { throw 'the guard''s folder is open to more than SYSTEM and administrators' }
 
+          # The last release isn't to be installed unasked in the middle of these
+          # checks, as it would be over an older commit's build.
+          $last = (Get-ChildItem last/Voucher_*.exe | Select-Object -First 1).Name -replace '^Voucher_(.+)_x64-setup\.exe$', '$1'
+          Set-Content 'C:\Program Files\Voucher\data\tried-update.txt' $last
+
           # A throwaway Ledger: fresh, so Steam is on its Games list and no Unlock is running.
           cargo build --release -p voucher-ledger
           $data = Join-Path $env:RUNNER_TEMP 'ledger'
@@ -330,6 +335,8 @@ jobs:
           $env:VOUCHER_UPDATE_KEY = (Get-Content "$key.pub" -Raw).Trim()
           cargo build --release -p voucher-guard
           Remove-Item Env:VOUCHER_UPDATE_FEED, Env:VOUCHER_UPDATE_KEY
+          $tried = 'C:\Program Files\Voucher\data\tried-update.txt'
+          $last = Get-Content $tried
           $testGuard = (Get-FileHash target/release/voucher-guard.exe).Hash
           function Start-TestGuard {
             Stop-Service VoucherGuard
@@ -385,6 +392,7 @@ jobs:
           $answer = Invoke-RestMethod -Method Post http://127.0.0.1:8790/update -TimeoutSec 300
           "The guard answered: $answer"
           $null = Wait-Updated $after 120
+          Set-Content $tried $last
 
       - name: Reinstall keeping Voucher's data, then uninstall leaving nothing
         shell: pwsh

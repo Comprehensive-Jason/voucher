@@ -4,7 +4,7 @@ On Windows, the guard service finds and installs Voucher's updates. It reads `la
 
 The guard runs as SYSTEM, so installing needs no administrator's password. That is the point: Voucher is meant to be used from a standard account (ADR 0008), and an updater in the app would run as that account and ask for an administrator every time.
 
-An update closes Voucher and opens it again in the tray, so the guard installs one unasked only while no account's Voucher has a window open, or where one does, that session is locked or another account's is in front. It also waits for Voucher to be running somewhere: during sign-in, Voucher could start under the installer and not be opened again. Until it's installed, the tray pop-up offers it, for updating at once.
+An update closes Voucher and opens it again in the tray, so the guard installs one unasked only while no account's Voucher has a window open. A window left open doesn't hold it back forever: once its session has been locked, or behind another account's, for an hour, the update installs anyway. It also waits for Voucher to be running somewhere: during sign-in, Voucher could start under the installer and not be opened again. Until it's installed, the tray pop-up offers it, for updating at once.
 
 ## Considered Options
 
@@ -18,7 +18,7 @@ An update closes Voucher and opens it again in the tray, so the guard installs o
 ## Consequences
 
 - Each version is tried unasked once, noted in the guard's `data` folder before the installer runs. An installer that fails would otherwise close Voucher again every half minute. After that only the button tries it, until the next release.
-- A window left open on a PC that is never locked holds updates back, with only the button to say so.
+- A window left open on a PC that is never locked holds updates back, with only the button to say so. One left open for an hour on a locked PC is closed, along with any rule half edited in it.
 - Closing the app loses the focused time it hadn't saved yet, up to about a minute.
 - An update runs the installer silently in update mode, which doesn't uninstall first. Its pre-install step stops the guard so its program can be replaced, and `voucher-guard install` re-points the existing service instead of failing. The browser policy stays in force meanwhile.
 - The installer replaces `Voucher.exe`, so the guard closes the app in every session first and notes which ones; the new guard opens it there again, as the user signed in there.
