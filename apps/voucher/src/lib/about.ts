@@ -75,8 +75,8 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "The chart runs from 06:00 to 06:00, with {night:Curfew's hours} shaded and, on today, a {ink:thin white line} at the time now. The {green:green line} climbs with each Voucher earned on the Day shown.",
       "The {green:dot} is the count so far, or the final count on a past Day.",
-      "The {green:faint green band} is your usual range: at each hour, the middle half of your last 30 Days (or fewer, with less history) were inside it.",
-      "The {green:capped green line} at the dot's time shows that range in numbers, such as \"usual 7 to 16\". A dot above it means you're ahead of your usual pace, and below it, behind.",
+      "The {green:faint green band} is your usual range: at each hour, the middle half of the 30 Days before (or fewer, with less history) were inside it.",
+      "The {green:capped green line} at the dot's time shows that range, with its numbers beside it, such as \"usual 7 to 16\". A dot above the line means you're ahead of your usual pace, and below it, behind.",
       "The {gold:dashed gold line} is the Daily goal, with its number at the left. The {gold:gold tick} on it is when you usually reach it, on Days you do.",
       "A {marker:thin line} with a flag marks a Marker. A {calendar:thin lane} under the chart shows busy calendar time, which can explain a flat stretch.",
     ],
@@ -96,7 +96,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "Each row is a Day. In Week and Month, each row is the average Day of that week or month. Each cell is an hour from 06:00, and {green:brighter green} means more Vouchers.",
       "Newest is at the bottom; scroll up for earlier rows. The row with the picked Day has a bold label and outlined cells.",
       "The outlined column is your busiest hour across all the rows, even ones scrolled out of view, with its time at the top.",
-      "Empty Curfew hours are tinted {night:the night color}. A {marker:flag} after a row's label marks a Marker.",
+      "Curfew hours with no Vouchers are tinted {night:the night color}. A {marker:flag} after a row's label marks a Marker.",
     ],
   },
   runway: {
@@ -117,7 +117,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "The {gold:gold line} is a habit score from 0% to 100%. Each goal Day nudges it up and each miss nudges it down, so a miss dents it but never resets it.",
       "{green:Green ticks} along the bottom are goal Days. A {crimson:red bar} is a lapse: missed Days in a row between two goal Days. A {crimson:faint red band} marks a lapse longer than usual.",
       "The number at the right is the latest score. The {gold:ring} two weeks back shows that Day's score, to compare.",
-      "Once you've had 3 lapses, the top right says how long they usually last, for example \"Lapses: usually 2 Days\". From 9 lapses on, it covers the last 6, and adds, for example, \"down from 3\" if the earlier ones were longer.",
+      "Once you've had 3 lapses, the top right says how long they usually last, such as \"Lapses: usually 2 Days\". From 9 lapses on, it covers the last 6 and adds how the earlier ones differed, for example \"down from 3\".",
       "{marker:Thin lines} with flags mark Markers. Today joins once it's over.",
     ],
   },
@@ -151,9 +151,9 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "How my week, month, or year went, in eight boxes.",
     read: [
       "It shows the period holding the picked Day; the arrows step through periods. Week and Month switch with the other cards; Year is this card's own.",
-      "The numbers are averages and shares, not totals, so you can compare a short period with a long one.",
+      "Nothing here is a total, so you can compare a short period with a long one.",
       "\"Busiest hour\" is the clock hour that earned the most Vouchers. \"Days went well\" is the share of your Curfew answers that were Yes or Mostly.",
-      "The top source and the busiest hour go back about half a year, as far as the Log keeps its entries, so in Year they may cover only part of it.",
+      "The top source, the busiest hour, and Distraction go back about half a year, as far as the Log keeps its entries, so in Year they may cover only part of it.",
       "Sleep, calendar, Distraction, and Curfew numbers leave out Days with no record, instead of counting them as none. Today counts only when it's the period's only Day.",
     ],
   },
@@ -161,7 +161,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "Whether I'm focusing in longer stretches.",
     read: [
       "A stretch is a minute or more of unbroken time in one source. Switching between its apps or sites, or a break under 2 minutes, doesn't end it; switching to another source does.",
-      "A column is a Day in Week, a week in Month, or a month in Year: the last 7, 5, or 12 that have stretches.",
+      "A column is a Day in Week, a week in Month, or a month in Year: the last 7 Days or 5 weeks that have stretches. Year goes back about half a year, as far as the Log keeps its entries.",
       "The {ink:white line} joins each column's typical stretch. The number at the right is the latest. With 4 or more columns, a faint number by the first one shows where it started.",
       "Each {gray:gray box} is the usual range: the middle half of that period's stretches fall inside it.",
       "A {marker:flag} over a column marks a Marker.",
@@ -190,7 +190,7 @@ export const ABOUT = defineAbout<PanelId>()({
   reasons: {
     for: "What pulls me toward an Unlock.",
     read: [
-      "Each row is a reason you tapped after an Unlock (\"Why now?\") in the last 4 weeks, most common first. The {salmon:bar} and the number beside it count how often, and the most common reasons have the brightest bars.",
+      "Each row is a reason you tapped after an Unlock (\"Why now?\") in the last 4 weeks, most common first. The {salmon:bar} and the number beside it count how often. The top reason's bar is in full color, and the rest are dimmed.",
       "The four cells split each reason by time of Day: Morning 06:00 to 12:00, Afternoon 12:00 to 17:00, Evening 17:00 to 22:00, and Night 22:00 to 06:00. {salmon:Brighter salmon} means more.",
     ],
   },
