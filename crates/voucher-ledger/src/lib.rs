@@ -841,7 +841,8 @@ pub struct DayTotal {
     /// The Day's Daily goal.
     pub goal: u32,
     /// Vouchers earned in each clock hour (24, midnight first), from the log:
-    /// empty for Days older than it keeps.
+    /// all zero for a Day that earned none, empty for one with no record
+    /// (older than the log keeps, or before its first Voucher).
     pub hours: Vec<u32>,
     /// The Day's first tear, if the log still holds it.
     pub first_tear: Option<Timestamp>,
@@ -1812,6 +1813,12 @@ impl Ledger {
                 _ => {}
             }
         }
+        // Entries past the kept log don't count, though only a write lets them go.
+        let mut hours = hours.split_off(&days_before(today, LOG_DAYS));
+        // The log's oldest Voucher: from its Day on, a Day with none earned none.
+        // Before it there is no telling, whether the log has let those Days
+        // go or nobody was earning yet.
+        let record_from = hours.keys().next().copied();
         let unlocks = self.unlocks_by_day();
         let all_days: Vec<Date> = (0..i64::from(days))
             .map(|back| days_before(today, back))
@@ -1841,7 +1848,10 @@ impl Ledger {
                     by_source: sources.remove(&day).unwrap_or_default(),
                     unlocked_minutes: score.map_or(0, |s| s.unlocked_minutes),
                     goal,
-                    hours: hours.remove(&day).unwrap_or_default(),
+                    hours: hours.remove(&day).unwrap_or_else(|| {
+                        let none = earned == 0 && record_from.is_some_and(|from| day >= from);
+                        vec![0; if none { 24 } else { 0 }]
+                    }),
                     first_tear: first_tears.remove(&day),
                     tears: tears.remove(&day).unwrap_or(0),
                     source_hours: source_hours.remove(&day).unwrap_or_default(),

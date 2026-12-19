@@ -122,7 +122,9 @@ export interface DayTotal {
   used_lists?: Record<string, string>;
   /** The Day's Daily goal; absent from older Ledgers. */
   goal?: number;
-  /** Vouchers earned per clock hour (24, midnight first); empty past the kept log. */
+  /** Vouchers earned per clock hour (24, midnight first): all zero on a Day that earned none,
+   *  empty on one with no record (past the kept log, or before its first Voucher). Older
+   *  Ledgers send a Day that earned none empty too. */
   hours?: number[];
   /** The Day's first tear, if the log still holds it. */
   first_tear?: string | null;
