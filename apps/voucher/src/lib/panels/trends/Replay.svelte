@@ -54,8 +54,9 @@
     const start = monthStart(day);
     return { start, end: shift(monthStart(day, -1), -1) };
   });
-  /** The history's Days from `a` to `b`, without the blank ones before the Ledger's first. */
-  const inRange = (a: string, b: string) => history.filter((d) => d.day >= a && d.day <= b && (!firstDay || d.day >= firstDay));
+  /** The history without the blank Days before the Ledger's first. */
+  const real = $derived(firstDay ? history.filter((d) => d.day >= firstDay) : history);
+  const inRange = (a: string, b: string) => real.filter((d) => d.day >= a && d.day <= b);
   const days = $derived(period ? inRange(period.start, period.end) : []);
   const sum = (list: DayTotal[], f: (d: DayTotal) => number) => list.reduce((n, d) => n + f(d), 0);
 
@@ -120,7 +121,7 @@
   });
 </script>
 
-<TrendCard title="Replay" date={{ day: selection.day ?? today, today, oldest: history[0]?.day, unit: span, onpick: (d) => selection.set("replay", { day: d === today ? null : d, picked: false }) }}>
+<TrendCard title="Replay" date={{ day: selection.day ?? today, today, oldest: real[0]?.day, unit: span, onpick: (d) => selection.set("replay", { day: d === today ? null : d, picked: false }) }}>
   {#snippet tools()}
     <ZoomSwitch options={[{ id: "week", label: "Week" }, { id: "month", label: "Month" }, { id: "year", label: "Year" }]} value={span} onchange={(v) => pick(v as Span)} />
   {/snippet}
