@@ -31,7 +31,7 @@ export const ABOUT = defineAbout<PanelId>()({
   earned: {
     for: "When my Vouchers came in, and from which sources.",
     read: [
-      "Day shows one Day hour by hour, 06:00 to 06:00, with {night:Curfew's hours} shaded. Week and Month show a bar per Day. Swipe or use the arrows to go back.",
+      "Day shows one Day hour by hour, 06:00 to 06:00, with {night:Curfew's hours} shaded and, on today, a {ink:thin white line} at the time now. Week and Month show a bar per Day. Swipe or use the arrows to go back.",
       "Each bar is split by source, {sources:one color each}, with its total on top (in Month, only on the busiest and picked Days).",
       "A {gold:gold star} under a bar marks when the Daily goal was met: the hour in Day, each Day in Week and Month. A {marker:flag} over a bar marks a Marker.",
       "In Day, a {sleep:faint band with a solid top edge} shows time asleep from Health Connect (with none shown, Connect lets this phone read it), and a {calendar:thin lane} under the bars shows busy calendar time.",
@@ -50,9 +50,9 @@ export const ABOUT = defineAbout<PanelId>()({
   distraction: {
     for: "How much time went to Distractions, when, and how much time Unlocks allowed.",
     read: [
-      "Day shows one Day hour by hour, 06:00 to 06:00, with {night:Curfew's hours} shaded. Week and Month show a bar per Day.",
+      "Day shows one Day hour by hour, 06:00 to 06:00, with {night:Curfew's hours} shaded and, on today, a {ink:thin white line} at the time now. Week and Month show a bar per Day.",
       "Bars are minutes in Distractions, {sources:one color per blocklist}. Minutes from a blocklist you've since deleted show in {gray:gray} as Other.",
-      "The {salmon:salmon outline} over a bar is time Unlocks allowed. The {salmon:salmon triangle} under it counts the Vouchers torn (just the number in Month).",
+      "The {salmon:salmon outline} over a bar is time Unlocks allowed. The {salmon:salmon triangle} under it counts the Vouchers torn. Month shows just the number, or just the triangle when the numbers don't fit.",
       "A hatched hour means a device wasn't watching for 15 minutes or more, so the bar there may be too low.",
       "In Day, a {sleep:faint band with a solid top edge} shows time asleep from Health Connect (with none shown, Connect lets this phone read it), and a {calendar:thin lane} under the bars shows busy calendar time.",
       "\"Walked away\" shows your own counts for the Day or Days shown. For example, \"49 of 67\" means that of 67 times you opened a blocked app with nothing unlocked, 49 ended without an Unlock.",
@@ -73,11 +73,11 @@ export const ABOUT = defineAbout<PanelId>()({
   pace: {
     for: "Whether I'm ahead of or behind my usual pace today.",
     read: [
-      "The Day runs 06:00 to 06:00, with {night:Curfew's hours} shaded. The {green:green line} climbs with each Voucher today, or on the picked Day.",
+      "The Day runs 06:00 to 06:00, with {night:Curfew's hours} shaded and, on today, a {ink:thin white line} at the time now. The {green:green line} climbs with each Voucher today, or on the picked Day.",
       "The {green:dot} is the count so far, or the final count on a past Day.",
       "The {green:faint green band} is your usual range: at each hour, half of the 30 Days before were inside it. The whisker through the dot is that range at the dot's hour.",
-      "The {gold:dashed gold line} is the Daily goal. The {gold:gold tick} on it is when you usually reach it.",
-      "A {marker:thin line} marks a Marker. A {calendar:thin lane} under the axis shows calendar events, which can explain a flat stretch.",
+      "The {gold:dashed gold line} is the Daily goal, with its number at the left. The {gold:gold tick} on it is when you usually reach it.",
+      "A {marker:thin line} with a flag marks a Marker. A {calendar:thin lane} under the axis shows calendar events, which can explain a flat stretch.",
     ],
   },
   trend: {
@@ -85,7 +85,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "{green:Green} is Vouchers earned a Day, {salmon:salmon} is Vouchers torn on Unlocks, and the {ink:dotted white line} is what you kept, earned minus torn. Each is a 7-day average.",
       "Earned and torn show their latest average in bold at the right, and where they started, faint, at the left.",
-      "The {gold:dashed gold line} is the Daily goal. {marker:Thin lines} mark Markers, so a bend can be matched to what changed.",
+      "The {gold:dashed gold line} is the Daily goal, with its number at the left. {marker:Thin lines} with a flag mark Markers, so a bend can be matched to what changed.",
       "The switch picks 12 weeks or 6 months. Today joins once it's over.",
     ],
   },
@@ -105,7 +105,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "A {salmon:hollow dot} in the \"none\" column is a Day with no Unlock at all.",
       "A {sleep:tick} marks when you woke, from Health Connect. Wake-ups before 06:00 sit at the left edge. From tick to dot is how long you held out after waking.",
       "The {gold:dashed gold line} is your typical first Unlock over the last 4 weeks. A {gray:fainter gray line} shows the 4 weeks before, when the two are 10 minutes or more apart.",
-      "{night:Curfew's hours} are shaded. A {marker:flag} by a week's date marks a Marker.",
+      "{night:Curfew's hours} are shaded. A {marker:flag} on a dot marks a Marker that Day.",
       "Tap a dot to pick its Day for the other cards. The picked Day is ringed.",
       "The From wake switch below measures each dot from that Day's wake-up instead of 06:00, and the dashed lines become your usual time from waking. Days without a wake-up from Health Connect are left out.",
     ],
@@ -117,7 +117,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "{green:Green ticks} along the bottom are goal Days. A {crimson:red bar} is a lapse, a run of missed Days, drawn once a goal Day ends it. A {crimson:faint red band} marks a lapse longer than usual.",
       "The number at the right is the latest score. The {gold:ring} two weeks back shows that Day's score, to compare.",
       "\"Lapses: usually 2 Days\" is how long a lapse usually lasts, once there are 3. From 9 on it covers the last 6, and \"down from 3\" is what earlier ones were.",
-      "{marker:Thin lines} mark Markers. Today joins once it's over.",
+      "{marker:Thin lines} with a flag mark Markers. Today joins once it's over.",
     ],
   },
   streaks: {
@@ -191,18 +191,6 @@ export const ABOUT = defineAbout<PanelId>()({
       "Each row is a reason you tapped after an Unlock (\"Why now?\") in the last 4 weeks, most common first, with a {salmon:bar} and its count. The top reason is in {salmon:full color}, the rest dimmed.",
       "The four cells split each reason by time of Day: Morning 06 to 12, Afternoon 12 to 17, Evening 17 to 22, and Night 22 to 06. {salmon:Deeper salmon} means more.",
       "The line on top says how many Unlocks had a reason.",
-    ],
-  },
-  planned: {
-    for: "Whether time I planned went where I planned it.",
-    read: [
-      "A time block is a task with a start time and a duration in your task manager.",
-      "Each block's minutes split into Distraction in {sources:each blocklist's color}, time {green:in sources}, elsewhere (other apps, or away), and hatched for no data.",
-      "Only Distraction counts as lost, and time in sources isn't checked against the block's task. The bar and number at the top are the share of planned time in view that was lost, not counting no data.",
-      "A {salmon:salmon outline} marks minutes an Unlock was open, with the Distraction used in it filled inside. Unlock minutes not spent on Distraction aren't lost. Distraction with no outline came from a device that wasn't blocking.",
-      "Day shows the picked Day's blocks at their times, with {night:Curfew's hours} shaded and a check over each done block.",
-      "Week and Month show a column per Day, as tall as its share lost and split by blocklist, with the share an Unlock was open {salmon:outlined}. {marker:Thin lines} mark Markers, and the picked Day is lit.",
-      "Devices don't say which app each minute was in, so a block's Distraction is split among blocklists by the Day's totals. When a device sent its minutes without times, or none sent any (Windows doesn't), Distraction isn't known, and what would be elsewhere shows as no data.",
     ],
   },
 });

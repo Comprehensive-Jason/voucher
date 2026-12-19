@@ -23,9 +23,10 @@ import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
- * Draws the home-screen widget at every size a launcher can give it (110 to
- * 520 dp wide, 110 to 1000 tall, as voucher_widget.xml allows, and the strips
- * narrower or shorter than that some launchers allow anyway), in each state,
+ * Draws the home-screen widget at every size a launcher can give it (40 to
+ * 520 dp wide, 40 to 1000 tall, as voucher_widget.xml allows: strips under
+ * 110 dp on either side, and down to 32 dp for launchers that ignore its
+ * least), in each state,
  * laid out for that exact size as launchers that report sizes get it. Fails on
  * any size where content spills out of the widget, text other than a source's
  * name is cut short, or a blank band is taller than [MAX_GAP_DP] (see [holey]).
@@ -329,6 +330,43 @@ class WidgetSizesTest {
             VoucherWidget.build(ctx, states.getValue("locked"), fit, Week.cached).reapply(ctx, v)
             assertTrue("locked again, the stub stays at ${stub(v)} dp", kotlin.math.abs(stub(v) - wide) < 0.5f)
         }
+    }
+
+    /** The tear line runs through every Voucher in the stack, in every layout
+     *  that draws one: a hole in the front Voucher's notch once there's one
+     *  behind it, and in the next one's notch once there are two, also after
+     *  a launcher applies one Bank onto another. */
+    @Test
+    fun holesRunThroughTheStack() {
+        val seen = mutableSetOf<Int>()
+        for ((w, h) in listOf(110 to 110, 180 to 340, 110 to 700, 420 to 110, 350 to 230)) {
+            val f = VoucherWidget.fitFor(w.toFloat(), h.toFloat(), 8)
+            seen += f.layout
+            fun rv(bank: Int) = VoucherWidget.build(ctx, Decision(status(bank), null, false, false, "2026-12-06", "07:00"), f, Week.cached)
+            lateinit var v: View
+            InstrumentationRegistry.getInstrumentation().runOnMainSync { v = rv(3).apply(ctx, FrameLayout(ctx)) }
+            for (bank in listOf(3, 1, 2, 0, 3)) {
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    rv(bank).reapply(ctx, v)
+                    val wp = (w * density).roundToInt(); val hp = (h * density).roundToInt()
+                    v.measure(View.MeasureSpec.makeMeasureSpec(wp, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hp, View.MeasureSpec.EXACTLY))
+                    v.layout(0, 0, wp, hp)
+                }
+                val b = bitmap(v)
+                for ((hole, needs) in listOf(R.id.hole1 to 2, R.id.hole2 to 3)) {
+                    val at = v.findViewById<View>(hole)
+                    val name = "${w}x$h, Bank $bank, ${ctx.resources.getResourceEntryName(hole)}"
+                    assertTrue(name, shown(at, v) == (bank >= needs))
+                    if (bank < needs) continue
+                    val o = origin(at, v)
+                    val x = (o.x + at.width / 2f).toInt(); val y = (o.y + at.height / 2f).toInt()
+                    assertTrue("$name isn't the widget's color", b.getPixel(x, y) == VoucherColors.SURFACE)
+                    val beside = b.getPixel(x - (2.5f * density).toInt(), y)
+                    assertTrue("$name has no Voucher round it", beside != VoucherColors.SURFACE && beside != VoucherColors.VOUCHER)
+                }
+            }
+        }
+        assertTrue("every layout with a stack", seen == setOf(R.layout.widget_column, R.layout.widget_column_tall, R.layout.widget_side, R.layout.widget_split))
     }
 
     /** Rows the size reserves beyond the person's sources are as tall as a

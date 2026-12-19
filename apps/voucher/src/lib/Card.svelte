@@ -19,7 +19,6 @@
   import Verdicts from "$lib/panels/trends/Verdicts.svelte";
   import Compare from "$lib/panels/trends/Compare.svelte";
   import Reasons from "$lib/panels/trends/Reasons.svelte";
-  import Planned from "$lib/panels/trends/Planned.svelte";
   import Insights from "$lib/panels/trends/Insights.svelte";
   import { selection } from "$core/selection.svelte";
   import type { DaySummary, DayTotal, DeviceUsage, Pending, Settings, Status } from "$core/types";
@@ -60,8 +59,7 @@
   {:else if id === "focus"}<FocusStretches {history} />
   {:else if id === "verdicts"}<Verdicts {history} />
   {:else if id === "compare"}<Compare {history} />
-  {:else if id === "reasons"}<Reasons {history} />
-  {:else if id === "planned"}<Planned {history} {timeZone} {blocklists} />{/if}
+  {:else if id === "reasons"}<Reasons {history} />{/if}
 {/if}
 
 <style>

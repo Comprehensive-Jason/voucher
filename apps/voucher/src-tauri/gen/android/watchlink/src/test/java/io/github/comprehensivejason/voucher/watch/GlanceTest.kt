@@ -36,7 +36,7 @@ class GlanceTest {
         assertEquals(listOf("Reading", "Anki", "Tasks"), g.sources.map { it.name })
         assertEquals(2, g.sources[0].earned)
         assertEquals("6 min", g.sources[0].left)
-        assertEquals("20 planned min", g.sources[2].left)
+        assertEquals("20 task min", g.sources[2].left)
         assertEquals(5, g.goalDone)
         assertEquals(16, g.goalTarget)
         assertEquals(3, g.streak)

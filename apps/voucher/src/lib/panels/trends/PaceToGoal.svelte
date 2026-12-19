@@ -7,10 +7,10 @@
   // at that hour, and the usual goal time on the gold tick. The Day runs from
   // 06:00; hours after midnight count as 24 to 29. A thin lane under the
   // baseline holds the Day's calendar events, so a flat stretch of the line
-  // has its reason.
+  // has its reason. On today, a thin line runs up the plot at the current time.
   import TrendCard from "$core/components/TrendCard.svelte";
   import ChartAxis from "$core/components/ChartAxis.svelte";
-  import MarkerLines from "$core/components/MarkerLines.svelte";
+  import MarkerLines, { flagLane } from "$core/components/MarkerLines.svelte";
   import Legend from "$core/components/Legend.svelte";
   import { clock, dayLabel, minutesIntoDay } from "$core/time";
   import { clockOfHours, median, quantile } from "$core/trends";
@@ -88,11 +88,12 @@
     return { h: nowH, lo: a.lo + (b.lo - a.lo) * f, hi: a.hi + (b.hi - a.hi) * f };
   });
 
-  const W = 600, x1 = 592, y1 = 10;
+  const W = 600, x1 = 592, FLAG_Y = 3;
   const H = $derived(fit ? drawHeight(pw, ph, 240) : 240);
   const y0 = $derived(H - 28);
   /** Drawing units per screen pixel: chart text is 11px on screen, 11 * k here. */
   const k = $derived(W / (pw || W));
+  const y1 = $derived(FLAG_Y + flagLane(k));
   const top = $derived(Math.max(goal + 2, ...band.map((b) => b.hi), todayTimes.length) || 1);
   $effect(() => { notes.load(); });
   /** The chosen Day's busy stretches from its calendar events, in hours, clipped to the Day. */
@@ -111,7 +112,7 @@
   });
   // Room at the left for the axis's name and its widest number, held in
   // screen pixels so a narrow card doesn't crowd them together.
-  const x0 = $derived(Math.round(16 + k * (7 + 6.6 * Math.max(...ticks.map((t) => String(t).length)))));
+  const x0 = $derived(Math.round(16 + k * (7 + 6.6 * Math.max(...[...ticks, goal].map((t) => String(t).length)))));
   const bandPath = $derived(band.length ? `M${xAt(START)},${yAt(0)}` + band.map((b) => `L${xAt(b.h)},${yAt(b.hi)}`).join("") + [...band].reverse().map((b) => `L${xAt(b.h)},${yAt(b.lo)}`).join("") + `L${xAt(START)},${yAt(0)}Z` : "");
   const todayPath = $derived.by(() => {
     let d = `M${xAt(START)},${yAt(0)}`, n = 0;
@@ -135,8 +136,6 @@
   const goalY = $derived(yAt(goal));
   const lo = $derived(Math.round(usualNow.lo)), hi = $derived(Math.round(usualNow.hi));
   const rangeText = $derived(lo === hi ? `usual ${lo}` : `usual ${lo} to ${hi}`);
-  const goalText = $derived(`goal ${goal}`);
-  const goalBox = $derived(boxOf(x0 + 4 * k, goalY - 5 * k, goalText.length, 9, "start"));
   const goalLine = $derived<Box>({ l: x0, r: x1, t: goalY - 1.5 * k, b: goalY + 1.5 * k });
   // Labels hang right of now, in the Day's empty future, when they fit;
   // otherwise (late at night, or a past Day ending at the right edge) left.
@@ -155,9 +154,11 @@
     const x = nowX - 3 * k;
     for (const y of [nowY - 7 * k, nowY + 15 * k]) {
       const box = boxOf(x, y, n, 10, "end");
-      if (inside(box) && !hits(box, goalLine) && !hits(box, goalBox)) return { x, y, anchor: "end" as const, box };
+      if (inside(box) && !hits(box, goalLine)) return { x, y, anchor: "end" as const, box };
     }
-    return { x, y: nowY - 7 * k, anchor: "end" as const, box: boxOf(x, nowY - 7 * k, n, 10, "end") };
+    // Neither is clear: above, unless that would reach up into the Markers' flags.
+    const y = boxOf(x, nowY - 7 * k, n, 10, "end").t < y1 - 2 * k ? nowY + 15 * k : nowY - 7 * k;
+    return { x, y, anchor: "end" as const, box: boxOf(x, y, n, 10, "end") };
   });
   const range = $derived.by(() => {
     const yHi = yAt(usualNow.hi), yLo = yAt(usualNow.lo), mid = (yHi + yLo) / 2;
@@ -167,7 +168,7 @@
     const at = (c: number) => ({ x, y: c + 3.2 * k, anchor, box: boxOf(x, c + 3.2 * k, rangeText.length, 9, anchor) });
     for (const c of tries) {
       const p = at(c);
-      if (inside(p.box) && !hits(p.box, count.box) && !hits(p.box, goalLine) && !hits(p.box, goalBox) && (right || !hits(p.box, lineBox(p.box.l)))) return p;
+      if (inside(p.box) && !hits(p.box, count.box) && !hits(p.box, goalLine) && (right || !hits(p.box, lineBox(p.box.l)))) return p;
     }
     return at(tries[0]);
   });
@@ -177,7 +178,7 @@
     const x = Math.min(Math.max(xAt(usualGoal), x0 + 15 * k), W - 15 * k), text = clockOfHours(Math.round(usualGoal * 60) / 60);
     for (const y of [goalY - 7 * k, goalY + 14 * k]) {
       const box = boxOf(x, y, text.length, 9, "middle");
-      if (!hits(box, goalBox) && !hits(box, count.box) && !hits(box, range.box) && box.t >= y1 - 4 * k) return { x, y, text };
+      if (!hits(box, count.box) && !hits(box, range.box) && box.t >= y1 - 2 * k) return { x, y, text };
     }
     return null;
   });
@@ -191,12 +192,13 @@
     <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="img" aria-label="Today's Vouchers against your usual Day">
       <!-- Curfew's hours, in the night colour: earning still counts there. -->
       {#each Array(END - START) as _, i}{#if inCurfew((START + i) % 24)}<rect x={xAt(START + i)} y={y1} width={xAt(START + i + 1) - xAt(START + i) + 0.5} height={y0 - y1} style="fill: var(--night-band)" />{/if}{/each}
-      <ChartAxis {ticks} {yAt} {x0} {x1} {y0} {y1} title="Vouchers" />
+      <ChartAxis {ticks} {yAt} {x0} {x1} {y0} {y1} title="Vouchers" {goal} {k} />
       <path d={bandPath} fill="var(--voucher)" fill-opacity=".16" />
-      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.h), text: m.text, rule: m.rule }))} {y0} {y1} />
+      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.h), text: m.text, rule: m.rule }))} {y0} y1={FLAG_Y} />
       <line x1={x0} x2={x1} y1={yAt(goal)} y2={yAt(goal)} stroke="var(--goal)" stroke-dasharray="5 5" />
-      <text class="tag" x={x0 + 4 * k} y={goalY - 5 * k} style="fill: var(--goal)">{goalText}</text>
       {#if !Number.isNaN(usualGoal)}<line x1={xAt(usualGoal)} x2={xAt(usualGoal)} y1={goalY - 5 * k} y2={goalY + 5 * k} stroke="var(--goal)" stroke-width="2" />{/if}
+      <!-- The current time, on today only: a thin line up the plot, behind the whisker and the dot. -->
+      {#if isToday && nowH < END}<line x1={nowX} x2={nowX} {y1} y2={y0} stroke="var(--now)" stroke-width={1.5 * k} />{/if}
       <!-- The usual range at now: a whisker through the dot's hour. -->
       <line x1={nowX} x2={nowX} y1={yAt(usualNow.hi)} y2={yAt(usualNow.lo)} stroke="var(--voucher)" stroke-opacity=".7" stroke-width="1.5" />
       {#each [usualNow.hi, usualNow.lo] as v}<line x1={nowX - 4 * k} x2={nowX + 4 * k} y1={yAt(v)} y2={yAt(v)} stroke="var(--voucher)" stroke-opacity=".7" stroke-width="1.5" />{/each}
@@ -214,8 +216,9 @@
     <Legend items={[
       { kind: "line", color: "var(--voucher)", label: dayLabel(chosen, today.day) },
       { kind: "box", color: "color-mix(in srgb, var(--voucher) 16%, transparent)", label: `Usual Day (middle half, last ${perDay.length})` },
+      { kind: "dash", color: "var(--goal)", label: "Goal" },
       ...(busy.length ? [{ kind: "line" as const, color: "var(--calendar)", label: "Events" }] : []),
-      ...markerKeys(marks),
+      ...markerKeys(marks, "markerline"),
     ]} />
   {/if}
 </TrendCard>

@@ -15,6 +15,10 @@ mod hotkey;
 mod icons;
 mod ledger;
 #[cfg(desktop)]
+mod relock;
+#[cfg(desktop)]
+mod screens;
+#[cfg(desktop)]
 mod shell;
 #[cfg(desktop)]
 mod sites;
@@ -68,6 +72,8 @@ pub struct Today {
     pub source_colors: std::collections::BTreeMap<String, String>,
     /// Names of the switched-on blocklists.
     pub blocklists: Vec<String>,
+    /// Differs once anything has changed; none from older Ledgers.
+    pub revision: Option<String>,
 }
 
 fn client(app: &tauri::AppHandle) -> Result<ledger::Client, String> {
@@ -80,9 +86,10 @@ async fn blocking<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + 
     tauri::async_runtime::spawn_blocking(work).await.map_err(|e| e.to_string())?
 }
 
+/// Today, or with the `revision` last seen, Today once it changes (see `Client::today`).
 #[tauri::command]
-async fn today(app: tauri::AppHandle) -> Result<Today, String> {
-    blocking(move || client(&app)?.today()).await
+async fn today(app: tauri::AppHandle, revision: Option<String>) -> Result<Today, String> {
+    blocking(move || client(&app)?.today(revision.as_deref())).await
 }
 
 /// Redeems `count` Vouchers at once; together they extend the Unlock. None
@@ -201,13 +208,20 @@ pub fn run() {
     #[cfg(windows)]
     desktop::move_old_data();
     let builder = tauri::Builder::default();
+    #[allow(unused_mut)]
+    let mut context = tauri::generate_context!();
+    // Windows are made when asked for (screens.rs).
+    #[cfg(desktop)]
+    for window in &mut context.config_mut().app.windows {
+        window.create = false;
+    }
     // Opening Voucher while it runs (in the tray, say) shows that one instead
     // of starting a second. Registered first, so a second one quits before
     // it sets anything up. The sign-in start (`--tray`) stays in the tray.
     #[cfg(desktop)]
-    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|_app, args, _cwd| {
         if !args.iter().any(|a| a == "--tray") {
-            desktop::show_main(app, None);
+            screens::show_main(None);
         }
     }));
     // The optional shortcut that opens Voucher from anywhere (hotkey.rs).
@@ -226,8 +240,15 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![today, tear, ledger, connection, connect, device])
-        .run(tauri::generate_context!())
-        .expect("error while running the Voucher app");
+        .build(context)
+        .expect("error while starting the Voucher app")
+        .run(|_app, _event| {
+            // In the tray Voucher has no windows, and keeps running.
+            #[cfg(desktop)]
+            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = _event {
+                api.prevent_exit();
+            }
+        });
 }
 
 #[cfg(test)]

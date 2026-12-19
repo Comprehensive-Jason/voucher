@@ -28,6 +28,8 @@ export interface Today {
   sourceColors: Record<string, string>;
   /** Names of the switched-on blocklists. */
   blocklists: string[];
+  /** Differs once anything has changed; none from older Ledgers. */
+  revision?: string | null;
 }
 
 export type SourceKind = "tasks" | "workout" | "focus" | "steps";
@@ -40,7 +42,7 @@ export interface SourceProgress {
   color?: string;
   kind: SourceKind;
   on: boolean;
-  /** One Voucher per this many minutes (planned minutes, for Tasks) or steps. */
+  /** One Voucher per this many minutes or steps. */
   every: number;
   /** Minutes or steps toward the next Voucher. */
   progress: number;

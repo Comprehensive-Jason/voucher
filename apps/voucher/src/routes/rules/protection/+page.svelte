@@ -5,7 +5,7 @@
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { ledger } from "$core/api";
-  import { deviceId, fixProtection, healthGranted, onWindows, openHealthConnect, protection, protectionParts, requestHealth } from "$lib/device";
+  import { deviceId, fixProtection, HEALTH_STEPS, healthGranted, onWindows, openHealthConnect, protection, protectionParts, requestHealth } from "$lib/device";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import { hhmm, until } from "$lib/rules";
   import type { Protection, Status } from "$core/types";
@@ -69,7 +69,7 @@
     {#if !onWindows}
       <!-- Not protection, but a permission like them, and the only place to grant it after setup. -->
       <div class="li">
-        <span class="lt"><b>Health Connect</b><small>{health === false ? "Optional. For Workout, Steps, and each night's sleep. No prompt? " : "Optional. For Workout, Steps, and each night's sleep."}{#if health === false}<button class="link" onclick={openHealthConnect}>Open Health Connect</button>{/if}</small></span>
+        <span class="lt"><b>Health Connect</b><small>{health === false ? `Optional. For Workout, Steps, and each night's sleep. ${HEALTH_STEPS} No prompt? ` : "Optional. For Workout, Steps, and each night's sleep."}{#if health === false}<button class="link" onclick={openHealthConnect}>Open Health Connect</button>{/if}</small></span>
         {#if health}
           <span class="ok">On</span>
         {:else if health === false}

@@ -18,7 +18,7 @@
   import TrendCard from "$core/components/TrendCard.svelte";
   import ChartAxis from "$core/components/ChartAxis.svelte";
   import Legend from "$core/components/Legend.svelte";
-  import MarkerLines from "$core/components/MarkerLines.svelte";
+  import MarkerLines, { flagLane } from "$core/components/MarkerLines.svelte";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
   import { monthOf } from "$core/trends";
   import type { DayTotal } from "$core/types";
@@ -87,8 +87,9 @@
   const H = $derived(fit ? drawHeight(pw, ph, 170) : 170);
   /** Drawing units per screen pixel: chart text is 11px on screen, 11 * k here. */
   const k = $derived(W / (pw || W));
-  /** The plot's top: lower when the lapse label needs its lane above it. */
-  const y1 = $derived(lapse ? Math.round(8 + 13 * k) : 8);
+  /** The Markers' flags, above the plot: lower when the lapse label needs its lane over them. */
+  const flagY = $derived(lapse ? Math.round(2 + 12 * k) : 3);
+  const y1 = $derived(flagY + flagLane(k));
   // Room at the left for the axis's name and "100%", and below for the goal
   // ticks and the months, held in screen pixels so a narrow card doesn't
   // crowd them together.
@@ -137,7 +138,7 @@
       {#if long}<rect x={xAt(r.from) - half} y={y1} width={xAt(r.to) - xAt(r.from) + 2 * half} height={y0 - y1} fill="var(--worse)" opacity=".16" />{/if}
       <rect x={xAt(r.from) - half + 0.6} y={y0 + 5} width={Math.max(1.2, xAt(r.to) - xAt(r.from) + 2 * half - 1.2)} height="4" rx="1" fill="var(--worse)" opacity={long ? 1 : 0.7}><title>A lapse of {nDays(r.to - r.from + 1)}</title></rect>
     {/each}
-    <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text, rule: m.rule }))} {y0} {y1} />
+    <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text, rule: m.rule }))} {y0} y1={flagY} />
     {#each days as d, i}{#if d.goal_met}<rect x={xAt(i) - 0.9} y={y0 + 4} width="1.8" height="6" fill="var(--voucher)" />{/if}{/each}
     <path d={scores.map((s, i) => `${i ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(s).toFixed(1)}`).join("")} fill="none" stroke="var(--goal)" stroke-width="2.4" stroke-linejoin="round" />
     {#each months as m}<text x={xAt(m.i)} y={H - 4}>{monthOf(m.d.day)}</text>{/each}
@@ -157,7 +158,7 @@
       ...(days.some((d) => d.goal_met) ? [{ kind: "tick" as const, color: "var(--voucher)", label: "Goal Day" }] : []),
       ...(runs.length ? [{ kind: "line" as const, color: "var(--worse)", label: "Lapse" }] : []),
       ...(runs.some(isLong) ? [{ kind: "box" as const, color: "color-mix(in srgb, var(--worse) 16%, transparent)", label: "Long lapse" }] : []),
-      ...markerKeys(marks),
+      ...markerKeys(marks, "markerline"),
     ]} />
   {/if}
   <!-- What the score is can't be drawn, so it keeps one line of definition. -->

@@ -13,7 +13,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "Goal findings cover every goal here, not only work ones: a goal's hit rate over the last 4 weeks shifting from the 8 before, and goals that go together or pull against each other.",
       "The sentence says what was found, with sources and blocklists in {sources:their own colors}. The pill is the change, {green:green} when better and {crimson:red} when worse, or a new best in {gold:gold}.",
       "In the picture, hollow is without and filled is with, a {gray:dashed} line is the usual, and {crimson:red hours} are the ones the sentence names.",
-      "The bars say how sure: 1 bar Low, 2 Medium, and 3 High. Records and lapses are plain counts, so they have none. Tap a row for what it rests on.",
+      "The bars say how sure: 1 bar Low, 2 Medium, and 3 High. Records and lapses are plain counts, so they have none. Tap a row for the evidence: a bigger picture with labels, and the numbers behind it.",
       "Findings hidden in Voucher stay hidden here, and only Voucher can hide them. Experiments are started and run from Voucher.",
     ],
   },
@@ -46,7 +46,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "A column per Day over 4 weeks. Calendar time rises above the middle line in {calendar:the calendar color}; Vouchers hang below it in {green:green}.",
       "All-day, free, declined, and canceled events are left out. Any other timed event counts, since a calendar can't say which are meetings.",
-      "The {gold:dashed gold line} is the Daily goal. {marker:Thin lines} mark Markers.",
+      "The {gold:dashed gold line} is the Daily goal, with its number at the left. {marker:Thin lines} with a flag mark Markers.",
       "The arrows step a week at a time. Tap a column to pick its Day for the other cards.",
       "Calendars are chosen in Voucher, under Rules, Sources.",
     ],

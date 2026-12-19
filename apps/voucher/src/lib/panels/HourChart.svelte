@@ -21,6 +21,7 @@
   // The Day view also shades time asleep behind the bars (nightsOf) and marks
   // the calendar's busy stretches in a thin lane under them (busyOf), each
   // keyed in the list when there is one; Week and Month leave them out.
+  // Today's page has a thin line at the current time ($core/now.svelte.ts).
   //
   // Distraction time's list also says how often a blocked open (opening a
   // blocklisted app while nothing is unlocked) ended without an Unlock:
@@ -43,6 +44,7 @@
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
   import type { Marker as MarkerNote } from "$core/types";
   import { healthGranted, onWindows, requestHealth } from "$lib/device";
+  import { now as clockNow } from "$core/now.svelte";
 
   let listEl = $state<HTMLDivElement>();
   /** One page's exact width. Pages fill the scroller, which can be a fraction
@@ -133,6 +135,9 @@
   });
 
   let past = $state<Record<string, DaySummary>>({});
+  /** Week and Month: the width of the strip under the bars, for whether each
+   *  Day's count of Vouchers torn fits under its bar (below). */
+  let stripWidth = $state(0);
   let shown = $state(0);
   let scroller = $state<HTMLDivElement>();
   const summaryOf = (day: string) => (day === today.day ? today : past[day]);
@@ -239,6 +244,13 @@
    *  between. --g is the columns' gap. */
   const xOf = (m: number) => `(100% - 23 * var(--g)) / 24 * ${m / 60} + var(--g) * ${Math.min(23, Math.floor(m / 60))}`;
   const spanStyle = (s: Span) => `left: calc(${xOf(s.a)}); width: calc(${xOf(s.b)} - (${xOf(s.a)}))`;
+  /** Where the current time falls on a Day, in minutes from its 06:00: only
+   *  on today, and not past its end (after 06:00, before the new Day's answer). */
+  const nowOn = (day: string) => {
+    if (day !== today.day) return null;
+    const m = minutesIntoDay(clockNow.iso, day, timeZone);
+    return m >= 0 && m < 1440 ? m : null;
+  };
   /** A night as the list and tooltips write it: "Slept 23:40 to 07:10". */
   const sleptText = (s: { bedtime: string; wake: string }) => `Slept ${clock(s.bedtime, timeZone)} to ${clock(s.wake, timeZone)}`;
 
@@ -642,6 +654,7 @@
       {@const unit = unitOf(cols)}
       {@const here = days[shown] === day}
       {@const goalCol = goalColOf(summaryOf(day))}
+      {@const nowAt = nowOn(day)}
       <div class="day" class:here>
         <div class="chart" style="height: {chart + LANE}px; padding-top: {LANE}px">
           <!-- The Markers' lane: a flag over each hour holding one, above the bars and their counts. -->
@@ -654,6 +667,7 @@
           <!-- The night's sleep behind the bars, to the minute, and the calendar's busy stretches in a thin lane just under the baseline. -->
           {#each nightsOf(day) as n (n.sleep.wake)}<i class="asleep" style="{spanStyle(n)}; top: {LANE}px" title={sleptText(n.sleep)}></i>{/each}
           <div class="events">{#each busyOf(day) as s (s.a)}<i style={spanStyle(s)}></i>{/each}</div>
+          {#if nowAt !== null}<i class="now" style="left: calc({xOf(nowAt)}); top: {LANE}px"></i>{/if}
           <div class="tick" style="bottom: {plot / 2}px"><span class="mono">{topOf(cols) / 2}</span></div>
           <div class="tick" style="bottom: {plot}px"><span class="mono">{topOf(cols)}</span></div>
           {#each cols as c, i}
@@ -700,7 +714,12 @@
         {@const n = cols.length}
         {@const here = pi === page}
         {@const gap = n > 7 ? 2 : tall ? 10 : 8}
-        <div class="day period" class:here>
+        <!-- A month's columns can be narrower than a two-digit count (a phone's are about 7 px): when any
+             count on the page would run into the next, every Day shows a triangle instead, and the list
+             gives the count of the Day tapped. A digit is at most about 0.62 em wide in the mono fonts it may get. -->
+        {@const digits = Math.max(0, ...cols.map((c) => (c.redeemed ? String(c.redeemed).length : 0)))}
+        {@const countsFit = n <= 7 || !stripWidth || digits * (tall ? 10 : 9) * 0.62 <= (stripWidth - gap * (n - 1)) / n + gap - 2}
+        <div class="day period" class:here style="--g: {gap}px">
           <div class="chart" style="height: {chart + LANE}px; padding-top: {LANE}px; grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
             <div class="lane" style="height: {LANE}px; grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
               {#each cols as c, i (c.day)}
@@ -727,12 +746,13 @@
               </button>
             {/each}
           </div>
-          <div class="dots" style="grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
-            <!-- A star under each Day that met the Daily goal, or the Vouchers torn that Day; a month's
-                 columns only have room for the count, and the list names the triangle. -->
+          <div class="dots" style="grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px" bind:clientWidth={stripWidth}>
+            <!-- A star under each Day that met the Daily goal, or the Vouchers torn that Day: a week's
+                 triangle and count, a month's count alone (the list names the triangle), or its
+                 triangle alone when the counts don't fit. -->
             {#each cols as c}
               {#if !minutes && c.goal}<div title="Daily goal met"><Marker kind="goal" size={tall ? 12 : n > 7 ? 8 : 9} /></div>
-              {:else}<div>{#if minutes && c.redeemed}{#if n <= 7}<Marker kind="redeemed" size={tall ? 9 : 7} />{/if}<span class="mono tn">{c.redeemed}</span>{/if}</div>{/if}
+              {:else}<div>{#if minutes && c.redeemed}{#if n <= 7 || !countsFit}<Marker kind="redeemed" size={tall ? 9 : 7} />{/if}{#if countsFit}<span class="mono tn">{c.redeemed}</span>{/if}{/if}</div>{/if}
             {/each}
           </div>
           <div class="mono axis periodaxis" style="grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
@@ -885,14 +905,17 @@
   /* The night asleep: a faint sleep-coloured band behind the bars from
      bedtime to wake-up, to the minute, with a solid top edge (Curfew's band
      fills whole hours and has none). Its key in the list matches. */
-  .chart { --g: 4px; }
-  .tall .chart { --g: 6px; }
+  .day { --g: 4px; }
+  .tall .day { --g: 6px; }
   .asleep, .sleepmark { background: var(--sleep-band); box-shadow: inset 0 2px 0 var(--sleep); }
   .asleep { position: absolute; z-index: -1; bottom: 0; pointer-events: none; }
   .sleepmark { display: block; width: 10px; height: 10px; border-radius: 2px; }
   /* Calendar events: a thin lane under the baseline, a bar per busy stretch. */
   .events { position: absolute; left: 0; right: 0; top: calc(100% + 4px); height: 4px; pointer-events: none; }
   .events i, .eventmark { position: absolute; top: 0; bottom: 0; border-radius: 2px; background: var(--calendar); }
+  /* The current time on today's page: a thin line from the top of the plot to
+     the baseline, behind the bars and their counts as the night's band is. */
+  .now { position: absolute; z-index: -1; bottom: 0; width: 1.5px; margin-left: -0.75px; background: var(--now); pointer-events: none; }
   .eventmark { position: static; display: block; width: 12px; height: 4px; }
   .silentmark { display: block; width: 10px; height: 10px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--hatch-key) 0 2px, transparent 2px 4px); }
   /* The Markers' lane across the top of the chart, in the plot's columns: the
@@ -901,10 +924,13 @@
   .tall .lane { gap: 6px; }
   .lane div { position: relative; min-width: 0; transition: opacity var(--t-base) ease; }
   .lane div.faded { opacity: .3; }
-  /* A Marker: a short flag over its column, in the Marker colour. */
-  .flag { position: absolute; z-index: 3; top: 0; left: 50%; width: 2px; height: 14px; margin-left: -1px; background: var(--marker); border-radius: 1px; pointer-events: none; }
+  /* A Marker: a short flag centered over its column, in the Marker colour. It
+     narrows to its column and gap, less 3 px, so a month's narrow columns on a
+     phone show a row of separate flags rather than one run together. */
+  .flag { position: absolute; z-index: 3; top: 0; left: 50%; width: min(9px, 100% + var(--g) - 3px); height: 14px; transform: translateX(-50%); pointer-events: none; }
+  .flag::before { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 2px; border-radius: 1px; background: var(--marker); }
   /* The notched flag of every Marker (the button, the Log, the keys). */
-  .flag::after { content: ""; position: absolute; top: 0; left: 2px; width: 7px; height: 6px; background: inherit; clip-path: polygon(0 0, 100% 0, 72% 50%, 100% 100%, 0 100%); }
+  .flag::after { content: ""; position: absolute; top: 0; left: 2px; right: 0; height: 6px; background: var(--marker); clip-path: polygon(0 0, 100% 0, 72% 50%, 100% 100%, 0 100%); }
   /* Curfew's hours: a night-coloured band behind the bars, across the gaps between them too. */
   .col.night::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(var(--gap, 4px) / -2); right: calc(var(--gap, 4px) / -2); background: var(--night-band); pointer-events: none; }
   .tall .col.night::before { --gap: 6px; }
@@ -918,6 +944,8 @@
   .axis.hours span.night { color: var(--night); }
   .dots { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; height: 10px; }
   .dots div { display: flex; justify-content: center; align-items: center; gap: 2px; min-width: 0; }
+  /* A week's or month's star or triangle narrows to its column and gap, so neighbours stay apart. */
+  .period .dots :global(.marker) { max-width: calc(100% + var(--g) - 2px); height: auto; }
   /* Distraction time's Day: an hour's triangle over its count, which fits a phone's column where side by side ran into the next hour's. */
   .dots.stack div { flex-direction: column; gap: 1px; }
   /* How many were torn, beside the triangle (alone in a month's narrow columns). */

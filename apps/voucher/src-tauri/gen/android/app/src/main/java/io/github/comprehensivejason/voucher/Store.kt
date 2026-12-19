@@ -41,8 +41,7 @@ object Store {
     }
 
     fun saveStatus(ctx: Context, status: JSONObject) {
-        prefs(ctx).edit().putString("status", status.toString())
-            .putLong("status_at", System.currentTimeMillis()).apply()
+        prefs(ctx).edit().putString("status", status.toString()).apply()
     }
 
     fun lastStatus(ctx: Context): JSONObject? =
@@ -181,7 +180,12 @@ object Store {
     }
     fun unchecked(key: String) = synchronized(checking) { checking.remove(key) }
 
-    /** A route the blocked-app screen asked the interface to show. */
+    /**
+     * A route the blocked-app screen asked the interface to show, or [LEFT]:
+     * the person left Voucher or opened it themselves, so a blocked or
+     * locked screen it was showing gives way to Today.
+     */
+    const val LEFT = "left"
     fun setPendingRoute(ctx: Context, route: String?) = prefs(ctx).edit().putString("route", route).apply()
     fun takePendingRoute(ctx: Context): String? {
         val route = prefs(ctx).getString("route", null)

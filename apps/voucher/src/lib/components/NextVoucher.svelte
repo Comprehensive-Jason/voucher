@@ -1,7 +1,7 @@
 <script lang="ts">
   // "Toward the next Voucher": each switched-on source's progress, one row
   // per source group, closest to its next Voucher first, with Tasks pinned on
-  // top. Tasks fill by the minutes planned for each finished task. Each row's
+  // top. Tasks fill by the minutes each finished task counts. Each row's
   // badge counts the Vouchers that source earned today, so a bar that keeps
   // refilling still shows how often it filled.
   //

@@ -1,12 +1,16 @@
 //! The Ledger server. Runs on a home server, reachable only over Tailscale.
 //!
-//! Two threads share one Ledger behind a lock: one answers HTTP requests from
-//! Enforcers and the CLI, the other checks Todoist and ClickUp every few
-//! minutes. The state is saved to disk after every change.
+//! Three threads share one Ledger behind a lock: one answers HTTP requests
+//! from Enforcers and the CLI, one answers those held until something changes
+//! (see `held`), and one checks Todoist and ClickUp every few minutes, or every
+//! few seconds while someone is looking. The state is saved to disk after
+//! every change.
 //!
 //! Configuration comes from environment variables (see `Config::from_env`).
 //! API tokens are read from files that only their owner can read; they are
 //! never logged.
+
+mod held;
 
 use std::{
     collections::BTreeMap,
@@ -14,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -125,6 +129,8 @@ fn main() {
         (Arc::clone(&config), Arc::clone(&ledger), state_path.clone());
     thread::spawn(move || poll_forever(&poll_config, &poll_ledger, &poll_state_path));
     thread::spawn(refresh_lists_forever);
+    let (held_ledger, held_state_path) = (Arc::clone(&ledger), state_path.clone());
+    thread::spawn(move || answer_held_forever(&held_ledger, &held_state_path));
 
     let server = Server::http(&config.listen).expect("bind the listen address");
     eprintln!("voucher-ledger listening on {}", config.listen);
@@ -173,12 +179,35 @@ static SOURCE_ERRORS: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new
 /// one on; they reset when the Ledger restarts.
 static FAULTS: Mutex<Faults> = Mutex::new(Faults::new());
 
-fn note_poll(source: &str, result: &Result<(), String>) {
+/// Requests for the status, held until it changes.
+static HELD: held::Held = held::Held::new();
+
+fn answer_held_forever(ledger: &Mutex<Ledger>, state_path: &Path) {
+    loop {
+        for request in HELD.due() {
+            let mut ledger = ledger.lock().unwrap();
+            let body = status_json(&mut ledger, Timestamp::now());
+            save(&ledger, state_path);
+            drop(ledger);
+            let response = Response::from_string(body)
+                .with_header(Header::from_bytes("Content-Type", "application/json").unwrap());
+            let _ = request.respond(response);
+        }
+    }
+}
+
+/// Says whether that's a new problem, or a changed one.
+fn note_poll(source: &str, result: &Result<(), String>) -> bool {
     let mut errors = SOURCE_ERRORS.lock().unwrap();
     match result {
-        Ok(()) => errors.remove(source),
-        Err(problem) => errors.insert(source.to_string(), problem.clone()),
-    };
+        Ok(()) => {
+            errors.remove(source);
+            false
+        }
+        Err(problem) => {
+            errors.insert(source.to_string(), problem.clone()).as_ref() != Some(problem)
+        }
+    }
 }
 
 /// A short, user-facing name for a polling failure.
@@ -313,6 +342,21 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         return;
     }
     let mut ledger = ledger.lock().unwrap();
+    // `GET /status?revision=<the last one seen>&wait=<seconds>`: no answer
+    // until the Ledger moves on from that revision, or the wait is up.
+    if method == "GET"
+        && path == "/status"
+        && let (Some(Some(wait)), Some(seen)) = (number(query, "wait"), param(query, "revision"))
+    {
+        // A change due by now has happened, whoever looks first.
+        ledger.settings(now);
+        if ledger.revision() == seen {
+            match HELD.hold(request, seen.to_string(), Duration::from_secs(wait.into())) {
+                Some(back) => request = back,
+                None => return,
+            }
+        }
+    }
     let mut content_type = "application/json";
     let (status, body) = match (request.method(), path) {
         (Method::Get, "/status") => (200, status_json(&mut ledger, now)),
@@ -685,6 +729,17 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         (Method::Get, "/export.json") => (200, json(&ledger.export_json(now))),
         // The public key, for a device connecting for the first time.
         (Method::Get, "/key") => (200, json(&ledger.public_key())),
+        // `?id=youtube`: a premade blocklist as shipped, so the app can say
+        // what Reset would change before it's sent.
+        (Method::Get, "/premade") => match param(query, "id").and_then(voucher_ledger::premade_blocklist) {
+            Some(list) => (200, json(&list)),
+            None => (
+                404,
+                json(&Message {
+                    message: "no premade blocklist has that id",
+                }),
+            ),
+        },
         (Method::Post, "/change") => {
             let mut body = String::new();
             let parsed = request
@@ -978,7 +1033,7 @@ struct TestTask {
     /// The task's id within its service; a new one each time if left out.
     #[serde(default)]
     id: Option<String>,
-    /// Its planned minutes; one Voucher's worth at the default rate if left out.
+    /// Its task minutes; one Voucher's worth at the default rate if left out.
     #[serde(default = "test_task_minutes")]
     minutes: u32,
 }
@@ -1197,6 +1252,8 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         /// Experiments running or waiting for Keep it or Go back: the phone
         /// raises one notification for each verdict that's in.
         experiments: Vec<voucher_ledger::Experiment>,
+        /// Differs once anything has changed, for `?revision=&wait=`.
+        revision: String,
     }
     let settings = ledger.settings(now).clone();
     let unlock = ledger.current_unlock(now).cloned();
@@ -1237,6 +1294,7 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         .lock()
         .unwrap()
         .source_errors(SOURCE_ERRORS.lock().unwrap().clone(), task_services);
+    let revision = ledger.revision();
     json(&Status {
         bank,
         curfew_active,
@@ -1254,6 +1312,7 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         grace_until,
         calendars,
         experiments,
+        revision,
     })
 }
 
@@ -1262,11 +1321,13 @@ fn json(value: &impl Serialize) -> String {
 }
 
 /// Writes the state to a temporary file, then renames it into place, so a
-/// crash mid-write can never leave a half-written state.json.
+/// crash mid-write can never leave a half-written state.json. Then answers
+/// the requests waiting to hear of a change, if there was one.
 fn save(ledger: &Ledger, path: &Path) {
     let temporary = path.with_extension("json.tmp");
     fs::write(&temporary, ledger.save()).expect("write state");
     fs::rename(&temporary, path).expect("replace state.json");
+    HELD.changed(|| ledger.revision());
 }
 
 /// Loads the signing key, or creates one on first run. The public half is
@@ -1298,8 +1359,15 @@ fn restrict_to_owner(path: &Path) {
 #[cfg(not(unix))]
 fn restrict_to_owner(_path: &Path) {}
 
+/// How often to check the task managers while someone is looking, so a task
+/// done there shows here soon after. Todoist allows 1,000 requests in 15
+/// minutes and ClickUp 100 in one; this is about 120 and 12.
+const WATCHED_POLL: Duration = Duration::from_secs(15);
+
 fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
     loop {
+        let started = Instant::now();
+        let mut trouble = false;
         let now = Timestamp::now();
         let zone = ledger.lock().unwrap().settings(now).time_zone.clone();
         let would_earn =
@@ -1308,20 +1376,22 @@ fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
         let mut blocks = Vec::new();
         for (source, polled) in [
             ("todoist", poll_todoist(config, &zone, now, &would_earn)),
-            ("clickup", poll_clickup(config, now)),
+            ("clickup", poll_clickup(config, &zone, now)),
         ] {
-            let outcome = match polled {
+            match polled {
                 Ok(found) => {
                     completions.extend(found.completions);
                     blocks.extend(found.blocks.map(|b| (source, b)));
-                    Ok(())
+                    note_poll(source, &Ok(()));
                 }
                 Err(error) => {
-                    eprintln!("{source}: {error}");
-                    Err(describe_poll_error(error.as_ref()))
+                    trouble |= !error.is::<NotConnected>();
+                    // Said once, not at every check until it's put right.
+                    if note_poll(source, &Err(describe_poll_error(error.as_ref()))) {
+                        eprintln!("{source}: {error}");
+                    }
                 }
-            };
-            note_poll(source, &outcome);
+            }
         }
         let mut ledger = ledger.lock().unwrap();
         let mut changed = false;
@@ -1344,7 +1414,15 @@ fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
             save(&ledger, state_path);
         }
         drop(ledger);
-        thread::sleep(Duration::from_secs(config.poll_minutes * 60));
+        // A service having trouble is left alone for the whole wait.
+        let wait = Duration::from_secs(config.poll_minutes * 60);
+        loop {
+            let left = wait.saturating_sub(started.elapsed());
+            thread::sleep(left.min(WATCHED_POLL));
+            if started.elapsed() >= wait || (!trouble && HELD.watched()) {
+                break;
+            }
+        }
     }
 }
 
@@ -1355,8 +1433,7 @@ const LOOK_BACK: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 struct Found {
     completions: Vec<voucher_ledger::Completion>,
     /// Its time blocks, and the span they are all of the blocks for (see
-    /// `Ledger::plan`). None from a service that doesn't read them yet
-    /// (ClickUp), or when reading them failed this time.
+    /// `Ledger::plan`). None when reading them failed this time.
     blocks: Option<Blocks>,
 }
 
@@ -1480,20 +1557,27 @@ fn todoist_minutes(token: &str, id: &str) -> Result<u32, Box<dyn std::error::Err
     }
 }
 
+/// Local midnight today to midnight after tomorrow.
+fn today_and_tomorrow(
+    zone: &TimeZone,
+    now: Timestamp,
+) -> Result<(Timestamp, Timestamp), jiff::Error> {
+    let midnight = now.to_zoned(zone.clone()).start_of_day()?;
+    Ok((
+        midnight.timestamp(),
+        midnight.checked_add(jiff::Span::new().days(2))?.timestamp(),
+    ))
+}
+
 /// Todoist's time blocks today and tomorrow (its own "today | tomorrow"
-/// filter, by calendar date), and the span that covers: local midnight today
-/// to midnight after tomorrow.
+/// filter, by calendar date), and the span that covers.
 fn todoist_blocks(
     token: &str,
     excluded: &[&str],
     zone: &TimeZone,
     now: Timestamp,
 ) -> Result<Blocks, Box<dyn std::error::Error>> {
-    let midnight = now.to_zoned(zone.clone()).start_of_day()?;
-    let covers = (
-        midnight.timestamp(),
-        midnight.checked_add(jiff::Span::new().days(2))?.timestamp(),
-    );
+    let covers = today_and_tomorrow(zone, now)?;
     let mut blocks = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
@@ -1515,7 +1599,7 @@ fn todoist_blocks(
     }
 }
 
-fn poll_clickup(config: &Config, now: Timestamp) -> Polled {
+fn poll_clickup(config: &Config, zone: &TimeZone, now: Timestamp) -> Polled {
     let token = read_token(&config.clickup_token_file)?;
     // Without configured IDs, use the token's own user and first workspace.
     let user_id = match config.clickup_user_id {
@@ -1532,32 +1616,78 @@ fn poll_clickup(config: &Config, now: Timestamp) -> Polled {
             .to_string(),
     };
     let since_ms = now.checked_sub(LOOK_BACK)?.as_millisecond().to_string();
+    // Time blocks before completions, as for Todoist.
+    let blocks = match clickup_blocks(&token, &team_id, user_id, zone, now) {
+        Ok(found) => Some(found),
+        Err(error) => {
+            eprintln!("clickup time blocks: {error}");
+            None
+        }
+    };
     let mut completions = Vec::new();
+    let done = [("include_closed", "true"), ("date_done_gt", &since_ms)];
+    for page in clickup_tasks(&token, &team_id, user_id, &done)? {
+        completions.extend(clickup::completions(&page, user_id)?);
+    }
+    Ok(Found {
+        completions,
+        blocks,
+    })
+}
+
+/// ClickUp's time blocks today and tomorrow, and the span that covers.
+fn clickup_blocks(
+    token: &str,
+    team_id: &str,
+    user_id: u64,
+    zone: &TimeZone,
+    now: Timestamp,
+) -> Result<Blocks, Box<dyn std::error::Error>> {
+    let covers = today_and_tomorrow(zone, now)?;
+    // By due date, so one starting late tomorrow can be due the Day after.
+    let last = covers.1.checked_add(jiff::SignedDuration::from_hours(
+        clickup::LONGEST_BLOCK_HOURS,
+    ))?;
+    let (from, to) = (
+        covers.0.as_millisecond().to_string(),
+        (last.as_millisecond() + 1).to_string(),
+    );
+    let mut blocks = Vec::new();
+    let due = [("due_date_gt", from.as_str()), ("due_date_lt", &to)];
+    for page in clickup_tasks(token, team_id, user_id, &due)? {
+        blocks.extend(clickup::scheduled(&page, user_id, zone)?);
+    }
+    Ok((blocks, covers))
+}
+
+/// Every page of the user's ClickUp tasks that `filters` let through.
+fn clickup_tasks(
+    token: &str,
+    team_id: &str,
+    user_id: u64,
+    filters: &[(&str, &str)],
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let mut pages = Vec::new();
     for page in 0.. {
-        let body = ureq::get(format!(
+        let mut request = ureq::get(format!(
             "https://api.clickup.com/api/v2/team/{team_id}/task"
         ))
-        .header("Authorization", &token)
-        .query("include_closed", "true")
+        .header("Authorization", token)
         .query("subtasks", "true")
         .query("assignees[]", user_id.to_string())
-        .query("date_done_gt", &since_ms)
-        .query("page", page.to_string())
-        .call()?
-        .body_mut()
-        .read_to_string()?;
-        completions.extend(clickup::completions(&body, user_id)?);
+        .query("page", page.to_string());
+        for (key, value) in filters {
+            request = request.query(*key, *value);
+        }
+        let body = request.call()?.body_mut().read_to_string()?;
         // ClickUp returns up to 100 tasks per page; a shorter page is the last.
         let on_page = serde_json::from_str::<serde_json::Value>(&body)?["tasks"]
             .as_array()
             .map_or(0, Vec::len);
+        pages.push(body);
         if on_page < 100 {
             break;
         }
     }
-    // No time blocks from ClickUp yet: see clickup.rs.
-    Ok(Found {
-        completions,
-        blocks: None,
-    })
+    Ok(pages)
 }

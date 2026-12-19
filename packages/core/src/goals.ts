@@ -13,7 +13,7 @@
 // count anything else:
 //   vouchers            Vouchers earned (`earned`)
 //   source:<id>         one source's Vouchers (`by_source`); for Tasks, one
-//                       per 30 planned minutes of finished tasks by default
+//                       per 30 minutes of finished tasks by default
 //   source_days:<id>    Days the source earned at all, weekly only
 //   focus               focus minutes, every focus stretch added up (`stretches`)
 //   longest             the longest focus stretch, in minutes

@@ -65,9 +65,9 @@ pub fn parse(keys: &str) -> Result<Shortcut, String> {
 /// The plugin, which opens the main window when the shortcut is pressed.
 pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
-        .with_handler(|app, _shortcut, event| {
+        .with_handler(|_app, _shortcut, event| {
             if event.state == ShortcutState::Pressed {
-                crate::desktop::show_main(app, None);
+                crate::screens::show_main(None);
             }
         })
         .build()

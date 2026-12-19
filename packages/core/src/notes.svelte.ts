@@ -41,8 +41,9 @@ export const notes = new Notes();
  *  "Marker" entry when any is in view. Markers written by hand and the ones a
  *  rule change adds look the same; their words tell them apart ("Unlock
  *  length 10 to 15 min"). `kind` is how the chart draws them: "flag" for a
- *  line or a flag, "corner" for a tick on a grid square. */
-export function markerKeys(shown: unknown[], kind: "flag" | "corner" = "flag") {
+ *  flag on its pole, "markerline" for a hairline across the chart
+ *  (MarkerLines), "corner" for a tick on a grid square. */
+export function markerKeys(shown: unknown[], kind: "flag" | "markerline" | "corner" = "flag") {
   return shown.length ? [{ kind, color: "var(--marker)", label: "Marker" }] : [];
 }
 

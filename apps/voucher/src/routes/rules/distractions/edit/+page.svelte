@@ -3,13 +3,15 @@
   // once: adding blocks now; switching off or removing waits for 06:00.
   // Allowed sites, kept open inside the list's sites, go the other way:
   // allowing waits, taking one away is immediate. On a wide screen, Apps,
-  // Sites, and the installed apps sit side by side.
+  // Sites, and the installed apps sit side by side. Reset on a premade
+  // list first lists what it would change and when, against the list as
+  // the Ledger ships it.
   import { shownByNotice } from "$core/health.svelte";
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { ledger } from "$core/api";
+  import { ledger, premadeList } from "$core/api";
   import Tag from "$core/components/Tag.svelte";
   import EntryList from "$lib/components/EntryList.svelte";
   import AddEntrySheets from "$lib/components/AddEntrySheets.svelte";
@@ -19,9 +21,9 @@
   import ColorSheet from "$lib/components/ColorSheet.svelte";
   import SiteField from "$lib/components/SiteField.svelte";
   import { wide } from "$core/wide.svelte";
-  import { onSite, siteName } from "$core/blocklists";
+  import { onSite, resetChanges, siteName } from "$core/blocklists";
   import { hhmm } from "$lib/rules";
-  import type { BlockedSite, Status } from "$core/types";
+  import type { BlockedSite, Blocklist, Status } from "$core/types";
 
   const id = page.url.searchParams.get("id") ?? "";
   let status = $state<Status | null>(null);
@@ -31,6 +33,8 @@
   let note = $state<string | null>(null);
   let coloring = $state(false);
   let confirming = $state(false);
+  /** The list as shipped, for Reset; null until loaded, or from an older Ledger. */
+  let shipped = $state<Blocklist | null>(null);
 
   const list = $derived(status?.settings.blocklists[id] ?? null);
   const morning = $derived(status ? hhmm(status.settings.morning_boundary) : "06:00");
@@ -40,6 +44,11 @@
     const ch = (c as any).BlockSite;
     return ch?.list === id && ch.site.allowed && ch.site.on && !list?.sites.some((s) => s.site === ch.site.site) ? [ch.site as BlockedSite] : [];
   }));
+  /** What Reset would change, or null when it can't be told. */
+  const changes = $derived(list && shipped ? resetChanges(list, shipped) : null);
+  const opens = $derived(changes?.some((c) => c.opens) ?? false);
+  /** A Reset already sent and waiting for the morning. */
+  const resetWaiting = $derived((status?.pending ?? []).some(([c]) => (c as any).ResetBlocklist === id));
   const allowedSites = $derived([...(list?.sites.filter((s) => s.allowed) ?? []), ...allowing]);
   /** Every site in the list, so none is added twice. */
   const taken = $derived(Object.fromEntries([...(list?.sites ?? []), ...allowing].map((s) => [`site:${s.site}`, list?.name ?? ""])));
@@ -65,6 +74,7 @@
       status = await ledger<Status>("GET", "/status");
       name = status.settings.blocklists[id]?.name ?? "";
       error = null;
+      if (status.settings.blocklists[id]?.premade && !shipped) shipped = await premadeList(id);
     } catch (e) { error = String(e); }
   }
   /** Sends one change; its effect, or null if the Ledger turned it down. */
@@ -81,6 +91,10 @@
     const effect = await send({ DeleteBlocklist: id });
     confirming = false;
     if (effect === "Now") goto("/rules/distractions");
+  }
+  async function reset() {
+    await send({ ResetBlocklist: id });
+    confirming = false;
   }
   function rename() {
     if (list && name.trim() && name.trim() !== list.name) send({ RenameBlocklist: { id, name: name.trim() } });
@@ -135,11 +149,19 @@
         {#if !wide.on}{@render sites()}{/if}
 
         <div class="footnote">Adding: now. Switching off or removing: at {morning}.{#if blockedSites.length}{` Allowing a site: at ${morning}. Taking one away: now.`}{/if}</div>
-        {#if note}<div class="footnote">{note}</div>{/if}
+        <!-- A waiting Reset says when in its own box below. -->
+        {#if note && !resetWaiting}<div class="footnote">{note}</div>{/if}
 
         <div class="actions">
-          {#if list.premade}
-            <button class="btn wide" onclick={() => send({ ResetBlocklist: id })}>Reset to the premade list</button>
+          {#if list.premade && resetWaiting}
+            {@render resetList(`Resets at ${morning}`)}
+          {:else if list.premade && confirming}
+            {#if changes}{@render resetList("Reset")}{/if}
+            <button class="btn wide" disabled={changes?.length === 0} onclick={reset}>Reset {list.name}</button>
+            <button class="btn wide ghost" onclick={() => (confirming = false)}>Keep it as it is</button>
+            <div class="footnote">{changes?.length === 0 ? "Nothing to change." : !changes ? `If this unblocks anything, it waits for ${morning}.` : opens ? `Waits for ${morning}, because it opens something.` : "Applies now: it only blocks more."}</div>
+          {:else if list.premade}
+            <button class="btn wide" onclick={() => (confirming = true)}>Reset to the premade list</button>
           {:else if confirming}
             <button class="btn wide danger" onclick={remove}>Delete {list.name}</button>
             <div class="footnote">If this unblocks anything, deleting waits for {morning}. Otherwise it applies now.</div>
@@ -158,6 +180,21 @@
     </div>
   {/if}
 </main>
+
+{#snippet resetList(title: string)}
+  {#if changes?.length}
+    <div class="reset">
+      <span class="cap">{title}</span>
+      <div class="changes">
+        {#each changes as c (c.does + c.name)}
+          <span class="does" class:opens={c.opens}>{c.does}</span><span class="what">{c.name}</span>
+        {/each}
+      </div>
+    </div>
+  {:else if changes}
+    <div class="footnote">Already the premade list.</div>
+  {/if}
+{/snippet}
 
 {#snippet sites()}
   {#if list}
@@ -198,4 +235,9 @@
   input:focus { outline: none; border-color: var(--voucher); }
   .footnote { font-size: 12px; color: var(--muted); line-height: 1.4; }
   .error { margin: 0; color: var(--danger-text); }
+  .reset { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+  .changes { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: 6px 12px; }
+  .does { font: 600 11px/1.3 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .does.opens { color: var(--danger-text); }
+  .what { font: 600 14px/1.3 var(--font); color: var(--ink); overflow-wrap: anywhere; }
 </style>

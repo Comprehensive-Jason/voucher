@@ -6,7 +6,8 @@
 //! minute it checks in, so a stopped guard shows in the Log as a Gap.
 //!
 //! The Voucher app talks to it on 127.0.0.1:8790: `GET /state` (to show the
-//! blocked-program window and any update) and on Windows `POST /update`
+//! blocked-program window and any update), `POST /pass` (a pass now, after a
+//! tear, rather than up to five seconds later), and on Windows `POST /update`
 //! (installs the newer release) and `POST /check` (looks for one now; see
 //! `updates`).
 //!
@@ -24,7 +25,10 @@ mod windows;
 use std::{
     env, fs,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        Arc, LazyLock, Mutex,
+        mpsc::{self, RecvTimeoutError},
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -33,7 +37,7 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::VerifyingKey;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use sysinfo::{ProcessesToUpdate, System};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System, UpdateKind};
 use tiny_http::{Header, Method, Response, Server};
 use voucher_guard::{Decision, decide, is_distraction, label_for};
 
@@ -48,7 +52,7 @@ struct Connection {
 
 impl Connection {
     fn get(&self, path: &str) -> ureq::RequestBuilder<ureq::typestate::WithoutBody> {
-        let request = agent().get(format!("{}{path}", self.url));
+        let request = AGENT.get(format!("{}{path}", self.url));
         match &self.code {
             Some(code) => request.header("Authorization", &format!("Bearer {code}")),
             None => request,
@@ -56,7 +60,7 @@ impl Connection {
     }
 
     fn post(&self, path: &str) -> ureq::RequestBuilder<ureq::typestate::WithBody> {
-        let request = agent().post(format!("{}{path}", self.url));
+        let request = AGENT.post(format!("{}{path}", self.url));
         match &self.code {
             Some(code) => request.header("Authorization", &format!("Bearer {code}")),
             None => request,
@@ -117,15 +121,76 @@ fn verifying_key(c: &Connection) -> Option<VerifyingKey> {
     VerifyingKey::from_bytes(&bytes).ok()
 }
 
-fn agent() -> ureq::Agent {
+/// One for every pass, so each reuses the last one's connection to the Ledger.
+static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| {
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(4)))
         .build()
         .into()
+});
+
+/// The Ledger's last answer, also kept in a file for when the guard starts
+/// without a network. Read and written only when the answer changes.
+struct LastStatus {
+    file: PathBuf,
+    text: String,
+    status: Option<serde_json::Value>,
+    saved: bool,
 }
 
-/// The loop: a pass every five seconds, a check-in every minute.
-pub fn run(stop: Arc<Mutex<bool>>) {
+impl LastStatus {
+    fn load(file: PathBuf) -> Self {
+        let text = fs::read_to_string(&file).unwrap_or_default();
+        let status = serde_json::from_str(&text).ok();
+        Self { file, text, status, saved: true }
+    }
+
+    /// Takes the Ledger's answer; says whether it could be read.
+    fn take(&mut self, text: String) -> bool {
+        if text != self.text {
+            let Ok(status) = serde_json::from_str(&text) else {
+                return false;
+            };
+            self.status = Some(status);
+            self.text = text;
+            self.saved = false;
+        }
+        if !self.saved {
+            self.saved = fs::write(&self.file, &self.text).is_ok();
+        }
+        self.status.is_some()
+    }
+}
+
+/// What ends the loop's wait between passes early.
+enum Wake {
+    Stop,
+    /// The app asked for a pass now: something was just torn.
+    Pass,
+}
+
+/// Passes come this often, and never closer together than `SOONEST`, however
+/// often the app asks: each one reads the Ledger.
+const EVERY: Duration = Duration::from_secs(5);
+const SOONEST: Duration = Duration::from_secs(1);
+
+/// Waits for the next pass, which `began` the last one: five seconds after
+/// it, or a second after it once the app asks for a pass. False once asked
+/// to stop.
+fn wait_for_next(wake: &mpsc::Receiver<Wake>, began: Instant) -> bool {
+    let mut until = began + EVERY;
+    loop {
+        match wake.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Err(RecvTimeoutError::Timeout) => return true,
+            Ok(Wake::Pass) => until = until.min(began + SOONEST),
+            Ok(Wake::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
+        }
+    }
+}
+
+/// The loop: a pass every five seconds, or sooner when the app asks, a
+/// check-in every minute, until something arrives on `stop`.
+pub fn run(stop: mpsc::Receiver<()>) {
     fs::create_dir_all(data_dir()).ok();
     #[cfg(windows)]
     windows::protect_data_dir(&data_dir());
@@ -133,40 +198,42 @@ pub fn run(stop: Arc<Mutex<bool>>) {
         device: device_name(),
         ..State::default()
     }));
+    // One waiting place for both: room for one ask, since asks made while
+    // one is waiting add nothing, and a stop always gets through.
+    let (wake, woken) = mpsc::sync_channel(1);
+    let stopping = wake.clone();
+    thread::spawn(move || {
+        let _ = stop.recv();
+        let _ = stopping.send(Wake::Stop);
+    });
     let api_state = Arc::clone(&state);
-    thread::spawn(move || serve(api_state));
+    thread::spawn(move || serve(api_state, wake));
     #[cfg(windows)]
     updates::start(Arc::clone(&state));
 
     let mut system = System::new();
     let mut last_check_in = Instant::now() - Duration::from_secs(120);
-    let cache = data_dir().join("status.json");
-    while !*stop.lock().unwrap() {
+    let mut last = LastStatus::load(data_dir().join("status.json"));
+    loop {
+        let began = Instant::now();
         let connection = load_connection();
         let now = Timestamp::now();
-        let mut fresh = None;
+        let mut fresh = false;
         if let Some(c) = &connection {
             fresh = c
                 .get("/status")
                 .call()
                 .ok()
                 .and_then(|mut r| r.body_mut().read_to_string().ok())
-                .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
-            if let Some(status) = &fresh {
-                fs::write(&cache, status.to_string()).ok();
-            }
-            if fresh.is_some() && last_check_in.elapsed() > Duration::from_secs(60) {
+                .is_some_and(|text| last.take(text));
+            if fresh && last_check_in.elapsed() > Duration::from_secs(60) {
                 let device = device_name();
                 let _ = c.post(&format!("/check-in?device={device}")).send_empty();
                 last_check_in = Instant::now();
             }
         }
-        let status = fresh.clone().or_else(|| {
-            fs::read_to_string(&cache)
-                .ok()
-                .and_then(|text| serde_json::from_str(&text).ok())
-        });
-        let decision = match (&connection, &status) {
+        let status = last.status.as_ref();
+        let decision = match (&connection, status) {
             (Some(c), Some(status)) => {
                 verifying_key(c).map(|key| decide(status, &key, &device_name(), now))
             }
@@ -187,7 +254,6 @@ pub fn run(stop: Arc<Mutex<bool>>) {
             let mut s = state.lock().unwrap();
             // A new Day starts the counts again.
             let day = status
-                .as_ref()
                 .and_then(|st| st["today"]["day"].as_str())
                 .unwrap_or_default()
                 .to_string();
@@ -198,23 +264,26 @@ pub fn run(stop: Arc<Mutex<bool>>) {
             s.connected = connection.is_some();
             s.ledger_key = connection.as_ref().map(|c| c.key.clone());
             s.decision = decision;
-            if fresh.is_some() {
+            if fresh {
                 s.ledger_seen = Some(now.as_second());
             }
         }
-        // Five seconds, but a stop request ends the wait at once.
-        for _ in 0..20 {
-            if *stop.lock().unwrap() {
-                break;
-            }
-            thread::sleep(Duration::from_millis(250));
+        // A stop request ends the wait at once.
+        if !wait_for_next(&woken, began) {
+            return;
         }
     }
 }
 
 /// Closes every running Distraction; returns the last one closed.
 fn close_distractions(system: &mut System, d: &Decision) -> Option<Closed> {
-    system.refresh_processes(ProcessesToUpdate::All, true);
+    if d.programs.is_empty() && !d.games {
+        return None;
+    }
+    // Only where each program is. Asking for everything costs several calls
+    // per process for its memory, CPU, and disk use.
+    let wanted = ProcessRefreshKind::nothing().with_exe(UpdateKind::OnlyIfNotSet);
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, wanted);
     let mut closed = None;
     for process in system.processes().values() {
         let Some(path) = process.exe().and_then(|p| p.to_str()) else {
@@ -232,7 +301,7 @@ fn close_distractions(system: &mut System, d: &Decision) -> Option<Closed> {
 }
 
 /// The app's window onto the guard, on the loopback interface only.
-fn serve(state: Arc<Mutex<State>>) {
+fn serve(state: Arc<Mutex<State>>, wake: mpsc::SyncSender<Wake>) {
     let Ok(server) = Server::http("127.0.0.1:8790") else {
         eprintln!("voucher-guard: port 8790 is taken");
         return;
@@ -253,6 +322,12 @@ fn serve(state: Arc<Mutex<State>>) {
         let (code, body) = match (request.method(), request.url()) {
             (Method::Get, "/state") => {
                 (200, serde_json::to_string(&*state.lock().unwrap()).unwrap())
+            }
+            // Full means a pass is already asked for. Safe from anyone: the
+            // pass still only believes what the Ledger signed.
+            (Method::Post, "/pass") => {
+                let _ = wake.try_send(Wake::Pass);
+                (200, "true".into())
             }
             _ => (404, "\"unknown\"".into()),
         };
@@ -313,7 +388,11 @@ fn connect(args: &[String]) -> Result<(), String> {
 fn main() {
     let command = env::args().nth(1).unwrap_or_default();
     match command.as_str() {
-        "run" => run(Arc::new(Mutex::new(false))),
+        "run" => {
+            // Nothing stops it but closing the console.
+            let (_stop, stopped) = mpsc::channel();
+            run(stopped);
+        }
         "connect" => {
             if let Err(e) = connect(&env::args().skip(2).collect::<Vec<_>>()) {
                 eprintln!("voucher-guard: {e}");
@@ -327,5 +406,47 @@ fn main() {
         #[cfg(windows)]
         "uninstall" => windows::uninstall(env::args().any(|a| a == "--purge")),
         _ => eprintln!("usage: voucher-guard run | connect <url> <key> [code] | install | uninstall [--purge]"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_ask_brings_the_next_pass_to_a_second_after_the_last() {
+        let (wake, woken) = mpsc::sync_channel(1);
+        let began = Instant::now();
+        wake.send(Wake::Pass).unwrap();
+        assert!(wait_for_next(&woken, began));
+        let waited = began.elapsed();
+        assert!(waited >= SOONEST && waited < Duration::from_secs(2), "{waited:?}");
+    }
+
+    #[test]
+    fn an_ask_long_after_the_last_pass_starts_one_at_once() {
+        let (wake, woken) = mpsc::sync_channel(1);
+        let began = Instant::now() - Duration::from_secs(3);
+        let asked = Instant::now();
+        wake.send(Wake::Pass).unwrap();
+        assert!(wait_for_next(&woken, began));
+        assert!(asked.elapsed() < Duration::from_millis(200));
+    }
+
+    #[test]
+    fn a_stop_ends_the_wait_at_once() {
+        let (wake, woken) = mpsc::sync_channel(1);
+        let began = Instant::now();
+        wake.send(Wake::Stop).unwrap();
+        assert!(!wait_for_next(&woken, began));
+        assert!(began.elapsed() < Duration::from_millis(200));
+    }
+
+    #[test]
+    fn without_an_ask_the_pass_waits_five_seconds() {
+        let (_wake, woken) = mpsc::sync_channel::<Wake>(1);
+        let began = Instant::now() - Duration::from_millis(4800);
+        assert!(wait_for_next(&woken, began));
+        assert!(began.elapsed() >= EVERY);
     }
 }

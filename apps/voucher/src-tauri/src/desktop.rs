@@ -13,18 +13,18 @@
 
 use std::{
     path::{Path, PathBuf},
-    sync::Mutex,
+    sync::{LazyLock, Mutex},
     thread,
     time::{Duration, Instant},
 };
 
 use serde_json::{Value, json};
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::{shell, sites, stretches, webapps};
+use crate::{relock::{Open, Relock}, screens, shell, sites, stretches, webapps};
 
 const GUARD: &str = "http://127.0.0.1:8790";
 
@@ -35,14 +35,38 @@ fn agent() -> ureq::Agent {
         .into()
 }
 
-fn get_json(url: &str) -> Option<Value> {
-    let text = agent().get(url).call().ok()?.body_mut().read_to_string().ok()?;
-    serde_json::from_str(&text).ok()
+/// One for the guard, asked every second, so each ask reuses the last one's connection.
+static TO_GUARD: LazyLock<ureq::Agent> = LazyLock::new(agent);
+
+fn get_text(url: &str) -> Option<String> {
+    TO_GUARD.get(url).call().ok()?.body_mut().read_to_string().ok()
 }
 
 /// What the guard reports at `GET /state`, or null if it isn't running.
 pub fn guard_state() -> Option<Value> {
-    get_json(&format!("{GUARD}/state"))
+    serde_json::from_str(&get_text(&format!("{GUARD}/state"))?).ok()
+}
+
+/// Asks the guard to read the Ledger now, so a tear opens things in about a
+/// second rather than at its next pass, up to five seconds away. A guard
+/// from before `POST /pass` answers 404 and keeps its own pace.
+fn hurry_guard() -> bool {
+    TO_GUARD.post(format!("{GUARD}/pass")).send_empty().is_ok()
+}
+
+/// Waits, up to `limit`, until the guard says Distractions are allowed: by
+/// then it has stopped closing programs and cleared the browsers' blocklist.
+fn wait_until_allowed(limit: Duration) -> bool {
+    let began = Instant::now();
+    loop {
+        if guard_state().is_some_and(|g| g["decision"]["allowed"] == true) {
+            return true;
+        }
+        if began.elapsed() >= limit {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
 }
 
 /// Points the guard at the Ledger by running `voucher-guard connect` through
@@ -266,32 +290,21 @@ pub fn move_old_data() {
 }
 
 pub fn setup(app: &AppHandle) -> tauri::Result<()> {
-    // Closing the main window keeps Voucher running in the tray.
-    if let Some(main) = app.get_webview_window("main") {
-        let window = main.clone();
-        main.on_window_event(move |event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
-            }
-        });
-        // Started at login with --tray: stay in the tray until asked.
-        if std::env::args().any(|a| a == "--tray") {
-            let _ = main.hide();
-        }
+    screens::start(app.clone());
+    // Started at login with --tray: stay in the tray until asked.
+    if !std::env::args().any(|a| a == "--tray") {
+        screens::show_main(None);
     }
     TrayIconBuilder::with_id("voucher")
         .icon(app.default_window_icon().cloned().expect("the app has an icon"))
         .tooltip("Voucher")
-        .on_tray_icon_event(|tray, event| {
+        .on_tray_icon_event(|_tray, event| {
             if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
-                let position = rect.position.to_physical::<f64>(1.0);
-                toggle_tray_window(tray.app_handle(), position);
+                screens::toggle_tray(rect.position.to_physical::<f64>(1.0));
             }
         })
         .build(app)?;
-    let handle = app.clone();
-    thread::spawn(move || watch_blocks(handle));
+    thread::spawn(watch_blocks);
     // The saved tally first, so the first report doesn't send an empty Day.
     sites::start(app.path().app_data_dir().ok().map(|dir| dir.join("sites.json")));
     let handle = app.clone();
@@ -300,97 +313,30 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// When the tray pop-up last hid for losing focus. Clicking the tray icon
-/// takes focus from it before the click arrives, so a click just after is
-/// the one that closed it, and leaves it closed.
-static TRAY_HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
-
-/// The tray pop-up: shown just above the tray icon, hidden when it loses focus.
-fn toggle_tray_window(app: &AppHandle, icon: PhysicalPosition<f64>) {
-    const WIDTH: f64 = 380.0;
-    const HEIGHT: f64 = 480.0;
-    let window = match app.get_webview_window("tray") {
-        Some(w) => w,
-        None => {
-            let Ok(w) = WebviewWindowBuilder::new(app, "tray", WebviewUrl::App("/tray".into()))
-                .title("Voucher")
-                .inner_size(WIDTH, HEIGHT)
-                .decorations(false)
-                .resizable(false)
-                .skip_taskbar(true)
-                .always_on_top(true)
-                .visible(false)
-                .build()
-            else {
-                return;
-            };
-            let hide = w.clone();
-            w.on_window_event(move |event| {
-                if let WindowEvent::Focused(false) = event {
-                    let _ = hide.hide();
-                    *TRAY_HIDDEN_AT.lock().unwrap() = Some(Instant::now());
-                }
-            });
-            w
-        }
-    };
-    if window.is_visible().unwrap_or(false) {
-        let _ = window.hide();
-        return;
-    }
-    // Taken, so only the click that closed it is swallowed, not a quick reopen after.
-    if TRAY_HIDDEN_AT.lock().unwrap().take().is_some_and(|at| at.elapsed() < Duration::from_millis(500)) {
-        return;
-    }
-    let scale = window.scale_factor().unwrap_or(1.0);
-    let x = (icon.x - WIDTH * scale + 40.0 * scale).max(0.0);
-    let y = (icon.y - HEIGHT * scale - 12.0 * scale).max(0.0);
-    let _ = window.set_position(PhysicalPosition::new(x, y));
-    let _ = window.show();
-    let _ = window.set_focus();
-}
-
-/// Opens the main window, at a route if given.
-pub fn show_main(app: &AppHandle, route: Option<&str>) {
-    if let Some(main) = app.get_webview_window("main") {
-        if let Some(route) = route {
-            let _ = main.eval(format!("window.location.assign({})", json!(route)));
-        }
-        let _ = main.show();
-        let _ = main.unminimize();
-        let _ = main.set_focus();
-    }
-}
-
 /// The program or site most recently blocked, for the blocked window.
 static LAST_BLOCK: Mutex<Option<Value>> = Mutex::new(None);
 
-fn open_blocked_window(app: &AppHandle, query: String) {
-    let url = WebviewUrl::App(format!("/pc-blocked?{query}").into());
-    if let Some(window) = app.get_webview_window("blocked") {
-        let _ = window.eval(format!("window.location.assign({})", json!(format!("/pc-blocked?{query}"))));
-        let _ = window.show();
-        let _ = window.set_focus();
-        return;
-    }
-    let _ = WebviewWindowBuilder::new(app, "blocked", url)
-        .title("Voucher")
-        .inner_size(440.0, 460.0)
-        .resizable(false)
-        .always_on_top(true)
-        .center()
-        .focused(true)
-        .build();
-}
-
 /// Watches for blocks to explain: programs the guard closed, and browser
 /// windows showing a blocked site's "blocked by your organization" page.
-fn watch_blocks(app: AppHandle) {
+/// Also reloads tabs still on a blocked site when an Unlock ends (`relock`).
+fn watch_blocks() {
     let mut seen_close: i64 = 0;
     let mut seen_site: Option<String> = None;
+    // The guard's last answer, read again only when it changes.
+    let (mut last, mut state) = (String::new(), Value::Null);
+    let (mut blocked, mut allowed): (Vec<String>, Vec<String>) = Default::default();
+    let (mut tabs, mut relock) = (sites::Tabs::new(), Relock::default());
     loop {
         thread::sleep(Duration::from_secs(1));
-        let Some(state) = guard_state() else { continue };
+        let Some(text) = get_text(&format!("{GUARD}/state")) else { continue };
+        if text != last {
+            let Ok(changed) = serde_json::from_str(&text) else { continue };
+            (last, state) = (text, changed);
+            let domains = |field: &str| -> Vec<String> {
+                state["decision"][field].as_array().into_iter().flatten().filter_map(|s| sites::domain(s.as_str()?)).collect()
+            };
+            (blocked, allowed) = (domains("sites"), domains("allowed_sites"));
+        }
         let decision = &state["decision"];
         if let Some(closed) = state["last_closed"].as_object() {
             let at = closed.get("at").and_then(Value::as_i64).unwrap_or(0);
@@ -402,11 +348,23 @@ fn watch_blocks(app: AppHandle) {
                     let label = closed.get("label").and_then(Value::as_str).unwrap_or("This program");
                     let path = closed.get("path").and_then(Value::as_str).unwrap_or("");
                     *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": label, "path": path }));
-                    open_blocked_window(&app, format!("label={}&path={}", encode(label), encode(path)));
+                    screens::show_blocked(format!("label={}&path={}", encode(label), encode(path)));
                 }
             }
         }
         if decision["allowed"].as_bool() == Some(false) {
+            // First, since a tab beside Voucher's own window counts too.
+            if let Some(tabs) = &mut tabs {
+                let open = tabs.showing().into_iter().filter_map(|(window, shown)| {
+                    let site = sites::blocking(&shown.host, &blocked, &allowed)?;
+                    // Already on the browser's blocked page.
+                    let shut = window_title(window).is_some_and(|title| site_in_title(&title, &blocked, &allowed).is_some());
+                    (!shut).then_some(Open { window, site, typing: shown.typing })
+                });
+                for window in relock.due(Instant::now(), open.collect()) {
+                    reload_window(window);
+                }
+            }
             // Voucher's own window in front (the blocked window itself) says
             // nothing about the browser: keep what was seen, or closing that
             // window, or tearing in it while the guard catches up, would find
@@ -419,23 +377,20 @@ fn watch_blocks(app: AppHandle) {
                 let label = webapps::find(&id).map(|a| a.name).unwrap_or_else(|| "This web app".into());
                 let member = format!("pwa:{id}");
                 *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": label, "path": member }));
-                open_blocked_window(&app, format!("label={}&path={}", encode(&label), encode(&member)));
+                screens::show_blocked(format!("label={}&path={}", encode(&label), encode(&member)));
                 continue;
             }
-            let domains = |field: &str| -> Vec<String> {
-                decision[field].as_array().into_iter().flatten().filter_map(|s| sites::domain(s.as_str()?)).collect()
-            };
-            let (blocked, allowed) = (domains("sites"), domains("allowed_sites"));
             let site = foreground_title().and_then(|title| site_in_title(&title, &blocked, &allowed));
             if site.is_some() && site != seen_site {
                 let s = site.clone().unwrap();
                 *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true, "window": foreground_window() }));
-                open_blocked_window(&app, format!("label={}&site=1", encode(&s)));
+                screens::show_blocked(format!("label={}&site=1", encode(&s)));
             }
             seen_site = site;
         } else {
             // Unlocked: a tab still on the site is blocked again when it ends.
             seen_site = None;
+            relock.allowed();
         }
     }
 }
@@ -493,29 +448,33 @@ fn encode(text: &str) -> String {
 
 /// The title of the window in front: a browser on a blocked site shows the
 /// site's domain as its title ("youtube.com - Google Chrome").
-#[cfg(windows)]
 fn foreground_title() -> Option<String> {
-    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowTextW};
+    window_title(foreground_window()?)
+}
+
+#[cfg(windows)]
+fn window_title(window: isize) -> Option<String> {
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::GetWindowTextW};
     let mut buffer = [0u16; 512];
-    let len = unsafe { GetWindowTextW(GetForegroundWindow(), &mut buffer) };
+    let len = unsafe { GetWindowTextW(HWND(window as _), &mut buffer) };
     (len > 0).then(|| String::from_utf16_lossy(&buffer[..len as usize]))
 }
 
 #[cfg(not(windows))]
-fn foreground_title() -> Option<String> {
+fn window_title(_window: isize) -> Option<String> {
     None
 }
 
 /// The window in front, as a number, to tell one browser window from another.
 #[cfg(windows)]
-fn foreground_window() -> Option<isize> {
+pub fn foreground_window() -> Option<isize> {
     use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
     let window = unsafe { GetForegroundWindow() }.0 as isize;
     (window != 0).then_some(window)
 }
 
 #[cfg(not(windows))]
-fn foreground_window() -> Option<isize> {
+pub fn foreground_window() -> Option<isize> {
     None
 }
 
@@ -552,6 +511,28 @@ fn blocked_tab_in_front() -> bool {
         && foreground_title().is_some_and(|title| site_in_title(&title, &[site.to_string()], &[]).is_some())
 }
 
+/// After a tear over a blocked site: reloads its tab until the site shows,
+/// so nobody has to. The guard clears the blocklist first; the browser then
+/// takes a few seconds more to read it again, and nothing says when, so the
+/// tab is reloaded each second while it still shows the blocked page, for
+/// up to 20 seconds. Moving to another tab or window stops it. Firefox reads
+/// its policy only as it starts, so its tabs are left alone.
+fn reload_blocked_tab() {
+    const LIMIT: Duration = Duration::from_secs(20);
+    let began = Instant::now();
+    if !wait_until_allowed(LIMIT) {
+        return;
+    }
+    while began.elapsed() < LIMIT {
+        thread::sleep(Duration::from_secs(1));
+        let firefox = foreground_window().and_then(sites::program_of_window).is_some_and(|p| p == "firefox.exe");
+        if firefox || !blocked_tab_in_front() {
+            return;
+        }
+        reload_front_tab();
+    }
+}
+
 /// The window in front and its web app's id, when it is an installed web
 /// app the guard's `decision` blocks.
 fn blocked_web_app_in_front(decision: &Value) -> Option<(isize, String)> {
@@ -574,28 +555,60 @@ fn close_window(window: isize) {
 #[cfg(not(windows))]
 fn close_window(_window: isize) {}
 
-/// Closes the browser tab in front (Ctrl+W), for "Close this tab".
+/// Reloads a browser window's front tab by sending the window the Refresh
+/// command some keyboards have a key for. Unlike F5, it works behind other
+/// windows, and it doesn't touch the keyboard.
 #[cfg(windows)]
-fn close_front_tab() {
+fn reload_window(window: isize) {
+    use windows::Win32::{
+        Foundation::{HWND, LPARAM, WPARAM},
+        UI::WindowsAndMessaging::{PostMessageW, WM_APPCOMMAND},
+    };
+    const APPCOMMAND_BROWSER_REFRESH: isize = 3;
+    let command = LPARAM(APPCOMMAND_BROWSER_REFRESH << 16);
+    let _ = unsafe { PostMessageW(Some(HWND(window as _)), WM_APPCOMMAND, WPARAM(window as _), command) };
+}
+
+#[cfg(not(windows))]
+fn reload_window(_window: isize) {}
+
+/// Presses keys together in the window in front, as the user would: each
+/// down in order, then each up in reverse.
+#[cfg(windows)]
+fn press(keys: &[windows::Win32::UI::Input::KeyboardAndMouse::VIRTUAL_KEY]) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
-        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY, VK_CONTROL,
+        INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, SendInput, VIRTUAL_KEY,
     };
     let key = |vk: VIRTUAL_KEY, flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: vk, wScan: 0, dwFlags: flags, time: 0, dwExtraInfo: 0 } },
     };
-    let w = VIRTUAL_KEY(b'W' as u16);
-    let inputs = [
-        key(VK_CONTROL, KEYBD_EVENT_FLAGS(0)),
-        key(w, KEYBD_EVENT_FLAGS(0)),
-        key(w, KEYEVENTF_KEYUP),
-        key(VK_CONTROL, KEYEVENTF_KEYUP),
-    ];
+    let inputs: Vec<INPUT> = keys
+        .iter()
+        .map(|&vk| key(vk, KEYBD_EVENT_FLAGS(0)))
+        .chain(keys.iter().rev().map(|&vk| key(vk, KEYEVENTF_KEYUP)))
+        .collect();
     unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+}
+
+/// Closes the browser tab in front (Ctrl+W), for "Close this tab".
+#[cfg(windows)]
+fn close_front_tab() {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_CONTROL};
+    press(&[VK_CONTROL, VIRTUAL_KEY(b'W' as u16)]);
 }
 
 #[cfg(not(windows))]
 fn close_front_tab() {}
+
+/// Reloads the browser tab in front (F5).
+#[cfg(windows)]
+fn reload_front_tab() {
+    press(&[windows::Win32::UI::Input::KeyboardAndMouse::VK_F5]);
+}
+
+#[cfg(not(windows))]
+fn reload_front_tab() {}
 
 /// Focused time: minutes each program was in front while the user was
 /// present, since the Day began, reported per source every two minutes. A
@@ -783,13 +796,15 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             Value::Null
         }
         "openApp" => {
-            // After a tear the guard stops closing it within five seconds; start it again for the user.
+            // After a tear, start it again for the user once the guard has
+            // stopped closing it: about a second, or up to six with a guard
+            // from before `POST /pass`.
             if let Some(path) = args["pkg"].as_str().filter(|p| !p.is_empty()) {
                 // A web app opens through its shortcut, which starts its browser.
                 let shortcut = path.strip_prefix("pwa:").map(|id| webapps::find(id).map(|a| a.shortcut));
                 let path = path.to_string();
                 thread::spawn(move || {
-                    thread::sleep(Duration::from_secs(6));
+                    wait_until_allowed(Duration::from_secs(6));
                     let _ = match shortcut {
                         Some(Some(shortcut)) => std::process::Command::new("explorer.exe").arg(shortcut).spawn(),
                         Some(None) => return,
@@ -800,9 +815,7 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             Value::Null
         }
         "goHome" => {
-            if let Some(window) = app.get_webview_window("blocked") {
-                let _ = window.hide();
-            }
+            screens::dismiss(app, "blocked");
             if args["closeTab"] == true {
                 thread::sleep(Duration::from_millis(250));
                 // Only into the blocked page: with this window gone, whatever
@@ -812,13 +825,14 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
                     close_front_tab();
                 }
             }
+            if args["reload"] == true {
+                thread::spawn(reload_blocked_tab);
+            }
             Value::Null
         }
         "showMain" => {
-            if let Some(tray) = app.get_webview_window("tray") {
-                let _ = tray.hide();
-            }
-            show_main(app, args["route"].as_str());
+            screens::dismiss(app, "tray");
+            screens::show_main(args["route"].as_str());
             Value::Null
         }
         // A newer release the guard found, and having it install that. The
@@ -831,7 +845,9 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         "installUpdate" => return install_update(),
         "checkUpdate" => return check_update(),
         "lastBlock" => LAST_BLOCK.lock().unwrap().clone().unwrap_or(Value::Null),
-        "refresh" | "requestHealth" | "healthGranted" => json!(false),
+        // Torn: the guard reads the Ledger now, not at its next pass.
+        "refresh" => json!(hurry_guard()),
+        "requestHealth" | "healthGranted" => json!(false),
         // Calendars are chosen and read on Android; the sheet shows the choice here.
         "calendars" | "requestCalendar" => Value::Null,
         "pickProgram" => {

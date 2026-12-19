@@ -57,14 +57,14 @@ data class Glance(
         val every: Int,
         val earned: Int,
     ) {
-        /** How far along to the next Voucher, 0 to 1; 0 for a source that pays per item (Tasks, from a Ledger older than planned minutes). */
+        /** How far along to the next Voucher, 0 to 1; 0 for a source that pays per item (Tasks, from a Ledger older than task minutes). */
         val share: Double get() = if (every > 1) (progress / every).coerceIn(0.0, 1.0) else 0.0
 
         /** What's left to the next Voucher, in the source's own unit, as the app says it. */
         val left: String get() {
             val n = (every - progress).coerceAtLeast(0.0).let { Math.ceil(it).toInt() }
             return when (kind) {
-                "tasks" -> "$n planned min"
+                "tasks" -> "$n task min"
                 "steps" -> "${NumberFormat.getIntegerInstance(Locale.US).format(n)} steps"
                 "workout" -> "$n zone min"
                 else -> "$n min"

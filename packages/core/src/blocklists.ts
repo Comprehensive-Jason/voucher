@@ -100,3 +100,38 @@ export function minutesByList(used: Record<string, number> | undefined, lists: R
   }
   return [...out.values()].sort((a, b) => Number(a.id === "~other") - Number(b.id === "~other") || a.name.localeCompare(b.name));
 }
+
+/** One thing Reset would change in a premade blocklist. `opens` marks a
+ *  change that unblocks something, which makes the whole Reset wait for
+ *  the morning; the rest only block more. */
+export interface ResetChange { name: string; does: "allows" | "unblocks" | "blocks" | "stops allowing" | "drops"; opens: boolean }
+
+/** What Reset would change, going from `current` to the list as shipped:
+ *  entries it adds back, entries the user added that it takes out, and
+ *  switched-off entries it turns back on. Notes and labels aren't counted. */
+export function resetChanges(current: Blocklist, shipped: Blocklist): ResetChange[] {
+  const siteLabel = (s: BlockedSite) => (s.allowed && s.note ? `${s.note} (${s.site})` : siteName(s.site));
+  // Two apps can share a label (YouTube and a patched YouTube), so a
+  // shared one also names its package.
+  const labels = [...current.apps, ...shipped.apps].map((a) => a.package + "\n" + a.label);
+  const shared = (label: string) => new Set(labels.filter((l) => l.endsWith("\n" + label))).size > 1;
+  const entries = (l: Blocklist) => [
+    ...l.apps.map((a) => ({ key: `app:${a.package}`, name: shared(a.label) ? `${a.label} (${a.package})` : a.label, on: a.on, allowed: false })),
+    ...l.sites.map((s) => ({ key: `site:${s.site}`, name: siteLabel(s), on: s.on, allowed: !!s.allowed })),
+  ];
+  const now = new Map(entries(current).map((e) => [e.key, e]));
+  const then = new Map(entries(shipped).map((e) => [e.key, e]));
+  const changes: ResetChange[] = [];
+  for (const e of then.values()) {
+    const had = now.get(e.key);
+    if (had && had.on === e.on && had.allowed === e.allowed) continue;
+    if (!e.on) continue;
+    changes.push(e.allowed ? { name: e.name, does: "allows", opens: true } : { name: e.name, does: "blocks", opens: false });
+  }
+  for (const e of now.values()) {
+    if (then.has(e.key)) continue;
+    if (!e.on) changes.push({ name: e.name, does: "drops", opens: false });
+    else changes.push(e.allowed ? { name: e.name, does: "stops allowing", opens: false } : { name: e.name, does: "unblocks", opens: true });
+  }
+  return changes;
+}

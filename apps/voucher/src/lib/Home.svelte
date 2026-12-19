@@ -10,7 +10,7 @@
   // the dashboard (Dashboard.svelte), with the Today column first, Rules at
   // its foot, and Voucher's cards (Card.svelte) in the strip beside it.
   import { page } from "$app/state";
-  import { ledger } from "$core/api";
+  import { ledger, LEDGER_CHANGED } from "$core/api";
   import { deviceUsage } from "$lib/device";
   import { Live, POLL_MS } from "$lib/live.svelte";
   import { REFRESH } from "$lib/shortcuts.svelte";
@@ -36,7 +36,7 @@
   let history = $state.raw<DayTotal[]>(kept.history);
   let usage = $state<DeviceUsage | null>(kept.usage);
 
-  // The tablet's other columns refresh less often than the Voucher stack.
+  // The tablet's other columns refresh when the Ledger changes, and every minute.
   // An answer that hasn't changed is dropped, so the cards don't all redraw
   // (a long pause on the tablet) for nothing.
   /** The Marker button beside the status card opens the Marker choices. */
@@ -51,7 +51,16 @@
     shown[key] = text;
     return true;
   }
+  /** One load at a time: asked again during one, it runs once more after. */
+  let loading = false, again = false;
   async function loadWide() {
+    if (loading) { again = true; return; }
+    loading = true;
+    await loadColumns();
+    loading = false;
+    if (again) { again = false; loadWide(); }
+  }
+  async function loadColumns() {
     try {
       const s = await ledger<Status>("GET", "/status");
       if (changed("status", s)) { status = kept.status = s; setCurfew(s.settings.curfew_start, s.settings.curfew_end); }
@@ -91,7 +100,8 @@
     if (!wide.on || still) return;
     const cancel = kept.status ? whenIdle(loadWide) : (loadWide(), undefined);
     const timer = setInterval(loadWide, import.meta.env.DEV ? POLL_MS : 60_000);
-    return () => { cancel?.(); clearInterval(timer); };
+    window.addEventListener(LEDGER_CHANGED, loadWide);
+    return () => { cancel?.(); clearInterval(timer); window.removeEventListener(LEDGER_CHANGED, loadWide); };
   });
 </script>
 

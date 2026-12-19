@@ -40,10 +40,18 @@
   // the Ledger panel stands in for them (and the tab bar) until it answers.
   const cutOff = $derived(!!health.problem && !health.answered && !alone);
 
-  /** The Android side may ask for a screen, such as the blocked-app screen. */
+  /** The Android side may ask for a screen, such as the blocked-app screen.
+   *  Or say Voucher was left or opened from its icon ("left"): a blocked or
+   *  locked screen is then done, so Voucher shows Today instead of keeping
+   *  it until Voucher is closed. Any other screen stays as it was. */
   async function followDevice() {
     const route = await device<string | null>("pendingRoute").catch(() => null);
-    if (route) goto(route);
+    // A pause screen never stays in history under the next screen, so Back
+    // from Today can't bring back a block that is done.
+    const paused = ["/blocked", "/locked"].some((p) => page.url.pathname.startsWith(p));
+    if (route === "left") {
+      if (paused) goto("/", { replaceState: true });
+    } else if (route) goto(route, { replaceState: paused });
   }
 
   onMount(() => {

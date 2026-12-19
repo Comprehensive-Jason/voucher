@@ -48,8 +48,7 @@
   const down = (v: number) => mid + ((v / vTop) * (bottom - mid));
   const busyTicks = $derived([0, Math.round(busyTop / 120) * 60, busyTop]);
   const goalNow = $derived(days.findLast((x) => x.d?.goal)?.d?.goal ?? 0);
-  /** Vouchers ticks, leaving room around the goal's own label. */
-  const vTicks = $derived([Math.round(vTop / 2.2), Math.round(vTop / 1.1)].filter((v) => v && Math.abs(v - goalNow) > vTop * 0.2));
+  const vTicks = $derived([Math.round(vTop / 2.2), Math.round(vTop / 1.1)].filter(Boolean));
   const x0 = $derived(Math.round(16 + k * (7 + 6.6 * 3)));
   /** An axis name only where its half is tall enough for it (9px letters, about 5.8px each). */
   const named = (title: string, from: number, to: number) => ((to - from) / k >= title.length * 5.8 + 6 ? title : "");
@@ -82,7 +81,7 @@
           {#if x.day === chosen}<rect x={x0 + slot * i} y={y1} width={slot} height={bottom - y1} rx={3 * k} fill="var(--select)" />{/if}
         {/each}
         <ChartAxis ticks={busyTicks} yAt={up} {x0} {x1} y0={mid} {y1} title={named("Busy", y1, mid)} format={(m) => (m ? `${m / 60} h` : "")} />
-        <ChartAxis ticks={vTicks} yAt={down} {x0} {x1} y0={bottom} y1={mid} title={named("Vouchers", mid, bottom)} />
+        <ChartAxis ticks={vTicks} yAt={down} {x0} {x1} y0={bottom} y1={mid} title={named("Vouchers", mid, bottom)} goal={goalNow} {k} />
         <MarkerLines {marks} y0={bottom} y1={FLAG_Y} />
         {#each days as x, i (x.day)}
           {@const cal = x.d?.calendar}
@@ -101,14 +100,13 @@
           {:else if i % 7 === 0 && !(days.some((t) => t.day === today) && days.findIndex((t) => t.day === today) - i < 4)}<text x={xc(i) - bw / 2} y={H - 3 * k}>{shortDate(x.day, today)}</text>{/if}
         {/each}
         <path d={goalPath} fill="none" stroke="var(--goal)" stroke-width={1.4 * k} stroke-dasharray="{4 * k} {3 * k}" />
-        {#if goalNow}<text class="tag goal" x={x0 - 6} y={down(goalNow) + 3.5} text-anchor="end">{goalNow}</text>{/if}
       </svg>
     </div>
     <Legend items={[
       { kind: "box", color: "var(--calendar)", label: "Busy" },
       { kind: "box", color: "var(--voucher)", label: "Vouchers" },
       { kind: "dash", color: "var(--goal)", label: "Daily goal" },
-      ...markerKeys(marks),
+      ...markerKeys(marks, "markerline"),
     ]} />
   {/if}
 </TrendCard>
@@ -118,5 +116,4 @@
   .empty.box { flex: 1; flex-direction: column; gap: 10px; }
   /* Two classes deep, to outrank TrendCard's axis-ink for chart text. */
   svg.chart text.today { fill: var(--ink); }
-  svg.chart text.goal { fill: var(--goal); font-weight: 700; }
 </style>
