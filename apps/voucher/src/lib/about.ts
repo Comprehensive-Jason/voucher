@@ -150,11 +150,11 @@ export const ABOUT = defineAbout<PanelId>()({
   replay: {
     for: "How my week, month, or year went, in eight boxes.",
     read: [
-      "It shows the period holding the picked Day; the arrows step through periods. Week and Month switch with the other cards; Year is this card's own.",
-      "Nothing here is a total, so you can compare a short period with a long one.",
+      "It covers the week, month, or year that the picked Day is in, and the arrows go to the one before or after. Picking Week or Month here also switches the other cards; Year changes only this one.",
+      "The amounts are averages, not totals, so a week can be compared with a year. For example, \"Vouchers a Day\" is how many you earned on an average Day, not how many you earned all week.",
       "\"Busiest hour\" is the clock hour that earned the most Vouchers. \"Days went well\" is the share of your Curfew answers that were Yes or Mostly.",
-      "The top source, the busiest hour, and Distraction go back about half a year, as far as the Log keeps its entries, so in Year they may cover only part of it.",
-      "Sleep, calendar, Distraction, and Curfew numbers leave out Days with no record, instead of counting them as none. Today counts only when it's the period's only Day.",
+      "The Log keeps its entries for about half a year, so in Year, the top source, the busiest hour, and Distraction may cover only part of the year.",
+      "A Day with no sleep, calendar, Distraction, or Curfew answer on record is left out of that box, not counted as zero. Today is left out until it's over, unless it's the only Day so far.",
     ],
   },
   focus: {
