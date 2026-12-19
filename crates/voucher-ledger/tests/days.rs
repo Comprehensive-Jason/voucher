@@ -285,6 +285,12 @@ fn a_day_that_earned_nothing_has_24_empty_hours_and_one_without_a_record_has_non
     assert_eq!(hours["2026-10-07"][10], 1);
     assert_eq!(hours["2026-10-08"], vec![0; 24]);
 
+    // Past the kept log a Day has no record, even while the log still holds
+    // an older Voucher (only a write lets old entries go).
+    let hours = hours_by_day(&mut ledger, 200, "2027-04-08T12:00-07:00");
+    assert!(hours["2026-10-06"].is_empty());
+    assert_eq!(hours["2026-10-08"], vec![0; 24]);
+
     // 184 Days after 10-05 the log has let that Day go: its total stands, but
     // its hours are unknown, as are those of every Day before the log's first.
     earn(&mut ledger, "c", 1, "2027-04-07T10:00-07:00");

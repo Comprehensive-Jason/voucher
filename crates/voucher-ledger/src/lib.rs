@@ -1816,7 +1816,8 @@ impl Ledger {
         // The log's oldest Voucher: from its Day on, a Day with none earned none.
         // Before it there is no telling, whether the log has let those Days
         // go or nobody was earning yet.
-        let first_earned = hours.keys().next().copied();
+        let kept = days_before(today, LOG_DAYS);
+        let record_from = hours.keys().next().map(|first| (*first).max(kept));
         let unlocks = self.unlocks_by_day();
         let all_days: Vec<Date> = (0..i64::from(days))
             .map(|back| days_before(today, back))
@@ -1847,7 +1848,7 @@ impl Ledger {
                     unlocked_minutes: score.map_or(0, |s| s.unlocked_minutes),
                     goal,
                     hours: hours.remove(&day).unwrap_or_else(|| {
-                        let none = earned == 0 && first_earned.is_some_and(|first| day > first);
+                        let none = earned == 0 && record_from.is_some_and(|from| day >= from);
                         vec![0; if none { 24 } else { 0 }]
                     }),
                     first_tear: first_tears.remove(&day),
