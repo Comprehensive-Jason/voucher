@@ -35,7 +35,9 @@
     if (answered.length < 10) return null;
     if (met.n >= 4 && pct(met.n - met.good, met.n) >= 30) return "Many goal Days went badly: the goal may count the wrong work.";
     if (missed.n >= 4 && pct(missed.good, missed.n) >= 50) return "Many missed Days went well: the goal may ask too much.";
-    return "Goal Days mostly went well, and missed Days mostly didn't.";
+    // Only the rows with enough answers to say. With 10 in all, one always has.
+    if (met.n >= 4 && missed.n >= 4) return "Goal Days mostly went well, and missed Days mostly didn't.";
+    return met.n >= 4 ? "Goal Days mostly went well." : "Missed Days mostly didn't go well.";
   });
   const strip = $derived(history.slice(-28));
   const today = $derived(history.at(-1)?.day ?? "");
