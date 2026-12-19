@@ -9,7 +9,7 @@
   import InsightsCard from "$core/insights/InsightsCard.svelte";
   import { judge, progress } from "$core/insights/experiments";
   import { insights } from "$core/insights/store.svelte";
-  import type { Context } from "$core/insights";
+  import { finishedDays, type Context } from "$core/insights";
   import type { Actions, Experiment, Finding } from "$core/insights/types";
   import { curfew } from "$core/curfew.svelte";
   import { notes } from "$core/notes.svelte";
@@ -39,7 +39,7 @@
   $effect(() => {
     if (!insights.kept || !history.length) return;
     const ctx: Context = {
-      days: history.slice(0, -1), today, current: history.at(-1) ?? null, timeZone,
+      days: finishedDays(history, firstDay), today, current: history.at(-1) ?? null, timeZone,
       dayStart: Math.round(curfew.end * 60), curfewStart: Math.round(curfew.start * 60),
       blocklists, markers: notes.markers, settings, pending, experiments: insights.state.experiments,
     };
