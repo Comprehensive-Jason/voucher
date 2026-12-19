@@ -134,7 +134,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "My bests, to try to beat.",
     read: [
       "Each record shows its {gold:value} and when you first set it: the Day, the last Day of a Streak, or the Monday of a week.",
-      "{gold:\"New\"} marks a record set today, except the weekly one.",
+      "{gold:\"New\"} marks a record set today.",
       "The latest first Unlock only counts Days that had an Unlock. That record and the most from one source go back about half a year, as far as the Log keeps its entries.",
     ],
   },
