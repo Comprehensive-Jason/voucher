@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -48,7 +49,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.material3.Text
@@ -96,10 +96,13 @@ fun Home(
 
 @Composable
 private fun Ready(grid: Grid, g: Glance, tearing: Boolean, onTear: () -> Unit, onToday: () -> Unit) {
-    EdgeRing(Ink.voucherLine, Ink.voucher, g.bank.toFloat() / g.limit)
-    Slip(grid, top = 148, bank = g.bank, cap = "ALL DISTRACTIONS", big = "${g.unlockMinutes} min",
-        fill = Ink.voucher, ink = Ink.voucherOn, tearable = true, tearing = tearing, onTear = onTear)
-    Line(grid, 318) {
+    // A full Bank turns gold, as on the widget.
+    val full = g.bank >= g.limit
+    val fill = if (full) Ink.goal else Ink.voucher
+    EdgeRing(Ink.voucherLine, fill, g.bank.toFloat() / g.limit)
+    Slip(grid, top = 128, bank = g.bank, limit = g.limit, cap = if (full) "BANK FULL" else "ALL DISTRACTIONS", big = "${g.unlockMinutes} min",
+        fill = fill, ink = Ink.voucherOn, stack = if (full) Ink.goalStack else Ink.voucherStack, tearable = true, tearing = tearing, onTear = onTear)
+    Line(grid, 282) {
         Text(if (tearing) "Tearing…" else "Drag right to tear", color = Ink.muted, fontSize = grid.t(26), fontWeight = FontWeight.Medium)
         if (!tearing) Chevrons(grid, Ink.muted)
     }
@@ -110,13 +113,13 @@ private fun Ready(grid: Grid, g: Glance, tearing: Boolean, onTear: () -> Unit, o
 private fun Running(grid: Grid, g: Glance, left: Long, tearing: Boolean, onTear: () -> Unit) {
     val length = g.unlockMinutes * 60L
     EdgeRing(Ink.spendLine, Ink.spend, left.toFloat() / maxOf(length, left))
-    Line(grid, 76) {
+    Line(grid, 62) {
         // "12 h 45 min left" is wider than the screen is here at 40.
-        Text(timeLeft(left), color = Ink.spend, fontSize = grid.t(if (left > 59 * 60) 30 else 40), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+        Text(timeLeft(left), color = Ink.spend, fontSize = grid.t(if (left > 59 * 60) 30 else 40), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
     }
     if (g.bank > 0) {
-        Slip(grid, top = 152, bank = g.bank, cap = "EXTEND", big = "+${g.unlockMinutes} min",
-            fill = Ink.voucher, ink = Ink.voucherOn, tearable = true, tearing = tearing, onTear = onTear)
+        Slip(grid, top = 152, bank = g.bank, limit = g.limit, cap = "EXTEND", big = "+${g.unlockMinutes} min",
+            fill = Ink.voucher, ink = Ink.voucherOn, stack = Ink.voucherStack, tearable = true, tearing = tearing, onTear = onTear)
         Line(grid, 320) { Text(if (tearing) "Tearing…" else "Drag right to tear another", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
     } else {
         Dashed(grid, 152, "No Vouchers to add", null)
@@ -127,8 +130,8 @@ private fun Running(grid: Grid, g: Glance, left: Long, tearing: Boolean, onTear:
 @Composable
 private fun Curfew(grid: Grid, g: Glance) {
     EdgeRing(Ink.nightRaised, Ink.night, g.bank.toFloat() / g.limit)
-    Slip(grid, top = 148, bank = null, cap = "OPENS AT", big = g.curfewEnd,
-        fill = Ink.nightVoucher, ink = Ink.nightBright, tearable = false, tearing = false, onTear = {})
+    Slip(grid, top = 148, bank = g.bank, limit = null, cap = "OPENS AT", big = g.curfewEnd,
+        fill = Ink.nightVoucher, ink = Ink.nightBright, stack = Ink.nightStack, tearable = false, tearing = false, onTear = {})
     Line(grid, 318) { Text("Nothing unlocks tonight", color = Ink.nightMuted, fontSize = grid.t(26), fontWeight = FontWeight.Medium) }
     Line(grid, 362) { Text("${g.bank} of ${g.limit} in the Bank", color = Ink.nightMuted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
 }
@@ -137,8 +140,8 @@ private fun Curfew(grid: Grid, g: Glance) {
 @Composable
 private fun Released(grid: Grid, g: Glance, onToday: () -> Unit) {
     EdgeRing(Ink.raised, Ink.lineStrong, g.bank.toFloat() / g.limit)
-    Dashed(grid, 148, "Released", "Your phone blocks nothing")
-    Line(grid, 318) { Text("Released in Rules", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
+    Dashed(grid, 128, "Released", "Your phone blocks nothing")
+    Line(grid, 282) { Text("Released in Rules", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
     TodayCue(grid, g, onToday)
 }
 
@@ -146,41 +149,41 @@ private fun Released(grid: Grid, g: Glance, onToday: () -> Unit) {
 private fun Empty(grid: Grid, g: Glance) {
     EdgeRing(Ink.voucherLine, Ink.voucher, 0f)
     val next = g.rings.firstOrNull()
-    Dashed(grid, 148, "No Vouchers yet", next?.let { "The next is ${it.left} away" })
+    Dashed(grid, 128, "No Vouchers yet", next?.let { "The next is ${it.left} away" })
     if (next != null) {
-        Box(Modifier.offset(grid.d(107), grid.d(314)).width(grid.d(240))) {
+        Box(Modifier.offset(grid.d(107), grid.d(284)).width(grid.d(240))) {
             Column(verticalArrangement = Arrangement.spacedBy(grid.d(8))) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(next.name, color = Color(next.color), fontSize = grid.t(24), fontWeight = FontWeight.Medium)
-                    Text("${next.progress.toInt()}/${next.every}", color = Ink.muted, fontSize = grid.t(24), fontFamily = FontFamily.Monospace)
+                    Text("${next.progress.toInt()}/${next.every}", color = Ink.muted, fontSize = grid.t(24), fontFamily = Face.mono)
                 }
                 Bar(grid, next.share.toFloat(), Color(next.color))
             }
         }
     }
-    Line(grid, 376) { Text(todayWords(g), color = Ink.goal, fontSize = grid.t(24), fontWeight = FontWeight.Bold) }
+    Line(grid, 352) { Goal(grid, g, ring = 64) }
 }
 
 @Composable
 private fun Away(grid: Grid, g: Glance, lastSeen: Long) {
     EdgeRing(Ink.raised, Ink.lineStrong, g.bank.toFloat() / g.limit)
     Line(grid, 86) { Text("Can't reach your phone", color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold) }
-    Slip(grid, top = 148, bank = g.bank, cap = "ALL DISTRACTIONS", big = "${g.unlockMinutes} min",
-        fill = Ink.raised, ink = Ink.muted, tearable = false, tearing = false, onTear = {})
+    Slip(grid, top = 148, bank = g.bank, limit = g.limit, cap = "ALL DISTRACTIONS", big = "${g.unlockMinutes} min",
+        fill = Ink.raised, ink = Ink.muted, stack = emptyList(), tearable = false, tearing = false, onTear = {})
     Line(grid, 318) { Text("Tearing needs your phone", color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium) }
-    if (lastSeen > 0) Line(grid, 360) { Text("As of ${asOf(lastSeen)}", color = Ink.faint, fontSize = grid.t(24), fontFamily = FontFamily.Monospace) }
+    if (lastSeen > 0) Line(grid, 360) { Text("As of ${asOf(lastSeen)}", color = Ink.faint, fontSize = grid.t(24), fontFamily = Face.mono) }
 }
 
-/** "Today 5 of 16", and a chevron below it with room between. A tap goes down to Today. */
+/** Today's goal, and a chevron below it. A tap goes down to Today. */
 @Composable
 private fun TodayCue(grid: Grid, g: Glance, onToday: () -> Unit) {
-    Box(Modifier.fillMaxWidth().offset(y = grid.d(358)), contentAlignment = Alignment.TopCenter) {
+    Box(Modifier.fillMaxWidth().offset(y = grid.d(334)), contentAlignment = Alignment.TopCenter) {
         Column(
             Modifier.clip(RoundedCornerShape(grid.d(12))).clickable(role = Role.Button, onClickLabel = "Open Today") { onToday() }.padding(horizontal = grid.d(12)),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(grid.d(14)),
+            verticalArrangement = Arrangement.spacedBy(grid.d(6)),
         ) {
-            Text(todayWords(g), color = Ink.goal, fontSize = grid.t(24), fontWeight = FontWeight.Bold)
+            Goal(grid, g, ring = 66)
             Canvas(Modifier.size(grid.d(22), grid.d(12))) {
                 val s = size.width / 22f
                 val w = 2.6f * s
@@ -191,21 +194,23 @@ private fun TodayCue(grid: Grid, g: Glance, onToday: () -> Unit) {
     }
 }
 
-private fun todayWords(g: Glance) = if (g.goalTarget > 0) "Today ${g.goalDone} of ${g.goalTarget}" else "Today"
-
 /**
- * The tear-off slip: a stub that stays and a body that tears off to the right.
- * [bank] shows on the stub; null draws Curfew's moon there instead.
+ * The tear-off slip: a stub that stays and a body that tears off to the right,
+ * with up to two more Vouchers behind it in [stack]'s colors, as many as the
+ * Bank holds. [limit] goes under the Bank on the stub; null draws Curfew's
+ * moon there instead.
  */
 @Composable
 private fun Slip(
     grid: Grid,
     top: Int,
-    bank: Int?,
+    bank: Int,
+    limit: Int?,
     cap: String,
     big: String,
     fill: Color,
     ink: Color,
+    stack: List<Color>,
     tearable: Boolean,
     tearing: Boolean,
     onTear: () -> Unit,
@@ -214,12 +219,28 @@ private fun Slip(
     val scope = rememberCoroutineScope()
     val view = LocalView.current
     LaunchedEffect(tearing) { if (!tearing) dx.snapTo(0f) }
-    Box(Modifier.offset(grid.d(52), grid.d(top)).size(grid.d(350), grid.d(140))) {
+    val behind = (bank - 1).coerceIn(0, stack.size)
+    Box(
+        Modifier.offset(grid.d(52), grid.d(top)).size(grid.d(Ticket.WIDTH), grid.d(Ticket.HEIGHT))
+            .drawWithCache {
+                val s = size.width / Ticket.WIDTH
+                val whole = Ticket.path(Ticket.Part.WHOLE, 0, s)
+                val stub = Ticket.path(Ticket.Part.STUB, 0, s)
+                val resting = (1..behind).map { Ticket.behind(it, s) }
+                val shown = (1..behind).map { Ticket.path(Ticket.Part.WHOLE, it, s) }
+                onDrawBehind {
+                    // One piece at rest, so no seam shows between the halves.
+                    val still = dx.value == 0f
+                    for (k in behind downTo 1) drawPath((if (still) resting else shown)[k - 1], stack[k - 1])
+                    drawPath(if (still) whole else stub, fill)
+                }
+            },
+    ) {
         Row {
-            Stub(grid, bank, fill, ink)
+            Stub(grid, bank, limit, fill, ink)
             Column(
                 Modifier
-                    .width(grid.d(245)).fillMaxHeight()
+                    .width(grid.d(Ticket.WIDTH - Ticket.SEAM)).fillMaxHeight()
                     // Drag handling before the transform, so it measures the finger, not the moving body.
                     .then(if (!tearable) Modifier else Modifier
                         // Keeps Wear's swipe-right-to-go-back off the body, so a drag here tears.
@@ -249,58 +270,45 @@ private fun Slip(
                             }
                         })
                     .graphicsLayer {
-                        val unit = size.width / 245f
+                        val unit = size.width / (Ticket.WIDTH - Ticket.SEAM)
                         translationX = dx.value
                         translationY = -dx.value / 13.2f
                         rotationZ = (dx.value / unit / 9.9f).coerceAtMost(30f)
                         transformOrigin = TransformOrigin(0f, 1f)
                     }
-                    .clip(RoundedCornerShape(topEnd = grid.d(20), bottomEnd = grid.d(20)))
-                    .background(fill)
-                    .perforated(grid)
-                    .padding(start = grid.d(24)),
+                    .drawWithCache {
+                        val s = size.width / (Ticket.WIDTH - Ticket.SEAM)
+                        val body = Ticket.path(Ticket.Part.BODY, 0, s).apply { translate(Offset(-Ticket.SEAM * s, 0f)) }
+                        onDrawBehind { if (dx.value != 0f) drawPath(body, fill) }
+                    }
+                    .padding(start = grid.d(22)),
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(cap, color = ink, fontSize = grid.t(22), fontWeight = FontWeight.Bold, letterSpacing = grid.t(0.9f))
-                Text(big, color = ink, fontSize = grid.t(48), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                Text(cap, color = ink, fontSize = grid.t(22), fontWeight = FontWeight.Bold, letterSpacing = grid.t(0.4f), maxLines = 1)
+                Text(big, color = ink, fontSize = grid.t(48), fontWeight = FontWeight.Bold, fontFamily = Face.mono, letterSpacing = grid.t(-1.5f), maxLines = 1)
             }
         }
-        // The notches where the stub meets the body.
-        Box(Modifier.offset(grid.d(93), grid.d(-12)).size(grid.d(24)).background(Ink.black, CircleShape))
-        Box(Modifier.offset(grid.d(93), grid.d(128)).size(grid.d(24)).background(Ink.black, CircleShape))
     }
 }
 
 @Composable
-private fun Stub(grid: Grid, bank: Int?, fill: Color, ink: Color) {
+private fun Stub(grid: Grid, bank: Int, limit: Int?, fill: Color, ink: Color) {
     Column(
-        Modifier.width(grid.d(105)).fillMaxHeight()
-            .background(fill, RoundedCornerShape(topStart = grid.d(20), bottomStart = grid.d(20))),
+        Modifier.width(grid.d(Ticket.SEAM)).fillMaxHeight(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (bank != null) {
-            Text("$bank", color = ink, fontSize = grid.t(52), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-            Text("BANK", color = ink, fontSize = grid.t(22), fontWeight = FontWeight.Bold, letterSpacing = grid.t(0.9f))
+        if (limit != null) {
+            Text("$bank", color = ink, fontSize = grid.t(54), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
+            Text("/$limit", color = ink.copy(alpha = 0.75f), fontSize = grid.t(22), fontWeight = FontWeight.Medium, fontFamily = Face.mono)
         } else {
             Canvas(Modifier.size(grid.d(36))) {
                 val r = size.width * 0.42f
                 drawCircle(ink, r, center)
                 drawCircle(fill, r, Offset(center.x + r * 0.55f, center.y - r * 0.35f))
             }
-            Text("CURFEW", color = ink, fontSize = grid.t(22), fontWeight = FontWeight.Bold, letterSpacing = grid.t(0.9f))
+            Text("CURFEW", color = ink, fontSize = grid.t(20), fontWeight = FontWeight.Bold, letterSpacing = grid.t(0.4f))
         }
-    }
-}
-
-/** The dotted seam down the body's left edge. */
-private fun Modifier.perforated(grid: Grid) = drawWithContent {
-    drawContent()
-    val dot = size.width / 245f * 2f
-    var y = dot * 2
-    while (y < size.height) {
-        drawCircle(Color.Black, dot, Offset(dot, y))
-        y += dot * 4
     }
 }
 
@@ -322,7 +330,7 @@ private fun Dashed(grid: Grid, top: Int, title: String, sub: String?) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(grid.d(6))) {
             Text(title, color = Ink.ink, fontSize = grid.t(32), fontWeight = FontWeight.Bold)
-            if (sub != null) Text(sub, color = Ink.muted, fontSize = grid.t(24), fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
+            if (sub != null) Text(sub, color = Ink.muted, fontSize = grid.t(22), fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         }
     }
 }

@@ -22,7 +22,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.material3.Text
@@ -36,7 +35,7 @@ fun Torn(g: Glance, onAnswer: (String) -> Unit) {
         EdgeRing(Ink.spend, Ink.spend, 1f)
         Line(grid, 46) {
             Text("Unlocked", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold)
-            Text("${g.unlockMinutes} min", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+            Text("${g.unlockMinutes} min", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
         }
         Line(grid, 88) { Text("Why now?", color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold) }
         Column(Modifier.offset(grid.d(82), grid.d(132)).width(grid.d(290)), verticalArrangement = Arrangement.spacedBy(grid.d(8))) {

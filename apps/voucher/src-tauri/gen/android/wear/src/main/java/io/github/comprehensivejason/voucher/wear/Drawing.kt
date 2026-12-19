@@ -9,11 +9,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.comprehensivejason.voucher.VoucherColors
+import io.github.comprehensivejason.voucher.watchlink.R
 
 /**
  * The screens are drawn on the design canvas at 454 across (the emulator's
@@ -39,15 +43,18 @@ object Ink {
     val raised = Color(VoucherColors.RAISED)
     val voucher = Color(VoucherColors.VOUCHER)
     val voucherOn = Color(VoucherColors.VOUCHER_ON)
+    val voucherStack = listOf(Color(VoucherColors.VOUCHER_DEEP), Color(VoucherColors.VOUCHER_DEEPER))
     val voucherLine = mix(voucher, 0.42f)
     val goal = Color(VoucherColors.GOAL)
-    val goalLine = mix(goal, 0.2f)
+    val goalStack = listOf(Color(VoucherColors.GOAL_DEEP), Color(VoucherColors.GOAL_DEEPER))
+    val goalTrack = Color(VoucherColors.GOAL_TRACK)
     val spend = Color(VoucherColors.SPEND)
     val spendLine = mix(spend, 0.35f)
     val worse = Color(VoucherColors.WORSE_TEXT)
     val night = Color(VoucherColors.NIGHT)
     val nightRaised = Color(VoucherColors.NIGHT_RAISED)
     val nightVoucher = Color(VoucherColors.NIGHT_VOUCHER)
+    val nightStack = listOf(Color(VoucherColors.NIGHT_STACK_1), Color(VoucherColors.NIGHT_STACK_2))
     val nightMuted = Color(VoucherColors.NIGHT_MUTED)
     val nightBright = Color(VoucherColors.NIGHT_BRIGHT)
 
@@ -60,6 +67,19 @@ object Ink {
             g.blue + (c.blue - g.blue) * share,
         )
     }
+}
+
+/** The app's own faces, as the widget uses them: Space Grotesk for words, JetBrains Mono for numbers. */
+object Face {
+    val text = FontFamily(
+        Font(R.font.space_grotesk_regular, FontWeight.Normal),
+        Font(R.font.space_grotesk_medium, FontWeight.Medium),
+        Font(R.font.space_grotesk_bold, FontWeight.Bold),
+    )
+    val mono = FontFamily(
+        Font(R.font.jetbrains_mono_medium, FontWeight.Medium),
+        Font(R.font.jetbrains_mono_bold, FontWeight.Bold),
+    )
 }
 
 /** A ring around the screen's edge: [track] all the way round, [fill] for [share] of it, from the top. */

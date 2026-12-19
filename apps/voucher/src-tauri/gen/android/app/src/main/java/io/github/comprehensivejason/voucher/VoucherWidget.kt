@@ -347,10 +347,9 @@ class VoucherWidget : AppWidgetProvider() {
             val tear: Boolean = false, val time: String? = null, val endsAt: Long = 0, val stubIcon: Int = 0,
         )
 
-        private val GREEN_DEEP = listOf(0xFF2F9F61.toInt(), 0xFF226541.toInt())
-        private val GOLD_DEEP = listOf(0xFFB78337.toInt(), 0xFF735428.toInt())
-        private val NIGHT_DEEP = listOf(0xFF242E63.toInt(), VoucherColors.NIGHT_STACK_2) // --night-stack-1, -2
-        private const val GOAL_TRACK = 0xFF4A3A24.toInt() // --goal at 25% on --surface: the goal still to earn
+        private val GREEN_DEEP = listOf(VoucherColors.VOUCHER_DEEP, VoucherColors.VOUCHER_DEEPER)
+        private val GOLD_DEEP = listOf(VoucherColors.GOAL_DEEP, VoucherColors.GOAL_DEEPER)
+        private val NIGHT_DEEP = listOf(VoucherColors.NIGHT_STACK_1, VoucherColors.NIGHT_STACK_2)
 
         private fun look(d: Decision, hm: (Long) -> String): Look {
             val full = d.bankLimit > 0 && d.bank >= d.bankLimit
@@ -610,7 +609,7 @@ class VoucherWidget : AppWidgetProvider() {
             for (side in listOf(RemoteViews.MARGIN_START, RemoteViews.MARGIN_END)) v.setViewLayoutMargin(R.id.segments, side, if (ring) 5f else 8f, TypedValue.COMPLEX_UNIT_DIP)
             if (target == 0) return
             val done = if (blank) 0 else d.earned
-            val track = if (blank) VoucherColors.LINE else GOAL_TRACK
+            val track = if (blank) VoucherColors.LINE else VoucherColors.GOAL_TRACK
             if (ring) {
                 v.setProgressBar(R.id.goalring, 1000, (1000 * done / target).coerceIn(0, 1000), false)
                 v.setColorStateList(R.id.goalring, "setProgressTintList", ColorStateList.valueOf(VoucherColors.GOAL))
@@ -755,7 +754,7 @@ class VoucherWidget : AppWidgetProvider() {
             val target = d.goal.coerceAtLeast(0)
             v.setProgressBar(R.id.goalring, 1000, if (blank || target == 0) 0 else (1000 * d.earned / target).coerceIn(0, 1000), false)
             v.setColorStateList(R.id.goalring, "setProgressTintList", ColorStateList.valueOf(VoucherColors.GOAL))
-            v.setColorStateList(R.id.goalring, "setProgressBackgroundTintList", ColorStateList.valueOf(if (blank) VoucherColors.LINE else GOAL_TRACK))
+            v.setColorStateList(R.id.goalring, "setProgressBackgroundTintList", ColorStateList.valueOf(if (blank) VoucherColors.LINE else VoucherColors.GOAL_TRACK))
             v.ringCount(R.id.goalcount, fit.ring, if (blank) "–" else d.earned.toString(), if (blank) VoucherColors.FAINT else VoucherColors.GOAL)
             v.setContentDescription(R.id.goalrow, if (blank) "Today's goal shows once Voucher is connected" else "Today ${d.earned} of ${d.goal}. ${d.streak} day streak")
         }
