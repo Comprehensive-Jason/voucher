@@ -1,6 +1,7 @@
 <script lang="ts">
   // Insights: what the history turned up, every kind of finding in one list
-  // like the Log's, ranked by size and how sure (insights/rank.ts). Each
+  // like the Log's, ranked by size and how sure, after a judged Experiment
+  // and the best suggestion (insights/rank.ts). Each
   // row: its sentence (what and when, with sources and blocklists in their
   // own colors), a small picture, the change as a pill, how sure as bars
   // (none for records and lapses), and a × that dismisses it until it
