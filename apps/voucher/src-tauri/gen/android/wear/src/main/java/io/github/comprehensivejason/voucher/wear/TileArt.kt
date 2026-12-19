@@ -15,7 +15,9 @@ import io.github.comprehensivejason.voucher.watchlink.R
 import java.io.ByteArrayOutputStream
 
 /**
- * The Tile's picture: the Bank around the edge, the Voucher with its stub and
+ * The Tile's picture: the Bank around the edge (in Curfew only the ring's
+ * track: BankTileService lays what's left of Curfew over it, since that moves
+ * and a picture can't), the Voucher with its stub and
  * what one is worth, and below it a small ring each for the Daily goal and the
  * three sources closest to their next Voucher. A Tile can't cut notches and
  * dashes out of a shape or use the app's fonts, so the Tile is this picture,
@@ -44,7 +46,8 @@ class TileArt(context: Context) {
         c.drawColor(0xFF000000.toInt())
         c.scale(px / Grid.DRAWN, px / Grid.DRAWN)
         val look = look(g, night)
-        ring(c, MIDDLE, MIDDLE, 219f, 8f, look.track, look.edge, g.bank.toFloat() / g.limit, Paint.Cap.ROUND)
+        val share = if (night && !g.released) 0f else g.bank.toFloat() / g.limit
+        ring(c, MIDDLE, MIDDLE, EDGE, EDGE_BAND, look.track, look.edge, share, Paint.Cap.ROUND)
         voucher(c, g, night, look)
         rings(c, g)
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it); bitmap.recycle() }.toByteArray()
@@ -145,6 +148,9 @@ class TileArt(context: Context) {
 
     companion object {
         private const val MIDDLE = Grid.DRAWN / 2
+        /** The ring around the edge: how far out its middle is, and how wide it is. */
+        const val EDGE = 219f
+        const val EDGE_BAND = 8f
         /** The Voucher, 330 across so the row below clears the screen's edge. */
         private const val SCALE = 330f / Ticket.WIDTH
         private const val TOP = 126f

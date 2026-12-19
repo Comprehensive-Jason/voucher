@@ -3,10 +3,13 @@ package io.github.comprehensivejason.voucher.wear
 import androidx.concurrent.futures.CallbackToFutureAdapter
 import androidx.wear.protolayout.ColorBuilders.argb
 import androidx.wear.protolayout.DeviceParametersBuilders.DeviceParameters
+import androidx.wear.protolayout.DimensionBuilders.degrees
 import androidx.wear.protolayout.DimensionBuilders.dp
 import androidx.wear.protolayout.DimensionBuilders.expand
 import androidx.wear.protolayout.DimensionBuilders.sp
 import androidx.wear.protolayout.LayoutElementBuilders
+import androidx.wear.protolayout.LayoutElementBuilders.Arc
+import androidx.wear.protolayout.LayoutElementBuilders.ArcLine
 import androidx.wear.protolayout.LayoutElementBuilders.Box
 import androidx.wear.protolayout.LayoutElementBuilders.FontStyle
 import androidx.wear.protolayout.LayoutElementBuilders.Image
@@ -40,7 +43,7 @@ class BankTileService : TileService() {
         val now = System.currentTimeMillis() / 1000
         // The Tile holds both pictures: the daytime one as its default, and the
         // Curfew one for the window the Glance names, so it changes at both
-        // edges on time even with the phone away.
+        // edges on time, and its ring runs out, even with the phone away.
         val timeline = Timeline.Builder()
         for ((at, valid) in entries(glance, now)) timeline.addTimelineEntry(entry(layout(glance, size, at),
             valid?.let { TimeInterval.Builder().setStartMillis(it.first * 1000).setEndMillis((it.last + 1) * 1000).build() }))
@@ -74,6 +77,7 @@ class BankTileService : TileService() {
                 ).build()
             ).build())
             .addContent(if (glance == null) waiting(size) else picture(glance, glance.curfewAt(at)))
+            .apply { if (glance != null && !glance.released && glance.curfewLeft(at) > 0f) addContent(left(glance.curfewLeft(at), size)) }
             .build()
     }
 
@@ -96,7 +100,10 @@ class BankTileService : TileService() {
 
     internal companion object {
         /** Goes up when TileArt draws differently, so watches don't keep the old picture. */
-        private const val DRAWING = 1
+        private const val DRAWING = 2
+
+        /** How often the ring moves in Curfew, in seconds. */
+        private const val STEP = 15 * 60L
 
         /** Names the pictures: the watch asks for them again only when this changes. */
         fun version(g: Glance?, px: Int) = "$DRAWING-$px-${g?.toJson()?.toString()?.hashCode() ?: 0}"
@@ -115,10 +122,12 @@ class BankTileService : TileService() {
 
         /** The Tile's entries: the moment each is drawn as of, and the
          *  seconds it's valid for (null: the default, drawn whenever no
-         *  other entry is valid). */
+         *  other entry is valid). Curfew is cut into STEPs, each drawn as of
+         *  its first second, leaving out the ones already over. */
         fun entries(g: Glance?, now: Long): List<Pair<Long, LongRange?>> {
             val window = g?.let { curfewWindow(it, now) } ?: return listOf(now to null)
-            return listOf(window.last + 1 to null, window.first to window)
+            val steps = (window step STEP).map { it..minOf(it + STEP - 1, window.last) }.filter { it.last >= now }
+            return listOf<Pair<Long, LongRange?>>(window.last + 1 to null) + steps.map { it.first to it }
         }
 
         fun <T> done(value: T): ListenableFuture<T> = CallbackToFutureAdapter.getFuture { it.set(value); "tile" }
@@ -141,6 +150,21 @@ class BankTileService : TileService() {
             .setModifiers(Modifiers.Builder().setSemantics(
                 Semantics.Builder().setContentDescription(TileArt.says(g, night)).build()
             ).build())
+            .build()
+
+        /** What's left of Curfew, over the picture's empty ring (TileArt): from the top, clockwise. */
+        fun left(share: Float, size: Float): LayoutElement = Box.Builder()
+            .setWidth(expand()).setHeight(expand())
+            .setModifiers(Modifiers.Builder().setPadding(Padding.Builder()
+                .setAll(dp((Grid.DRAWN / 2 - TileArt.EDGE - TileArt.EDGE_BAND / 2) / Grid.DRAWN * size)).build()).build())
+            .addContent(Arc.Builder()
+                .setAnchorAngle(degrees(0f)).setAnchorType(LayoutElementBuilders.ARC_ANCHOR_START)
+                .addContent(ArcLine.Builder()
+                    .setLength(degrees(360 * share))
+                    .setThickness(dp(TileArt.EDGE_BAND / Grid.DRAWN * size))
+                    .setColor(argb(VoucherColors.NIGHT))
+                    .build())
+                .build())
             .build()
 
         /** Before the phone has sent anything. */
