@@ -4,7 +4,8 @@
 
     <application
         android:label="Voucher"
-        android:icon="@drawable/ic_voucher"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false">
         <uses-library android:name="com.google.android.wearable" android:required="false" />
         <!-- Needs the phone app: everything shown comes from it. -->

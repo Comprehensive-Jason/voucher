@@ -1,7 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-// What the phone app and the watch app share: the color tokens and the Glance,
-// the few numbers the phone sends the watch.
+// What the phone app and the watch app share: the launcher icon, the color
+// tokens, and the Glance, the few numbers the phone sends the watch.
 plugins {
     id("com.android.library")
     id("org.jetbrains.kotlin.android")

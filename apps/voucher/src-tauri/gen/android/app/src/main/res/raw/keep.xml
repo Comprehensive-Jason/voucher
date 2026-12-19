@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a release build must not strip as unused: no code here names the
+     capability, only Google Play services, which looks it up by name. The
+     resource shrinker reads tools:keep only from files in res/raw. -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:keep="@array/android_wear_capabilities" />
