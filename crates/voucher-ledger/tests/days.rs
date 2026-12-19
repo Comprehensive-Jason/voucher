@@ -259,3 +259,38 @@ fn history_starts_at_the_first_day_and_the_log_keeps_half_a_year() {
         "2026-12-14"
     );
 }
+
+#[test]
+fn a_day_that_earned_nothing_has_24_empty_hours_and_one_without_a_record_has_none() {
+    let mut ledger = fresh(); // started on the Day of 2026-09-30
+    let hours_by_day = |ledger: &mut Ledger, days: u32, now: &str| {
+        ledger
+            .history(days, at(now))
+            .into_iter()
+            .map(|d| (d.day.to_string(), d.hours))
+            .collect::<std::collections::BTreeMap<_, _>>()
+    };
+
+    // Nothing earned yet: no Day has a record.
+    let before = hours_by_day(&mut ledger, 5, "2026-10-04T12:00-07:00");
+    assert!(before.values().all(Vec::is_empty));
+
+    // Vouchers on 10-05 and 10-07, none on 10-06 or (so far) 10-08.
+    earn(&mut ledger, "a", 2, "2026-10-05T10:00-07:00");
+    earn(&mut ledger, "b", 1, "2026-10-07T10:00-07:00");
+    let hours = hours_by_day(&mut ledger, 5, "2026-10-08T12:00-07:00");
+    assert!(hours["2026-10-04"].is_empty(), "before the first Voucher");
+    assert_eq!(hours["2026-10-05"][10], 2);
+    assert_eq!(hours["2026-10-06"], vec![0; 24]);
+    assert_eq!(hours["2026-10-07"][10], 1);
+    assert_eq!(hours["2026-10-08"], vec![0; 24]);
+
+    // 184 Days after 10-05 the log has let that Day go: its total stands, but
+    // its hours are unknown, as are those of every Day before the log's first.
+    earn(&mut ledger, "c", 1, "2027-04-07T10:00-07:00");
+    let hours = hours_by_day(&mut ledger, 200, "2027-04-07T12:00-07:00");
+    assert!(hours["2026-10-05"].is_empty());
+    assert!(hours["2026-10-06"].is_empty());
+    assert_eq!(hours["2026-10-07"][10], 1);
+    assert_eq!(hours["2026-10-08"], vec![0; 24]);
+}
