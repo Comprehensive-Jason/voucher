@@ -173,7 +173,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "The table counts your answers to the Curfew question, \"Did today go the way you wanted?\", over the last 8 weeks, split by goal met or missed.",
       "Look for mismatches. Many No answers on goal Days can mean the goal counts the wrong work. Many Yes or Mostly answers on missed Days can mean it asks too much.",
       "The strip is the last 4 weeks, a square a Day: {green:bright green} Yes, {mostly:half-filled green} Mostly, {crimson:red} No, and {gray:gray} no answer. A {gold:gold frame} means the goal was met; a {marker:corner tick} marks a Marker.",
-      "From 10 answers on, the line underneath says whether either mismatch is common.",
+      "From 10 answers on, the line underneath says whether either mismatch is common. It skips a row with fewer than 4 answers.",
     ],
   },
   compare: {
