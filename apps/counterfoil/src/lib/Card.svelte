@@ -15,7 +15,7 @@
 
 {#if status}
   {#if id === "insights"}<InsightsCard {history} timeZone={status.settings.time_zone} blocklists={status.settings.blocklists}
-    sources={status.settings.sources} logFirstDay={status.log_first_day} dailyGoal={status.settings.daily_goal} />
+    sources={status.settings.sources} firstDay={status.first_day} logFirstDay={status.log_first_day} dailyGoal={status.settings.daily_goal} />
   {:else if id === "goals"}<Goals {history} {status} />
   {:else if id === "sleep"}<Sleep {history} timeZone={status.settings.time_zone} blocklists={status.settings.blocklists} />
   {:else if id === "calendar"}<CalendarLoad {history} />

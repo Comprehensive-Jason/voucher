@@ -30,6 +30,12 @@ export type Context = {
   logFirstDay?: string;
 };
 
+/** The finished Days since `firstDay` (GET /status's first_day). /history
+ *  goes back twelve weeks however new the Ledger is, and the Days before its
+ *  first only look like Days with no Vouchers or Unlocks (some carry nights
+ *  and calendars the phone read back). Older Ledgers omit it: then all of them. */
+export const finishedDays = (history: DayTotal[], firstDay?: string) => history.slice(0, -1).filter((d) => !firstDay || d.day >= firstDay);
+
 /** Minutes from a Day's start to a moment, on the Ledger's clock. */
 export const into = (ctx: Context, at: string, day: string) => minutesIntoDay(at, day, ctx.timeZone, ctx.dayStart / 60);
 

@@ -9,7 +9,7 @@ import { correlateRequest } from "$core/correlate";
 import { setCurfew } from "$core/curfew.svelte";
 import { evaluate, measureInfo, showValue, targetText, type Goal, type Named } from "$core/goals";
 import { comparedDays, goodDaySetup } from "$core/goodDays";
-import { cheapFindings, correlationFindings, FIRST_DAYS, insights, type Context } from "$core/insights/index";
+import { cheapFindings, correlationFindings, finishedDays, FIRST_DAYS, insights, type Context } from "$core/insights/index";
 import { goalRuns } from "$core/insights/goals";
 import type { Finding, InsightsState } from "$core/insights/types";
 import { measured } from "$core/notes.svelte";
@@ -127,7 +127,7 @@ export function findings(s: Status, history: DayTotal[], markers: Marker[], kept
   const tz = s.settings.time_zone;
   const dayStart = Math.round((Number(s.settings.curfew_end.slice(0, 2)) * 60 + Number(s.settings.curfew_end.slice(3, 5))));
   const curfewStart = Math.round((Number(s.settings.curfew_start.slice(0, 2)) * 60 + Number(s.settings.curfew_start.slice(3, 5))));
-  const days = history.slice(0, -1);
+  const days = finishedDays(history, s.first_day);
   const ctx: Context = {
     days, today: history.at(-1)?.day ?? s.today.day, current: history.at(-1) ?? null, timeZone: tz, dayStart, curfewStart,
     blocklists: s.settings.blocklists, markers, settings: null, pending: [], experiments: kept.experiments,

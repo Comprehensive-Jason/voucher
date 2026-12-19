@@ -16,7 +16,7 @@ import { shiftFindings } from "./shifts";
 import { suggest } from "./suggest";
 import type { Dismissal, Finding } from "./types";
 
-export type { Context } from "./context";
+export { finishedDays, type Context } from "./context";
 export { correlationFindings } from "./correlations";
 
 /** Finished Days it takes to know the usual, before which the card shows how far along it is. */

@@ -19,8 +19,8 @@
   import TrySheet from "$lib/components/TrySheet.svelte";
   import ExperimentSheet from "$lib/components/ExperimentSheet.svelte";
 
-  let { history, timeZone, settings, pending, blocklists }: {
-    history: DayTotal[]; timeZone: string; settings: Settings | null; pending: Pending[]; blocklists: Record<string, Blocklist>;
+  let { history, timeZone, firstDay, settings, pending, blocklists }: {
+    history: DayTotal[]; timeZone: string; firstDay: string | undefined; settings: Settings | null; pending: Pending[]; blocklists: Record<string, Blocklist>;
   } = $props();
   const today = $derived(history.at(-1)?.day ?? "");
 
@@ -55,6 +55,6 @@
 
 <!-- A Ledger from before Insights can't keep dismissals or run Experiments: then it shows findings only. -->
 <InsightsCard {history} {timeZone} {settings} {pending} {blocklists} actions={insights.kept ? actions : undefined}
-  sources={settings?.sources} logFirstDay={statusNow()?.log_first_day} dailyGoal={settings?.daily_goal} goalScope="productive" />
+  sources={settings?.sources} {firstDay} logFirstDay={statusNow()?.log_first_day} dailyGoal={settings?.daily_goal} goalScope="productive" />
 {#if trying?.suggestion}<TrySheet f={trying} s={trying.suggestion} {today} onclose={() => (trying = null)} />{/if}
 {#if running}<ExperimentSheet e={running} {today} onclose={() => (running = null)} />{/if}
