@@ -69,6 +69,23 @@ fn parse(version: &str) -> Option<(u64, u64, u64)> {
     parts.next().is_none().then_some(version)
 }
 
+/// A running copy of the Voucher app, as an update that closes it sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenApp {
+    /// It has a window, or had one in the last minute. In the tray it has none.
+    pub window: bool,
+    /// Its session is locked, or another account's is in front.
+    pub nobody_there: bool,
+}
+
+/// Whether an update may install without being asked: it closes Voucher and
+/// opens it again in the tray, so nobody may be looking at its windows. With
+/// Voucher open nowhere, nobody is signed in or someone is just signing in,
+/// and Voucher starting under the installer might not be opened again.
+pub fn unnoticed(open: &[OpenApp]) -> bool {
+    !open.is_empty() && open.iter().all(|app| !app.window || app.nobody_there)
+}
+
 /// Whether the downloaded installer may run: signed with `key` (base64, as
 /// `tauri signer generate` writes it), for exactly the offered version.
 pub fn verify(installer: &[u8], offer: &Offer, key: &str) -> Result<(), String> {

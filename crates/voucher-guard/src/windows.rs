@@ -21,7 +21,11 @@ use windows_sys::Win32::{
     System::{
         Environment::{CreateEnvironmentBlock, DestroyEnvironmentBlock},
         GroupPolicy::{RP_FORCE, RefreshPolicyEx},
-        RemoteDesktop::{ProcessIdToSessionId, WTSQueryUserToken},
+        RemoteDesktop::{
+            ProcessIdToSessionId, WTS_CURRENT_SERVER_HANDLE, WTS_SESSIONSTATE_LOCK, WTSActive,
+            WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSQueryUserToken,
+            WTSSessionInfoEx,
+        },
         Threading::{
             CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken,
             PROCESS_INFORMATION, STARTUPINFOW,
@@ -42,7 +46,7 @@ use windows_service::{
 };
 use winreg::{RegKey, enums::HKEY_LOCAL_MACHINE};
 
-use voucher_guard::Policy;
+use voucher_guard::{Policy, update::OpenApp};
 
 const NAME: &str = "VoucherGuard";
 
@@ -529,6 +533,48 @@ fn app_processes(system: &mut System) -> Vec<(&sysinfo::Process, u32)> {
             ok.then_some((p, session))
         })
         .collect()
+}
+
+/// How each running copy of the Voucher app is being used. Its windows are
+/// WebView2s, destroyed a minute after they're dismissed, so a copy without
+/// a WebView2 process of its own is only in the tray. A service can't see
+/// windows on a user's desktop, but it can see processes.
+pub fn open_apps() -> Vec<OpenApp> {
+    let mut system = System::new();
+    let copies: Vec<_> = app_processes(&mut system)
+        .into_iter()
+        .map(|(process, session)| (process.pid(), session))
+        .collect();
+    let has_window = |pid| {
+        system.processes().values().any(|p| {
+            p.parent() == Some(pid) && p.name().eq_ignore_ascii_case("msedgewebview2.exe")
+        })
+    };
+    copies
+        .into_iter()
+        .map(|(pid, session)| OpenApp { window: has_window(pid), nobody_there: nobody_there(session) })
+        .collect()
+}
+
+/// Whether a session is locked or not the one in front. False when Windows
+/// can't say.
+fn nobody_there(session: u32) -> bool {
+    let mut buffer = null_mut();
+    let mut bytes = 0;
+    // SAFETY: Windows fills `buffer`, which is read only when it holds a
+    // whole WTSINFOEXW of level 1, and released once.
+    unsafe {
+        if WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, session, WTSSessionInfoEx, &mut buffer, &mut bytes) == 0 {
+            return false;
+        }
+        let info = buffer.cast::<WTSINFOEXW>();
+        let nobody = !info.is_null() && bytes as usize >= size_of::<WTSINFOEXW>() && (*info).Level == 1 && {
+            let session = (*info).Data.WTSInfoExLevel1;
+            session.SessionState != WTSActive || session.SessionFlags == WTS_SESSIONSTATE_LOCK as i32
+        };
+        WTSFreeMemory(buffer.cast());
+        nobody
+    }
 }
 
 /// Closes the Voucher app everywhere, so an update can replace it; returns

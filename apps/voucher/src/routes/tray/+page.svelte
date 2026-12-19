@@ -34,7 +34,8 @@
     return () => { stop(); window.removeEventListener("focus", look); window.removeEventListener(RULES_CHANGED, look); };
   });
 
-  // A newer Voucher, offered here because the tray is what Windows users see.
+  // A newer Voucher. The guard installs it by itself once Voucher's windows
+  // are closed; this is for updating now.
   let update = $state<{ version: string } | null>(null);
   let updating = $state(false);
   let updateError = $state("");

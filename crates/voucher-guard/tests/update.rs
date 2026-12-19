@@ -1,5 +1,5 @@
 use serde_json::json;
-use voucher_guard::update::{Offer, newer, offer, verify};
+use voucher_guard::update::{Offer, OpenApp, newer, offer, unnoticed, verify};
 
 /// A throwaway key, and a file it signed with `tauri signer sign --app-version 1.2.3`.
 const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI3QTE0REYyREFGN0M4OTIKUldTU3lQZmE4azJoSjVPeTNXQjdoUm1XL3ZGTnRNcmVoYVAzV3hZVkozRyt2aWVMK0xORS9rU0gK";
@@ -67,4 +67,18 @@ fn versions_compare_by_number() {
     assert!(!newer("0.1", "0.0.1"));
     assert!(!newer("0.1.0-beta", "0.0.1"));
     assert!(!newer("0.1.0.1", "0.0.1"));
+}
+
+#[test]
+fn an_update_installs_unasked_only_when_nobody_would_notice() {
+    let app = |window, nobody_there| OpenApp { window, nobody_there };
+    let (in_tray, in_use, left_open) = (app(false, false), app(true, false), app(true, true));
+    assert!(unnoticed(&[in_tray]));
+    assert!(unnoticed(&[left_open]));
+    assert!(!unnoticed(&[in_use]));
+    // Every account's Voucher is closed, so every one of them counts.
+    assert!(unnoticed(&[in_tray, left_open]));
+    assert!(!unnoticed(&[in_tray, in_use]));
+    // Nobody is signed in yet, or someone is just signing in.
+    assert!(!unnoticed(&[]));
 }
