@@ -6,6 +6,11 @@
 //! offered, so neither GitHub nor anyone between can hand over a different
 //! or older build.
 
+use std::{
+    collections::HashMap,
+    time::{Duration, Instant},
+};
+
 use base64::{Engine, engine::general_purpose::STANDARD};
 use minisign_verify::{PublicKey, Signature};
 use serde_json::Value;
@@ -67,6 +72,53 @@ fn parse(version: &str) -> Option<(u64, u64, u64)> {
     let mut next = || parts.next()?.parse::<u64>().ok();
     let version = (next()?, next()?, next()?);
     parts.next().is_none().then_some(version)
+}
+
+/// A running copy of the Voucher app, as an update that closes it sees it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OpenApp {
+    pub session: u32,
+    /// It has a window, or had one in the last minute. In the tray it has none.
+    pub window: bool,
+    /// Its session is locked, or another account's is in front.
+    pub nobody_there: bool,
+}
+
+/// How long a window must have been left open with nobody there. It may hold
+/// a rule half edited.
+pub const LEFT: Duration = Duration::from_secs(3600);
+
+/// Says when an update may install unasked, from one look to the next. It
+/// closes Voucher everywhere and opens it again in the tray.
+#[derive(Default)]
+pub struct Patience {
+    /// Since when each session has had a window left open.
+    left: HashMap<u32, Instant>,
+}
+
+impl Patience {
+    /// Whether it may install now: no copy of Voucher has a window, except
+    /// where one was left open long enough. Never with Voucher open nowhere:
+    /// nobody is signed in, or someone is just signing in, and Voucher
+    /// starting under the installer might not be opened again.
+    pub fn ready(&mut self, open: &[OpenApp], now: Instant) -> bool {
+        let left = |app: &&OpenApp| app.window && app.nobody_there;
+        self.left
+            .retain(|session, _| open.iter().filter(left).any(|app| app.session == *session));
+        let mut ready = !open.is_empty();
+        for app in open.iter().filter(|app| app.window) {
+            ready &= app.nobody_there
+                && now - *self.left.entry(app.session).or_insert(now) >= LEFT;
+        }
+        ready
+    }
+}
+
+/// Whether `version` has had its unasked try, when `last` was the last one
+/// tried. An older version has too; a note that can't be read counts for none.
+pub fn tried(version: &str, last: &str) -> bool {
+    let last = last.trim();
+    last == version || newer(last, version)
 }
 
 /// Whether the downloaded installer may run: signed with `key` (base64, as

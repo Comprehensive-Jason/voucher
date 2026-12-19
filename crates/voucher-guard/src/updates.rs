@@ -3,43 +3,59 @@
 //! a standard account gets updates too. That is also why it trusts nothing
 //! but the installer's signature (`voucher_guard::update`).
 //!
-//! It looks for a newer release when it starts and every hour, and
-//! `GET /state` reports what it found; the app's tray pop-up offers it, and
-//! `POST /update` installs it. `POST /check` looks at once, for someone who
-//! knows a release is out and doesn't want to wait for the hour. The installer is downloaded into the install
-//! folder, which only administrators can change, checked, and then run in
-//! update mode. That stops this guard (the installer's
-//! pre-install step), so before starting it the guard closes the Voucher app
-//! in every session and notes which ones; the new guard opens it there again.
+//! It looks for a newer release when it starts and every hour, and installs
+//! it by itself once that interrupts nobody
+//! (`voucher_guard::update::Patience`). It tries each version once: an
+//! installer that fails would otherwise close Voucher again and again. Until
+//! it's installed, `GET /state` reports it, the app's tray pop-up offers it,
+//! and `POST /update` installs it at once. `POST /check` looks at once, for
+//! someone who knows a release is out and doesn't want to wait for the hour.
+//!
+//! The installer is downloaded into the install folder, which only
+//! administrators can change, checked, and then run in update mode. That
+//! stops this guard (the installer's pre-install step), so before starting it
+//! the guard closes the Voucher app in every session and notes which ones;
+//! the new guard opens it there again.
 
 use std::{
     fs,
     os::windows::process::CommandExt,
     path::{Path, PathBuf},
     process::Command,
-    sync::{
-        Arc, Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::{Arc, Mutex, MutexGuard, PoisonError},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
-use voucher_guard::update::{self, Offer};
+use voucher_guard::update::{self, Offer, Patience};
 
 use crate::{State, data_dir, windows};
 
 const EVERY: Duration = Duration::from_secs(3600);
 /// After a failed check, such as at boot before the network is up.
 const RETRY: Duration = Duration::from_secs(5 * 60);
+/// How often to see whether a waiting update can install unasked.
+const LOOK: Duration = Duration::from_secs(30);
+/// The app gives up on `POST /update` after 10 minutes and says it failed, so
+/// an update ready later than this mustn't close it.
+const ANSWER_WITHIN: Duration = Duration::from_secs(590);
+/// The last version installed without being asked, whether or not it worked.
+const TRIED: &str = "tried-update.txt";
 /// Sessions the app was closed in for an update, for the next guard.
 const REOPEN: &str = "reopen.json";
 /// Detached from the guard, which the installer stops partway through.
 const DETACHED_PROCESS: u32 = 0x0000_0008;
 const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
 
-static INSTALLING: AtomicBool = AtomicBool::new(false);
+/// One download and installer at a time. Someone who presses the button while
+/// an unasked update downloads waits for it: once that one sees Voucher open
+/// and stops, theirs installs.
+static INSTALLING: Mutex<()> = Mutex::new(());
+
+fn one_at_a_time() -> MutexGuard<'static, ()> {
+    INSTALLING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// HTTPS through Windows' own TLS and certificate store.
 fn agent(timeout: Duration) -> ureq::Agent {
@@ -67,21 +83,70 @@ fn check() -> Result<Option<Offer>, String> {
 }
 
 /// Opens the app again where an update closed it, then keeps `state`
-/// telling the app whether a newer release is out.
+/// telling the app whether a newer release is out, and installs it once that
+/// interrupts nobody.
 pub fn start(state: Arc<Mutex<State>>) {
     reopen_app();
     thread::spawn(move || {
+        let mut next_check = Instant::now();
+        let mut next_try = Instant::now();
+        let mut patience = Patience::default();
         loop {
-            let wait = match check() {
-                Ok(found) => {
-                    state.lock().unwrap().update = found.map(|o| o.version);
-                    EVERY
-                }
-                Err(_) => RETRY,
-            };
-            thread::sleep(wait);
+            if Instant::now() >= next_check {
+                let wait = match check() {
+                    Ok(found) => {
+                        state.lock().unwrap().update = found.map(|o| o.version);
+                        EVERY
+                    }
+                    Err(_) => RETRY,
+                };
+                next_check = Instant::now() + wait;
+            }
+            let waiting = state.lock().unwrap().update.clone();
+            if waiting.is_none_or(|version| tried(&version)) {
+                patience = Patience::default();
+            } else if ready(&mut patience)
+                && Instant::now() >= next_try
+                && let Err(e) = install_unasked(&state, &mut patience)
+            {
+                eprintln!("voucher-guard: the update didn't install: {e}");
+                // Such as a download that failed: not again every LOOK.
+                next_try = Instant::now() + EVERY;
+            }
+            thread::sleep(LOOK);
         }
     });
+}
+
+fn tried(version: &str) -> bool {
+    fs::read_to_string(data_dir().join(TRIED)).is_ok_and(|last| update::tried(version, &last))
+}
+
+fn ready(patience: &mut Patience) -> bool {
+    patience.ready(&windows::open_apps(), Instant::now())
+}
+
+/// Downloads and checks the newer installer, then runs it, unless someone
+/// opened Voucher meanwhile; then it waits for the next look.
+fn install_unasked(state: &Mutex<State>, patience: &mut Patience) -> Result<(), String> {
+    let _one = one_at_a_time();
+    // The release may have changed since the hourly check. The version kept
+    // in `state` must be the one tried, or a failure would be tried again.
+    let found = check()?;
+    state.lock().unwrap().update = found.as_ref().map(|o| o.version.clone());
+    let Some(offer) = found.filter(|o| !tried(&o.version)) else {
+        return Ok(());
+    };
+    let installer = download(&offer)?;
+    if !ready(patience) {
+        return Ok(());
+    }
+    // Noted first, since the installer stops this guard. If it can't be, the
+    // update waits for the button rather than risk a loop.
+    fs::write(data_dir().join(TRIED), &offer.version)
+        .map_err(|e| format!("couldn't note the try ({e})"))?;
+    run(&installer);
+    Ok(())
 }
 
 /// `POST /check`: looks for a newer release now and answers with this
@@ -111,29 +176,32 @@ fn reopen_app() {
 /// `POST /update`: downloads and checks the newer installer, answers, and
 /// then runs it. Any failure before the installer starts is the answer.
 pub fn install(request: tiny_http::Request) {
-    if INSTALLING.swap(true, Ordering::SeqCst) {
-        return crate::respond(request, 409, "\"already updating\"".into());
-    }
-    match download() {
+    let asked = Instant::now();
+    let _one = one_at_a_time();
+    let newest = check().and_then(|found| found.ok_or("Voucher is up to date".into()));
+    let installer = newest
+        .and_then(|offer| download(&offer))
+        .and_then(|path| match asked.elapsed() < ANSWER_WITHIN {
+            true => Ok(path),
+            false => Err("the download took too long".into()),
+        });
+    match installer {
         Ok(installer) => {
             crate::respond(request, 200, "\"updating\"".into());
             run(&installer);
         }
-        Err(e) => {
-            INSTALLING.store(false, Ordering::SeqCst);
-            crate::respond(request, 502, serde_json::to_string(&e).unwrap());
-        }
+        Err(e) => crate::respond(request, 502, serde_json::to_string(&e).unwrap()),
     }
 }
 
-fn download() -> Result<PathBuf, String> {
-    let offer = check()?.ok_or("Voucher is up to date")?;
+/// The offered installer, checked and saved.
+fn download(offer: &Offer) -> Result<PathBuf, String> {
     let installer = agent(Duration::from_secs(600))
         .get(&offer.url)
         .call()
         .and_then(|mut r| r.body_mut().with_config().limit(500 << 20).read_to_vec())
         .map_err(|e| format!("couldn't download the update ({e})"))?;
-    update::verify(&installer, &offer, update::KEY)?;
+    update::verify(&installer, offer, update::KEY)?;
     // In the guard's folder, inside the install folder, so a real uninstall
     // removes it with the rest. A fresh folder each time, which also clears
     // earlier installers.
@@ -163,7 +231,6 @@ fn run(installer: &Path) {
         let _ = child.wait();
     }
     reopen_app();
-    INSTALLING.store(false, Ordering::SeqCst);
 }
 
 #[cfg(test)]

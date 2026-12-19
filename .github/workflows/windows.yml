@@ -170,6 +170,11 @@ jobs:
           "The guard's folder is open to: $($access -join ', ')"
           if ($access | Where-Object { $_ -notmatch 'SYSTEM|Administrators' }) { throw 'the guard''s folder is open to more than SYSTEM and administrators' }
 
+          # No real release is to be installed unasked in the middle of these checks,
+          # as one would be over an older commit's build. The guard tries only
+          # versions after the last one it tried, such as the 99.0.0 below.
+          Set-Content 'C:\Program Files\Voucher\data\tried-update.txt' '98.0.0'
+
           # A throwaway Ledger: fresh, so Steam is on its Games list and no Unlock is running.
           cargo build --release -p voucher-ledger
           $data = Join-Path $env:RUNNER_TEMP 'ledger'
@@ -330,36 +335,61 @@ jobs:
           $env:VOUCHER_UPDATE_KEY = (Get-Content "$key.pub" -Raw).Trim()
           cargo build --release -p voucher-guard
           Remove-Item Env:VOUCHER_UPDATE_FEED, Env:VOUCHER_UPDATE_KEY
-          Stop-Service VoucherGuard
-          Get-Process voucher-guard -ErrorAction SilentlyContinue | Wait-Process -Timeout 30
-          Copy-Item target/release/voucher-guard.exe $installed -Force
-          Start-Service VoucherGuard
+          $testGuard = (Get-FileHash target/release/voucher-guard.exe).Hash
+          function Start-TestGuard {
+            Stop-Service VoucherGuard
+            Get-Process voucher-guard -ErrorAction SilentlyContinue | Wait-Process -Timeout 30
+            Copy-Item target/release/voucher-guard.exe $installed -Force
+            Start-Service VoucherGuard
+            Wait-Until 'the guard offers 99.0.0' { (Invoke-RestMethod http://127.0.0.1:8790/state).update -eq '99.0.0' }
+          }
+          # Longer than the guard waits between looks at whether it can install.
+          function Assert-NotUpdated($when, $open) {
+            Start-Sleep 45
+            if ((Get-FileHash $installed).Hash -ne $testGuard) { throw "${when}: the guard installed the update by itself" }
+            if (-not (Get-Process -Id $open.Id -ErrorAction SilentlyContinue)) { throw "${when}: the guard closed Voucher" }
+            "${when}: the update waits: OK"
+          }
+          # The installer replaces the test guard with the build's own and opens Voucher again, as the new process returned.
+          function Wait-Updated($before, $seconds) {
+            $after = $null
+            foreach ($i in 1..$seconds) {
+              Start-Sleep 1
+              $after = Get-Process Voucher -ErrorAction SilentlyContinue | Where-Object Id -ne $before.Id | Select-Object -First 1
+              $guard = Get-Service VoucherGuard -ErrorAction SilentlyContinue
+              if ($after -and $guard.Status -eq 'Running' -and (Get-FileHash $installed).Hash -eq $realGuard) { break }
+            }
+            Get-Process Voucher, voucher-guard -ErrorAction SilentlyContinue | Format-Table Id, SessionId, ProcessName, StartTime | Out-Host
+            if ((Get-FileHash $installed).Hash -ne $realGuard) { throw 'the update did not replace the guard' }
+            if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard is not running after the update' }
+            if (-not $after) { throw 'Voucher was not opened again after the update' }
+            if (Get-Process -Id $before.Id -ErrorAction SilentlyContinue) { throw 'the update left the old Voucher open' }
+            if ($after.SessionId -ne $before.SessionId) { throw "Voucher opened in session $($after.SessionId), not $($before.SessionId)" }
+            $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $($after.Id)" | Invoke-CimMethod -MethodName GetOwner
+            if ($owner.User -ne $env:USERNAME) { throw "Voucher opened as $($owner.Domain)\$($owner.User), not $env:USERNAME" }
+            "Voucher open again as $($owner.User) in session $($after.SessionId): OK" | Out-Host
+            $after
+          }
 
-          Wait-Until 'the guard offers 99.0.0' { (Invoke-RestMethod http://127.0.0.1:8790/state).update -eq '99.0.0' }
+          # By itself: not while Voucher's window is open, then once it's closed
+          # and destroyed, a minute later.
+          Start-TestGuard
+          Assert-NotUpdated 'Voucher''s window open' $before
+          [VoucherWindow]::Close($before.Id)
+          $after = Wait-Updated $before 240
+          'The guard installed the update by itself: OK'
+
+          # The same update offered again, as after an installer that failed: not
+          # tried again by itself, but still there for the tray's button.
+          Start-TestGuard
+          Assert-NotUpdated 'Tried once already' $after
           # Check for updates, as the tray's button asks: it looks at once and names both versions.
           $checked = Invoke-RestMethod -Method Post http://127.0.0.1:8790/check -TimeoutSec 60
           if ($checked.update -ne '99.0.0' -or -not $checked.current) { throw "checking now answered $($checked | ConvertTo-Json -Compress)" }
           "Checking now: $($checked.current), newer $($checked.update)"
           $answer = Invoke-RestMethod -Method Post http://127.0.0.1:8790/update -TimeoutSec 300
           "The guard answered: $answer"
-
-          # The installer replaces the test guard with the build's own and opens Voucher again.
-          $after = $null
-          foreach ($i in 1..120) {
-            Start-Sleep 1
-            $after = Get-Process Voucher -ErrorAction SilentlyContinue | Where-Object Id -ne $before.Id | Select-Object -First 1
-            $guard = Get-Service VoucherGuard -ErrorAction SilentlyContinue
-            if ($after -and $guard.Status -eq 'Running' -and (Get-FileHash $installed).Hash -eq $realGuard) { break }
-          }
-          Get-Process Voucher, voucher-guard -ErrorAction SilentlyContinue | Format-Table Id, SessionId, ProcessName, StartTime
-          if ((Get-FileHash $installed).Hash -ne $realGuard) { throw 'the update did not replace the guard' }
-          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the guard is not running after the update' }
-          if (-not $after) { throw 'Voucher was not opened again after the update' }
-          if (Get-Process -Id $before.Id -ErrorAction SilentlyContinue) { throw 'the update left the old Voucher open' }
-          if ($after.SessionId -ne $before.SessionId) { throw "Voucher opened in session $($after.SessionId), not $($before.SessionId)" }
-          $owner = Get-CimInstance Win32_Process -Filter "ProcessId = $($after.Id)" | Invoke-CimMethod -MethodName GetOwner
-          if ($owner.User -ne $env:USERNAME) { throw "Voucher opened as $($owner.Domain)\$($owner.User), not $env:USERNAME" }
-          "Voucher open again as $($owner.User) in session $($after.SessionId): OK"
+          $null = Wait-Updated $after 120
 
       - name: Reinstall keeping Voucher's data, then uninstall leaving nothing
         shell: pwsh
