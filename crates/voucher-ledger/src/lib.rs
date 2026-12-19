@@ -1813,11 +1813,12 @@ impl Ledger {
                 _ => {}
             }
         }
+        // Entries past the kept log don't count, though only a write lets them go.
+        let mut hours = hours.split_off(&days_before(today, LOG_DAYS));
         // The log's oldest Voucher: from its Day on, a Day with none earned none.
         // Before it there is no telling, whether the log has let those Days
         // go or nobody was earning yet.
-        let kept = days_before(today, LOG_DAYS);
-        let record_from = hours.keys().next().map(|first| (*first).max(kept));
+        let record_from = hours.keys().next().copied();
         let unlocks = self.unlocks_by_day();
         let all_days: Vec<Date> = (0..i64::from(days))
             .map(|back| days_before(today, back))

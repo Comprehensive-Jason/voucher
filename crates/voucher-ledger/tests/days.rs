@@ -288,6 +288,7 @@ fn a_day_that_earned_nothing_has_24_empty_hours_and_one_without_a_record_has_non
     // Past the kept log a Day has no record, even while the log still holds
     // an older Voucher (only a write lets old entries go).
     let hours = hours_by_day(&mut ledger, 200, "2027-04-08T12:00-07:00");
+    assert!(hours["2026-10-05"].is_empty());
     assert!(hours["2026-10-06"].is_empty());
     assert_eq!(hours["2026-10-08"], vec![0; 24]);
 
