@@ -1,9 +1,12 @@
 <script lang="ts">
   // A new blocklist, built up here and sent to the Ledger on Save. A new
   // blocklist only adds blocking, so it applies at once. On a wide screen,
-  // Apps, Sites, and the installed apps sit side by side.
+  // Apps, Sites, and the installed apps sit side by side. Opened from an app
+  // in Distraction time's All apps (`?app=<package>&label=<name>`), it starts
+  // with that app in it.
   import { actionFailed } from "$core/toast.svelte";
   import { goto } from "$app/navigation";
+  import { page } from "$app/state";
   import { ledger } from "$core/api";
   import Tag from "$core/components/Tag.svelte";
   import EntryList from "$lib/components/EntryList.svelte";
@@ -20,7 +23,8 @@
   import type { BlockedApp, BlockedSite, Status } from "$core/types";
 
   let name = $state("");
-  let apps = $state<BlockedApp[]>([]);
+  const from = page.url.searchParams.get("app");
+  let apps = $state<BlockedApp[]>(from ? [{ package: from, label: page.url.searchParams.get("label") ?? from, note: null, on: true, added: true }] : []);
   let sites = $state<BlockedSite[]>([]);
   let adding = $state<"app" | "site" | null>(null);
   let coloring = $state(false);

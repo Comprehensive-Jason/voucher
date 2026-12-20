@@ -1,7 +1,8 @@
 // Sample Ledger replies for design checks in a plain browser, where there is
 // no Tauri and no Ledger. Mirrors the round 4 canvas with neutral task names.
 import { swatch } from "./palette";
-import type { Blocklist, DaySummary, DayTotal, Entry, Source } from "./types";
+import { shiftDay } from "./time";
+import type { AppDays, BlockedApp, Blocklist, DaySummary, DayTotal, Entry, Source } from "./types";
 import type { Goal, NewGoal } from "./goals";
 import { measuresRoute, SAMPLE_TODAY, sampleCalendarChoice, sampleExperimentMarkers, sampleOpenExperiments, withMeasures } from "./sampleExtra";
 
@@ -168,6 +169,35 @@ function history(n: number): DayTotal[] {
   return out;
 }
 
+/** Every app's minutes on one device (GET /apps), for the All apps view: a
+ *  few apps with their own hours, a bit different each Day. */
+const SAMPLE_APPS: [pkg: string, label: string, hours: [number, number][], game?: boolean][] = [
+  ["com.android.chrome", "Chrome", [[9, 18], [11, 12], [14, 20], [17, 25], [22, 34]]],
+  ["md.obsidian", "Obsidian", [[8, 14], [10, 22], [15, 18]]],
+  ["com.discord", "Discord", [[13, 9], [22, 18], [23, 14]]],
+  ["com.google.android.youtube", "YouTube", [[12, 3], [20, 24]]],
+  ["com.ichi2.anki", "AnkiDroid", [[7, 12], [21, 13]]],
+  ["com.readermobile", "Readwise Reader", [[8, 10], [10, 21]]],
+  ["com.slack", "Slack", [[9, 8], [16, 11]]],
+  ["com.instagram.android", "Instagram", [[12, 9], [19, 12]]],
+  ["com.example.sudoku", "Sudoku", [[21, 8]], true],
+  ["com.google.android.apps.maps", "Maps", [[18, 14]]],
+  ["com.android.settings", "Settings", [[7, 2]]],
+];
+function sampleApps(from: string, to: string): AppDays {
+  const out: AppDays = { days: {}, apps: {} };
+  for (const [pkg, label, , game] of SAMPLE_APPS) out.apps[pkg] = game ? { label, game } : { label };
+  for (let d = from < "2026-08-20" ? "2026-08-20" : from; d <= to && d <= TODAY; d = shiftDay(d, 1)) {
+    const seed = [...d].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
+    out.days[d] = Object.fromEntries(SAMPLE_APPS.filter((_, i) => d === TODAY || (seed + i) % 5).map(([pkg, , pairs], i) => {
+      const hours = Array<number>(24).fill(0);
+      for (const [h, m] of pairs) hours[(h + (d === TODAY ? 0 : (seed >> i) % 2)) % 24] = d === TODAY ? m : Math.round(m * (0.5 + ((seed >> i) % 7) / 6));
+      return [pkg, hours];
+    }));
+  }
+  return out;
+}
+
 const settings = {
   time_zone: "America/Los_Angeles", bank_limit: 24, unlock_minutes: 10,
   curfew_start: "22:00:00", curfew_end: "06:00:00", morning_boundary: "06:00:00", daily_goal: 16,
@@ -248,7 +278,7 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   if (measured !== undefined) return measured;
   if (route === "/status") {
     const expired = asked("expired");
-    return { bank: 9, curfew_active: false, unlock: null, settings, pending, today: withMeasures([days[TODAY]])[0],
+    return { bank: 9, curfew_active: false, unlock: null, settings: structuredClone(settings), pending, today: withMeasures([days[TODAY]])[0],
       source_errors: expired ? { [expired]: "sign-in expired" } : {},
       setup_complete: !asked("fresh"),
       first_day: "2026-06-29", log_first_day: "2026-06-29",
@@ -284,6 +314,10 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   // ?history=N in the page's address serves N Days whatever is asked: a short
   // one for empty states, a long one for What goes with a good Day.
   if (route === "/history") return withMeasures(history(Number(asked("history") ?? params.get("days") ?? 84)));
+  if (route === "/apps") {
+    const range = Object.fromEntries(params);
+    return sampleApps(range.from, range.to);
+  }
   if (route === "/markers") return [...markers, ...sampleExperimentMarkers()].sort((a, c) => a.at.localeCompare(c.at));
   if (route === "/marker" && method === "POST") {
     const b = body as { text: string; at?: string };
@@ -316,6 +350,14 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
       if (l) l.color = b.BlocklistColor.color;
       return "Now";
     }
+    // Blocking more applies at once too.
+    const t = body as { BlockApp?: { list: string; app: BlockedApp }; NewBlocklist?: { id: string; list: Blocklist } };
+    if (t.BlockApp?.app.on) {
+      const { list, app } = t.BlockApp;
+      settings.blocklists[list].apps = [...settings.blocklists[list].apps.filter((a) => a.package !== app.package), app];
+      return "Now";
+    }
+    if (t.NewBlocklist) { settings.blocklists[t.NewBlocklist.id] = t.NewBlocklist.list; return "Now"; }
     // Renaming, deleting, and taking apps out are never Loosenings.
     const c = body as { RenameSource?: { id: string; name: string }; DeleteSource?: string; SourceApps?: { id: string; packages: string[]; labels?: Record<string, string> } };
     if (c.RenameSource) { settings.sources[c.RenameSource.id].name = c.RenameSource.name; return "Now"; }

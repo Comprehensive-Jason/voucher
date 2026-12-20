@@ -4,6 +4,8 @@ import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageEvents
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Bundle
@@ -59,6 +61,8 @@ object Enforcer {
 
     /** How often a pass reports everything, and checks in (the Ledger calls 10 minutes of silence a Gap). */
     private const val REPORT_MS = 2 * 60_000L
+    /** How many Days back [reportApps] sends: Android keeps about ten, less today and the one its log starts in. */
+    private const val APP_DAYS = 8L
     /** When one last did, by [SystemClock.elapsedRealtime]; null for not yet. */
     private var reportedAt: Long? = null
     /** Milliseconds from the last pass until a Focused time source has another whole minute; null if none is growing. */
@@ -98,6 +102,7 @@ object Enforcer {
                 UsageLog.shared(ctx, LocalDate.parse(day).minusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()) {
                     reportFocus(ctx, connection, status, zone, end, day)
                     if (due) reportUsage(ctx, connection, status, zone, end, day)
+                    if (due) reportApps(ctx, connection, zone, end, day)
                 }
             }
             if (connection != null && status != null && fresh && due) {
@@ -239,7 +244,7 @@ object Enforcer {
         if ("category:game" in entries) {
             val pm = ctx.packageManager
             pm.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
-                .filter { it.category == android.content.pm.ApplicationInfo.CATEGORY_GAME }
+                .filter { it.category == ApplicationInfo.CATEGORY_GAME }
                 .forEach { out.add(it.packageName) }
         }
         out.remove(ctx.packageName)
@@ -395,10 +400,10 @@ object Enforcer {
     }
 
     /**
-     * As foregroundMinutes, split into clock hours: per package, 24 numbers,
+     * As foregroundMinutes (null: every app), split into clock hours: per package, 24 numbers,
      * midnight first, each at most 60. Null without usage access.
      */
-    fun foregroundByHour(ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long, zone: ZoneId): Map<String, IntArray>? {
+    fun foregroundByHour(ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long, zone: ZoneId): Map<String, IntArray>? {
         val millis = mutableMapOf<String, LongArray>()
         foregroundSpans(ctx, packages, fromMillis, toMillis) { pkg, start, end ->
             addByHour(millis.getOrPut(pkg) { LongArray(24) }, start, end, zone)
@@ -421,11 +426,11 @@ object Enforcer {
     private fun hourMinutes(ms: LongArray) = IntArray(24) { minOf(60, Math.round(ms[it] / 60_000.0).toInt()) }
 
     /**
-     * Calls `span` for each stretch one of `packages` spent in the foreground
-     * with the screen on since `fromMillis`. Null without usage access.
+     * Calls `span` for each stretch one of `packages` (null: any app) spent in
+     * the foreground with the screen on since `fromMillis`. Null without usage access.
      */
     private fun foregroundSpans(
-        ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, Long, Long) -> Unit,
+        ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, Long, Long) -> Unit,
     ): Unit? {
         if (!Permissions.usageAccess(ctx)) return null
         var current: String? = null
@@ -438,7 +443,7 @@ object Enforcer {
             when (e.type) {
                 UsageEvents.Event.ACTIVITY_RESUMED -> {
                     close(e.at)
-                    if (e.pkg in packages) { current = e.pkg; since = e.at }
+                    if (packages == null || e.pkg in packages) { current = e.pkg; since = e.at }
                 }
                 UsageEvents.Event.ACTIVITY_PAUSED -> if (e.pkg == current) close(e.at)
                 UsageEvents.Event.SCREEN_NON_INTERACTIVE -> close(e.at)
@@ -623,6 +628,45 @@ object Enforcer {
         }
     }
 
+    /**
+     * Every app's minutes per clock hour, for Distraction time's All apps
+     * view: today's and any of the Days before it not yet sent whole, newest
+     * first, so a first run brings the Days Android still has. The home
+     * screen and System UI are left out: they are what's between apps.
+     * Separate from [reportUsage], whose minutes count as Distraction time.
+     */
+    private fun reportApps(ctx: Context, c: Connection, zone: ZoneId, end: LocalTime, day: String) {
+        val pm = ctx.packageManager
+        val home = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+        for (back in 0L..APP_DAYS) {
+            val date = LocalDate.parse(day).minusDays(back)
+            if (back > 0 && Store.flag(ctx, "apps_final_$date")) continue
+            val from = date.atTime(end).atZone(zone).toInstant().toEpochMilli()
+            val to = date.plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
+            // A Day Android's log starts partway through would come out short, so it isn't sent.
+            if (back > 1 && UsageLog.events(ctx, from - 86_400_000L, from).isEmpty()) {
+                Store.setFlag(ctx, "apps_final_$date")
+                continue
+            }
+            val minutes = JSONObject()
+            val apps = JSONObject()
+            for ((pkg, h) in (foregroundByHour(ctx, null, from, to, zone) ?: return).toSortedMap()) {
+                if (pkg == home || pkg == "com.android.systemui" || h.all { it == 0 }) continue
+                val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
+                val app = JSONObject().put("label", info?.let { pm.getApplicationLabel(it).toString() } ?: pkg)
+                if (info?.category == ApplicationInfo.CATEGORY_GAME) app.put("game", true)
+                minutes.put(pkg, JSONArray(h.toList()))
+                apps.put(pkg, app)
+            }
+            val text = minutes.toString()
+            if (back == 0L && text == Store.sent(ctx, "apps")) continue
+            val body = JSONObject().put("device", Store.deviceId(ctx)).put("day", date.toString()).put("minutes", minutes).put("apps", apps)
+            // A Ledger that can't be reached, or is too old to take them, gets them all next time.
+            if (runCatching { LedgerClient.post(c, "/apps", body) }.getOrNull() != 200) return
+            if (back == 0L) Store.setSent(ctx, "apps", text) else Store.setFlag(ctx, "apps_final_$date")
+        }
+    }
+
     /** Each switched-on Focused time source's members (packages and `site:` domains), by member. */
     private fun focusPackages(status: JSONObject): Map<String, String> {
         val sources = status.optJSONObject("settings")?.optJSONObject("sources") ?: return emptyMap()
@@ -727,7 +771,7 @@ object Enforcer {
             return (0 until apps.length()).any { apps.optJSONObject(it)?.optString("package") == entry }
         }
         on.firstOrNull { names(it, pkg) }?.let { return it }
-        val game = runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).category == android.content.pm.ApplicationInfo.CATEGORY_GAME }.getOrDefault(false)
+        val game = runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_GAME }.getOrDefault(false)
         return if (game) on.firstOrNull { names(it, "category:game") } else null
     }
 

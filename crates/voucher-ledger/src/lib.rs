@@ -4,6 +4,7 @@
 //! Pure logic: every method takes the current time, so tests can control it.
 
 pub mod access;
+pub mod apps;
 pub mod clickup;
 pub mod faults;
 pub mod goals;

@@ -46,7 +46,7 @@
   {#if id === "insights"}<Insights {history} {firstDay} {timeZone} {settings} {pending} {blocklists} />
   {:else if id === "earned"}<HourChart {today} {timeZone} {firstDay} tall />
   {:else if id === "heat"}<Heatmap {history} goal={today.goal} {firstDay} selected={selection.day ?? today.day} onpick={(day) => selection.set("heat", { day, picked: true })} {keyBelow} />
-  {:else if id === "distraction"}<HourChart measure="distraction" {today} {timeZone} {firstDay} {blocklists} device={usage} tall />
+  {:else if id === "distraction"}<HourChart measure="distraction" {today} {timeZone} {firstDay} {blocklists} sources={settings?.sources} morning={settings?.morning_boundary} device={usage} tall />
   {:else if id === "trend"}<TrendLines {history} {firstDay} goal={today.goal} />
   {:else if id === "when"}<WhenYouEarn {history} />
   {:else if id === "pace"}<PaceToGoal {history} {today} {timeZone} />

@@ -10,7 +10,7 @@
   // the dashboard (Dashboard.svelte), with the Today column first, Rules at
   // its foot, and Voucher's cards (Card.svelte) in the strip beside it.
   import { page } from "$app/state";
-  import { ledger, LEDGER_CHANGED } from "$core/api";
+  import { ledger, LEDGER_CHANGED, RULES_CHANGED } from "$core/api";
   import { deviceUsage } from "$lib/device";
   import { Live, POLL_MS } from "$lib/live.svelte";
   import { REFRESH } from "$lib/shortcuts.svelte";
@@ -101,7 +101,8 @@
     const cancel = kept.status ? whenIdle(loadWide) : (loadWide(), undefined);
     const timer = setInterval(loadWide, import.meta.env.DEV ? POLL_MS : 60_000);
     window.addEventListener(LEDGER_CHANGED, loadWide);
-    return () => { cancel?.(); clearInterval(timer); window.removeEventListener(LEDGER_CHANGED, loadWide); };
+    window.addEventListener(RULES_CHANGED, loadWide);
+    return () => { cancel?.(); clearInterval(timer); window.removeEventListener(LEDGER_CHANGED, loadWide); window.removeEventListener(RULES_CHANGED, loadWide); };
   });
 </script>
 
