@@ -22,7 +22,7 @@ export const PANELS: Record<PanelId, Panel> = {
   strength: { name: "Habit strength", min: 1, max: 1, size: 1 },
   streaks: { name: "Source streaks", min: 1, max: 3, size: 1 },
   records: { name: "Personal records", min: 1, max: 1, size: 1 },
-  best: { name: "Best hours by source", min: 1, max: 3, size: 1 },
+  best: { name: "Best hours by source", tab: "Best hours", min: 1, max: 3, size: 1 },
   replay: { name: "Replay", min: 1, max: 1, size: 1 },
   focus: { name: "Focus stretches", min: 1, max: 2, size: 1 },
   verdicts: { name: "Goal vs how the Day went", min: 1, max: 1, size: 1 },

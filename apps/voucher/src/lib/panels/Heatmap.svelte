@@ -9,7 +9,7 @@
   import { heat } from "$core/heat.svelte";
   import type { DayTotal } from "$core/types";
   import { untrack } from "svelte";
-  import TodayButton from "$core/components/TodayButton.svelte";
+  import CardHead from "$core/components/CardHead.svelte";
   import Legend from "$core/components/Legend.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { shiftDay, shortDate } from "$core/time";
@@ -137,13 +137,11 @@
 </script>
 
 <section class="card tile" class:wide={!keyBelow} style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px">
-  <div class="cardhead">
-    {#if inSlot}<span></span>{:else}<span class="cap">Activity</span>{/if}
-    <div class="tools">
-      <TodayButton show={awayFromToday} onclick={backToToday} />
+  <CardHead title="Activity" today={{ show: awayFromToday, onclick: backToToday }}>
+    {#snippet tools()}
       <ZoomSwitch options={[{ id: "weeks", label: `${fit} weeks` }, { id: "year", label: "Year" }]} value={zoom} onchange={(z) => setZoom(z as "weeks" | "year")} />
-    </div>
-  </div>
+    {/snippet}
+  </CardHead>
   <div class="graph" class:fit={inSlot} bind:clientHeight={graphHeight}>
     <!-- Shared by both views and outside the scroller, so they never move or bounce. -->
     <div class="labels" aria-hidden="true">

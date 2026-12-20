@@ -80,6 +80,14 @@ export function periodLabel(unit: "day" | "week" | "month" | "year", day: string
   return `${MONTH_NAMES[m - 1]}${y !== ty ? ` ${y}` : ""}`;
 }
 
+/** The same Day, week, or month in as few letters as it takes, for a date
+ *  switcher with no room for `periodLabel`: "09-18", a week by its Monday
+ *  ("09-14"), or "Sep". Today stays "Today". */
+export function periodShort(unit: "day" | "week" | "month", day: string, today: string): string {
+  if (unit === "month") return `${MONTH_NAMES[Number(day.slice(5, 7)) - 1]}${sameYear(day, today) ? "" : ` ${day.slice(0, 4)}`}`;
+  return unit === "day" && day === today ? "Today" : shortDate(unit === "week" ? mondayOf(day) : day, today);
+}
+
 /** Days to fetch so the history grid's week-columns start on a Monday and end
  *  with `today`: back to the week of `firstDay`, and never fewer than twelve
  *  weeks (or more than about three years). */

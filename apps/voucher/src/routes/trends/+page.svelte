@@ -11,7 +11,8 @@
   // page. Pages are the phone's full width and swipe sideways one at a
   // time; the tab bar's Trends tab turns into the page selector meanwhile
   // (phonepages.svelte.ts). Each card fills its slot and redraws to its
-  // shape, as on the tablet, with its name on a folder tab above it.
+  // shape, as on the tablet, with its name on a folder tab above it and its
+  // date switcher or switches in the strip beside the tab.
   //
   // Arranging: hold a card's name (or its heading), or swipe past the last
   // page to Arrange, and the pages give way to a list of the cards to move,
@@ -32,6 +33,7 @@
   import { ROWS } from "$core/arrangement.svelte";
   import { arrangement, PANELS } from "$lib/cards";
   import { fillSlots } from "$core/fit.svelte";
+  import { headsInStrips } from "$core/headstrip";
   import { phonePages } from "$core/phonepages.svelte";
   import { pageTurner } from "$core/pageturn";
   import { setCurfew } from "$core/curfew.svelte";
@@ -40,6 +42,7 @@
 
   // Cards fill their slots (thirds of a page), as on the tablet.
   fillSlots();
+  headsInStrips();
 
   // Drawn from the last status any screen fetched and the history Trends
   // last drew, when there are both; otherwise the cards wait for both, so
@@ -129,7 +132,7 @@
   /** A hold on a card's name or heading arranges; anywhere else on a card, it does the card's own thing. */
   function onPress(e: PointerEvent, id: string) {
     const target = e.target as HTMLElement;
-    if (target.closest("button:not(.tab *), a, input") || !target.closest(".cardhead, header, .tab")) return;
+    if (target.closest("button:not(.tab *), a, input") || !target.closest("[data-strip]")) return;
     const press = { x: e.clientX, y: e.clientY, pointer: e.pointerId, timer: 0 };
     press.timer = window.setTimeout(() => {
       pressing = null;
@@ -210,9 +213,11 @@
       {#each columns as column, i (column.join())}
         <div class="page" role="group" aria-label="Page {i + 1} of {columns.length}">
           {#each column as id (id)}
-            <div class="slot" role="group" aria-label={PANELS[id].name} style="grid-row: span {arrangement.size(id)}" onpointerdown={(e) => onPress(e, id)}>
-              <!-- The card's name, on a tab growing out of its top edge, so naming it costs the card no height. -->
-              <span class="tab">{#if id === "distraction"}<AppTabs />{:else}<CardTab name={PANELS[id].name} />{/if}</span>
+            <div class="slot" data-slot role="group" aria-label={PANELS[id].name} style="grid-row: span {arrangement.size(id)}" onpointerdown={(e) => onPress(e, id)}>
+              <!-- The card's name, on a tab growing out of its top edge, and beside it a strip, as of the folder's back, that the card's heading moves into. So neither costs the card a row. -->
+              <div class="top" data-strip>
+                <span class="tab">{#if id === "distraction"}<AppTabs />{:else}<CardTab name={PANELS[id].tab ?? PANELS[id].name} tall />{/if}</span>
+              </div>
               <Card {id} {today} {timeZone} {firstDay} {blocklists} {history} {usage} {settings} {pending} tabbed />
             </div>
           {/each}
@@ -249,12 +254,15 @@
     .page { grid-template-rows: repeat(var(--rows), minmax(236px, 1fr)); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
     .page::-webkit-scrollbar { display: none; }
   }
-  /* Room at the top of each slot for its card's folder tab (CardTab), as on the tablet. */
-  .slot { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-top: 20px; }
-  .slot > :global(.tile) { border-top-left-radius: 0; }
-  .tab { position: absolute; z-index: 1; top: 0; left: 0; }
+  /* Room at the top of each slot for its card's folder tab (CardTab) and the strip beside it. */
+  .slot { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-top: 30px; }
+  .slot > :global(.tile) { border-top-left-radius: 0; border-top-right-radius: 0; }
+  /* The strip's bottom line is the card's top border. Its left end is under the tab. */
+  .top { position: absolute; z-index: 1; inset: 0 0 auto; height: 31px; display: flex; align-items: center; }
+  .top::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0 8px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px 18px 0 0; background: var(--ground); }
+  .tab { flex: none; }
   /* The name and heading are for holding, so a hold there doesn't select text or open the browser's menu. */
-  .slot :global(.cardhead), .tab { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .top { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .arrangeend { flex: 0 0 auto; display: flex; align-items: center; padding: 0 16px 0 0; scroll-snap-align: end; }
   .arrangepill { height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 700 13px var(--font); display: flex; align-items: center; gap: 7px; cursor: pointer; }
   .slot > :global(.card), .slot > :global(.logcard) { flex: 1; min-height: 0; overflow: hidden; }

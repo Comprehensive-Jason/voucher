@@ -38,7 +38,7 @@
   import { ledger } from "$core/api";
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
   import { blocklistOf } from "$core/blocklists";
-  import { clock, dayLabel, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate } from "$core/time";
+  import { clock, dayLabel, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate, periodShort } from "$core/time";
   import CardHead from "$core/components/CardHead.svelte";
   import Marker from "$core/components/Marker.svelte";
   import type { Blocklist, DaySummary, DayTotal, DeviceUsage, Entry, Source } from "$core/types";
@@ -778,7 +778,7 @@
 {#snippet sum()}{#if appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}{/snippet}
 <section class="card tile" class:tall class:fitting={tall && fitting}>
   <CardHead title={minutes ? "Distraction time" : "Vouchers earned"}
-    nav={{ label: zoom === "day" ? dayLabel(days[shown], today.day) : labelOf(page), back: !atStart, forward: !onLatest, onback: () => step(-1), onforward: () => step(1) }}
+    nav={{ label: zoom === "day" ? dayLabel(days[shown], today.day) : labelOf(page), short: periodShort(zoom, zoom === "day" ? days[shown] : pages[page], today.day), back: !atStart, forward: !onLatest, onback: () => step(-1), onforward: () => step(1) }}
     today={{ show: !onLatest, onclick: backToToday }}>
     {#snippet tools()}
       <ZoomSwitch options={[{ id: "day", label: "Day" }, { id: "week", label: "Week" }, { id: "month", label: "Month" }]} value={zoom} onchange={(z) => pickZoom(z as Zoom)} />

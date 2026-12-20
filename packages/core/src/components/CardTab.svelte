@@ -4,19 +4,24 @@
   // smoothly back down into the card's top edge, as on a paper folder. Drawn
   // as one outline; the tab's fill covers the card's border under it, so
   // card and tab read as one shape. It stands on the card's top border line,
-  // `rise` px above it, flush with the card's left side (whose top-left
+  // flush with the card's left side (whose top-left
   // corner is square, so the edge runs on without a break). A card with two
   // tabs draws the one not in use `behind`: the card's top edge runs on in
   // front of it, and its fill is the page's. A tab `along` the edge,
   // past the card's corner, has the same upright left side, and the edge
-  // curves up into it.
-  let { name, rise = 20, behind = false, along = false }: { name: string; rise?: number; behind?: boolean; along?: boolean } = $props();
+  // curves up into it. The phone's tabs are `tall`, to match the controls in
+  // the strip beside them (headstrip.ts), and closer around their names.
+  let { name, tall = false, behind = false, along = false }: { name: string; tall?: boolean; behind?: boolean; along?: boolean } = $props();
   /** The tab's top-left corner, the width of the ramp down on its right, the name's inset (the card's own padding, so it lines up with what's below), and the curve up into a tab `along` the edge. */
   const R = 10, RAMP = 22, PAD = 18, FOOT = 7;
+  const rise = $derived(tall ? 30 : 20);
+  /** The room after the name, and before it in a tab `along` the edge. */
+  const end = $derived(tall ? 12 : PAD);
+  const start = $derived(along ? end : PAD);
   let textWidth = $state(0);
   /** Where the upright left side stands. */
   const x = $derived(along ? FOOT : 0);
-  const w = $derived(x + Math.ceil(textWidth) + 2 * PAD + RAMP);
+  const w = $derived(x + start + Math.ceil(textWidth) + end + RAMP);
   // Border lines' centres sit half a pixel in from the edges.
   const y = $derived(rise + 0.5);
   /** Up the left side (from a curve out of the edge, for a tab along it), over the rounded corner, along the top, and down the ramp into the card's top edge. */
@@ -30,7 +35,7 @@
     <path d="{outline} L{w},{rise + (behind ? 0 : 1)} L0,{rise + (behind ? 0 : 1)} Z" fill={behind ? "var(--ground)" : "var(--surface)"} />
     <path d={outline} fill="none" stroke="var(--line)" stroke-width="1" />
   </svg>
-  <span class="cap name" bind:clientWidth={textWidth} style="left: {x + PAD}px; height: {rise + 1}px">{name}</span>
+  <span class="cap name" bind:clientWidth={textWidth} style="left: {x + start}px; height: {rise + 1}px">{name}</span>
 </span>
 
 <style>

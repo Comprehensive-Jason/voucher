@@ -30,8 +30,10 @@ export type PanelOption =
   | { kind: "chips"; id: string; label: string; choices: { id: string; label: string }[]; start: (size: number) => string[]; most?: (size: number) => number };
 
 /** A panel's name, and its height in thirds of a column: the smallest it can
- *  be, the largest, and where it starts. Equal min and max mean one fixed size. */
-export type Panel = { name: string; min: number; max: number; size: number; options?: PanelOption[] };
+ *  be, the largest, and where it starts. Equal min and max mean one fixed size.
+ *  `tab` is a shorter name for the phone's tab, where the whole one leaves the
+ *  card's switch no room. */
+export type Panel = { name: string; tab?: string; min: number; max: number; size: number; options?: PanelOption[] };
 
 /** Thirds in a column. */
 export const ROWS = 3;

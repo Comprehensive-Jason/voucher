@@ -51,9 +51,10 @@
      sets --k to its drawing's units per pixel (W / its width), so the
      axis size on screen is that many px times --k in the drawing. */
   .card :global(svg.chart text) { font-family: var(--mono); font-size: calc(var(--axis-size) * var(--k, 1)); fill: var(--axis-ink); }
-  /* Filling a tablet slot: the chart's box takes the spare height and its
-     drawing is redrawn to that shape (see drawHeight). */
-  .fit :global(.plot) { flex: 1; min-height: 0; }
+  /* Filling a slot: the chart's box takes the spare height and its drawing
+     is redrawn to that shape (see drawHeight). Under 64px its scale's labels
+     would overlap, so the line under the card gives way first. */
+  .fit :global(.plot) { flex: 1; min-height: 64px; }
   .fit :global(.plot svg.chart) { height: 100%; }
   .fit .foot { flex: none; }
 </style>
