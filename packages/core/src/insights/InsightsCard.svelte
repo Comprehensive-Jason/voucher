@@ -80,8 +80,7 @@
   });
 
   // Everything but the correlations, on the main thread: worked out again
-  // only when what it reads has changed (a new history usually changes only
-  // today, and only today's totals matter to goals).
+  // only when the history, the rules, or the goals have changed.
   let lastKey = "", lastCheap: Finding[] = [];
   const cheap = $derived.by(() => {
     const c = ctx;

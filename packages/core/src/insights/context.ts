@@ -8,7 +8,7 @@ import type { Experiment } from "./types";
 export type Context = {
   /** Finished Days, oldest first: today is still going, so it's left out. */
   days: DayTotal[];
-  /** The current Day, and its totals so far (goals count it). */
+  /** The current Day, and its totals so far (goals.ts marks it as still going). */
   today: string;
   current: DayTotal | null;
   /** The Ledger's clock, and when its Day starts and Curfew starts, in minutes after midnight. */
