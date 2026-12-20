@@ -953,22 +953,16 @@ fn usage(app: &AppHandle) -> Value {
         sites::remember_day_start(status);
     }
     let today = status.as_ref().and_then(|s| s["today"]["day"].as_str()?.parse::<jiff::civil::Date>().ok());
-    let by_app = today.map(sites::seconds_by_program).unwrap_or_default();
-    // Allowed sites are counted apart, as the longest domain covering their
-    // hosts, and then left out: time there isn't Distraction time.
-    let counted: Vec<String> = blocked_sites.iter().chain(&allowed_sites).cloned().collect();
-    let by_site: Vec<(String, f64)> = today
-        .map(|today| sites::seconds_by_domain(today, &counted, &programs))
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|(site, _)| blocked_sites.contains(site))
-        .collect();
+    let distraction = today
+        .map(|today| sites::distraction(today, &programs, &blocked_sites, &allowed_sites))
+        .unwrap_or_default();
     let measured = sites::sampling();
-    let mut apps: Vec<(String, u32)> = by_app
+    let mut apps: Vec<(String, u32)> = distraction
+        .programs
         .into_iter()
-        .filter(|(app, _)| programs.contains(app))
-        .map(|(app, seconds)| (program_label(&app), (seconds / 60.0) as u32))
-        .chain(by_site.into_iter().map(|(site, seconds)| (site, (seconds / 60.0) as u32)))
+        .map(|(app, seconds)| (program_label(&app), seconds))
+        .chain(distraction.sites)
+        .map(|(label, seconds)| (label, (seconds / 60.0) as u32))
         .filter(|(_, m)| *m > 0)
         .collect();
     apps.sort_by_key(|a| std::cmp::Reverse(a.1));
