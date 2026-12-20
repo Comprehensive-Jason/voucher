@@ -46,15 +46,18 @@
   // views share the rows; only the columns differ.
   let width = $state(0); // the grid's width, right of the weekday labels
   const GAP = 4, YGAP = 2, PAD = 3, YEAR_WEEKS = 53;
-  // In a slot, no taller than its height allows: the month row (14), the
-  // outline room (6), and 7 gaps (28), with 7 rows of squares.
   const fromWidth = $derived(width ? Math.max(14, Math.floor((width - 50) / 12 - 12 / 7)) : 20);
-  const cell = $derived(inSlot && graphHeight ? Math.max(8, Math.min(fromWidth, Math.floor((graphHeight - 48) / 7))) : fromWidth);
-  const pitch = $derived(cell + GAP);
+  // In a slot, no taller than its height allows: the month row (14) and the
+  // outline room (6), then 7 rows of a square and the gap above it. Squares
+  // stop shrinking at 8px while the gaps can still give way.
+  const row = $derived(inSlot && graphHeight ? Math.floor((graphHeight - 20) / 7) : Infinity);
+  const gap = $derived(Math.max(1, Math.min(GAP, row - 8)));
+  const cell = $derived(Math.max(1, Math.min(fromWidth, row - gap)));
+  const pitch = $derived(cell + gap);
   // Other day grids draw their squares this size too.
-  $effect(() => { if (width) heat.cell = cell; });
+  $effect(() => { if (width) { heat.cell = cell; heat.gap = gap; } });
   /** Weeks that fit across at once. */
-  const fit = $derived(Math.max(1, Math.floor((width - 2 * PAD + GAP) / pitch)));
+  const fit = $derived(Math.max(1, Math.floor((width - 2 * PAD + gap) / pitch)));
   const yearCell = $derived(Math.max(1, (width - 2 * PAD - (YEAR_WEEKS - 1) * YGAP) / YEAR_WEEKS));
 
   /** Weeks from Monday, oldest first, ending with this week; `count` weeks at least. */
@@ -133,7 +136,7 @@
   const HEAT = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)"];
 </script>
 
-<section class="card tile" class:wide={!keyBelow} style="--cell: {cell}px; --ycell: {yearCell}px">
+<section class="card tile" class:wide={!keyBelow} style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px">
   <div class="cardhead">
     {#if inSlot}<span></span>{:else}<span class="cap">Activity</span>{/if}
     <div class="tools">
@@ -190,7 +193,7 @@
   .graph { display: flex; gap: 4px; }
   /* In a tablet slot the grid takes the spare height and sizes its squares to it. */
   .graph.fit { flex: 1; min-height: 0; overflow: hidden; }
-  .labels { flex: none; width: 26px; display: grid; grid-template-rows: 14px repeat(7, var(--cell)); gap: 4px; padding: 3px 0; }
+  .labels { flex: none; width: 26px; display: grid; grid-template-rows: 14px repeat(7, var(--cell)); gap: var(--gap); padding: 3px 0; }
   .weekday, .month { font: 500 var(--axis-size)/1 var(--mono); color: var(--axis-ink); display: flex; align-items: center; white-space: nowrap; }
   /* The two views overlap here. Clipped on the left only, where a squeezing
      view would spill over the labels; the last month's name may run into
@@ -201,7 +204,7 @@
   .scroller { min-width: 0; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 3px; scrollbar-width: none; }
   .scroller::-webkit-scrollbar { display: none; }
   .heat {
-    display: grid; grid-template-rows: 14px repeat(7, var(--cell)); grid-auto-flow: column; gap: 4px;
+    display: grid; grid-template-rows: 14px repeat(7, var(--cell)); grid-auto-flow: column; gap: var(--gap);
     grid-auto-columns: var(--cell); width: max-content;
     /* Room for the picked Day's outline, which the scroller would clip. */
     padding: 3px;

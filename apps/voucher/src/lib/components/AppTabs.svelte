@@ -10,19 +10,20 @@
 </script>
 
 <span class="tabs" role="group" aria-label="Which apps">
-  {#each TABS as t (t.all)}
-    <button class:on={appTime.all === t.all} aria-pressed={appTime.all === t.all} onclick={() => (appTime.all = t.all)}><CardTab name={t.name} behind={appTime.all !== t.all} /></button>
+  {#each TABS as t, i (t.all)}
+    <button class:on={appTime.all === t.all} aria-pressed={appTime.all === t.all} onclick={() => (appTime.all = t.all)}><CardTab name={t.name} behind={appTime.all !== t.all} along={i > 0} /></button>
   {/each}
 </span>
 
 <style>
   .tabs { display: flex; align-items: flex-start; }
-  button { --press-scale: 1; position: relative; flex: none; height: 21px; padding: 0; border: 0; background: none; cursor: pointer; }
-  /* The second tab starts under the first one's ramp. */
-  button + button { margin-left: -18px; }
+  /* Only the tap areas below take taps, so each tab takes its own side of the overlap. */
+  button { --press-scale: 1; pointer-events: none; position: relative; flex: none; height: 21px; padding: 0; border: 0; background: none; cursor: pointer; }
+  /* The second tab's left side stands under the first one's ramp. */
+  button + button { margin-left: -25px; }
   button.on { z-index: 1; }
   button.on :global(.name) { color: var(--ink); }
-  button::after { content: ""; position: absolute; inset: -7px 9px -10px 0; }
-  button + button::after { inset: -7px 0 -10px 9px; }
+  button::after { content: ""; position: absolute; pointer-events: auto; inset: -7px 12px -10px 0; }
+  button + button::after { inset: -7px 0 -10px 13px; }
   button:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 10px 10px 0 0; }
 </style>
