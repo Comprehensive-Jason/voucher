@@ -73,7 +73,8 @@ fn kept_or_found(found: Option<Vec<u8>>, kept: Option<&Path>) -> Option<String> 
 /// every 30 seconds, since a list asks for many icons at once.
 static RUNNING: Mutex<Option<(Instant, HashMap<String, PathBuf>)>> = Mutex::new(None);
 
-fn running_path(name: &str) -> Option<PathBuf> {
+/// Full path of a running program by its lowercased file name.
+pub fn running_path(name: &str) -> Option<PathBuf> {
     let mut running = RUNNING.lock().unwrap();
     if running.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(30)) {
         let mut system = sysinfo::System::new();

@@ -245,7 +245,7 @@ export async function openHealthConnect(): Promise<void> {
 
 /** This device's name for the Ledger, such as "SM-S928U-4f2a". */
 export async function deviceId(): Promise<string> {
-  if (!inTauri) return "sample-phone";
+  if (!inTauri) return onWindows ? "sample-pc" : "sample-phone";
   try { return await device<string>("deviceId"); } catch { return "unknown-device"; }
 }
 
@@ -292,7 +292,7 @@ export const onWindows = typeof navigator !== "undefined" && navigator.userAgent
 
 /** The game entries blocklists offer first, this device's own first:
  *  Android blocks the apps it marks as games; Windows blocks programs in
- *  game launchers' install folders (GAME_FOLDERS in the guard). Blocklists
+ *  game launchers' install folders (GAME_FOLDERS in voucher-protocol). Blocklists
  *  are shared, so each device offers both. */
 const mobileGames = { package: "category:game", label: "Every game on mobile", note: "Mobile · Any app marked as a game" };
 const launcherGames = { package: "category:launcher-game", label: "Games in launchers", note: "Windows · Steam, Epic, GOG, Xbox, and other launchers" };

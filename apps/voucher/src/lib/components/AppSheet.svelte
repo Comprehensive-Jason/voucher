@@ -6,14 +6,14 @@
   // and a browser points to the blocklists, to block its sites instead.
   import { goto } from "$app/navigation";
   import { ledger } from "$core/api";
-  import { summary } from "$core/blocklists";
+  import { samePackage, summary } from "$core/blocklists";
   import HourAxis from "$core/components/HourAxis.svelte";
   import Marker from "$core/components/Marker.svelte";
   import Sheet from "$core/components/Sheet.svelte";
   import { dayLabel, hoursAndMinutes, shiftDay } from "$core/time";
   import { actionFailed } from "$core/toast.svelte";
   import type { Blocklist } from "$core/types";
-  import { appTime, FREE, type Standing } from "$lib/appTime.svelte";
+  import { appLabel, appTime, FREE, type Standing } from "$lib/appTime.svelte";
   import { applyNow } from "$lib/device";
 
   let { pkg, standing, day, span, today, blocklists, morning, onclose }: {
@@ -30,7 +30,7 @@
     onclose: () => void;
   } = $props();
 
-  const label = $derived(appTime.apps[pkg]?.label ?? pkg);
+  const label = $derived(appLabel(pkg));
   const hoursOn = (d: string) => appTime.days[d]?.[pkg] ?? [];
   const sum = (hours: number[]) => hours.reduce((a, b) => a + b, 0);
   /** The Day picked on the bars, until then the one it opened on. */
@@ -52,7 +52,8 @@
   async function add(id: string) {
     adding = true;
     try {
-      await ledger("POST", "/change", { BlockApp: { list: id, app: { package: pkg, label, note: null, on: true, added: true } } });
+      const existing = blocklists[id]?.apps.find((a) => samePackage(a.package, pkg));
+      await ledger("POST", "/change", { BlockApp: { list: id, app: existing ? { ...existing, on: true } : { package: pkg, label, note: null, on: true, added: true } } });
       applyNow();
     } catch (e) { actionFailed(e, "The Ledger turned this app down."); }
     adding = false;

@@ -522,7 +522,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
             (Some(device), Some(from), Some(to)) => match load_apps(config) {
                 Ok(time) => {
                     let today = ledger.today(now).day;
-                    (200, json(&time.of_device(device, from, to, today)))
+                    (200, json(&time.of_device(&decoded(device), from, to, today)))
                 }
                 Err(failed) => failed,
             },
@@ -1034,6 +1034,27 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
 /// Some(None) if it is there but not a number.
 fn number(query: &str, name: &str) -> Option<Option<u32>> {
     param(query, name).map(|value| value.parse().ok())
+}
+
+/// Undoes a query value's %XX: a PC's name, its id here, can hold any letter.
+fn decoded(value: &str) -> String {
+    let bytes = value.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = value.get(i + 1..i + 3).filter(|_| bytes[i] == b'%');
+        match hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+            Some(byte) => {
+                out.push(byte);
+                i += 3;
+            }
+            None => {
+                out.push(bytes[i]);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Reads `name=<value>` from a query string.

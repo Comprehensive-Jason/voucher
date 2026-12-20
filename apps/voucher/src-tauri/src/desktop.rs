@@ -12,6 +12,7 @@
 //! - the `device` commands the interface also asks of the phone.
 
 use std::{
+    collections::HashMap,
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex},
     thread,
@@ -24,7 +25,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::{relock::{Open, Relock}, screens, shell, sites, stretches, webapps};
+use crate::{apps, relock::{Open, Relock}, screens, shell, sites, stretches, webapps};
 
 const GUARD: &str = "http://127.0.0.1:8790";
 
@@ -670,6 +671,42 @@ fn report_focus(app: &AppHandle) -> Option<()> {
         }
     }
     let _ = report_stretches(&connection, &status, today, &device);
+    let _ = report_apps(&connection, today, &device);
+    Some(())
+}
+
+/// Cached program labels and game flags, by tally entry; misses aren't kept.
+static APP_INFO: Mutex<Option<HashMap<String, apps::Info>>> = Mutex::new(None);
+/// The last app-time report sent, so an unchanged Day isn't sent again.
+static APPS_SENT: Mutex<String> = Mutex::new(String::new());
+
+/// Looks up one tally entry's display name and game flag, caching hits only.
+fn describe_program(program: &str) -> Option<apps::Info> {
+    if let Some(info) = APP_INFO.lock().unwrap().as_ref().and_then(|c| c.get(program).cloned()) {
+        return Some(info);
+    }
+    let info = if let Some(id) = program.strip_prefix("pwa:") {
+        let name = webapps::find(id)?.name;
+        (!name.is_empty()).then_some(apps::Info { label: name, game: false })?
+    } else {
+        let path = crate::icons::running_path(program)?;
+        apps::describe_path(&path.to_string_lossy(), shell::file_description(&path))?
+    };
+    APP_INFO.lock().unwrap().get_or_insert_with(HashMap::new).insert(program.to_string(), info.clone());
+    Some(info)
+}
+
+/// Sends this Day's minutes in every program to `POST /apps` for Distraction
+/// time's All apps view, whenever anything has changed since the last send.
+fn report_apps(connection: &crate::connection::Connection, today: jiff::civil::Date, device: &str) -> Option<()> {
+    let hours = sites::hours_by_program(today);
+    let body = apps::build_report(device, today, &hours, describe_program)?;
+    let text = body.to_string();
+    if *APPS_SENT.lock().unwrap() == text {
+        return Some(());
+    }
+    ledger_request(connection, "POST", "/apps", Some(body))?;
+    *APPS_SENT.lock().unwrap() = text;
     Some(())
 }
 

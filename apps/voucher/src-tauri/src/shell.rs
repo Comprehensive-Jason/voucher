@@ -1,6 +1,7 @@
 //! Small pieces of the Windows shell: reading a shortcut (.lnk), the
-//! open-file dialog for picking a program, and the app id Windows groups a
-//! window under on the taskbar. Elsewhere each answers None.
+//! open-file dialog for picking a program, the app id Windows groups a
+//! window under on the taskbar, and a program's FileDescription from its
+//! version resource. Elsewhere each answers None.
 
 use std::path::PathBuf;
 
@@ -14,7 +15,7 @@ pub struct Shortcut {
 }
 
 #[cfg(windows)]
-pub use windows_shell::{model_id_of_window, pick_program, read_shortcut};
+pub use windows_shell::{file_description, model_id_of_window, pick_program, read_shortcut};
 #[cfg(all(windows, test))]
 pub use windows_shell::write_shortcut;
 
@@ -33,6 +34,11 @@ pub fn model_id_of_window(_window: isize) -> Option<String> {
     None
 }
 
+#[cfg(not(windows))]
+pub fn file_description(_path: &std::path::Path) -> Option<String> {
+    None
+}
+
 /// The text in a wide-character buffer, up to its first NUL.
 #[cfg_attr(not(windows), allow(dead_code))]
 fn text(buffer: &[u16]) -> String {
@@ -47,7 +53,10 @@ mod windows_shell {
     use windows::{
         Win32::{
             Foundation::HWND,
-            Storage::EnhancedStorage::PKEY_AppUserModel_ID,
+            Storage::{
+                EnhancedStorage::PKEY_AppUserModel_ID,
+                FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
+            },
             System::Com::{
                 CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
                 CoTaskMemFree, CoUninitialize, IPersistFile, STGM_READ,
@@ -142,6 +151,52 @@ mod windows_shell {
         (!id.is_empty()).then_some(id)
     }
 
+    /// A program's FileDescription from its version resource ("Google Chrome",
+    /// "Discord"), or None when the file has none or it is blank.
+    pub fn file_description(path: &Path) -> Option<String> {
+        let file = HSTRING::from(path.as_os_str());
+        let size = unsafe { GetFileVersionInfoSizeW(&file, None) };
+        if size == 0 {
+            return None;
+        }
+        let mut data = vec![0u8; size as usize];
+        unsafe { GetFileVersionInfoW(&file, None, size, data.as_mut_ptr().cast()) }.ok()?;
+        let mut langs: Vec<(u16, u16)> = version_value(&data, r"\VarFileInfo\Translation", 1)
+            .unwrap_or_default()
+            .chunks_exact(4)
+            .map(|c| (u16::from_ne_bytes([c[0], c[1]]), u16::from_ne_bytes([c[2], c[3]])))
+            .collect();
+        // Fall back to US English (Unicode, then Windows-1252) and neutral Unicode if none matched.
+        for fallback in [(0x0409, 0x04b0), (0x0409, 0x04e4), (0x0000, 0x04b0)] {
+            if !langs.contains(&fallback) {
+                langs.push(fallback);
+            }
+        }
+        for (lang, codepage) in langs {
+            let name = format!(r"\StringFileInfo\{lang:04x}{codepage:04x}\FileDescription");
+            let Some(bytes) = version_value(&data, &name, 2) else { continue };
+            let units: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_ne_bytes([b[0], b[1]])).collect();
+            let desc = text(&units).trim().to_string();
+            if !desc.is_empty() {
+                return Some(desc);
+            }
+        }
+        None
+    }
+
+    /// One value in a version resource, whose length Windows counts in units
+    /// of `unit` bytes. The length comes from the file, so it is cut to fit `data`.
+    fn version_value<'a>(data: &'a [u8], name: &str, unit: usize) -> Option<&'a [u8]> {
+        let mut value = std::ptr::null_mut();
+        let mut len = 0u32;
+        let found = unsafe { VerQueryValueW(data.as_ptr().cast(), &HSTRING::from(name), &mut value, &mut len) };
+        if !found.as_bool() || value.is_null() {
+            return None;
+        }
+        let rest = data.get((value as usize).checked_sub(data.as_ptr() as usize)?..)?;
+        Some(&rest[..rest.len().min(len as usize * unit)])
+    }
+
     /// Writes a shortcut to `target` with `args` and an icon file, as a
     /// browser writes one for a web app.
     #[cfg(test)]
@@ -202,6 +257,13 @@ mod windows_shell {
             assert_eq!(model_id_of_window(window.0 as isize).as_deref(), Some(model_id.as_str()));
             assert_eq!(crate::webapps::of_window(window.0 as isize).as_deref(), Some(ID));
             let _ = unsafe { DestroyWindow(window) };
+        }
+
+        #[test]
+        fn reads_a_programs_file_description() {
+            let explorer = PathBuf::from(std::env::var("WINDIR").unwrap()).join("explorer.exe");
+            let desc = file_description(&explorer).expect("Explorer has a FileDescription");
+            assert!(!desc.is_empty());
         }
     }
 }

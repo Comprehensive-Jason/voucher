@@ -182,6 +182,15 @@ impl Tally {
         self.programs.iter().map(|(program, hours)| (program.clone(), hours.iter().sum())).collect()
     }
 
+    /// Seconds on `day` in each program per clock hour (midnight first),
+    /// by lowercased file name (or `pwa:<id>` for an installed web app).
+    pub fn hours_by_program(&self, day: Date) -> BTreeMap<String, [f64; 24]> {
+        if self.day != Some(day) {
+            return BTreeMap::new();
+        }
+        self.programs.clone()
+    }
+
     /// A file saved when only sites were measured has browsers' time only
     /// on hosts: count it for the browsers too.
     fn fill_programs_from_hosts(&mut self) {
@@ -286,6 +295,12 @@ pub fn seconds_by_domain(day: Date, domains: &[String], except: &[String]) -> Ve
 /// Seconds on `day` in each program, by lowercased file name.
 pub fn seconds_by_program(day: Date) -> Vec<(String, f64)> {
     TALLY.lock().unwrap().seconds_by_program(day)
+}
+
+/// Seconds on `day` in each program per clock hour (midnight first),
+/// by lowercased file name (or `pwa:<id>`).
+pub fn hours_by_program(day: Date) -> BTreeMap<String, [f64; 24]> {
+    TALLY.lock().unwrap().hours_by_program(day)
 }
 
 /// The unbroken spans in programs and on sites kept for `day`.
@@ -972,6 +987,9 @@ mod tests {
         // A browser page with no site (a new tab) still counts for the browser.
         tally.record(today, 10, 1_015, "brave.exe", None, 5.0);
         assert_eq!(tally.seconds_by_program(today), vec![("brave.exe".to_string(), 10.0), ("obsidian.exe".to_string(), 10.0)]);
+        let hours = tally.hours_by_program(today);
+        assert_eq!((hours["brave.exe"][9], hours["brave.exe"][10], hours["obsidian.exe"][9]), (5.0, 5.0, 10.0));
+        assert!(tally.hours_by_program(day("2026-10-09")).is_empty());
         assert_eq!(tally.seconds_by_domain(today, &["github.com".into()], &[]), vec![("github.com".to_string(), 5.0)]);
         assert!(tally.seconds_by_program(day("2026-10-09")).is_empty());
     }

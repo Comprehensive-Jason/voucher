@@ -2,6 +2,10 @@
 import { swatch } from "./palette";
 import type { BlockedSite, Blocklist } from "./types";
 
+/** Whether two app entries name the same app: Windows program names don't care about case. */
+export const samePackage = (a: string, b: string) =>
+  a === b || (a.startsWith("win:") && b.startsWith("win:") && a.toLowerCase() === b.toLowerCase());
+
 /** Which devices an app entry acts on: Windows for its programs, installed
  *  web apps, and launchers' games; mobile for Android apps and the games
  *  Android marks. Null for anything else, such as a site or a task service. */

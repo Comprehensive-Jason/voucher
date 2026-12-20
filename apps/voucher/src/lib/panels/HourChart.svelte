@@ -33,13 +33,13 @@
   // "Walked away 49 of 67", over the Day, week, or month in view (or the
   // picked Day), whichever hour is picked, since opens aren't kept by hour.
   //
-  // Distraction time also has a switch to All apps: this phone's or tablet's
-  // minutes in every app ($lib/appTime.svelte.ts), on the same chart. Bars
+  // Distraction time also has a switch to All apps: this phone's, tablet's, or
+  // PC's minutes in every app ($lib/appTime.svelte.ts), on the same chart. Bars
   // stack by where an app stands (its blocklist, not blocked, or Focused
   // time), the list ranks the apps, and tapping one opens its sheet, where an
   // app on no blocklist can be added to one. When more than one device
   // reports, a button switches between them. Nothing about Vouchers, sleep,
-  // or the calendar is drawn there. Windows doesn't measure it, so it has no switch.
+  // or the calendar is drawn there.
   import { tick, untrack } from "svelte";
   import { ledger } from "$core/api";
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
@@ -56,7 +56,7 @@
   import { inCurfew } from "$core/curfew.svelte";
   import Legend from "$core/components/Legend.svelte";
   import { wide } from "$core/wide.svelte";
-  import { appTime, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
+  import { appLabel, appTime, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
   import AppSheet from "$lib/components/AppSheet.svelte";
   import { hhmm } from "$lib/rules";
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
@@ -106,7 +106,7 @@
   } = $props();
 
   /** Distraction time on All apps. */
-  const all = $derived(measure === "distraction" && !onWindows && scope.all);
+  const all = $derived(measure === "distraction" && scope.all);
 
   const FIRST_HOUR = 6;
   // The whole Day, 06:00 to 06:00: Vouchers earned during Curfew count too,
@@ -599,7 +599,7 @@
       const m = zoom === "day" && pick !== null ? hours[hourOfColumn(pick)] : sumOf(hours);
       if (m) by.set(pkg, (by.get(pkg) ?? 0) + m);
     }
-    return [...by].map(([pkg, m]) => ({ pkg, label: appTime.apps[pkg].label, m, at: standings[pkg] }))
+    return [...by].map(([pkg, m]) => ({ pkg, label: appLabel(pkg), m, at: standings[pkg] }))
       .sort((a, b) => b.m - a.m || a.label.localeCompare(b.label));
   });
   const APP_ROWS = 6;
@@ -611,7 +611,8 @@
     if (zoom === "day" && pick !== null) return { total, what: `at ${String(hourOfColumn(pick)).padStart(2, "0")}:00` };
     if (zoom !== "day" && periodPick !== null) return { total, what: shownBreakdown.label };
     // With a device to switch to, a phone's button alone says which is in view.
-    if (zoom === "day") return { total, what: !appTime.mine && wide.on ? `on ${shownDevice?.name}` : !appTime.next || wide.on ? `on this ${wide.on ? "tablet" : "phone"}` : "" };
+    const here = onWindows ? "PC" : wide.on ? "tablet" : "phone";
+    if (zoom === "day") return { total, what: !appTime.mine && wide.on ? `on ${shownDevice?.name}` : !appTime.next || wide.on ? `on this ${here}` : "" };
     return { total: Math.round(total / Math.max(1, appDays.filter((d) => appTime.days[d]).length)), what: "a Day" };
   });
   const shownDevice = $derived(appTime.devices[appTime.id]);
@@ -786,7 +787,7 @@
       <ZoomSwitch options={[{ id: "day", label: "Day" }, { id: "week", label: "Week" }, { id: "month", label: "Month" }]} value={zoom} onchange={(z) => pickZoom(z as Zoom)} />
     {/snippet}
   </CardHead>
-  {#if minutes && !onWindows}
+  {#if minutes}
     <div class="scope">
       <ZoomSwitch label="Which apps" options={[{ id: "distractions", label: "Distractions" }, { id: "all", label: "All apps" }]} value={scope.all ? "all" : "distractions"} onchange={(v) => pickScope(v === "all")} />
       {#if all && appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
@@ -795,7 +796,7 @@
         {@const nextName = appTime.devices[next]?.name ?? "this device"}
         <button class="iconbtn small device" class:other={!appTime.mine} aria-label="Showing {shownDevice?.name ?? "this device"}. Show {nextName}" title="Show {nextName}" onclick={() => { sheet = null; appTime.show(next); }}>
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-            {#if shownDevice ? shownDevice.tablet : wide.on}<rect x="1.8" y="3.8" width="16.4" height="12.4" rx="2.4" /><path d="M8.5 13.4h3" />{:else}<rect x="5.3" y="1.8" width="9.4" height="16.4" rx="2.4" /><path d="M9 15.4h2" />{/if}
+            {#if shownDevice ? shownDevice.pc : onWindows}<rect x="3.4" y="3.8" width="13.2" height="9.2" rx="1.8" /><path d="M1.6 15.8h16.8" />{:else if shownDevice ? shownDevice.tablet : wide.on}<rect x="1.8" y="3.8" width="16.4" height="12.4" rx="2.4" /><path d="M8.5 13.4h3" />{:else}<rect x="5.3" y="1.8" width="9.4" height="16.4" rx="2.4" /><path d="M9 15.4h2" />{/if}
           </svg>
         </button>
       {/if}
@@ -949,7 +950,7 @@
       {/each}
     </div>
     </div>
-    {#if device?.measured === false && appTime.mine}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
+    {#if !onWindows && device?.measured === false && appTime.mine}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
     {:else if restRows.length}<button class="foot more" onclick={() => (everyApp = !everyApp)}><span>{everyApp ? `Show the top ${APP_ROWS}` : `${restRows.length} more ${restRows.length === 1 ? "app" : "apps"}`}</span>{#if !everyApp}<span class="mono">{spent(restRows.reduce((n, r) => n + r.m, 0))}</span>{/if}</button>
     {:else}<p class="foot">{hint}</p>{/if}
   </div>
@@ -1018,7 +1019,7 @@
     </div>
     </div>
     <!-- Stays at the bottom of the box, however long the list is. -->
-    {#if minutes && device?.measured === false}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
+    {#if minutes && !onWindows && device?.measured === false}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
     {:else if shownBreakdown.rows.length}<p class="foot">{hint}</p>
     {:else if tall}<p class="foot held" aria-hidden="true">&nbsp;</p>{/if}
   </div>

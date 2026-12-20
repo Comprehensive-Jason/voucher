@@ -3,6 +3,7 @@
 // by package (GET /apps); the standing comes from today's settings, so an app
 // takes its blocklist's color in every Day as soon as it's blocked.
 import { ledger } from "$core/api";
+import { samePackage } from "$core/blocklists";
 import { shiftDay } from "$core/time";
 import type { AppDays, Blocklist, Source } from "$core/types";
 import { deviceId } from "./device";
@@ -50,7 +51,7 @@ class AppTime {
     this.#mine ||= await deviceId();
     const id = shown ?? this.#mine;
     try {
-      const got = await ledger<AppDays>("GET", `/apps?device=${id}&from=${from}&to=${to}`);
+      const got = await ledger<AppDays>("GET", `/apps?device=${encodeURIComponent(id)}&from=${from}&to=${to}`);
       const had = this.#of[id] ?? NONE;
       this.#of = { ...this.#of, [id]: { days: { ...had.days, ...got.days }, apps: { ...had.apps, ...got.apps }, first: got.first } };
       this.devices = got.devices ?? {};
@@ -64,23 +65,33 @@ class AppTime {
 }
 export const appTime = new AppTime();
 
-/** Browsers whose sites Voucher can block (Sites.kt's BROWSERS): block their sites, not the browser. */
+/** Browsers whose sites Voucher can block (Sites.kt's and sites.rs's BROWSERS): block their sites, not the browser. */
 const BROWSERS = new Set(["com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
-  "com.brave.browser", "com.brave.browser_beta", "com.brave.browser_nightly"]);
+  "com.brave.browser", "com.brave.browser_beta", "com.brave.browser_nightly",
+  "win:brave.exe", "win:chrome.exe", "win:msedge.exe", "win:firefox.exe"]);
+
+/** How an app reads in All apps: its label, or for a Windows program whose
+ *  name wasn't found ("win:foo.exe"), its file name without ".exe". */
+export function appLabel(pkg: string, label = appTime.apps[pkg]?.label ?? pkg): string {
+  if (label === pkg && pkg.startsWith("win:")) return pkg.slice(4).replace(/\.exe$/i, "");
+  return label;
+}
 
 /** Where an app stands: on a blocklist, a Focused time app, or neither.
  *  `tag` is its word in the list; `color` its bars'; `browser`, one on no list. */
 export type Standing = { id: string; name: string; color: string; tag: string; browser?: boolean };
 export const FREE = "~free", FOCUS = "~focus";
 
-/** The blocklist that blocks `pkg` as Android's Enforcer decides it, or Focused time, or neither. */
+/** The blocklist that blocks `pkg` as the device's Enforcer decides it, or Focused time, or neither. */
 export function standingOf(pkg: string, game: boolean, blocklists: Record<string, Blocklist>, sources: Record<string, Source>): Standing {
+  const isWin = pkg.startsWith("win:");
   const on = Object.entries(blocklists).filter(([, l]) => l.on);
-  const naming = (entry: string) => on.find(([, l]) => l.apps.some((a) => a.on && a.package === entry));
-  const list = naming(pkg) ?? (game ? naming("category:game") : undefined);
+  const naming = (entry: string) => on.find(([, l]) => l.apps.some((a) => a.on && samePackage(a.package, entry)));
+  const list = naming(pkg) ?? (game ? naming(isWin ? "category:launcher-game" : "category:game") : undefined);
   if (list) return { id: list[0], name: list[1].name, color: list[1].color, tag: list[1].name };
-  if (Object.values(sources).some((s) => s.on && s.kind === "focus" && s.packages.includes(pkg))) {
+  if (Object.values(sources).some((s) => s.on && s.kind === "focus" && s.packages.some((p) => samePackage(p, pkg)))) {
     return { id: FOCUS, name: "Focus", color: "var(--voucher-deep)", tag: "Focus" };
   }
-  return { id: FREE, name: "Not blocked", color: "var(--other)", tag: BROWSERS.has(pkg) ? "Browser" : "", browser: BROWSERS.has(pkg) };
+  const browser = BROWSERS.has(isWin ? pkg.toLowerCase() : pkg);
+  return { id: FREE, name: "Not blocked", color: "var(--other)", tag: browser ? "Browser" : "", browser };
 }

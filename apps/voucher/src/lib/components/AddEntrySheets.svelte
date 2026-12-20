@@ -13,7 +13,7 @@
   import RefreshButton from "./RefreshButton.svelte";
   import PickProgramButton from "./PickProgramButton.svelte";
   import { flash } from "$core/toast.svelte";
-  import { domainOf, isDomain } from "$core/blocklists";
+  import { domainOf, isDomain, samePackage } from "$core/blocklists";
 
   type App = { package: string; label: string; note?: string };
   let { mode, onapps, onsite, onclose, games = true, members = [], taken = {}, counting = false, refuse }: {
@@ -51,9 +51,10 @@
       loading = false;
     });
   }
+  const hasMember = (pkg: string) => members.some((m) => samePackage(m, pkg));
   /** A program picked from its file: listed if it wasn't, and marked. */
   function pickedFile(app: App) {
-    if (members.includes(app.package)) { flash(`${app.label} is already in the list`); return; }
+    if (hasMember(app.package)) { flash(`${app.label} is already in the list`); return; }
     if (taken[app.package]) { flash(`${app.label} is in ${taken[app.package]} already`); return; }
     if (!apps.some((a) => a.package === app.package)) apps = [...apps, app].sort((x, y) => x.label.localeCompare(y.label));
     if (!isPicked(app.package)) picked = [...picked, app];
@@ -95,7 +96,7 @@
     </div>
     <div class="list">
       {#each shown as a (a.package)}
-        {@const member = members.includes(a.package)}
+        {@const member = hasMember(a.package)}
         {@const owner = member ? undefined : taken[a.package]}
         {@const on = member || isPicked(a.package)}
         <button class="row pressdim" class:taken={!!owner} disabled={member || !!owner} aria-pressed={on}

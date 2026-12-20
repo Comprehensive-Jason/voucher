@@ -6,6 +6,8 @@
 //! checked against the Ledger's public key before the app trusts it, the same
 //! rule every Enforcer follows (ADR 0001).
 
+#[cfg(desktop)]
+mod apps;
 mod connection;
 #[cfg(desktop)]
 mod desktop;
