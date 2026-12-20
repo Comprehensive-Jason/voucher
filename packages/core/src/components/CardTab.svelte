@@ -19,7 +19,7 @@
   const outline = $derived(`M0.5,${rise + 1} L0.5,${R + 0.5} A${R},${R} 0 0 1 ${R + 0.5},0.5 L${w - RAMP},0.5 C${w - RAMP * 0.45},0.5 ${w - RAMP * 0.55},${y} ${w},${y}`);
 </script>
 
-<span class="cardtab" class:behind style="width: {w}px; height: {rise + 1}px">
+<span class="cardtab" style="width: {w}px; height: {rise + 1}px">
   <svg width={w} height={rise + 1} viewBox="0 0 {w} {rise + 1}" aria-hidden="true">
     <!-- The fill reaches a pixel below the border line, covering it under the tab. -->
     <path d="{outline} L{w},{rise + (behind ? 0 : 1)} L0,{rise + (behind ? 0 : 1)} Z" fill={behind ? "var(--ground)" : "var(--surface)"} />

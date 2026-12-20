@@ -641,8 +641,9 @@
   });
   // Changing between Distractions and All apps drops the picked bar.
   $effect.pre(() => {
+    if (!minutes) return;
     appTime.all;
-    if (minutes) untrack(() => { pick = null; periodPick = null; everyApp = false; });
+    untrack(() => { pick = null; periodPick = null; everyApp = false; });
   });
 
   /** Week and Month: the Markers of the picked Day, or else of the whole
@@ -953,7 +954,7 @@
           {#if block}<span class="block">Block</span>{:else}<span class="tag">{tabbed && row.at.browser ? "Sites" : row.at.tag} ›</span>{/if}
         </button>
       {:else}
-        <div class="row none empty">{appTime.tooOld ? "Update the Ledger to see every app here" : !appTime.loaded ? "" : appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
+        <div class="row none empty">{appTime.tooOld ? "Update the Ledger to see every app here" : !appTime.answered(appDays) ? "" : appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
       {/each}
     </div>
     </div>

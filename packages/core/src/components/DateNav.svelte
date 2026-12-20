@@ -4,7 +4,7 @@
   // card decides what a step is.
   let { label, back, forward, onback, onforward }: { label: string; back: boolean; forward: boolean; onback: () => void; onforward: () => void } = $props();
   /** A label ending in a date, in two parts ("Week of", "2025-09-14"): without room for both, only the date shows. */
-  const parts = $derived(/^(.+) ([\d-]+)$/.exec(label)?.slice(1));
+  const parts = $derived(/^(.+) ((?:\d{4}-)?\d\d-\d\d)$/.exec(label)?.slice(1));
 </script>
 
 <div class="datenav">
