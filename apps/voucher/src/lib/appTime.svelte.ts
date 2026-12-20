@@ -12,6 +12,8 @@ type DeviceTime = Pick<AppDays, "days" | "apps" | "first">;
 const NONE: DeviceTime = { days: {}, apps: {} };
 
 class AppTime {
+  /** Distraction time shows every app, not only Distractions. Kept while the app is open. */
+  all = $state(false);
   /** What's been fetched, by device. */
   #of = $state.raw<Record<string, DeviceTime>>({});
   /** This device's id, once asked, and the one in view. */
@@ -30,6 +32,11 @@ class AppTime {
   get days() { return (this.#of[this.id] ?? NONE).days; }
   get apps() { return (this.#of[this.id] ?? NONE).apps; }
   get first() { return (this.#of[this.id] ?? NONE).first; }
+  /** The months the Ledger has answered for, as in #months. */
+  #answered = $state.raw<ReadonlySet<string>>(new Set());
+  /** The Ledger has answered for all of `days`, so an empty list means no app time. */
+  answered(days: string[]) { return this.tooOld || days.every((d) => this.#answered.has(this.#month(d))); }
+  #month(day: string) { return `${this.#shown ?? ""} ${day.slice(0, 7)}-01`; }
   /** The device after the one in view, when there's another to show. This one is always among them, reporting or not, so there's a way back. */
   get next(): string | null {
     const ids = Object.keys({ ...this.devices, [this.#mine]: null });
@@ -40,10 +47,11 @@ class AppTime {
   /** Fetches the months holding the Days from `from` to `to` that weren't fetched yet on `today`. */
   need(from: string, to: string, today: string) {
     for (let first = `${from.slice(0, 7)}-01`; first <= to; first = `${shiftDay(first, 31).slice(0, 7)}-01`) {
-      const key = `${this.#shown ?? ""} ${first}`;
+      const key = this.#month(first);
       if (this.#months.get(key) === today) continue;
       this.#months.set(key, today);
-      this.fetch(first, shiftDay(`${shiftDay(first, 31).slice(0, 7)}-01`, -1)).catch(() => this.#months.delete(key));
+      this.fetch(first, shiftDay(`${shiftDay(first, 31).slice(0, 7)}-01`, -1))
+        .then(() => (this.#answered = new Set(this.#answered).add(key)), () => this.#months.delete(key));
     }
   }
   async fetch(from: string, to: string) {

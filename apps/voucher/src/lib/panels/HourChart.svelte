@@ -1,8 +1,3 @@
-<script lang="ts" module>
-  /** Distraction time's switch: Distractions, or every app on this device. Kept while the app is open. */
-  const scope = $state({ all: false });
-</script>
-
 <script lang="ts">
   // Two twins share this chart (`measure`): Vouchers earned, from the log,
   // and Distraction time, from the minutes the phone reports per app and
@@ -90,7 +85,7 @@
     return () => { ro.disconnect(); widths.delete(el); };
   });
 
-  let { today, timeZone, tall = false, firstDay, measure = "earned", blocklists = {}, sources = {}, morning = "06:00:00", device = null }: {
+  let { today, timeZone, tall = false, firstDay, measure = "earned", blocklists = {}, sources = {}, morning = "06:00:00", device = null, tabbed = false }: {
     today: DaySummary; timeZone: string; tall?: boolean;
     /** What the bars count: Vouchers earned, or minutes in Distractions. */
     measure?: "earned" | "distraction";
@@ -101,12 +96,14 @@
     morning?: string;
     /** Distraction time only: this device's blocked opens today, fresher than the Ledger's for today. */
     device?: DeviceUsage | null;
+    /** Distraction time only: tabs above the card switch to All apps (AppTabs, on the phone), so the card has no row for it. */
+    tabbed?: boolean;
     /** The oldest Day whose log the Ledger keeps; without it, only today shows. */
     firstDay?: string;
   } = $props();
 
   /** Distraction time on All apps. */
-  const all = $derived(measure === "distraction" && scope.all);
+  const all = $derived(measure === "distraction" && appTime.all);
 
   const FIRST_HOUR = 6;
   // The whole Day, 06:00 to 06:00: Vouchers earned during Curfew count too,
@@ -123,8 +120,8 @@
   // line on a Day with none, so the chart keeps its height when an hour is
   // picked or the Day changes.
   const CHART_MAX = 150, CHART_MIN = 84;
-  /** All apps' rows are taller. */
-  const listRoom = $derived(all ? 140 : 108);
+  /** All apps' rows are taller, and under the tabs the row the switch took goes to the list. */
+  const listRoom = $derived(!all ? 108 : tabbed ? 220 : 140);
   let fitted = $state(CHART_MAX);
   const chart = $derived(tall ? fitted : CHART_MIN);
   let listFrame = $state<HTMLDivElement>();
@@ -602,15 +599,19 @@
     return [...by].map(([pkg, m]) => ({ pkg, label: appLabel(pkg), m, at: standings[pkg] }))
       .sort((a, b) => b.m - a.m || a.label.localeCompare(b.label));
   });
+  /** This device can't count minutes: the foot says what to turn on. */
+  const measureless = $derived(!onWindows && device?.measured === false && appTime.mine);
   const APP_ROWS = 6;
   let everyApp = $state(false);
-  const restRows = $derived(appRows.slice(APP_ROWS));
+  /** Under the tabs the list scrolls through every app, with no foot. */
+  const restRows = $derived(tabbed ? [] : appRows.slice(APP_ROWS));
   /** The total beside the switch: the picked hour's or Day's, the Day's, or the page's a Day. */
   const appTotal = $derived.by(() => {
     const total = appRows.reduce((n, r) => n + r.m, 0);
     if (zoom === "day" && pick !== null) return { total, what: `at ${String(hourOfColumn(pick)).padStart(2, "0")}:00` };
     if (zoom !== "day" && periodPick !== null) return { total, what: shownBreakdown.label };
-    // With a device to switch to, a phone's button alone says which is in view.
+    // Under the tabs there's no switch: this device's, unless a wider window had picked another.
+    if (tabbed) return { total, what: appTime.mine ? "" : `on ${shownDevice?.name}` };
     const here = onWindows ? "PC" : wide.on ? "tablet" : "phone";
     if (zoom === "day") return { total, what: !appTime.mine && wide.on ? `on ${shownDevice?.name}` : !appTime.next || wide.on ? `on this ${here}` : "" };
     return { total: Math.round(total / Math.max(1, appDays.filter((d) => appTime.days[d]).length)), what: "a Day" };
@@ -638,10 +639,12 @@
     beat; appTime.id;
     if (all) { const to = todayDay; untrack(() => appTime.fetch(shiftDay(to, -8), to).catch(() => {})); }
   });
-  function pickScope(every: boolean) {
-    scope.all = every;
-    pick = null; periodPick = null; everyApp = false;
-  }
+  // Changing between Distractions and All apps drops the picked bar.
+  $effect.pre(() => {
+    if (!minutes) return;
+    appTime.all;
+    untrack(() => { pick = null; periodPick = null; everyApp = false; });
+  });
 
   /** Week and Month: the Markers of the picked Day, or else of the whole
    *  page, newest first. Past 3 the list keeps the 3 newest and a count of
@@ -779,6 +782,7 @@
   });
 </script>
 
+{#snippet sum()}{#if appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}{/snippet}
 <section class="card tile" class:tall class:fitting={tall && fitting}>
   <CardHead title={minutes ? "Distraction time" : "Vouchers earned"}
     nav={{ label: zoom === "day" ? dayLabel(days[shown], today.day) : labelOf(page), back: !atStart, forward: !onLatest, onback: () => step(-1), onforward: () => step(1) }}
@@ -787,10 +791,10 @@
       <ZoomSwitch options={[{ id: "day", label: "Day" }, { id: "week", label: "Week" }, { id: "month", label: "Month" }]} value={zoom} onchange={(z) => pickZoom(z as Zoom)} />
     {/snippet}
   </CardHead>
-  {#if minutes}
+  {#if minutes && !tabbed}
     <div class="scope">
-      <ZoomSwitch label="Which apps" options={[{ id: "distractions", label: "Distractions" }, { id: "all", label: "All apps" }]} value={scope.all ? "all" : "distractions"} onchange={(v) => pickScope(v === "all")} />
-      {#if all && appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
+      <ZoomSwitch label="Which apps" options={[{ id: "distractions", label: "Distractions" }, { id: "all", label: "All apps" }]} value={appTime.all ? "all" : "distractions"} onchange={(v) => (appTime.all = v === "all")} />
+      {#if all}{@render sum()}{/if}
       {#if all && appTime.next}
         {@const next = appTime.next}
         {@const nextName = appTime.devices[next]?.name ?? "this device"}
@@ -932,27 +936,31 @@
   </div>
   {/key}
   {#if all}
-  <Legend items={[{ kind: "split", colors: Object.values(blocklists).filter((l) => l.on).slice(0, 2).map((l) => l.color), label: "Blocklists" }, { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: "Not blocked" }]} />
+  <!-- Under the tabs, the key shares its line with the total, so its words are shorter. -->
+  <div class="keyline">
+    <Legend items={[{ kind: "split", colors: Object.values(blocklists).filter((l) => l.on).slice(0, 2).map((l) => l.color), label: tabbed ? "Blocked" : "Blocklists" }, { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: tabbed ? "Other" : "Not blocked" }]} />
+    {#if tabbed}{@render sum()}{/if}
+  </div>
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
-    <ScrollCue target={listEl} />
+    <ScrollCue target={listEl} low={tabbed && !measureless} />
     <div class="list" bind:this={listEl}>
-      {#each everyApp ? appRows : appRows.slice(0, APP_ROWS) as row (row.pkg)}
+      {#each everyApp || tabbed ? appRows : appRows.slice(0, APP_ROWS) as row (row.pkg)}
         {@const block = row.at.id === FREE && !row.at.browser && !appTime.apps[row.pkg].part}
-        <button class="app pressdim" aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}" onclick={() => openSheet(row.pkg)}>
+        <button class="app pressdim" class:lined={tabbed} aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}{block ? ", open to block" : ""}" onclick={() => openSheet(row.pkg)}>
           <Marker kind="source" color={row.at.color} /><span class="name">{row.label}</span>
           <span class="share"><i style="width: {(row.m / appRows[0].m) * 100}%; background: {row.at.color}"></i></span>
           <b class="mono">{spent(row.m)}</b>
-          {#if block}<span class="block">Block</span>{:else}<span class="tag">{row.at.tag} ›</span>{/if}
+          {#if block}<span class="block">Block</span>{:else}<span class="tag">{tabbed && row.at.browser ? "Sites" : row.at.tag} ›</span>{/if}
         </button>
       {:else}
-        <div class="row none empty">{appTime.tooOld ? "Update the Ledger to see every app here" : appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
+        <div class="row none empty">{appTime.tooOld ? "Update the Ledger to see every app here" : !appTime.answered(appDays) ? "" : appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
       {/each}
     </div>
     </div>
-    {#if !onWindows && device?.measured === false && appTime.mine}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
+    {#if measureless}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
     {:else if restRows.length}<button class="foot more" onclick={() => (everyApp = !everyApp)}><span>{everyApp ? `Show the top ${APP_ROWS}` : `${restRows.length} more ${restRows.length === 1 ? "app" : "apps"}`}</span>{#if !everyApp}<span class="mono">{spent(restRows.reduce((n, r) => n + r.m, 0))}</span>{/if}</button>
-    {:else}<p class="foot">{hint}</p>{/if}
+    {:else if !tabbed}<p class="foot">{hint}</p>{/if}
   </div>
   {:else}
   <div class="legend">
@@ -1032,9 +1040,11 @@
 <style>
   /* Distractions or All apps, with All apps' total at the right. */
   .scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .sum { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .sum b { color: var(--ink); }
   .device.other { color: var(--voucher); border-color: currentColor; }
+  .keyline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .keyline > :global(.legend) { flex: none; }
+  .sum { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sum b { color: var(--ink); }
   /* An app: its color, name, share of the longest one's time, time, and where it stands. */
   .app { display: grid; grid-template-columns: 12px minmax(0, 5fr) minmax(0, 6fr) 50px 64px; align-items: center; column-gap: 10px; min-height: 40px; padding: 0; border: 0; border-top: 1px solid var(--divider); background: none; color: var(--ink-soft); font: inherit; text-align: left; cursor: pointer; }
   .app:first-child { border-top: 0; }
@@ -1043,6 +1053,10 @@
   .app b { text-align: right; font-weight: 500; color: var(--ink); white-space: nowrap; }
   .share { height: 6px; border-radius: 3px; background: var(--well); }
   .share i { display: block; height: 100%; border-radius: 3px; }
+  /* Under the tabs, the share is a thin line under the name and time, so a long name fits and the line stops short of Block. */
+  .app.lined { position: relative; grid-template-columns: 12px minmax(0, 1fr) auto 64px; border-top: 0; }
+  .lined .share { position: absolute; left: 22px; right: 74px; bottom: 3px; height: 3px; background: var(--line); }
+  .lined .share i { min-width: 3px; }
   .tag { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; color: var(--muted); }
   .block { display: grid; place-items: center; height: 30px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 700; }
   .foot.more { display: flex; justify-content: space-between; border-width: 1px 0 0; background: none; font-family: inherit; cursor: pointer; }
