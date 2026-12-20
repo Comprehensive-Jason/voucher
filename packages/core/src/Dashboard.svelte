@@ -265,6 +265,7 @@
   let pillRight = $state(true);
   /** The page a tap on the bar is heading to; the pill goes straight there instead of following the scroll past the pages between. */
   let heading: number | null = null;
+  let landing: ReturnType<typeof setTimeout> | undefined;
   function setPages(a: number, b: number) {
     if (a === pages.a && b === pages.b) return;
     pillRight = b > pages.b || a > pages.a;
@@ -316,15 +317,21 @@
     arranging = false;
     setPages(Math.min(pages.a, pageCount - 1), Math.min(pages.b, pageCount - 1));
   }
+  /** The scroll a tap started is over: back to following it. */
+  function land() {
+    clearTimeout(landing);
+    if (heading === null) return;
+    heading = null;
+    onStripScroll();
+  }
   function goPage(i: number) {
     if (!strip) return;
     heading = i;
     setPages(i, i);
     updateNear();
-    // Back to following the scroll once it lands (or soon after, if it was already there).
-    const land = () => { if (heading !== i) return; heading = null; onStripScroll(); };
-    strip.addEventListener("scrollend", land, { once: true });
-    setTimeout(land, 1500);
+    // No scrollend comes if it was already there, or from an older WebView, so the timer lands it instead.
+    clearTimeout(landing);
+    landing = setTimeout(land, 1500);
     strip.scrollTo({ left: Math.min(i * pageWidth(), strip.scrollWidth - strip.clientWidth), behavior: "smooth" });
   }
   /** The wheel over the page bar: the next page down, the one before up. From a view across two, that's the second or the first. */
@@ -388,7 +395,7 @@
     </div>
   </section>
   <div class="stripwrap">
-    <div class="strip" role="group" aria-label="Charts" data-page-strip class:arranging class:dragging={!!dragging} bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onStripScroll}
+    <div class="strip" role="group" aria-label="Charts" data-page-strip class:arranging class:dragging={!!dragging} bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onStripScroll} onscrollend={land}
       onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}
       style="--rows: {ROWS}; --cols: {totalCols}">
       <!-- One invisible marker per column for the strip to stop on. -->

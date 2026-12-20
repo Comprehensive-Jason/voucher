@@ -64,6 +64,7 @@
   $effect(() => { phonePages.count = Math.max(1, columns.length); });
   /** The page a tap in the tab bar is heading to; the highlight goes straight there instead of following the scroll past the pages between. */
   let heading: number | null = null;
+  let landing: ReturnType<typeof setTimeout> | undefined;
   function onScroll() {
     if (!strip || !strip.clientWidth || heading !== null) return;
     const at = strip.scrollLeft / strip.clientWidth;
@@ -71,14 +72,20 @@
     const a = Math.min(last, Math.floor(at + 0.04));
     phonePages.set(a, Math.min(last, Math.max(a, Math.ceil(at - 0.04))));
   }
+  /** The scroll a tap started is over: back to following it. */
+  function land() {
+    clearTimeout(landing);
+    if (heading === null) return;
+    heading = null;
+    onScroll();
+  }
   function go(i: number) {
     if (!strip) return;
     heading = i;
     phonePages.set(i, i);
-    // Back to following the scroll once it lands (or soon after, if it was already there).
-    const land = () => { if (heading !== i) return; heading = null; onScroll(); };
-    strip.addEventListener("scrollend", land, { once: true });
-    setTimeout(land, 1500);
+    // No scrollend comes if it was already there, or from an older WebView, so the timer lands it instead.
+    clearTimeout(landing);
+    landing = setTimeout(land, 1500);
     strip.scrollTo({ left: i * strip.clientWidth, behavior: "smooth" });
   }
 
@@ -197,7 +204,7 @@
     <PhoneArrange about={ABOUT} focus={held} ondone={done} />
   {:else}
     <div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>
-    <div class="strip" role="group" aria-label="Charts" data-page-strip bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} style="--rows: {ROWS}"
+    <div class="strip" role="group" aria-label="Charts" data-page-strip bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} onscrollend={land} style="--rows: {ROWS}"
       onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}>
       {#each columns as column, i (column.join())}
         <div class="page" role="group" aria-label="Page {i + 1} of {columns.length}">
