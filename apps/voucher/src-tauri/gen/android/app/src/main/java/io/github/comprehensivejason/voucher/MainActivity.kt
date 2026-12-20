@@ -1,6 +1,8 @@
 package io.github.comprehensivejason.voucher
 
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.SystemBarStyle
@@ -14,11 +16,30 @@ class MainActivity : TauriActivity() {
       navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
     )
     super.onCreate(savedInstanceState)
+    holdUpright()
     // Recreated (after Android stopped Voucher in the background, say) or
     // reopened from Recents, the intent is the one that first opened it,
     // maybe a block long since left.
     if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) remember(intent)
     EnforcerService.start(this)
+  }
+
+  /** A foldable opened or closed is a different screen, so the choice is made again. */
+  override fun onConfigurationChanged(newConfig: Configuration) {
+    super.onConfigurationChanged(newConfig)
+    holdUpright()
+  }
+
+  /**
+   * Phones stay upright: on its side a phone is too short for any of Voucher's
+   * pages. Tablets turn freely. The whole screen decides, not Voucher's
+   * window, so a narrow split-screen window on a tablet isn't taken for a phone.
+   */
+  private fun holdUpright() {
+    val screen = windowManager.maximumWindowMetrics.bounds
+    val shortSideDp = minOf(screen.width(), screen.height()) / resources.displayMetrics.density
+    val wanted = if (shortSideDp < TABLET_DP) ActivityInfo.SCREEN_ORIENTATION_PORTRAIT else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    if (requestedOrientation != wanted) requestedOrientation = wanted
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -47,5 +68,10 @@ class MainActivity : TauriActivity() {
         manager.requestPinAppWidget(android.content.ComponentName(this, VoucherWidget::class.java), null, null)
       }
     }
+  }
+
+  private companion object {
+    /** The shortest side Android counts as a tablet's, in dp. */
+    const val TABLET_DP = 600
   }
 }
