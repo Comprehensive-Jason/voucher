@@ -37,7 +37,8 @@
   // minutes in every app ($lib/appTime.svelte.ts), on the same chart. Bars
   // stack by where an app stands (its blocklist, not blocked, or Focused
   // time), the list ranks the apps, and tapping one opens its sheet, where an
-  // app on no blocklist can be added to one. Nothing about Vouchers, sleep,
+  // app on no blocklist can be added to one. When more than one device
+  // reports, a button switches between them. Nothing about Vouchers, sleep,
   // or the calendar is drawn there. Windows doesn't measure it, so it has no switch.
   import { tick, untrack } from "svelte";
   import { ledger } from "$core/api";
@@ -147,13 +148,16 @@
     return () => ro.disconnect();
   });
 
-  /** Every Day from the Ledger's first to today, oldest first, so any Day the
+  /** The first Day to go back to: the Ledger's, or on All apps the device's own when that's earlier
+   *  (a new Ledger gets the Days Android still had). */
+  const oldest = $derived(all && appTime.first && (!firstDay || appTime.first < firstDay) ? appTime.first : firstDay);
+  /** Every Day from the oldest to today, oldest first, so any Day the
    *  history grid offers can be shown. Days older than the kept log show their
    *  total without the hour-by-hour detail. */
   const days = $derived.by(() => {
     const out: string[] = [];
-    if (firstDay && firstDay < today.day) {
-      for (let d = firstDay; d < today.day && out.length < 3650; d = shiftDay(d, 1)) out.push(d);
+    if (oldest && oldest < today.day) {
+      for (let d = oldest; d < today.day && out.length < 3650; d = shiftDay(d, 1)) out.push(d);
     }
     out.push(today.day);
     return out;
@@ -163,7 +167,9 @@
   /** Week and Month: the width of the strip under the bars, for whether each
    *  Day's count of Vouchers torn fits under its bar (below). */
   let stripWidth = $state(0);
-  let shown = $state(0);
+  /** Which page is in view, counted back from today: Days added before the first then leave it where it is. */
+  let daysBack = $state(0);
+  const shown = $derived(Math.max(0, days.length - 1 - daysBack));
   let scroller = $state<HTMLDivElement>();
   const summaryOf = (day: string) => (day === today.day ? today : past[day]);
 
@@ -433,10 +439,13 @@
   function share(day: string | undefined, picked = false) {
     if (day) selection.set(me, { day: day === today.day ? null : day, picked });
   }
+  /** Whether the shared Day is one All apps has from before this chart's first,
+   *  `first`: the chart waits there, and doesn't pull the others along to it. */
+  const beforeOldest = (first: string) => first === (zoom === "day" ? days[0] : pages[0]) && selection.day !== null && selection.day < first;
   /** After a swipe or step in Week or Month: the shared Day stays if it's on
    *  the new page, else becomes the page's latest Day so far. */
   function sharePage() {
-    if (landing || !pages[page]) return;
+    if (landing || !pages[page] || beforeOldest(pages[page])) return;
     const onPage = daysOf(pages[page]);
     const now = selection.day ?? today.day;
     if (!onPage.includes(now)) share(onPage.filter((d) => d <= today.day).at(-1));
@@ -476,7 +485,7 @@
   let periodPick = $state<number | null>(null);
   let totals = $state<Record<string, DayTotal>>({});
   let periodScroller = $state<HTMLDivElement>();
-  let page = $state(0);
+  let pagesBack = $state(0);
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   const weekdayOf = (d: string) => (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday 0
   const mondayOf = (d: string) => shiftDay(d, -weekdayOf(d));
@@ -485,13 +494,14 @@
   /** The first Day of every page, oldest first. */
   function pagesFor(zoom: Zoom): string[] {
     if (zoom === "day") return [] as string[];
-    const oldest = firstDay && firstDay < today.day ? firstDay : today.day;
+    const start = oldest && oldest < today.day ? oldest : today.day;
     const out: string[] = [];
-    if (zoom === "week") for (let d = mondayOf(oldest); d <= today.day && out.length < 400; d = shiftDay(d, 7)) out.push(d);
-    else for (let d = monthOf(oldest); d <= today.day && out.length < 120; d = nextMonth(d)) out.push(d);
+    if (zoom === "week") for (let d = mondayOf(start); d <= today.day && out.length < 400; d = shiftDay(d, 7)) out.push(d);
+    else for (let d = monthOf(start); d <= today.day && out.length < 120; d = nextMonth(d)) out.push(d);
     return out;
   }
   const pages = $derived(pagesFor(zoom));
+  const page = $derived(Math.max(0, pages.length - 1 - pagesBack));
   function daysOf(start: string): string[] {
     if (zoom === "week") return Array.from({ length: 7 }, (_, i) => shiftDay(start, i));
     const out: string[] = [];
@@ -598,12 +608,17 @@
   /** The total beside the switch: the picked hour's or Day's, the Day's, or the page's a Day. */
   const appTotal = $derived.by(() => {
     const total = appRows.reduce((n, r) => n + r.m, 0);
-    if (zoom === "day" ? pick !== null : periodPick !== null) return { total, what: shownBreakdown.label };
-    if (zoom === "day") return { total, what: `on this ${wide.on ? "tablet" : "phone"}` };
+    if (zoom === "day" && pick !== null) return { total, what: `at ${String(hourOfColumn(pick)).padStart(2, "0")}:00` };
+    if (zoom !== "day" && periodPick !== null) return { total, what: shownBreakdown.label };
+    // With a device to switch to, a phone's button alone says which is in view.
+    if (zoom === "day") return { total, what: !appTime.mine && wide.on ? `on ${shownDevice?.name}` : !appTime.next || wide.on ? `on this ${wide.on ? "tablet" : "phone"}` : "" };
     return { total: Math.round(total / Math.max(1, appDays.filter((d) => appTime.days[d]).length)), what: "a Day" };
   });
-  /** The app whose sheet is open, and the Day it opened on: the last one in view it was used on. */
-  let sheet = $state<{ pkg: string; day: string } | null>(null);
+  const shownDevice = $derived(appTime.devices[appTime.id]);
+  /** The app whose sheet is open, the Day it opened on (the last one in view it was used on), and in Week or Month the page. */
+  let sheet = $state<{ pkg: string; day: string; span: { label: string; days: string[] } | null } | null>(null);
+  const openSheet = (pkg: string) => (sheet = { pkg, day: appDays.findLast((d) => appTime.days[d]?.[pkg]) ?? appDays.at(-1)!,
+    span: zoom === "day" ? null : { label: labelOf(page), days: daysOf(pages[page]) } });
   /** Changes once a Day, where `today` does on every refresh. */
   const todayDay = $derived(today.day);
   // What's on screen, a page either side, and the week before for an app's sheet.
@@ -612,22 +627,15 @@
     const first = zoom === "day" ? days[shown] : pages[Math.max(0, page - 1)];
     const last = zoom === "day" ? shiftDay(days[shown], 1) : daysOf(pages[Math.min(pages.length - 1, page + 1)]).at(-1)!;
     const from = shiftDay(first, -7), to = last < todayDay ? last : todayDay;
+    appTime.id;
     untrack(() => appTime.need(from, to, todayDay));
   });
   // The phone sends its minutes every two minutes: today's, yesterday's last
   // after 06:00, and on its first run the 8 Days before.
   const beat = $derived(Math.floor(clockNow.ms / 120_000));
   $effect(() => {
-    beat;
+    beat; appTime.id;
     if (all) { const to = todayDay; untrack(() => appTime.fetch(shiftDay(to, -8), to).catch(() => {})); }
-  });
-  // Apps come and go while Voucher is out of sight.
-  $effect(() => {
-    if (!all) return;
-    const look = () => { if (document.visibilityState === "visible") appTime.look(); };
-    untrack(look);
-    document.addEventListener("visibilitychange", look);
-    return () => document.removeEventListener("visibilitychange", look);
   });
   function pickScope(every: boolean) {
     scope.all = every;
@@ -670,13 +678,13 @@
     let index: number;
     if (z === "day") {
       index = days.indexOf(anchor ?? today.day);
-      if (index < 0) index = days.length - 1;
-      shown = index; onToday = index >= days.length - 1;
+      if (index < 0) index = anchor && anchor < days[0] ? 0 : days.length - 1;
+      daysBack = days.length - 1 - index; onToday = daysBack === 0;
     } else {
       const list = pagesFor(z);
       index = list.indexOf(z === "week" ? mondayOf(anchor ?? today.day) : monthOf(anchor ?? today.day));
-      if (index < 0) index = list.length - 1;
-      page = index;
+      if (index < 0) index = anchor && anchor < list[0] ? 0 : list.length - 1;
+      pagesBack = list.length - 1 - index;
     }
     zoom = z; periodPick = null; pick = null; entrance++;
     entering = true;
@@ -694,13 +702,13 @@
     if (!periodScroller) return;
     const w = pageWidth(periodScroller), now = Math.round(periodScroller.scrollLeft / w);
     if (landing) {
-      page = now;
+      pagesBack = pages.length - 1 - now;
       if (now === landing.page && Math.abs(periodScroller.scrollLeft - now * w) < 2) { periodPick = landing.pick; landing = null; }
       else periodPick = null;
       return;
     }
     if (now !== page) periodPick = null;
-    page = now;
+    pagesBack = pages.length - 1 - now;
   }
   function step(by: number) {
     if (zoom === "day") go(by);
@@ -717,7 +725,7 @@
     if (!scroller) return;
     const w = pageWidth(scroller), now = Math.round(scroller.scrollLeft / w);
     if (now !== shown) pick = null;
-    shown = now;
+    daysBack = days.length - 1 - now;
     if (Math.abs(scroller.scrollLeft - now * w) < 2) onToday = now >= days.length - 1;
     load(shown - 1); load(shown); load(shown + 1);
   }
@@ -739,10 +747,33 @@
     untrack(() => {
       if (!el || count === lastCount) return;
       lastCount = count;
-      if (!onToday) return;
+      // All apps can start earlier than the rest, so switching to it, or to
+      // another device, adds or drops Days at the front: the one in view stays.
+      if (!onToday) { el.scrollLeft = shown * pageWidth(el); return; }
       el.scrollLeft = el.scrollWidth;
-      shown = count - 1;
+      daysBack = 0;
       load(shown - 1);
+    });
+  });
+  // The same for Week and Month.
+  let lastPages = { zoom: "day" as Zoom, count: 0 };
+  $effect(() => {
+    const now = { zoom, count: pages.length }, el = periodScroller;
+    untrack(() => {
+      if (el && now.zoom === lastPages.zoom && now.count !== lastPages.count) el.scrollLeft = page * pageWidth(el);
+      lastPages = now;
+    });
+  });
+  // A new Day moves every earlier one further back.
+  let lastDay: string | null = null;
+  $effect.pre(() => {
+    const day = today.day;
+    untrack(() => {
+      if (lastDay && lastDay !== day) {
+        if (!onToday) daysBack += Math.max(0, days.length - 1 - days.indexOf(lastDay));
+        if (zoom !== "day" && pagesBack) pagesBack += Math.max(0, pages.length - 1 - pages.indexOf(zoom === "week" ? mondayOf(lastDay) : monthOf(lastDay)));
+      }
+      lastDay = day;
     });
   });
 </script>
@@ -759,6 +790,15 @@
     <div class="scope">
       <ZoomSwitch label="Which apps" options={[{ id: "distractions", label: "Distractions" }, { id: "all", label: "All apps" }]} value={scope.all ? "all" : "distractions"} onchange={(v) => pickScope(v === "all")} />
       {#if all && appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
+      {#if all && appTime.next}
+        {@const next = appTime.next}
+        {@const nextName = appTime.devices[next]?.name ?? "this device"}
+        <button class="iconbtn small device" class:other={!appTime.mine} aria-label="Showing {shownDevice?.name ?? "this device"}. Show {nextName}" title="Show {nextName}" onclick={() => { sheet = null; appTime.show(next); }}>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            {#if shownDevice ? shownDevice.tablet : wide.on}<rect x="1.8" y="3.8" width="16.4" height="12.4" rx="2.4" /><path d="M8.5 13.4h3" />{:else}<rect x="5.3" y="1.8" width="9.4" height="16.4" rx="2.4" /><path d="M9 15.4h2" />{/if}
+          </svg>
+        </button>
+      {/if}
     </div>
   {/if}
   <!-- A new zoom level grows in from the old one's scale (larger when zooming
@@ -766,7 +806,7 @@
   {#key entrance}
   <div class="viewport" class:entering in:zoomFade={{ out: zoomedOut }}>
   {#if zoom === "day"}
-  <div class="days" bind:this={scroller} use:wheelScroll={{ pages: true }} onscroll={onScroll} onscrollend={() => share(days[shown])}>
+  <div class="days" bind:this={scroller} use:wheelScroll={{ pages: true }} onscroll={onScroll} onscrollend={() => { if (!beforeOldest(days[shown])) share(days[shown]); }}>
     {#each days as day, di (day)}
       {#if !near(di, shown)}
         <!-- Out of reach: an empty page of the same width, drawn when it nears. -->
@@ -897,19 +937,19 @@
     <ScrollCue target={listEl} />
     <div class="list" bind:this={listEl}>
       {#each everyApp ? appRows : appRows.slice(0, APP_ROWS) as row (row.pkg)}
-        {@const block = row.at.id === FREE && !row.at.tag && appTime.installed.has(row.pkg)}
-        <button class="app pressdim" aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}" onclick={() => (sheet = { pkg: row.pkg, day: appDays.findLast((d) => appTime.days[d]?.[row.pkg]) ?? appDays.at(-1)! })}>
+        {@const block = row.at.id === FREE && !row.at.browser && !appTime.apps[row.pkg].part}
+        <button class="app pressdim" aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}" onclick={() => openSheet(row.pkg)}>
           <Marker kind="source" color={row.at.color} /><span class="name">{row.label}</span>
           <span class="share"><i style="width: {(row.m / appRows[0].m) * 100}%; background: {row.at.color}"></i></span>
           <b class="mono">{spent(row.m)}</b>
           {#if block}<span class="block">Block</span>{:else}<span class="tag">{row.at.tag} ›</span>{/if}
         </button>
       {:else}
-        <div class="row none empty">{appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
+        <div class="row none empty">{appTime.tooOld ? "Update the Ledger to see every app here" : appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
       {/each}
     </div>
     </div>
-    {#if device?.measured === false}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
+    {#if device?.measured === false && appTime.mine}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
     {:else if restRows.length}<button class="foot more" onclick={() => (everyApp = !everyApp)}><span>{everyApp ? `Show the top ${APP_ROWS}` : `${restRows.length} more ${restRows.length === 1 ? "app" : "apps"}`}</span>{#if !everyApp}<span class="mono">{spent(restRows.reduce((n, r) => n + r.m, 0))}</span>{/if}</button>
     {:else}<p class="foot">{hint}</p>{/if}
   </div>
@@ -985,14 +1025,15 @@
   {/if}
 </section>
 {#if sheet && standings[sheet.pkg]}
-  <AppSheet pkg={sheet.pkg} standing={standings[sheet.pkg]} day={sheet.day} today={today.day} {blocklists} morning={hhmm(morning)} onclose={() => (sheet = null)} />
+  <AppSheet pkg={sheet.pkg} standing={standings[sheet.pkg]} day={sheet.day} span={sheet.span} today={today.day} {blocklists} morning={hhmm(morning)} onclose={() => (sheet = null)} />
 {/if}
 
 <style>
   /* Distractions or All apps, with All apps' total at the right. */
   .scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .sum { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sum { margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); white-space: nowrap; }
   .sum b { color: var(--ink); }
+  .device.other { color: var(--voucher); border-color: currentColor; }
   /* An app: its color, name, share of the longest one's time, time, and where it stands. */
   .app { display: grid; grid-template-columns: 12px minmax(0, 5fr) minmax(0, 6fr) 50px 64px; align-items: center; column-gap: 10px; min-height: 40px; padding: 0; border: 0; border-top: 1px solid var(--divider); background: none; color: var(--ink-soft); font: inherit; text-align: left; cursor: pointer; }
   .app:first-child { border-top: 0; }

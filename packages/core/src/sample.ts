@@ -187,7 +187,7 @@ const SAMPLE_APPS: [pkg: string, label: string, hours: [number, number][], game?
 function sampleApps(from: string, to: string): AppDays {
   const out: AppDays = { days: {}, apps: {} };
   for (const [pkg, label, , game] of SAMPLE_APPS) out.apps[pkg] = game ? { label, game } : { label };
-  for (let d = from < "2026-08-20" ? "2026-08-20" : from; d <= to && d <= TODAY; d = shiftDay(d, 1)) {
+  for (let d = from < "2026-06-20" ? "2026-06-20" : from; d <= to && d <= TODAY; d = shiftDay(d, 1)) {
     const seed = [...d].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
     out.days[d] = Object.fromEntries(SAMPLE_APPS.filter((_, i) => d === TODAY || (seed + i) % 5).map(([pkg, , pairs], i) => {
       const hours = Array<number>(24).fill(0);
@@ -316,7 +316,12 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   if (route === "/history") return withMeasures(history(Number(asked("history") ?? params.get("days") ?? 84)));
   if (route === "/apps") {
     const range = Object.fromEntries(params);
-    return sampleApps(range.from, range.to);
+    // The tablet has the first few apps, and a shorter history than the phone.
+    const all = sampleApps(range.from, range.to), tablet = range.device === "sample-tablet", from = tablet ? "2026-09-01" : "2026-06-20";
+    const few = new Set(SAMPLE_APPS.slice(0, 5).map(([pkg]) => pkg));
+    return { apps: all.apps, first: from, devices: { "sample-phone": { name: "Phone", tablet: false }, "sample-tablet": { name: "Tablet", tablet: true } },
+      days: Object.fromEntries(Object.entries(all.days).filter(([d]) => d >= from)
+        .map(([d, apps]) => [d, tablet ? Object.fromEntries(Object.entries(apps).filter(([pkg]) => few.has(pkg))) : apps])) };
   }
   if (route === "/markers") return [...markers, ...sampleExperimentMarkers()].sort((a, c) => a.at.localeCompare(c.at));
   if (route === "/marker" && method === "POST") {
