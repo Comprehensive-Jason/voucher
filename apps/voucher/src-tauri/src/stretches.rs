@@ -95,7 +95,7 @@ mod tests {
     }
 
     fn measured(program: &str, host: Option<&str>, from: i64, to: i64) -> Span {
-        Span { program: program.into(), host: host.map(String::from), from: from * 60, to: to * 60 }
+        Span { program: program.into(), host: host.map(String::from), from: from * 60, to: to * 60, watched: false }
     }
 
     fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {

@@ -115,6 +115,16 @@ object UsageLog {
         return out
     }
 
+    /** [spans] (oldest first) with an app's that follow on within a second as one: it went from one of its screens to another. */
+    internal fun joined(spans: List<ForegroundSpan>): List<ForegroundSpan> {
+        val out = mutableListOf<ForegroundSpan>()
+        for (s in spans) {
+            val last = out.lastOrNull()
+            if (last != null && last.pkg == s.pkg && s.start - last.end < 1_000) out[out.size - 1] = last.copy(end = maxOf(last.end, s.end)) else out.add(s)
+        }
+        return out
+    }
+
     /** The events of [old] from [from] up to [again], then [newer], which starts there. */
     internal fun join(old: List<Event>, from: Long, again: Long, newer: List<Event>): List<Event> =
         old.filter { it.at in from until again } + newer

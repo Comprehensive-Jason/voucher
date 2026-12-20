@@ -194,16 +194,14 @@ object Store {
     }
 
     /** The stretches someone was at the phone (see [Presence]), oldest first, from the last two Days. */
-    fun presence(ctx: Context): List<Presence.Window> {
-        val arr = runCatching { JSONArray(prefs(ctx).getString("presence", "[]")) }.getOrNull() ?: return emptyList()
-        return (0 until arr.length()).map { i -> arr.getJSONArray(i).let { Presence.Window(it.getLong(0), it.getLong(1)) } }
-    }
+    fun presence(ctx: Context): List<Presence.Window> = windows(ctx, "presence")
 
-    fun setPresence(ctx: Context, windows: List<Presence.Window>) {
-        val cutoff = System.currentTimeMillis() - 50 * 3_600_000L
-        val arr = JSONArray(windows.filter { it.to >= cutoff }.map { JSONArray().put(it.from).put(it.to) })
-        prefs(ctx).edit().putString("presence", arr.toString()).apply()
-    }
+    fun setPresence(ctx: Context, windows: List<Presence.Window>) = setWindows(ctx, "presence", windows)
+
+    /** The stretches of inputs close together (see [Presence.TOUCH_MS]), oldest first, from the last two Days. */
+    fun touches(ctx: Context): List<Presence.Window> = windows(ctx, "touches")
+
+    fun setTouches(ctx: Context, windows: List<Presence.Window>) = setWindows(ctx, "touches", windows)
 
     /** When the accessibility service first noted inputs on this device, or null if it never has. */
     fun presenceSince(ctx: Context): Long? = prefs(ctx).getLong("presence_since", -1).takeIf { it >= 0 }
@@ -211,14 +209,21 @@ object Store {
     fun setPresenceSince(ctx: Context, at: Long) = prefs(ctx).edit().putLong("presence_since", at).apply()
 
     /** The stretches the phone was playing sound (see [Listening]), oldest first, from the last two Days. */
-    fun sound(ctx: Context): List<Presence.Window> {
-        val arr = runCatching { JSONArray(prefs(ctx).getString("sound", "[]")) }.getOrNull() ?: return emptyList()
+    fun sound(ctx: Context): List<Presence.Window> = windows(ctx, "sound")
+
+    fun setSound(ctx: Context, windows: List<Presence.Window>) = setWindows(ctx, "sound", windows)
+
+    /** How long stretches of presence, touches, and sound are kept: two Days and a bit. */
+    const val WINDOWS_KEPT_MS = 50 * 3_600_000L
+
+    private fun windows(ctx: Context, key: String): List<Presence.Window> {
+        val arr = runCatching { JSONArray(prefs(ctx).getString(key, "[]")) }.getOrNull() ?: return emptyList()
         return (0 until arr.length()).map { i -> arr.getJSONArray(i).let { Presence.Window(it.getLong(0), it.getLong(1)) } }
     }
 
-    fun setSound(ctx: Context, windows: List<Presence.Window>) {
-        val cutoff = System.currentTimeMillis() - 50 * 3_600_000L
+    private fun setWindows(ctx: Context, key: String, windows: List<Presence.Window>) {
+        val cutoff = System.currentTimeMillis() - WINDOWS_KEPT_MS
         val arr = JSONArray(windows.filter { it.to >= cutoff }.map { JSONArray().put(it.from).put(it.to) })
-        prefs(ctx).edit().putString("sound", arr.toString()).apply()
+        prefs(ctx).edit().putString(key, arr.toString()).apply()
     }
 }

@@ -170,8 +170,8 @@ function history(n: number): DayTotal[] {
 }
 
 type SampleApp = [pkg: string, label: string, hours: [number, number][], game?: boolean, part?: boolean];
-/** Every app's minutes on one device (GET /apps), for the All apps view: a
- *  few apps with their own hours, a bit different each Day. */
+/** Every app's minutes (GET /apps), for the All apps view: a few apps with
+ *  their own hours, a bit different each Day. */
 const SAMPLE_APPS: SampleApp[] = [
   ["com.android.chrome", "Chrome", [[9, 18], [11, 12], [14, 20], [17, 25], [22, 34]]],
   ["md.obsidian", "Obsidian", [[8, 14], [10, 22], [15, 18]]],
@@ -327,21 +327,16 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   // one for empty states, a long one for What goes with a good Day.
   if (route === "/history") return withMeasures(history(Number(asked("history") ?? params.get("days") ?? 84)));
   if (route === "/apps") {
-    const range = Object.fromEntries(params);
-    const devices = {
-      "sample-phone": { name: "Phone", tablet: false },
-      "sample-tablet": { name: "Tablet", tablet: true },
-      "sample-pc": { name: "PC", tablet: false, pc: true },
-    };
-    if (range.device === "sample-pc") {
-      const pc = sampleApps(SAMPLE_PC_APPS, "2026-09-10", range.from, range.to);
-      return { apps: pc.apps, first: "2026-09-10", devices, days: pc.days };
+    // The PC has a shorter history than the phone.
+    const { from, to } = Object.fromEntries(params), first = "2026-06-20";
+    const phone = sampleApps(SAMPLE_APPS, first, from, to), pc = sampleApps(SAMPLE_PC_APPS, "2026-09-10", from, to);
+    for (const [d, apps] of Object.entries(pc.days)) {
+      const left = Array.from({ length: 24 }, (_, h) => 60 - Object.values(phone.days[d]).reduce((n, hours) => n + hours[h], 0));
+      for (const [pkg, hours] of Object.entries(apps)) {
+        phone.days[d][pkg] = hours.map((m, h) => { const kept = Math.max(0, Math.min(m, left[h])); left[h] -= kept; return kept; });
+      }
     }
-    // The tablet has the first few apps, and a shorter history than the phone.
-    const tablet = range.device === "sample-tablet", from = tablet ? "2026-09-01" : "2026-06-20";
-    const list = tablet ? SAMPLE_APPS.slice(0, 5) : SAMPLE_APPS;
-    const all = sampleApps(list, from, range.from, range.to);
-    return { apps: all.apps, first: from, devices, days: all.days };
+    return { apps: { ...phone.apps, ...pc.apps }, first, days: phone.days };
   }
   if (route === "/markers") return [...markers, ...sampleExperimentMarkers()].sort((a, c) => a.at.localeCompare(c.at));
   if (route === "/marker" && method === "POST") {

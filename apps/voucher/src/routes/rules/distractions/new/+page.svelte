@@ -23,8 +23,8 @@
   import type { BlockedApp, BlockedSite, Status } from "$core/types";
 
   let name = $state("");
-  const from = page.url.searchParams.get("app");
-  let apps = $state<BlockedApp[]>(from ? [{ package: from, label: page.url.searchParams.get("label") ?? from, note: null, on: true, added: true }] : []);
+  /** An app to start with, from All apps: a package for each kind of device it's on. */
+  let apps = $state<BlockedApp[]>(page.url.searchParams.getAll("app").map((p) => ({ package: p, label: page.url.searchParams.get("label") ?? p, note: null, on: true, added: true })));
   let sites = $state<BlockedSite[]>([]);
   let adding = $state<"app" | "site" | null>(null);
   let coloring = $state(false);

@@ -626,7 +626,9 @@ object Enforcer {
     }
 
     /**
-     * Every app's minutes per clock hour, for Distraction time's All apps
+     * Every app's minutes per clock hour, with when each was in front and
+     * when the screen was touched, so the Ledger can count one device at a
+     * time (ADR 0023), for Distraction time's All apps
      * view: today's and any of the Days before it not yet sent whole, newest
      * first, so a first run brings the Days Android still has. The home
      * screen and System UI are left out: they are what's between apps.
@@ -652,7 +654,9 @@ object Enforcer {
                 continue
             }
             val minutes = JSONObject()
-            for ((pkg, h) in hoursOf(foregroundSpans(ctx, null, from, startOf(date.plusDays(1))) ?: return, zone).toSortedMap()) {
+            val to = startOf(date.plusDays(1))
+            val spans = foregroundSpans(ctx, null, from, to) ?: return
+            for ((pkg, h) in hoursOf(spans, zone).toSortedMap()) {
                 if (pkg != home && pkg != "com.android.systemui" && h.any { it > 0 }) minutes.put(pkg, JSONArray(h.toList()))
             }
             val text = "$date|$minutes"
@@ -666,10 +670,24 @@ object Enforcer {
                 apps.put(pkg, app)
             }
             val body = JSONObject().put("device", Store.deviceId(ctx)).put("from", self).put("day", date.toString()).put("minutes", minutes).put("apps", apps)
+                .put("timeline", timeline(spans.filter { minutes.has(it.pkg) }, Store.touches(ctx), from, to))
             // A Ledger that can't be reached, or is too old to take them, gets them all next time.
             if (runCatching { LedgerClient.post(c, "/apps", body) }.getOrNull() != 200) return
             if (date == today) Store.setSent(ctx, "apps", text) else Store.setFlag(ctx, "apps_final_$date")
         }
+    }
+
+    /** [spans] by app, one app's that follow on joined, and the [touches] between [from] and [to], in whole seconds. */
+    private fun timeline(spans: List<UsageLog.ForegroundSpan>, touches: List<Presence.Window>, from: Long, to: Long): JSONObject {
+        fun pair(a: Long, b: Long) = JSONArray().put(a / 1000).put(b / 1000)
+        val front = JSONObject()
+        for ((pkg, a, b) in UsageLog.joined(spans)) {
+            if (a / 1000 == b / 1000) continue
+            (front.optJSONArray(pkg) ?: JSONArray().also { front.put(pkg, it) }).put(pair(a, b))
+        }
+        val touched = JSONArray()
+        for (t in touches) if (minOf(t.to, to) / 1000 > maxOf(t.from, from) / 1000) touched.put(pair(maxOf(t.from, from), minOf(t.to, to)))
+        return JSONObject().put("front", front).put("touched", touched)
     }
 
     /** Each switched-on Focused time source's members (packages and `site:` domains), by member. */

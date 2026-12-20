@@ -116,4 +116,15 @@ class UsageLogTest {
             UsageLog.foregroundSpans(events, null, from, to, now = to),
         )
     }
+
+    @Test
+    fun anAppsScreensInARowAreOneStretch() {
+        // Two of its screens, half a second apart; then another app, and back.
+        val spans = listOf(
+            ForegroundSpan("a", 0, min, openedAt = 0), ForegroundSpan("a", min + 500, 2 * min, openedAt = min + 500),
+            ForegroundSpan("b", 2 * min, 3 * min, openedAt = 2 * min), ForegroundSpan("a", 3 * min, 4 * min, openedAt = 3 * min),
+        )
+        assertEquals(listOf("a" to (0L to 2 * min), "b" to (2 * min to 3 * min), "a" to (3 * min to 4 * min)),
+            UsageLog.joined(spans).map { it.pkg to (it.start to it.end) })
+    }
 }
