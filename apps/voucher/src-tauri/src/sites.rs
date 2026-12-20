@@ -346,6 +346,39 @@ impl Tally {
             .map(|(_, seconds)| seconds)
             .sum()
     }
+
+    /// Distraction seconds on `day` in each of the blocked `programs` and on
+    /// each `blocked` site, every second once. Time on a blocked site is the
+    /// site's, as on Android, and a blocked browser keeps the rest, Allowed
+    /// sites (`allowed`) included.
+    pub fn distraction(&self, day: Date, programs: &[String], blocked: &[String], allowed: &[String]) -> Distraction {
+        let mut out = Distraction::default();
+        if self.day != Some(day) {
+            return out;
+        }
+        for (program, hours) in self.programs.iter().filter(|(program, _)| programs.contains(program)) {
+            out.programs.insert(program.clone(), hours.iter().sum());
+        }
+        for (host, browsers) in &self.hosts {
+            let Some(site) = blocking(host, blocked, allowed) else { continue };
+            for (browser, hours) in browsers {
+                let seconds: f64 = hours.iter().sum();
+                *out.sites.entry(site.clone()).or_default() += seconds;
+                if let Some(rest) = out.programs.get_mut(browser) {
+                    *rest = (*rest - seconds).max(0.0);
+                }
+            }
+        }
+        out
+    }
+}
+
+/// Distraction seconds by blocked program (as the tally names it) and by
+/// blocked site.
+#[derive(Debug, Default, PartialEq)]
+pub struct Distraction {
+    pub programs: BTreeMap<String, f64>,
+    pub sites: BTreeMap<String, f64>,
 }
 
 /// This Day's tally, filled by the sampler and read by the reports.
@@ -393,9 +426,9 @@ pub fn seconds_on(day: Date, mine: &[String], all: &[String], except: &[String])
     TALLY.lock().unwrap().seconds_on(day, mine, all, except)
 }
 
-/// Seconds on `day` per domain in `domains`, outside the `except` browsers.
-pub fn seconds_by_domain(day: Date, domains: &[String], except: &[String]) -> Vec<(String, f64)> {
-    TALLY.lock().unwrap().seconds_by_domain(day, domains, except)
+/// `day`'s [`Tally::distraction`].
+pub fn distraction(day: Date, programs: &[String], blocked: &[String], allowed: &[String]) -> Distraction {
+    TALLY.lock().unwrap().distraction(day, programs, blocked, allowed)
 }
 
 /// Seconds on `day` in each program, by lowercased file name.
@@ -1105,6 +1138,34 @@ mod tests {
             vec![("m.youtube.com".to_string(), 60.0), ("youtube.com".to_string(), 120.0)]
         );
         assert_eq!(tally.hosts["docs.google.com"]["brave.exe"][9], 305.0);
+    }
+
+    #[test]
+    fn a_blocked_sites_time_is_the_sites_and_not_its_blocked_browsers() {
+        let mut tally = Tally::new();
+        let today = day("2026-10-10");
+        tally.record(today, 9, 0, "msedge.exe", None, 60.0);
+        visit(&mut tally, today, 9, "m.youtube.com", "msedge.exe", 600.0);
+        visit(&mut tally, today, 10, "music.youtube.com", "msedge.exe", 120.0);
+        visit(&mut tally, today, 10, "github.com", "msedge.exe", 30.0);
+        visit(&mut tally, today, 11, "youtube.com", "brave.exe", 300.0);
+        tally.record(today, 11, 0, "steam.exe", None, 90.0);
+        tally.record(today, 11, 0, "obsidian.exe", None, 45.0);
+        let list = |items: &[&str]| items.iter().map(|i| i.to_string()).collect::<Vec<_>>();
+        let seconds = |items: &[(&str, f64)]| items.iter().map(|(k, s)| (k.to_string(), *s)).collect::<BTreeMap<_, _>>();
+        let (youtube, music) = (list(&["youtube.com"]), list(&["music.youtube.com"]));
+        // Edge keeps its new tab, the Allowed site, and the site on no blocklist.
+        let split = tally.distraction(today, &list(&["msedge.exe", "steam.exe"]), &youtube, &music);
+        assert_eq!(split.programs, seconds(&[("msedge.exe", 210.0), ("steam.exe", 90.0)]));
+        assert_eq!(split.sites, seconds(&[("youtube.com", 900.0)]));
+        // With no browser blocked, the site's time is the same.
+        let split = tally.distraction(today, &list(&["steam.exe"]), &youtube, &music);
+        assert_eq!(split.programs, seconds(&[("steam.exe", 90.0)]));
+        assert_eq!(split.sites, seconds(&[("youtube.com", 900.0)]));
+        // With no site blocked, the browser keeps all its time.
+        let split = tally.distraction(today, &list(&["msedge.exe"]), &[], &music);
+        assert_eq!(split.programs, seconds(&[("msedge.exe", 810.0)]));
+        assert_eq!(tally.distraction(day("2026-10-09"), &list(&["msedge.exe"]), &youtube, &[]), Distraction::default());
     }
 
     #[test]

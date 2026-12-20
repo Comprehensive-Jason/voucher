@@ -14,7 +14,7 @@ Sources can earn from sites, and Distraction time can show them, so Enforcers me
 
 - It depends on each browser's address-bar layout, so a browser update can break it until Voucher is fixed; until then that time shows as the browser's.
 - Incognito and private tabs count too.
-- When a browser and a site are both on blocklists, a minute on that site counts once in Distraction time. Android gives it to the site and leaves the browser its other minutes; Windows gives it to the browser.
+- When a browser and a site are both on blocklists, a minute on that site counts once in Distraction time. It goes to the site, and the browser keeps its other minutes.
 - Only domains are kept, never full URLs or page titles.
 - On Android, switching the Accessibility service off now also stops site time, so the Protection part is named "Blocked-app screen and site time".
 - Browsers whose address bar isn't read count only as the browser's own time, and so do installed web-app windows, which have no address bar.
