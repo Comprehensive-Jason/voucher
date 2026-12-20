@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Distraction time's name on the phone: two folder tabs, Distractions and
-  // All apps, in the line the other cards use for their one name, so the
+  // Distraction time's name: two folder tabs, Distractions and All apps, in
+  // the line the other cards use for their one name (CardTop), so the
   // switch between them takes no height from the card. Each tab takes taps a
   // little above and below itself; holding one arranges the cards, as on any
   // name.
@@ -11,7 +11,7 @@
 
 <span class="tabs" role="group" aria-label="Which apps">
   {#each TABS as t, i (t.all)}
-    <button class:on={appTime.all === t.all} aria-pressed={appTime.all === t.all} onclick={() => (appTime.all = t.all)}><CardTab name={t.name} tall behind={appTime.all !== t.all} along={i > 0} /></button>
+    <button class:on={appTime.all === t.all} aria-pressed={appTime.all === t.all} onclick={() => (appTime.all = t.all)}><CardTab name={t.name} behind={appTime.all !== t.all} along={i > 0} /></button>
   {/each}
 </span>
 

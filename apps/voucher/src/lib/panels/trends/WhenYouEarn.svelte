@@ -195,9 +195,10 @@
   .outline { position: absolute; inset: 0; }
   .outline i { margin: 0 -1px; border: 1px solid var(--hatch-key); border-radius: 4px; }
   .row { display: grid; grid-template-columns: var(--lead) repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
-  /* In a tablet slot the rows take whatever height is left. */
-  .grid.fit, .grid.fit .stage { flex: 1; min-height: 0; }
-  .grid.fit .rows { flex: 1; min-height: 0; max-height: none; }
+  /* In a slot the rows scroll in whatever height is left. Too few to fill it,
+     they keep their own, so the outline and the hours stop at the last one. */
+  .grid.fit { flex: 1; min-height: 0; }
+  .grid.fit .stage, .grid.fit .rows { flex: 0 1 auto; min-height: 0; max-height: none; }
   .rows { position: relative; display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .rows::-webkit-scrollbar { display: none; }
   .row i { display: block; height: 14px; border-radius: 3px; }

@@ -9,7 +9,7 @@
   import { historyDays } from "$core/time";
   import { setCurfew } from "$core/curfew.svelte";
   import Dashboard from "$core/Dashboard.svelte";
-  import CardTab from "$core/components/CardTab.svelte";
+  import CardTop from "$core/components/CardTop.svelte";
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
   import MarkerButton from "$core/components/MarkerButton.svelte";
   import MarkerSheet from "$core/components/MarkerSheet.svelte";
@@ -62,9 +62,9 @@
   <main>
     {@render dayColumn()}
     {#each arrangement.order as id (id)}
-      {@const name = arrangement.panels[id].name}
-      <div class="slot" role="group" aria-label={name}>
-        <span class="tab"><CardTab {name} /></span>
+      {@const panel = arrangement.panels[id]}
+      <div data-slot role="group" aria-label={panel.name}>
+        <CardTop {panel} />
         <Card id={id as PanelId} {status} {history} />
       </div>
     {/each}
@@ -79,7 +79,4 @@
   h1 { margin: 0; font: 700 30px var(--font); color: var(--ink); }
   .lede { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); max-width: 46ch; }
   .actions { display: flex; gap: 10px; }
-  .slot { position: relative; display: flex; flex-direction: column; padding-top: 20px; }
-  .slot > :global(.tile) { border-top-left-radius: 0; }
-  .tab { position: absolute; z-index: 1; top: 0; left: 0; }
 </style>

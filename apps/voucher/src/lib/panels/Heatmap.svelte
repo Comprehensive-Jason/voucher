@@ -21,8 +21,8 @@
   const inSlot = fitsSlot();
   let graphHeight = $state(0);
 
-  let { history, goal, keyBelow = true, firstDay, selected, onpick }: {
-    history: DayTotal[]; goal: number; keyBelow?: boolean;
+  let { history, goal, firstDay, selected, onpick }: {
+    history: DayTotal[]; goal: number;
     /** The Ledger's first Day; Days before it are blank, not "nothing earned". */
     firstDay?: string;
     /** The Day the hour chart shows, outlined here. */
@@ -136,7 +136,7 @@
   const HEAT = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)"];
 </script>
 
-<section class="card tile" class:wide={!keyBelow} style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px">
+<section class="card tile" style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px">
   <CardHead title="Activity" today={{ show: awayFromToday, onclick: backToToday }}>
     {#snippet tools()}
       <ZoomSwitch options={[{ id: "weeks", label: `${fit} weeks` }, { id: "year", label: "Year" }]} value={zoom} onchange={(z) => setZoom(z as "weeks" | "year")} />
@@ -175,17 +175,13 @@
       {/if}
     </div>
   </div>
-  <!-- In a tablet slot the key always shows, on one line under the grid. -->
-  {#if keyBelow || inSlot}
-    <Legend scale={{ from: "Fewer", colors: HEAT, to: "More" }} items={[
-      { kind: "box", color: "var(--goal-mark)", label: `Goal met, ${goal}+` },
-      ...markerKeys(notes.markers, "corner"),
-    ]} />
-  {/if}
+  <Legend scale={{ from: "Fewer", colors: HEAT, to: "More" }} items={[
+    { kind: "box", color: "var(--goal-mark)", label: `Goal met, ${goal}+` },
+    ...markerKeys(notes.markers, "corner"),
+  ]} />
 </section>
 
 <style>
-  /* A named container, so the Today button can shrink to its arrow on a narrow card. */
   /* Weekday labels beside the grid; the rows (--cell tall, set from the
      card's width in the script) are the same in both views. */
   .graph { display: flex; gap: 4px; }
@@ -226,5 +222,4 @@
   /* Goal met: gold with a dark dot, since gold and full green merge for protanopes. */
   .h4 { background: var(--goal-mark); }
   .h.blank { background: transparent; }
-  .wide { padding: 18px; border-radius: 18px; flex: none; }
 </style>

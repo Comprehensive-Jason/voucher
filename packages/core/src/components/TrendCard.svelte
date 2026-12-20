@@ -1,9 +1,8 @@
 <script lang="ts">
   // The frame every Trends card shares: the heading (CardHead), the chart,
   // and one line under it saying what the chart shows. A card that follows
-  // the shared Day passes `date`, and gets the date switcher in the title's
-  // place and the Today button beside its switches, all on the heading's one
-  // line; a card that steps through something else (Before and after's
+  // the shared Day passes `date`, and gets the date switcher and the Today
+  // button beside its switches; a card that steps through something else (Before and after's
   // Markers) passes its own `nav` for the switcher.
   import type { Snippet } from "svelte";
   import { fitsSlot } from "../fit.svelte";

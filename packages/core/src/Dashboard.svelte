@@ -15,7 +15,7 @@
   import { wheelScroll, wheelTurns } from "./wheel";
   import { pageTurner } from "./pageturn";
   import { wide } from "./wide.svelte";
-  import CardTab from "./components/CardTab.svelte";
+  import CardTop from "./components/CardTop.svelte";
   import ZoomSwitch from "./components/ZoomSwitch.svelte";
   import ScrollCue from "./components/ScrollCue.svelte";
   import AboutText from "./components/AboutText.svelte";
@@ -95,7 +95,8 @@
 
   function onPress(e: PointerEvent, id: PanelId) {
     const target = e.target as HTMLElement;
-    if (target.closest("button, a, input")) return;
+    // Holding a tab that's a button (Distraction time's two) holds the card, as any name does.
+    if (target.closest("button:not([data-strip] .tab *), a, input")) return;
     // Upright, the cards are one column in Arrange's order; arranging happens on its side.
     if (wide.portrait) return;
     // While arranging, a press anywhere drags at once, except on the
@@ -103,7 +104,7 @@
     // held, as a heading does outside arranging.
     if (arranging && !target.closest(".about")) { startDrag(id, e.clientX, e.clientY, e.pointerId); return; }
     // Only a heading starts arranging, so a hold on a chart or a list does its own thing.
-    if (!arranging && !target.closest(".cardhead, header, .tab")) return;
+    if (!arranging && !target.closest("[data-strip]")) return;
     const press = { id, x: e.clientX, y: e.clientY, pointer: e.pointerId, timer: 0 };
     press.timer = window.setTimeout(() => {
       pressing = null;
@@ -353,8 +354,8 @@
   <section class="col today">{@render first()}<div class="leftfoot">{@render foot()}</div></section>
   <div class="vstrip" role="group" aria-label="Charts">
     {#each arrangement.order as id (id)}
-      <div class="slot" role="group" aria-label={PANELS[id].name} style="height: calc({arrangement.size(id)} * var(--third) + {arrangement.size(id) - 1} * var(--gap)); flex: none">
-        <span class="tab"><CardTab name={PANELS[id].name} /></span>
+      <div class="slot" data-slot role="group" aria-label={PANELS[id].name} style="height: calc({arrangement.size(id)} * var(--third) + {arrangement.size(id) - 1} * var(--gap)); flex: none">
+        <CardTop panel={PANELS[id]} />
         {@render card(id)}
       </div>
     {/each}
@@ -404,11 +405,10 @@
            into another column stays the same element under the finger. -->
       {#each placed as p (p.id)}
         {@const id = p.id}
-        <div class="slot" role="group" aria-label={PANELS[id].name} class:lifted={dragging?.id === id} class:far={!arranging && (p.col < near.a || p.col > near.b)} data-id={id}
+        <div class="slot" data-slot role="group" aria-label={PANELS[id].name} class:lifted={dragging?.id === id} class:far={!arranging && (p.col < near.a || p.col > near.b)} data-id={id}
           style="grid-column: {p.col + 1}; grid-row: {p.row + 1} / span {p.size}; --jiggle: {(p.col * 3 + p.row) % 4}"
           onpointerdown={(e) => onPress(e, id)}>
-          <!-- The card's name, on a tab growing out of its top edge, so naming it costs the card no height. -->
-          <span class="tab"><CardTab name={PANELS[id].name} /></span>
+          <CardTop panel={PANELS[id]} still={arranging} />
           {@render card(id)}
           {#if arranging}
             <!-- While arranging, the card is covered by what it's for and how
@@ -488,7 +488,7 @@
      with its arrow. */
   .edge { display: none; }
   @media (hover: hover) and (pointer: fine) {
-    .edge { --mid: calc(var(--gap) / 2); position: absolute; top: 20px; bottom: 0; z-index: 3; display: block; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity var(--t-base), var(--press); }
+    .edge { --mid: calc(var(--gap) / 2); position: absolute; top: 0; bottom: 0; z-index: 3; display: block; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; opacity: 0; pointer-events: none; transition: opacity var(--t-base), var(--press); }
     .edge.on { opacity: 1; pointer-events: auto; }
     .edge.prev { left: calc(-1 * var(--gap)); width: var(--gap); }
     .edge.next { right: -28px; width: 28px; }
@@ -505,22 +505,14 @@
   .strip.dragging { scroll-snap-type: none; }
   /* A stop at every column, so a view can sit across two pages. */
   .snap { grid-row: 1; align-self: start; height: 0; scroll-snap-align: start; pointer-events: none; }
-  /* Room at the top of each slot for its card's folder tab (CardTab), which
-     rises 20 px above the card (room for the name to clear the outline), flush with its left side; the card's
-     top-left corner is square so its left edge runs straight up into the tab. */
-  .slot { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-top: 20px; }
-  .slot > :global(.tile) { border-top-left-radius: 0; }
   /* Out of view and not next to it: kept in place, not drawn. */
   .slot.far { content-visibility: hidden; }
-  .tab { position: absolute; z-index: 1; top: 0; left: 0; }
-  .slot > :global(.card), .slot > :global(.logcard) { flex: 1; min-height: 0; overflow: hidden; }
   /* Arranging: panels sit still under their buttons, a touch on one drags it
      rather than scrolling, and they jiggle to say they can move. */
   .arranging .slot { touch-action: none; animation: jiggle 280ms ease-in-out infinite alternate; animation-delay: calc(var(--jiggle) * -70ms); } /* ui-lint-allow motion: an endless loop; the --t-* variables drop to 1 ms for reduced motion, which would make it flicker */
-  /* The card under its explanation fades back; its name on the tab stays as it always reads, over the explanation's top edge. */
-  .arranging .slot > :global(*:not(.tools, .tab)) { pointer-events: none; opacity: .5; }
-  .arranging .tab { z-index: 6; }
-  .slot > :global(*:not(.tools)) { transition: opacity var(--t-base); }
+  /* The card under its explanation fades back, and so do its controls in the strip (CardTop). */
+  .arranging .slot > :global(.tile) { pointer-events: none; opacity: .5; }
+  .slot > :global(.tile) { transition: opacity var(--t-base); }
   @keyframes jiggle { from { rotate: -0.3deg; } to { rotate: 0.3deg; } }
   /* With reduced motion they sit still; the buttons over them still say they can move. */
   @media (prefers-reduced-motion: reduce) { .arranging .slot { animation: none; } }
@@ -529,7 +521,7 @@
   .slot.lifted { z-index: 10; animation: none; filter: drop-shadow(0 14px 28px var(--shadow-lift)); }
   /* While arranging: an opaque cover the card's own shape and color, under
      the tab, so the text reads over whatever the card draws. */
-  .tools { position: absolute; inset: 20px 0 0 0; z-index: 5; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 12px 18px; box-sizing: border-box; border-radius: 18px; border-top-left-radius: 0; border: 1px solid var(--line); background: var(--surface); cursor: grab; user-select: none; -webkit-user-select: none; animation: toolsin var(--t-base) var(--ease-out); }
+  .tools { position: absolute; inset: 30px 0 0 0; z-index: 5; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 12px 18px; box-sizing: border-box; border-radius: 0 0 18px 18px; border: 1px solid var(--line); background: var(--surface); cursor: grab; user-select: none; -webkit-user-select: none; animation: toolsin var(--t-base) var(--ease-out); }
   @keyframes toolsin { from { opacity: 0; } }
   /* The explanation takes the middle and scrolls on its own (vertical
      swipes only), with no scrollbar; ScrollCue says what's above or below. */

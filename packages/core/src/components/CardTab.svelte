@@ -9,33 +9,29 @@
   // tabs draws the one not in use `behind`: the card's top edge runs on in
   // front of it, and its fill is the page's. A tab `along` the edge,
   // past the card's corner, has the same upright left side, and the edge
-  // curves up into it. The phone's tabs are `tall`, to match the controls in
-  // the strip beside them (headstrip.ts), and closer around their names.
-  let { name, tall = false, behind = false, along = false }: { name: string; tall?: boolean; behind?: boolean; along?: boolean } = $props();
-  /** The tab's top-left corner, the width of the ramp down on its right, the name's inset (the card's own padding, so it lines up with what's below), and the curve up into a tab `along` the edge. */
-  const R = 10, RAMP = 22, PAD = 18, FOOT = 7;
-  const rise = $derived(tall ? 30 : 20);
-  /** The room after the name, and before it in a tab `along` the edge. */
-  const end = $derived(tall ? 12 : PAD);
-  const start = $derived(along ? end : PAD);
+  // curves up into it. It's as tall as the strip beside it (CardTop).
+  let { name, behind = false, along = false }: { name: string; behind?: boolean; along?: boolean } = $props();
+  /** The tab's top-left corner, the width of the ramp down on its right, the name's inset (the card's own padding, so it lines up with what's below), the room after the name (and before it in a tab `along` the edge), the curve up into a tab `along` the edge, and the tab's height. */
+  const R = 10, RAMP = 22, PAD = 18, END = 12, FOOT = 7, RISE = 30;
+  const start = $derived(along ? END : PAD);
   let textWidth = $state(0);
   /** Where the upright left side stands. */
   const x = $derived(along ? FOOT : 0);
-  const w = $derived(x + start + Math.ceil(textWidth) + end + RAMP);
+  const w = $derived(x + start + Math.ceil(textWidth) + END + RAMP);
   // Border lines' centres sit half a pixel in from the edges.
-  const y = $derived(rise + 0.5);
+  const y = RISE + 0.5;
   /** Up the left side (from a curve out of the edge, for a tab along it), over the rounded corner, along the top, and down the ramp into the card's top edge. */
-  const foot = $derived(along ? `M0,${y} H0.5 A${FOOT},${FOOT} 0 0 0 ${x + 0.5},${y - FOOT}` : `M0.5,${rise + 1}`);
+  const foot = $derived(along ? `M0,${y} H0.5 A${FOOT},${FOOT} 0 0 0 ${x + 0.5},${y - FOOT}` : `M0.5,${RISE + 1}`);
   const outline = $derived(`${foot} L${x + 0.5},${R + 0.5} A${R},${R} 0 0 1 ${x + R + 0.5},0.5 L${w - RAMP},0.5 C${w - RAMP * 0.45},0.5 ${w - RAMP * 0.55},${y} ${w},${y}`);
 </script>
 
-<span class="cardtab" style="width: {w}px; height: {rise + 1}px">
-  <svg width={w} height={rise + 1} viewBox="0 0 {w} {rise + 1}" aria-hidden="true">
+<span class="cardtab" style="width: {w}px; height: {RISE + 1}px">
+  <svg width={w} height={RISE + 1} viewBox="0 0 {w} {RISE + 1}" aria-hidden="true">
     <!-- The fill reaches a pixel below the border line, covering it under the tab. -->
-    <path d="{outline} L{w},{rise + (behind ? 0 : 1)} L0,{rise + (behind ? 0 : 1)} Z" fill={behind ? "var(--ground)" : "var(--surface)"} />
+    <path d="{outline} L{w},{RISE + (behind ? 0 : 1)} L0,{RISE + (behind ? 0 : 1)} Z" fill={behind ? "var(--ground)" : "var(--surface)"} />
     <path d={outline} fill="none" stroke="var(--line)" stroke-width="1" />
   </svg>
-  <span class="cap name" bind:clientWidth={textWidth} style="left: {x + start}px; height: {rise + 1}px">{name}</span>
+  <span class="cap name" bind:clientWidth={textWidth} style="left: {x + start}px; height: {RISE + 1}px">{name}</span>
 </span>
 
 <style>
