@@ -37,8 +37,8 @@ data class Decision(
     val unlocked: Boolean get() = released || (unlockEndsAt != null && !curfew)
 }
 
-/** Cuts [start, end) into the parts that count, calling the last argument for each. */
-private typealias Clip = (Long, Long, (Long, Long) -> Unit) -> Unit
+/** Cuts [start, end) (opened at the third argument) into the parts that count, calling the last argument for each. */
+private typealias Clip = (Long, Long, Long, (Long, Long) -> Unit) -> Unit
 
 /**
  * One pass of the rules on this device. Distractions are blocked unless a
@@ -99,7 +99,7 @@ object Enforcer {
             val due = everything || reportedAt?.let { now - it >= REPORT_MS } ?: true
             untilMinute = null
             if (connection != null && status != null && fresh && (due || focusing(ctx, status))) {
-                UsageLog.shared(ctx, LocalDate.parse(day).minusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()) {
+                UsageLog.shared(ctx, sharedFrom(day, zone, end)) {
                     reportFocus(ctx, connection, status, zone, end, day)
                     if (due) reportUsage(ctx, connection, status, zone, end, day)
                     if (due) reportApps(ctx, connection, zone, end, day)
@@ -377,6 +377,10 @@ object Enforcer {
         }
     }
 
+    /** Where [UsageLog.shared] starts: a lookback before yesterday's Day, so today's and yesterday's reads all stay in it. */
+    private fun sharedFrom(day: String, zone: ZoneId, end: LocalTime): Long =
+        LocalDate.parse(day).minusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli() - UsageLog.LOOKBACK_MS
+
     /**
      * Minutes each package spent in the foreground with the screen on since
      * `fromMillis`, each span first cut by `clip` (all of it by default).
@@ -384,19 +388,19 @@ object Enforcer {
      */
     fun foregroundMinutes(ctx: Context, packages: Set<String>, fromMillis: Long, clip: Clip = WHOLE): Map<String, Int>? {
         val millis = mutableMapOf<String, Long>()
-        foregroundSpans(ctx, packages, fromMillis) { pkg, start, end ->
-            clip(start, end) { a, b -> millis[pkg] = (millis[pkg] ?: 0) + (b - a) }
-        } ?: return null
+        for (s in foregroundSpans(ctx, packages, fromMillis) ?: return null) {
+            clip(s.start, s.end, s.openedAt) { a, b -> millis[s.pkg] = (millis[s.pkg] ?: 0) + (b - a) }
+        }
         return millis.mapValues { (it.value / 60_000).toInt() }
     }
 
-    private val WHOLE: Clip = { start, end, part -> if (end > start) part(start, end) }
+    private val WHOLE: Clip = { start, end, _, part -> if (end > start) part(start, end) }
 
     /** Only the time someone was at the phone ([Presence]), for Focused time. */
     private fun whilePresent(ctx: Context): Clip {
         val windows = Store.presence(ctx)
         val since = Store.presenceSince(ctx)
-        return { start, end, part -> Presence.clip(start, end, windows, since, part) }
+        return { start, end, openedAt, part -> Presence.clip(start, end, windows, since, openedAt, part) }
     }
 
     /**
@@ -405,9 +409,9 @@ object Enforcer {
      */
     fun foregroundByHour(ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long, zone: ZoneId): Map<String, IntArray>? {
         val millis = mutableMapOf<String, LongArray>()
-        foregroundSpans(ctx, packages, fromMillis, toMillis) { pkg, start, end ->
-            addByHour(millis.getOrPut(pkg) { LongArray(24) }, start, end, zone)
-        } ?: return null
+        for (s in foregroundSpans(ctx, packages, fromMillis, toMillis) ?: return null) {
+            addByHour(millis.getOrPut(s.pkg) { LongArray(24) }, s.start, s.end, zone)
+        }
         return millis.mapValues { (_, ms) -> hourMinutes(ms) }
     }
 
@@ -426,46 +430,36 @@ object Enforcer {
     private fun hourMinutes(ms: LongArray) = IntArray(24) { minOf(60, Math.round(ms[it] / 60_000.0).toInt()) }
 
     /**
-     * Calls `span` for each stretch one of `packages` (null: any app) spent in
-     * the foreground with the screen on since `fromMillis`. Null without usage access.
+     * Stretches one of `packages` (null: any app) spent in the foreground with
+     * the screen on during [fromMillis, toMillis), including an app already in
+     * front when the window opened. Null without usage access.
      */
     private fun foregroundSpans(
-        ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, Long, Long) -> Unit,
-    ): Unit? {
+        ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long = System.currentTimeMillis(),
+    ): List<UsageLog.ForegroundSpan>? {
         if (!Permissions.usageAccess(ctx)) return null
-        var current: String? = null
-        var since = 0L
-        fun close(at: Long) {
-            current?.let { if (at > since) span(it, since, at) }
-            current = null
-        }
-        for (e in UsageLog.events(ctx, fromMillis, toMillis)) {
-            when (e.type) {
-                UsageEvents.Event.ACTIVITY_RESUMED -> {
-                    close(e.at)
-                    if (packages == null || e.pkg in packages) { current = e.pkg; since = e.at }
-                }
-                UsageEvents.Event.ACTIVITY_PAUSED -> if (e.pkg == current) close(e.at)
-                UsageEvents.Event.SCREEN_NON_INTERACTIVE -> close(e.at)
-            }
-        }
-        close(minOf(toMillis, UsageLog.now()))
-        return Unit
+        val events = UsageLog.events(ctx, fromMillis - UsageLog.LOOKBACK_MS, toMillis)
+        return UsageLog.foregroundSpans(events, packages, fromMillis, toMillis, UsageLog.now())
     }
 
     /**
      * Calls `span` for each stretch a browser spent in the foreground with the
-     * screen on, showing one host, since `fromMillis`: its foreground spans cut
-     * at the host changes the accessibility service logged. Nothing without
-     * usage access, or if the service never logged a site.
+     * screen on, showing one host, during [fromMillis, toMillis): its
+     * foreground spans cut at the host changes the accessibility service
+     * logged. The last argument is when that host actually came to the front
+     * (possibly before `fromMillis`), for [Presence]. Nothing without usage
+     * access, or if the service never logged a site.
      */
     private fun siteSpans(
-        ctx: Context, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, String, Long, Long) -> Unit,
+        ctx: Context, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, String, Long, Long, Long) -> Unit,
     ) {
         val marks = Store.siteMarks(ctx)
         if (marks.isEmpty()) return
-        foregroundSpans(ctx, marks.keys, fromMillis, toMillis) { browser, start, end ->
-            Sites.split(marks.getValue(browser), start, end) { host, a, b -> span(browser, host, a, b) }
+        for (s in foregroundSpans(ctx, marks.keys, fromMillis, toMillis) ?: return) {
+            Sites.split(marks.getValue(s.pkg), s.openedAt, s.end) { host, a, b ->
+                val start = maxOf(a, fromMillis)
+                if (b > start) span(s.pkg, host, start, b, a)
+            }
         }
     }
 
@@ -488,15 +482,15 @@ object Enforcer {
         // All the time each source was in front, present or not: no other source's listening counts then.
         val inFront = mutableMapOf<String, MutableList<Presence.Window>>()
         val clip = whilePresent(ctx)
-        fun add(id: String, a: Long, b: Long) {
+        fun add(id: String, a: Long, b: Long, openedAt: Long) {
             inFront.getOrPut(id) { mutableListOf() }.add(Presence.Window(a, b))
-            clip(a, b) { x, y -> counted.getOrPut(id) { mutableListOf() }.add(Presence.Window(x, y)) }
+            clip(a, b, openedAt) { x, y -> counted.getOrPut(id) { mutableListOf() }.add(Presence.Window(x, y)) }
         }
         val apps = focus.keys.filterNot { it.startsWith(Sites.PREFIX) }.toSet()
-        foregroundSpans(ctx, apps, from, to) { pkg, a, b -> add(focus.getValue(pkg), a, b) } ?: return null
+        for (s in foregroundSpans(ctx, apps, from, to) ?: return null) add(focus.getValue(s.pkg), s.start, s.end, s.openedAt)
         val sites = focusSites(focus)
-        if (sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b ->
-            Sites.match(host, sites.keys)?.let { add(sites.getValue(it), a, b) }
+        if (sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b, openedAt ->
+            Sites.match(host, sites.keys)?.let { add(sites.getValue(it), a, b, openedAt) }
         }
         val sound = Store.sound(ctx)
         if (sound.isNotEmpty() && apps.isNotEmpty()) {
@@ -532,7 +526,7 @@ object Enforcer {
     private fun serviceSpans(ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long, span: (String, Long, Long) -> Unit): Unit? {
         if (!Permissions.usageAccess(ctx)) return null
         // A Day back, for a service started earlier and still running.
-        val events = UsageLog.events(ctx, fromMillis - 86_400_000L, toMillis)
+        val events = UsageLog.events(ctx, fromMillis - UsageLog.LOOKBACK_MS, toMillis)
         val running = mutableMapOf<String, MutableSet<String>>()
         val since = mutableMapOf<String, Long>()
         fun close(pkg: String, at: Long) {
@@ -570,7 +564,7 @@ object Enforcer {
         val rules = SiteRules(status)
         if (rules.sites.isEmpty()) return emptyMap()
         val millis = mutableMapOf<String, LongArray>()
-        siteSpans(ctx, from, to) { _, host, a, b ->
+        siteSpans(ctx, from, to) { _, host, a, b, _ ->
             val domain = rules.blocking(host) ?: return@siteSpans
             addByHour(millis.getOrPut(domain) { LongArray(24) }, a, b, zone)
         }
@@ -695,9 +689,9 @@ object Enforcer {
      */
     private fun distractionSpans(ctx: Context, status: JSONObject, packages: Set<String>, from: Long, to: Long): List<Pair<Long, Long>> {
         val spans = mutableListOf<Pair<Long, Long>>()
-        if (packages.isNotEmpty()) foregroundSpans(ctx, packages, from, to) { _, a, b -> spans.add(a to b) }
+        if (packages.isNotEmpty()) foregroundSpans(ctx, packages, from, to)?.forEach { spans.add(it.start to it.end) }
         val rules = SiteRules(status)
-        if (rules.sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b -> if (rules.blocking(host) != null) spans.add(a to b) }
+        if (rules.sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b, _ -> if (rules.blocking(host) != null) spans.add(a to b) }
         val out = mutableListOf<Pair<Long, Long>>()
         for ((a, b) in spans.sortedBy { it.first }) {
             val last = out.lastOrNull()
@@ -740,12 +734,17 @@ object Enforcer {
         val zone = runCatching { ZoneId.of(status.optJSONObject("settings")?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
         val end = time(status.optJSONObject("settings")?.optString("curfew_end"), "06:00")
         val from = LocalDate.parse(decision).atTime(end).atZone(zone).toInstant().toEpochMilli()
-        // Without usage access the minutes are unknown, but opens are still counted.
-        val minutes = foregroundMinutes(ctx, apps, from) ?: emptyMap()
+        var minutes: Map<String, Int> = emptyMap()
+        var sites: Map<String, IntArray> = emptyMap()
+        UsageLog.shared(ctx, sharedFrom(decision, zone, end)) {
+            // Without usage access the minutes are unknown, but opens are still counted.
+            minutes = foregroundMinutes(ctx, apps, from) ?: emptyMap()
+            sites = siteHours(ctx, status, from, UsageLog.now(), zone)
+        }
         val pm = ctx.packageManager
         val labelled = minutes.map { (pkg, m) ->
             runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) to m
-        } + siteHours(ctx, status, from, System.currentTimeMillis(), zone).map { (domain, h) -> domain to h.sum() }
+        } + sites.map { (domain, h) -> domain to h.sum() }
         val list = JSONArray()
         labelled.filter { it.second > 0 }.sortedByDescending { it.second }.forEach { (label, m) ->
             list.put(JSONObject().put("label", label).put("minutes", m))

@@ -27,14 +27,18 @@ object Presence {
 
     /**
      * Calls `present` for the parts of [start, end) someone was there for:
-     * the first 3 minutes (opening the app was an input), each window, and
-     * everything before `watchedSince`, when the service first noted inputs.
-     * With `watchedSince` null (it never has) all of it counts, as before
-     * there was an away rule.
+     * the first 3 minutes after `openedAt` (opening the app was an input, so
+     * a stretch continuing across a Day boundary gets no fresh 3 minutes),
+     * each window, and everything before `watchedSince`, when the service
+     * first noted inputs. With `watchedSince` null (it never has) all of it
+     * counts, as before there was an away rule.
      */
-    fun clip(start: Long, end: Long, windows: List<Window>, watchedSince: Long?, present: (Long, Long) -> Unit) {
+    fun clip(
+        start: Long, end: Long, windows: List<Window>, watchedSince: Long?,
+        openedAt: Long = start, present: (Long, Long) -> Unit,
+    ) {
         if (watchedSince == null) { if (end > start) present(start, end); return }
-        val cover = (windows + Window(start, start + AWAY_AFTER_MS) + Window(Long.MIN_VALUE, watchedSince)).sortedBy { it.from }
+        val cover = (windows + Window(openedAt, openedAt + AWAY_AFTER_MS) + Window(Long.MIN_VALUE, watchedSince)).sortedBy { it.from }
         var from = 0L
         var to = Long.MIN_VALUE
         fun emit() {
