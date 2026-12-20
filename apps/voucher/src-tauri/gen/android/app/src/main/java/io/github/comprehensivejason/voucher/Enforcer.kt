@@ -383,20 +383,9 @@ object Enforcer {
     private fun sharedFrom(day: String, zone: ZoneId, end: LocalTime): Long =
         LocalDate.parse(day).minusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli() - UsageLog.LOOKBACK_MS
 
-    /**
-     * Minutes each package spent in the foreground with the screen on since
-     * `fromMillis`, each span first cut by `clip` (all of it by default).
-     * Null without usage access.
-     */
-    fun foregroundMinutes(ctx: Context, packages: Set<String>, fromMillis: Long, clip: Clip = WHOLE): Map<String, Int>? {
-        val millis = mutableMapOf<String, Long>()
-        for (s in foregroundSpans(ctx, packages, fromMillis) ?: return null) {
-            clip(s.start, s.end, s.openedAt) { a, b -> millis[s.pkg] = (millis[s.pkg] ?: 0) + (b - a) }
-        }
-        return millis.mapValues { (it.value / 60_000).toInt() }
-    }
-
-    private val WHOLE: Clip = { start, end, _, part -> if (end > start) part(start, end) }
+    /** Whole minutes in each package, from its `spans`. */
+    private fun minutesOf(spans: List<UsageLog.ForegroundSpan>): Map<String, Int> =
+        spans.groupBy { it.pkg }.mapValues { (_, own) -> (own.sumOf { it.end - it.start } / 60_000).toInt() }
 
     /** Only the time someone was at the phone ([Presence]), for Focused time. */
     private fun whilePresent(ctx: Context): Clip {
@@ -405,15 +394,10 @@ object Enforcer {
         return { start, end, openedAt, part -> Presence.clip(start, end, windows, since, openedAt, part) }
     }
 
-    /**
-     * As foregroundMinutes (null: every app), split into clock hours: per package, 24 numbers,
-     * midnight first, each at most 60. Null without usage access.
-     */
-    fun foregroundByHour(ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long, zone: ZoneId): Map<String, IntArray>? {
+    /** As [minutesOf], split into clock hours: per package, 24 numbers, midnight first, each at most 60. */
+    private fun hoursOf(spans: List<UsageLog.ForegroundSpan>, zone: ZoneId): Map<String, IntArray> {
         val millis = mutableMapOf<String, LongArray>()
-        for (s in foregroundSpans(ctx, packages, fromMillis, toMillis) ?: return null) {
-            addByHour(millis.getOrPut(s.pkg) { LongArray(24) }, s.start, s.end, zone)
-        }
+        for (s in spans) addByHour(millis.getOrPut(s.pkg) { LongArray(24) }, s.start, s.end, zone)
         return millis.mapValues { (_, ms) -> hourMinutes(ms) }
     }
 
@@ -442,6 +426,23 @@ object Enforcer {
         if (!Permissions.usageAccess(ctx)) return null
         val events = UsageLog.events(ctx, fromMillis - UsageLog.LOOKBACK_MS, toMillis)
         return UsageLog.foregroundSpans(events, packages, fromMillis, toMillis, UsageLog.now())
+    }
+
+    /**
+     * As [foregroundSpans], for blocked apps: a blocked browser's time on
+     * blocked sites is left out, since it counts as the site's ([siteHours]).
+     */
+    private fun blockedAppSpans(
+        ctx: Context, status: JSONObject, packages: Set<String>, fromMillis: Long, toMillis: Long,
+    ): List<UsageLog.ForegroundSpan>? {
+        val spans = foregroundSpans(ctx, packages, fromMillis, toMillis) ?: return null
+        val rules = SiteRules(status)
+        if (rules.sites.isEmpty()) return spans
+        val marks = Store.siteMarks(ctx)
+        return spans.flatMap { s ->
+            val own = marks[s.pkg] ?: return@flatMap listOf(s)
+            buildList { Sites.outside(own, s.start, s.end, { rules.blocking(it) != null }) { a, b -> add(s.copy(start = a, end = b)) } }
+        }
     }
 
     /**
@@ -560,7 +561,7 @@ object Enforcer {
     /**
      * Minutes on blocked sites between `from` and `to`, per blocked domain
      * (the blocklist's entry, so m.youtube.com counts as youtube.com) and
-     * clock hour, as foregroundByHour gives apps.
+     * clock hour, as [hoursOf] gives apps.
      */
     private fun siteHours(ctx: Context, status: JSONObject, from: Long, to: Long, zone: ZoneId): Map<String, IntArray> {
         val rules = SiteRules(status)
@@ -588,7 +589,7 @@ object Enforcer {
             // Each Day runs from Curfew's end to the next; yesterday's report stops where it did.
             val from = LocalDate.parse(d).atTime(end).atZone(zone).toInstant().toEpochMilli()
             val to = LocalDate.parse(d).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
-            val hours = (if (packages.isEmpty()) emptyMap() else foregroundByHour(ctx, packages, from, to, zone)) ?: return
+            val hours = if (packages.isEmpty()) emptyMap() else hoursOf(blockedAppSpans(ctx, status, packages, from, to) ?: return, zone)
             val pm = ctx.packageManager
             val apps = JSONObject()
             val lists = JSONObject()
@@ -598,7 +599,7 @@ object Enforcer {
                 apps.put(label, JSONArray(h.toList()))
                 blocklistOf(ctx, status, pkg)?.let { lists.put(label, it) }
             }
-            // Blocked sites, by domain; the browser itself is no Distraction, so nothing is taken from it.
+            // Blocked sites, by domain; a browser that is blocked too was counted without them.
             for ((domain, h) in siteHours(ctx, status, from, to, zone).toSortedMap()) {
                 apps.put(domain, JSONArray(h.toList()))
                 siteBlocklistOf(status, domain)?.let { lists.put(domain, it) }
@@ -651,7 +652,7 @@ object Enforcer {
                 continue
             }
             val minutes = JSONObject()
-            for ((pkg, h) in (foregroundByHour(ctx, null, from, startOf(date.plusDays(1)), zone) ?: return).toSortedMap()) {
+            for ((pkg, h) in hoursOf(foregroundSpans(ctx, null, from, startOf(date.plusDays(1))) ?: return, zone).toSortedMap()) {
                 if (pkg != home && pkg != "com.android.systemui" && h.any { it > 0 }) minutes.put(pkg, JSONArray(h.toList()))
             }
             val text = "$date|$minutes"
@@ -743,7 +744,7 @@ object Enforcer {
         var sites: Map<String, IntArray> = emptyMap()
         UsageLog.shared(ctx, sharedFrom(decision, zone, end)) {
             // Without usage access the minutes are unknown, but opens are still counted.
-            minutes = foregroundMinutes(ctx, apps, from) ?: emptyMap()
+            minutes = minutesOf(blockedAppSpans(ctx, status, apps, from, UsageLog.now()) ?: emptyList())
             sites = siteHours(ctx, status, from, UsageLog.now(), zone)
         }
         val pm = ctx.packageManager

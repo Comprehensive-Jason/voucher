@@ -84,4 +84,19 @@ object Sites {
         }
         host?.let { if (end > since) span(it, since, end) }
     }
+
+    /**
+     * Calls `span` for each part of [start, end) one browser did not spend on
+     * a site `counted` accepts, given its Marks as [split] takes them.
+     */
+    fun outside(marks: List<Mark>, start: Long, end: Long, counted: (String) -> Boolean, span: (Long, Long) -> Unit) {
+        var since = start
+        split(marks, start, end) { host, a, b ->
+            if (counted(host)) {
+                if (a > since) span(since, a)
+                since = b
+            }
+        }
+        if (end > since) span(since, end)
+    }
 }
