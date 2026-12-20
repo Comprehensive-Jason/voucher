@@ -147,7 +147,6 @@ function compactFinding(f: Finding) {
     says: text(f.sentence),
     change: f.pill?.text,
     better: f.pill ? (f.pill.tone === "good" ? true : f.pill.tone === "worse" ? false : undefined) : undefined,
-    record: f.pill?.tone === "gold" || undefined,
     confidence: f.confidence ? CONFIDENCE[f.confidence] : undefined,
     facts: Object.fromEntries(f.proof.facts),
     note: f.proof.note,

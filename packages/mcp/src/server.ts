@@ -100,7 +100,7 @@ export function server(c: Connection): McpServer {
 
   mcp.registerTool("get_insights", {
     title: "Insights findings",
-    description: "What the history turned up, ranked by size and how sure, as Counterfoil's Insights card shows it: what goes with what across Days, this week against the usual, where lost planned time falls, patterns, Before and after on Markers and Experiments, records, lapses, and goal findings (a goal's hit rate over the last 4 weeks, and goals that go together or conflict). Each has says (what and when), change (the size, signed), better (true better, false worse), confidence (Low, Medium, or High, from shuffling whole weeks; records and lapses have none), and facts. These are correlations, not causes. Dismissed findings are left out.",
+    description: "What the history turned up, ranked by size and how sure, as Counterfoil's Insights card shows it: what goes with what across Days, this week against the usual, where lost planned time falls, patterns, Before and after on Markers and Experiments, lapses, and goal findings (a goal's hit rate over the last 4 weeks, and goals that go together or conflict). Each has says (what and when), change (the size, signed), better (true better, false worse), confidence (Low, Medium, or High, from shuffling whole weeks; lapses have none), and facts. These are correlations, not causes. Dismissed findings are left out.",
     inputSchema: { limit: z.number().int().min(1).max(50).optional().describe("How many, best first; 10 when left out") },
     annotations: read,
   }, ({ limit }) => run(async () => {

@@ -1,7 +1,7 @@
 // Which findings show, and in what order. Ranked by size times how sure:
 // size is about how many of its usual swings a finding moved (insights'
 // generators each say theirs), and the bars weigh it: High counts in full,
-// Medium 0.8, Low 0.55, and a count with no bars (a record, a lapse) 0.8.
+// Medium 0.8, Low 0.55, and a count with no bars (a lapse) 0.8.
 //
 // What asks something of you comes before that order: first a judged
 // Experiment waiting for Keep it or Go back, then the best-ranked finding
@@ -10,7 +10,7 @@
 //
 // A dismissed finding stays hidden until it changes a lot: its number
 // flips sign, or moves by half of what it was when dismissed (and at least
-// its floor); a record or a lapse comes back at any new value past its
+// its floor); a lapse comes back at any new value past its
 // floor. Each kind dismissed in the last 90 Days ranks lower: by a fifth for
 // each dismissal, down to two fifths.
 import type { Dismissal, Finding } from "./types";

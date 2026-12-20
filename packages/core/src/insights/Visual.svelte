@@ -9,7 +9,6 @@
   //   arrow     before and after a Marker, left to right.
   //   hours     minutes by hour of the Day from 06:00, the named hours in
   //             crimson, Curfew's hours shaded.
-  //   record    the new best's bar in gold, a tick at the old best.
   //   squares   the last Days, gold met and empty missed, a crimson bar
   //             under a lapse; with Curfew answers, a crimson frame for a
   //             goal Day that went badly and green for a missed one that
@@ -67,13 +66,6 @@
     return { bot, bw, X, most };
   });
 
-  // record
-  const rec = $derived.by(() => {
-    if (v.kind !== "record") return null;
-    const lo = Math.max(0, v.old - (v.best - v.old) * 3), x = (val: number) => 1 + ((val - lo) / Math.max(1e-9, v.best - lo)) * (w - 2);
-    return { x, y: h - 8 };
-  });
-
   // rates
   const rt = $derived.by(() => {
     if (v.kind !== "rates") return null;
@@ -127,11 +119,6 @@
       {#if v.from >= 0}<text x={hours.X(v.from)} y={h - 1} text-anchor="middle">{axis[1]}</text>{/if}
       <text x={w} y={h - 1} text-anchor="end">{axis[2]}</text>
     {/if}
-  {:else if v.kind === "record" && rec}
-    <rect x="0" y={rec.y} width={w} height="6" rx="3" fill="var(--well)" />
-    <rect x="0" y={rec.y} width={rec.x(v.best)} height="6" rx="3" fill="var(--goal)" />
-    <rect x={rec.x(v.old) - 1} y={rec.y - 3} width="2" height="12" rx="1" fill="var(--ink)" />
-    <text x={rec.x(v.old) - 3} y="8" text-anchor="end">{v.labels[0]}</text>
   {:else if v.kind === "squares" && sq}
     {#each v.cells as c, i (i)}
       <rect x={i * (sq.size + sq.g) + 0.5} y={sq.y0 + 0.5} width={sq.size - 1} height={sq.size - 1} rx="2"

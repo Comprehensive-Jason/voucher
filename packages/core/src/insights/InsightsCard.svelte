@@ -4,7 +4,7 @@
   // and the best suggestion (insights/rank.ts). Each
   // row: its sentence (what and when, with sources and blocklists in their
   // own colors), a small picture, the change as a pill, how sure as bars
-  // (none for records and lapses), and a × that dismisses it until it
+  // (none for a lapse), and a × that dismisses it until it
   // changes a lot. The top-ranked row is raised; the first three come
   // first, then any Experiment running, in progress, then "N more". Tapping
   // a row opens its proof.
@@ -81,7 +81,7 @@
 
   // Everything but the correlations, on the main thread: worked out again
   // only when what it reads has changed (a new history usually changes only
-  // today, and only today's totals matter to records).
+  // today, and only today's totals matter to goals).
   let lastKey = "", lastCheap: Finding[] = [];
   const cheap = $derived.by(() => {
     const c = ctx;

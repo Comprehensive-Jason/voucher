@@ -3,8 +3,8 @@
   // picture with its labels, the numbers behind it, and how sure. A
   // correlation is drawn on What goes with a good Day's ratio scale
   // ($core/panels/trends/goodDayAxes.ts): Days without, hollow, at ×1, and
-  // Days with, filled, with how many Days each side has. Records and lapses
-  // are counts, so they have no bars. A suggestion's "Try" and a judged
+  // Days with, filled, with how many Days each side has. A lapse is a
+  // count, so it has no bars. A suggestion's "Try" and a judged
   // Experiment's Keep it and Go back are here too, where the app allows them.
   import Sheet from "../components/Sheet.svelte";
   import AboutText from "../components/AboutText.svelte";
@@ -23,7 +23,7 @@
     ondecide?: (e: Experiment, keep: boolean) => void;
   } = $props();
 
-  const KIND: Record<Finding["kind"], string> = { correlation: "Goes together", shift: "This week", planned: "Planned time", pattern: "Keeps happening", verdict: "Before and after", record: "Record", lapse: "Lapse", goal: "Goal", "goal-pair": "Goals together" };
+  const KIND: Record<Finding["kind"], string> = { correlation: "Goes together", shift: "This week", planned: "Planned time", pattern: "Keeps happening", verdict: "Before and after", lapse: "Lapse", goal: "Goal", "goal-pair": "Goals together" };
   let width = $state(0);
   const t = $derived(f.proof.tested);
   const scale = $derived(t ? scaleFor([t], Math.max(120, width)) : null);
