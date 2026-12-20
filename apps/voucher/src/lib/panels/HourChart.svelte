@@ -792,7 +792,8 @@
       {#if all && appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
       {#if all && appTime.next}
         {@const next = appTime.next}
-        <button class="iconbtn small device" class:other={!appTime.mine} aria-label="Showing {shownDevice?.name ?? "this device"}. Show {appTime.devices[next].name}" title="Show {appTime.devices[next].name}" onclick={() => { sheet = null; appTime.show(next); }}>
+        {@const nextName = appTime.devices[next]?.name ?? "this device"}
+        <button class="iconbtn small device" class:other={!appTime.mine} aria-label="Showing {shownDevice?.name ?? "this device"}. Show {nextName}" title="Show {nextName}" onclick={() => { sheet = null; appTime.show(next); }}>
           <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
             {#if shownDevice ? shownDevice.tablet : wide.on}<rect x="1.8" y="3.8" width="16.4" height="12.4" rx="2.4" /><path d="M8.5 13.4h3" />{:else}<rect x="5.3" y="1.8" width="9.4" height="16.4" rx="2.4" /><path d="M9 15.4h2" />{/if}
           </svg>

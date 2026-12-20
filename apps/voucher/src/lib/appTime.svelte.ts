@@ -29,12 +29,12 @@ class AppTime {
   get days() { return (this.#of[this.id] ?? NONE).days; }
   get apps() { return (this.#of[this.id] ?? NONE).apps; }
   get first() { return (this.#of[this.id] ?? NONE).first; }
-  /** The device after the one in view, when there's another to show. */
+  /** The device after the one in view, when there's another to show. This one is always among them, reporting or not, so there's a way back. */
   get next(): string | null {
-    const ids = Object.keys(this.devices), at = ids.indexOf(this.id);
-    return ids.length > 1 || (ids.length && at < 0) ? ids[(at + 1) % ids.length] : null;
+    const ids = Object.keys({ ...this.devices, [this.#mine]: null });
+    return ids.length > 1 ? ids[(ids.indexOf(this.id) + 1) % ids.length] : null;
   }
-  show(id: string) { this.#shown = id; }
+  show(id: string) { this.#shown = id === this.#mine ? null : id; }
 
   /** Fetches the months holding the Days from `from` to `to` that weren't fetched yet on `today`. */
   need(from: string, to: string, today: string) {
@@ -54,6 +54,7 @@ class AppTime {
       const had = this.#of[id] ?? NONE;
       this.#of = { ...this.#of, [id]: { days: { ...had.days, ...got.days }, apps: { ...had.apps, ...got.apps }, first: got.first } };
       this.devices = got.devices ?? {};
+      if (this.#shown && !this.devices[this.#shown]) this.#shown = null;
       this.tooOld = false;
     } catch (e) {
       this.tooOld = String(e).includes("(404)");
