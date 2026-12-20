@@ -63,4 +63,24 @@ class SitesTest {
         assertEquals(emptyList<Triple<String, Long, Long>>(), spans(marks, 180, 290))
         assertEquals(emptyList<Triple<String, Long, Long>>(), spans(emptyList(), 0, 100))
     }
+
+    private fun outside(marks: List<Sites.Mark>, start: Long, end: Long): List<Pair<Long, Long>> {
+        val out = mutableListOf<Pair<Long, Long>>()
+        Sites.outside(marks, start, end, { it.endsWith("youtube.com") }) { a, b -> out.add(a to b) }
+        return out
+    }
+
+    @Test
+    fun aBrowserKeepsOnlyItsTimeOutsideCountedSites() {
+        val marks = listOf(
+            Sites.Mark(0, "youtube.com"), Sites.Mark(150, "news.com"), Sites.Mark(170, null),
+            Sites.Mark(200, "youtube.com"), Sites.Mark(220, "m.youtube.com"), Sites.Mark(250, "news.com"),
+        )
+        // A site showing before the stretch began, two counted sites in a row, and time on no site at all.
+        assertEquals(listOf(150L to 200L, 250L to 300L), outside(marks, 100, 300))
+        assertEquals(emptyList<Pair<Long, Long>>(), outside(marks, 200, 250))
+        assertEquals(listOf(160L to 190L), outside(marks, 160, 190))
+        // No address bar read: all of it stays the browser's.
+        assertEquals(listOf(100L to 300L), outside(emptyList(), 100, 300))
+    }
 }
