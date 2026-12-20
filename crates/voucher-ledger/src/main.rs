@@ -504,7 +504,10 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         }
         // A device's minutes in every app for a Day, for the All apps view.
         (Method::Post, "/apps") => match read_json::<AppReport>(&mut request) {
-            Some(report) => keep_apps(config, report, ledger.today(now).day),
+            Some(report) => {
+                let zone = ledger.settings(now).time_zone.clone();
+                keep_apps(config, report, ledger.today(now).day, &zone)
+            }
             None => (
                 400,
                 json(&Message {
@@ -512,24 +515,32 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 }),
             ),
         },
-        // One device's Days of it, both ends included:
-        // `?device=<id>&from=2026-12-01&to=2026-12-31`.
+        // Every device's Days of it as one, both ends included:
+        // `?from=2026-12-01&to=2026-12-31`. Vouchers from before that ask for
+        // one device's, with `&device=<id>`.
         (Method::Get, "/apps") => match (
             param(query, "device"),
             param(query, "from").and_then(|d| d.parse().ok()),
             param(query, "to").and_then(|d| d.parse().ok()),
         ) {
-            (Some(device), Some(from), Some(to)) => match load_apps(config) {
-                Ok(time) => {
+            (device, Some(from), Some(to)) => match (load_apps(config), device) {
+                (Ok(time), None) => (
+                    200,
+                    json(&time.together(from, to, &ledger.settings(now).time_zone)),
+                ),
+                (Ok(time), Some(device)) => {
                     let today = ledger.today(now).day;
-                    (200, json(&time.of_device(&decoded(device), from, to, today)))
+                    (
+                        200,
+                        json(&time.of_device(&decoded(device), from, to, today)),
+                    )
                 }
-                Err(failed) => failed,
+                (Err(failed), _) => failed,
             },
             _ => (
                 400,
                 json(&Message {
-                    message: "needs a device, and from and to as YYYY-MM-DD",
+                    message: "needs from and to as YYYY-MM-DD",
                 }),
             ),
         },
@@ -1402,16 +1413,21 @@ fn load_apps(config: &Config) -> Result<AppTime, (u16, String)> {
 
 const APPS_FILE: &str = "apps.json";
 
-fn keep_apps(config: &Config, report: AppReport, today: jiff::civil::Date) -> (u16, String) {
+fn keep_apps(
+    config: &Config,
+    report: AppReport,
+    today: jiff::civil::Date,
+    zone: &jiff::tz::TimeZone,
+) -> (u16, String) {
     let mut time = match load_apps(config) {
         Ok(time) => time,
         Err(failed) => return failed,
     };
-    if !time.report(report, today) {
+    if !time.report(report, today, zone) {
         return (
             400,
             json(&Message {
-                message: "only Days the log covers, 24 hours of at most 60 minutes, and a name for each app",
+                message: "only Days the log covers, 24 hours of at most 60 minutes, a name for each app, and times within the Day",
             }),
         );
     }

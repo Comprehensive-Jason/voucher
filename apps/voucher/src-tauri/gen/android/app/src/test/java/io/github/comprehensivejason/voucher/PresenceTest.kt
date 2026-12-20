@@ -26,6 +26,14 @@ class PresenceTest {
     }
 
     @Test
+    fun touchesJoinOnlyWhenHalfAMinuteApart() {
+        var w = Presence.add(emptyList(), 0, Presence.TOUCH_MS)
+        w = Presence.add(w, 20_000, Presence.TOUCH_MS)
+        w = Presence.add(w, 2 * min, Presence.TOUCH_MS)
+        assertEquals(listOf(Window(0, 50_000), Window(2 * min, 2 * min + 30_000)), w)
+    }
+
+    @Test
     fun anAppLeftOpenStopsCountingThreeMinutesAfterTheLastInput() {
         // Opened at 0, tapped at 2 minutes, then left open until 30.
         assertEquals(listOf(0L to 5 * min), present(0, 30 * min, listOf(Window(2 * min, 5 * min))))

@@ -51,6 +51,7 @@ class VoucherAccessibilityService : AccessibilityService() {
 
     /** The stretches someone was here, kept in memory and saved at most every 30 seconds. */
     private var presence = emptyList<Presence.Window>()
+    private var touches = emptyList<Presence.Window>()
     private var savedPresenceTo = 0L
 
     /** The stretches sound played, noted every 30 seconds while it plays. */
@@ -69,6 +70,7 @@ class VoucherAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         presence = Store.presence(this)
+        touches = Store.touches(this)
         // From the first time on: time while this is off later counts only its first 3 minutes.
         if (Store.presenceSince(this) == null) Store.setPresenceSince(this, System.currentTimeMillis())
         sound = Store.sound(this)
@@ -83,6 +85,7 @@ class VoucherAccessibilityService : AccessibilityService() {
         instance = null
         main.removeCallbacksAndMessages(null)
         Store.setPresence(this, presence)
+        Store.setTouches(this, touches)
         audio.unregisterAudioPlaybackCallback(playback)
         if (playing) noteSound()
         playing = false
@@ -106,10 +109,14 @@ class VoucherAccessibilityService : AccessibilityService() {
     /** Someone touched or typed: they are here for at least the next 3 minutes. */
     private fun noteInput() {
         val before = presence
-        presence = Presence.add(presence, System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        presence = Presence.add(presence, now)
+        touches = Presence.add(touches, now, Presence.TOUCH_MS)
         val last = presence.last()
         if (presence.size != before.size || last.to - savedPresenceTo >= 30_000) {
             Store.setPresence(this, presence)
+            touches = touches.filter { it.to >= now - Store.WINDOWS_KEPT_MS }
+            Store.setTouches(this, touches)
             savedPresenceTo = last.to
         }
     }

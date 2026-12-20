@@ -8,7 +8,8 @@
 //! Present means not locked, no screen saver, and input within the last 3
 //! minutes. As in ActivityWatch, time after the last input before going
 //! away doesn't count, so samples wait until the next input shows the user
-//! was there.
+//! was there. A video playing meanwhile is kept apart, for All apps only
+//! (ADR 0023).
 //!
 //! An installed web app's window counts as the web app (`pwa:<id>`), not
 //! its browser, and has no address bar to read (ADR 0021).
@@ -42,6 +43,9 @@ use serde_json::Value;
 /// ActivityWatch's default.
 pub const AWAY_AFTER_MS: i64 = 180_000;
 
+/// How long one input counts as using this PC, against another device.
+const TOUCH_SECONDS: i64 = 30;
+
 /// Browsers whose address bar is read, by lowercased file name.
 pub const BROWSERS: &[&str] = &["brave.exe", "chrome.exe", "msedge.exe", "firefox.exe"];
 
@@ -53,11 +57,19 @@ pub struct Tally {
     /// Absent from a file saved before programs were measured here.
     #[serde(default)]
     programs: BTreeMap<String, [f64; 24]>,
+    /// The same for time with no input but a video playing, which only All
+    /// apps counts.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    watched: BTreeMap<String, [f64; 24]>,
     /// Host, then browser file name, then seconds in each clock hour.
     hosts: BTreeMap<String, BTreeMap<String, [f64; 24]>>,
     /// The same time as unbroken spans, oldest first, for focus stretches.
     #[serde(default)]
     spans: Vec<Span>,
+    /// When there was input, as [start, end) in Unix seconds, oldest first:
+    /// each input counts for [`TOUCH_SECONDS`], and close ones join up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    touched: Vec<(i64, i64)>,
     /// The Ledger's time zone and the time its Day begins, as last seen, so
     /// a restart without the Ledger still puts time in the right Day. Kept
     /// across Days; absent from files saved before 0.1.4.
@@ -90,6 +102,17 @@ pub struct Span {
     pub host: Option<String>,
     pub from: i64,
     pub to: i64,
+    /// No input, but a video was playing: not for focus stretches.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub watched: bool,
+}
+
+/// When each program was in front, and when there was input, as [start, end)
+/// in Unix seconds, for the Ledger to count one device at a time (ADR 0023).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Timeline {
+    pub front: BTreeMap<String, Vec<(i64, i64)>>,
+    pub touched: Vec<(i64, i64)>,
 }
 
 /// What was in front for the `seconds` ending at `end` (Unix milliseconds).
@@ -99,6 +122,8 @@ pub struct Sample {
     pub seconds: f64,
     pub program: String,
     pub host: Option<String>,
+    /// Something kept the display on, as a playing video does.
+    pub video: bool,
 }
 
 impl Sample {
@@ -114,64 +139,132 @@ impl Sample {
 #[derive(Debug, Default)]
 pub struct Presence {
     pending: Vec<Sample>,
+    /// Samples without the user's input, but with a video playing.
+    watched: Vec<Sample>,
 }
 
 impl Presence {
     /// Takes this moment's `sample` (None when nothing is in front), the
     /// last input (Unix milliseconds), and whether the user is away now.
-    /// Returns the samples now known to have had the user present.
+    /// Returns the samples now known to have had the user present; those that
+    /// didn't, but had a video playing, wait in [`Self::take_watched`].
     pub fn tick(&mut self, last_input: i64, away: bool, sample: Option<Sample>) -> Vec<Sample> {
-        if !away {
-            self.pending.extend(sample);
-        }
+        let (here, idle) = if away { (None, sample) } else { (sample, None) };
+        self.pending.extend(here);
         // Input after a sample began shows the user was there for it, unless
         // the input came so long after it (a PC waking from sleep) that the
         // user was away in between.
         let known = self.pending.iter().take_while(|s| s.start() < last_input).count();
-        let present = self.pending.drain(..known).filter(|s| last_input - s.end < AWAY_AFTER_MS).collect();
+        let (present, mut absent): (Vec<_>, Vec<_>) =
+            self.pending.drain(..known).partition(|s| last_input - s.end < AWAY_AFTER_MS);
         if away {
-            self.pending.clear();
+            absent.append(&mut self.pending);
         }
+        absent.extend(idle);
+        self.watched.extend(absent.into_iter().filter(|s| s.video));
         present
+    }
+
+    /// The samples since the last call that only a video playing speaks for.
+    pub fn take_watched(&mut self) -> Vec<Sample> {
+        std::mem::take(&mut self.watched)
     }
 }
 
 impl Tally {
     const fn new() -> Self {
-        Tally { day: None, programs: BTreeMap::new(), hosts: BTreeMap::new(), spans: Vec::new(), day_start: None }
+        Tally { day: None, programs: BTreeMap::new(), watched: BTreeMap::new(), hosts: BTreeMap::new(), spans: Vec::new(), touched: Vec::new(), day_start: None }
     }
 
-    /// Adds `seconds` in `program` (and on `host`, for a browser) ending at
-    /// `end` (Unix seconds), continuing the last span when it is the same
-    /// program and host and follows on. A new Day drops the old one's.
-    pub fn record(&mut self, day: Date, hour: usize, end: i64, program: &str, host: Option<&str>, seconds: f64) {
+    /// Whether to keep something from `day`. A new Day drops the old one's.
+    fn turn(&mut self, day: Date) -> bool {
         match self.day {
             // The clock went back across a Day boundary: not worth keeping.
-            Some(kept) if day < kept => return,
+            Some(kept) if day < kept => return false,
             Some(kept) if day == kept => {}
             _ => {
                 self.day = Some(day);
                 self.programs.clear();
+                self.watched.clear();
                 self.hosts.clear();
                 self.spans.clear();
+                self.touched.clear();
             }
+        }
+        true
+    }
+
+    /// Notes an input at `at` (Unix seconds).
+    fn touch(&mut self, day: Date, at: i64) {
+        if !self.turn(day) {
+            return;
+        }
+        match self.touched.last_mut() {
+            Some(last) if at <= last.1 => last.1 = last.1.max(at + TOUCH_SECONDS),
+            _ => self.touched.push((at, at + TOUCH_SECONDS)),
+        }
+    }
+
+    /// Adds `seconds` of a video playing in `program` without input, ending
+    /// at `end` (Unix seconds).
+    fn watch(&mut self, day: Date, hour: usize, end: i64, program: &str, seconds: f64) {
+        if self.turn(day) {
+            self.watched.entry(program.into()).or_insert([0.0; 24])[hour.min(23)] += seconds;
+            self.extend_spans(end, program, None, seconds, true);
+        }
+    }
+
+    /// Adds `seconds` in `program` (and on `host`, for a browser) ending at
+    /// `end` (Unix seconds), continuing the last span when it is the same
+    /// program and host and follows on.
+    pub fn record(&mut self, day: Date, hour: usize, end: i64, program: &str, host: Option<&str>, seconds: f64) {
+        if !self.turn(day) {
+            return;
         }
         let hour = hour.min(23);
         self.programs.entry(program.into()).or_insert([0.0; 24])[hour] += seconds;
         if let Some(host) = host {
             self.hosts.entry(host.into()).or_default().entry(program.into()).or_insert([0.0; 24])[hour] += seconds;
         }
+        self.extend_spans(end, program, host, seconds, false);
+    }
+
+    fn extend_spans(&mut self, end: i64, program: &str, host: Option<&str>, seconds: f64, watched: bool) {
         let from = end - seconds.round() as i64;
         match self.spans.last_mut() {
             // A sample or two of slack, for the sampler's own timing.
-            Some(last) if last.program == program && last.host.as_deref() == host && from - last.to <= 2 => last.to = end,
-            _ => self.spans.push(Span { program: program.into(), host: host.map(Into::into), from, to: end }),
+            Some(last) if last.program == program && last.host.as_deref() == host && last.watched == watched && from - last.to <= 2 => {
+                last.to = end
+            }
+            _ => self.spans.push(Span { program: program.into(), host: host.map(Into::into), from, to: end, watched }),
         }
     }
 
-    /// The spans kept for `day`.
+    /// The spans with the user present kept for `day`.
     pub fn spans_on(&self, day: Date) -> Vec<Span> {
-        if self.day == Some(day) { self.spans.clone() } else { vec![] }
+        if self.day == Some(day) { self.spans.iter().filter(|s| !s.watched).cloned().collect() } else { vec![] }
+    }
+
+    /// When each program was in front on `day`, videos included, and when
+    /// there was input, both as [start, end) in Unix seconds.
+    pub fn timeline(&self, day: Date) -> Timeline {
+        let mut out = Timeline::default();
+        if self.day != Some(day) {
+            return out;
+        }
+        let mut last: Option<&str> = None;
+        for span in &self.spans {
+            let stretches = out.front.entry(span.program.clone()).or_default();
+            match stretches.last_mut() {
+                // The same program on another site, or with a video now.
+                Some(open) if last == Some(&span.program) && span.from - open.1 <= 2 => open.1 = span.to,
+                _ if span.from < span.to => stretches.push((span.from, span.to)),
+                _ => {}
+            }
+            last = Some(&span.program);
+        }
+        out.touched = self.touched.clone();
+        out
     }
 
     /// Seconds on `day` in each program, by lowercased file name.
@@ -183,12 +276,18 @@ impl Tally {
     }
 
     /// Seconds on `day` in each program per clock hour (midnight first),
-    /// by lowercased file name (or `pwa:<id>` for an installed web app).
+    /// videos included, by lowercased file name (or `pwa:<id>` for an
+    /// installed web app).
     pub fn hours_by_program(&self, day: Date) -> BTreeMap<String, [f64; 24]> {
         if self.day != Some(day) {
             return BTreeMap::new();
         }
-        self.programs.clone()
+        let mut out = self.programs.clone();
+        for (program, hours) in &self.watched {
+            let total = out.entry(program.clone()).or_insert([0.0; 24]);
+            total.iter_mut().zip(hours).for_each(|(sum, h)| *sum += h);
+        }
+        out
     }
 
     /// A file saved when only sites were measured has browsers' time only
@@ -303,19 +402,34 @@ pub fn hours_by_program(day: Date) -> BTreeMap<String, [f64; 24]> {
     TALLY.lock().unwrap().hours_by_program(day)
 }
 
+/// When each program was in front on `day`, and when there was input.
+pub fn timeline(day: Date) -> Timeline {
+    TALLY.lock().unwrap().timeline(day)
+}
+
 /// The unbroken spans in programs and on sites kept for `day`.
 pub fn spans_on(day: Date) -> Vec<Span> {
     TALLY.lock().unwrap().spans_on(day)
 }
 
-/// Adds samples the user was present for, each to the Day it ended in.
-fn record(samples: Vec<Sample>) {
+/// Adds samples the user was present for, each to the Day it ended in, the
+/// ones that only had a video playing, and the last input (Unix milliseconds).
+fn record(present: Vec<Sample>, watched: Vec<Sample>, last_input: i64) {
     let (zone, start) = day_start();
     let mut tally = TALLY.lock().unwrap();
-    for sample in samples {
+    for sample in present {
         let Ok(at) = Timestamp::from_millisecond(sample.end) else { continue };
         let (day, hour) = day_and_hour(at, &zone, start);
         tally.record(day, hour, at.as_second(), &sample.program, sample.host.as_deref(), sample.seconds);
+    }
+    // After those samples, which can be from the Day before the input's.
+    if let Ok(at) = Timestamp::from_millisecond(last_input) {
+        tally.touch(day_and_hour(at, &zone, start).0, at.as_second());
+    }
+    for sample in watched {
+        let Ok(at) = Timestamp::from_millisecond(sample.end) else { continue };
+        let (day, hour) = day_and_hour(at, &zone, start);
+        tally.watch(day, hour, at.as_second(), &sample.program, sample.seconds);
     }
 }
 
@@ -487,6 +601,7 @@ mod sampler {
                     WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW,
                     WTSSessionInfoEx,
                 },
+                Power::{CallNtPowerInformation, ES_DISPLAY_REQUIRED, SystemExecutionState},
                 SystemInformation::GetTickCount,
                 Threading::{OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
                 Variant::{VARENUM, VARIANT, VARIANT_0, VARIANT_0_0, VARIANT_0_0_0, VT_BSTR, VT_I4, VariantClear},
@@ -538,15 +653,19 @@ mod sampler {
             // Without the last input, presence is unknown: skip this sample.
             let Some(idle) = idle() else { continue };
             let now = jiff::Timestamp::now().as_millisecond();
-            let away = idle >= AWAY_AFTER || locked() || screen_saver_running();
-            let sample = if away {
+            let off = locked() || screen_saver_running();
+            let away = idle >= AWAY_AFTER || off;
+            let video = !off && display_kept_on();
+            let sample = if away && !video {
                 None
             } else {
-                in_front(bars.as_mut(), &mut frames).map(|(program, host)| Sample { end: now, seconds, program, host })
+                in_front(bars.as_mut(), &mut frames).map(|(program, host)| Sample { end: now, seconds, program, host, video })
             };
-            let present = presence.tick(now - idle.as_millis() as i64, away, sample);
-            if !present.is_empty() {
-                record(present);
+            let last_input = now - idle.as_millis() as i64;
+            let present = presence.tick(last_input, away, sample);
+            let watched = presence.take_watched();
+            if !present.is_empty() || !watched.is_empty() {
+                record(present, watched, last_input);
                 unsaved = true;
             }
             if unsaved && saved.elapsed() >= SAVE_EVERY {
@@ -611,6 +730,27 @@ mod sampler {
             && unsafe { (*info).Level == 1 && (*info).Data.WTSInfoExLevel1.SessionFlags == WTS_SESSIONSTATE_LOCK as i32 };
         unsafe { WTSFreeMemory(buffer.0 as _) };
         locked
+    }
+
+    /// Whether any program is keeping the display on, as browsers and video
+    /// players do while a video plays (and not for music).
+    fn display_kept_on() -> bool {
+        let mut state = 0u32;
+        let asked = unsafe {
+            CallNtPowerInformation(SystemExecutionState, None, 0, Some(&mut state as *mut u32 as _), size_of::<u32>() as u32)
+        };
+        asked.is_ok() && state & ES_DISPLAY_REQUIRED.0 != 0
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn a_program_keeping_the_display_on_shows() {
+        use windows::Win32::System::Power::{ES_CONTINUOUS, SetThreadExecutionState};
+        assert!(!display_kept_on());
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED) };
+        assert!(display_kept_on());
+        unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
+        assert!(!display_kept_on());
     }
 
     fn screen_saver_running() -> bool {
@@ -1048,7 +1188,7 @@ mod tests {
         let mut tally = parse(old).unwrap();
         let today = day("2026-10-10");
         assert_eq!(tally.seconds_by_program(today), vec![("brave.exe".to_string(), 90.0), ("msedge.exe".to_string(), 10.0)]);
-        let span = Span { program: "brave.exe".into(), host: Some("github.com".into()), from: 100, to: 160 };
+        let span = Span { program: "brave.exe".into(), host: Some("github.com".into()), from: 100, to: 160, watched: false };
         assert_eq!(tally.spans_on(today), vec![span]);
         // Saved again, a span says `program`, and a program's span has no host.
         tally.record(today, 10, 500, "obsidian.exe", None, 5.0);
@@ -1084,7 +1224,7 @@ mod tests {
     }
 
     fn sample(end_s: i64, program: &str) -> Sample {
-        Sample { end: end_s * 1000, seconds: 5.0, program: program.into(), host: None }
+        Sample { end: end_s * 1000, seconds: 5.0, program: program.into(), host: None, video: false }
     }
 
     fn ends(samples: &[Sample]) -> Vec<i64> {
@@ -1130,6 +1270,57 @@ mod tests {
         assert!(presence.tick(100_000, false, Some(sample(105, "obsidian.exe"))).is_empty());
         // The key that wakes it, an hour later: the user was away in between.
         assert_eq!(ends(&presence.tick(3_700_000, false, Some(sample(3_702, "obsidian.exe")))), vec![3_702]);
+    }
+
+    #[test]
+    fn a_video_counts_without_input_but_only_for_all_apps() {
+        let video = |end| Sample { video: true, ..sample(end, "vlc.exe") };
+        let mut presence = Presence::default();
+        assert_eq!(ends(&presence.tick(99_000, false, Some(video(100)))), vec![100]);
+        // No input for 3 minutes: those and the ones after only have the video.
+        assert!(presence.tick(99_000, false, Some(video(105))).is_empty());
+        assert!(presence.take_watched().is_empty());
+        assert!(presence.tick(99_000, true, Some(video(280))).is_empty());
+        assert_eq!(ends(&presence.take_watched()), vec![105, 280]);
+        // The same without a video counts nowhere.
+        assert!(presence.tick(99_000, true, Some(sample(285, "vlc.exe"))).is_empty());
+        assert!(presence.take_watched().is_empty());
+
+        let today = day("2026-12-19");
+        let mut tally = Tally::new();
+        tally.record(today, 20, 1_000, "vlc.exe", None, 100.0);
+        tally.touch(today, 990);
+        tally.watch(today, 20, 1_600, "vlc.exe", 600.0);
+        assert_eq!(tally.seconds_by_program(today), vec![("vlc.exe".to_string(), 100.0)]);
+        assert_eq!(tally.spans_on(today).len(), 1);
+        assert_eq!(tally.hours_by_program(today)["vlc.exe"][20], 700.0);
+        let timeline = tally.timeline(today);
+        assert_eq!(timeline.front["vlc.exe"], vec![(900, 1_600)]);
+        assert_eq!(timeline.touched, vec![(990, 1_020)]);
+    }
+
+    #[test]
+    fn the_timeline_splits_by_program_and_joins_inputs_close_together() {
+        let today = day("2026-12-19");
+        let mut tally = Tally::new();
+        tally.record(today, 9, 105, "brave.exe", Some("github.com"), 5.0);
+        tally.record(today, 9, 110, "brave.exe", Some("youtube.com"), 5.0);
+        tally.record(today, 9, 115, "code.exe", None, 5.0);
+        tally.record(today, 9, 120, "brave.exe", None, 5.0);
+        for at in [100, 120, 200] {
+            tally.touch(today, at);
+        }
+        let timeline = tally.timeline(today);
+        assert_eq!(timeline.front["brave.exe"], vec![(100, 110), (115, 120)]);
+        assert_eq!(timeline.front["code.exe"], vec![(110, 115)]);
+        assert_eq!(timeline.touched, vec![(100, 150), (200, 230)]);
+        // Neither an old input nor an old video brings back the Day before.
+        tally.touch(day("2026-12-18"), 90);
+        tally.watch(day("2026-12-18"), 9, 95, "vlc.exe", 5.0);
+        assert_eq!(tally.timeline(today), timeline);
+        assert_eq!(tally.timeline(day("2026-12-18")), Timeline::default());
+        tally.touch(day("2026-12-20"), 90_000);
+        assert!(tally.timeline(day("2026-12-20")).front.is_empty());
     }
 
     #[test]

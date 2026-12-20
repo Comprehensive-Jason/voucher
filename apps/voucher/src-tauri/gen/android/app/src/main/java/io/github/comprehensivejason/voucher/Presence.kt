@@ -11,16 +11,18 @@ package io.github.comprehensivejason.voucher
 object Presence {
     /** How long after the last input someone counts as away: the same 3 minutes as Windows. */
     const val AWAY_AFTER_MS = 180_000L
+    /** How long one input counts as using this device, against another one in use at the same time (ADR 0023). */
+    const val TOUCH_MS = 30_000L
 
     /** A stretch of presence, [from, to) in epoch milliseconds. */
     data class Window(val from: Long, val to: Long)
 
-    /** `windows` (oldest first, apart) with an input at `at` added: the last one grows, or a new one starts. */
-    fun add(windows: List<Window>, at: Long): List<Window> {
-        val last = windows.lastOrNull() ?: return listOf(Window(at, at + AWAY_AFTER_MS))
+    /** `windows` (oldest first, apart) with an input at `at`, good for `lasts`, added: the last one grows, or a new one starts. */
+    fun add(windows: List<Window>, at: Long, lasts: Long = AWAY_AFTER_MS): List<Window> {
+        val last = windows.lastOrNull() ?: return listOf(Window(at, at + lasts))
         return when {
-            at > last.to -> windows + Window(at, at + AWAY_AFTER_MS)
-            at + AWAY_AFTER_MS > last.to -> windows.dropLast(1) + Window(last.from, at + AWAY_AFTER_MS)
+            at > last.to -> windows + Window(at, at + lasts)
+            at + lasts > last.to -> windows.dropLast(1) + Window(last.from, at + lasts)
             else -> windows
         }
     }

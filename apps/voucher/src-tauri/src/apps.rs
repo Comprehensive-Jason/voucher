@@ -8,6 +8,8 @@ use std::collections::BTreeMap;
 use jiff::civil::Date;
 use serde_json::{Map, Value, json};
 
+use crate::sites::Timeline;
+
 /// Voucher itself and Windows' own shell: closing them would break the
 /// desktop, so All apps never offers to block them.
 const PARTS: &[&str] = &[
@@ -65,7 +67,7 @@ pub fn describe_path(path: &str, description: Option<String>) -> Option<Info> {
 }
 
 /// Builds one Day's `POST /apps` body from the tally's seconds per program
-/// and clock hour. `describe` resolves a tally entry to its display name and
+/// and clock hour, without the exact times ([`timeline_of`]). `describe` resolves a tally entry to its display name and
 /// game flag; None sends the package itself as the label so the Ledger keeps
 /// whatever name it already knew. Returns None when no program has a rounded
 /// minute yet.
@@ -109,6 +111,12 @@ pub fn build_report(
         "apps": apps,
         "from": { "name": device, "pc": true },
     }))
+}
+
+/// The report's `timeline`, with programs named as packages.
+pub fn timeline_of(timeline: Timeline) -> Value {
+    let front: Map<String, Value> = timeline.front.into_iter().map(|(p, spans)| (package_of(&p), json!(spans))).collect();
+    json!({ "front": front, "touched": timeline.touched })
 }
 
 #[cfg(test)]
@@ -163,6 +171,16 @@ mod tests {
             report["apps"]["pwa:ilhgkbbfojbpmbkpdlahhfmlnnmdgjgb"],
             json!({ "label": "Readwise Reader" })
         );
+    }
+
+    #[test]
+    fn the_timeline_names_programs_as_packages() {
+        let mut timeline = Timeline::default();
+        timeline.front.insert("code.exe".into(), vec![(100, 160)]);
+        timeline.front.insert("pwa:abc".into(), vec![(160, 170)]);
+        timeline.touched = vec![(100, 130)];
+        let expected = json!({ "front": { "win:code.exe": [[100, 160]], "pwa:abc": [[160, 170]] }, "touched": [[100, 130]] });
+        assert_eq!(timeline_of(timeline), expected);
     }
 
     #[test]
