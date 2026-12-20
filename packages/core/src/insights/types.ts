@@ -18,8 +18,6 @@ export type Kind =
   | "pattern"
   /** Before and after on a Marker or an Experiment. */
   | "verdict"
-  /** A new best. */
-  | "record"
   /** Days in a row without the Daily goal, longer than usual. */
   | "lapse"
   /** A goal's hit rate, the last 4 weeks against the 8 before. */
@@ -27,11 +25,11 @@ export type Kind =
   /** Days that meet one goal tending to meet or miss another. */
   | "goal-pair";
 
-/** 1 Low, 2 Medium, 3 High. Records and lapses are counts, so they have none. */
+/** 1 Low, 2 Medium, 3 High. A lapse is a count, so it has none. */
 export type Confidence = 1 | 2 | 3;
 
-/** The pill's color: green better, crimson worse, gold a record, gray neither. */
-export type Tone = "good" | "worse" | "gold" | "neutral";
+/** The pill's color: green better, crimson worse, gray neither. */
+export type Tone = "good" | "worse" | "neutral";
 
 /** A row's small picture. */
 export type Visual =
@@ -43,8 +41,6 @@ export type Visual =
   | { kind: "arrow"; before: number; after: number; labels: [string, string]; good: boolean | null }
   /** Minutes by hour of the Day from its start, the named hours in crimson, Curfew's shaded. */
   | { kind: "hours"; minutes: number[]; from: number; to: number; night: number }
-  /** The new best against the old one. */
-  | { kind: "record"; old: number; best: number; labels: [string, string] }
   /** The last Days, met or missed, with the run under it. */
   | { kind: "squares"; cells: ("met" | "missed" | "bad" | "good" | "none")[]; run: number }
   /** A goal's hit rate week by week (0 to 1, null unknown), the last `recent` weeks in the change's color. */
@@ -103,7 +99,7 @@ export type Finding = {
   value: number;
   /** The least change that counts as a lot, in the same units. */
   floor: number;
-  /** Comes back after any change of `floor` or more (a record, a lapse),
+  /** Comes back after any change of `floor` or more (a lapse),
    *  rather than one of half its size too. */
   absolute?: boolean;
   /** For an Experiment's verdict, its id. */

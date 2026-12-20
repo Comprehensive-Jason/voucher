@@ -29,7 +29,7 @@ The one app that sends a given kind of data to the Ledger: Voucher's Android app
 _Avoid_: source (that's an Activity source), uploader
 
 **Insight**:
-A finding from the history, with how sure it is where that applies: what goes with what across Days (more focus on Days after a long night), this week against the usual, where lost planned time falls, something that keeps happening, Before and after on a Marker, a record, a lapse, or a goal's hit rate shifting or two goals going together or against each other. Shown, never acted on by itself; one may suggest an Experiment.
+A finding from the history, with how sure it is where that applies: what goes with what across Days (more focus on Days after a long night), this week against the usual, where lost planned time falls, something that keeps happening, Before and after on a Marker, a lapse, or a goal's hit rate shifting or two goals going together or against each other. Shown, never acted on by itself; one may suggest an Experiment.
 _Avoid_: correlation, tip, recommendation
 
 **Experiment**:

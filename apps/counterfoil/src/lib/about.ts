@@ -11,9 +11,9 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "Each row is one finding, and the top one sits raised. After the first three, the rest follow under \"N more\".",
       "Goal findings cover all your goals; Voucher shows only the ones about work. They compare how often you met a goal in the last 4 weeks with the 8 before, and say when meeting one goal goes with meeting or missing another.",
-      "The sentence says what was found, with sources and blocklists in {sources:their own colors}. The pill is the number found: {green:green} when better, {crimson:red} when worse, and {gold:gold} for a new best.",
-      "The picture matches the finding: dots for Days without (hollow) and with (filled), a line of recent Days over the usual ({gray:dashed}), an arrow from before a Marker to after it, the Day's hours with the ones named in {crimson:red}, a new best's bar in {gold:gold}, recent Days as squares, or a goal's weeks as bars, with the last 4 in color.",
-      "The bars say how sure: 1 bar Low, 2 Medium, and 3 High. Records and lapses are plain counts, so they have none.",
+      "The sentence says what was found, with sources and blocklists in {sources:their own colors}. The pill is the number found: {green:green} when better and {crimson:red} when worse.",
+      "The picture matches the finding: dots for Days without (hollow) and with (filled), a line of recent Days over the usual ({gray:dashed}), an arrow from before a Marker to after it, the Day's hours with the ones named in {crimson:red}, recent Days as squares, or a goal's weeks as bars, with the last 4 in color.",
+      "The bars say how sure: 1 bar Low, 2 Medium, and 3 High. A run of missed goal Days is a plain count, so it has none.",
       "Tap a row for the evidence: a bigger picture with labels, and the numbers behind it.",
       "This card only shows findings. To hide one, or to try out a rule change for about two weeks (an Experiment), use the Insights card in the Voucher app. A finding you hide there is hidden here too, until it changes a lot.",
     ],

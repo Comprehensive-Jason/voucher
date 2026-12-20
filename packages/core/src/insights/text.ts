@@ -69,11 +69,6 @@ export const goalPairNote = (helps: boolean) =>
 /** Verdict: "Curfew at 21:30: Distraction a Day". */
 export const verdict = (what: string, measure: string): Run[] => [plain(`${what}: ${measure}`)];
 
-/** Record: "Most Vouchers in a Day: Saturday", "Most Chinese Vouchers in a Day: Monday". */
-export function record(name: string | Run[], day: string): Run[] {
-  return [...(typeof name === "string" ? [plain(name)] : name), plain(`: ${day}`)];
-}
-
 /** Lapse: "Daily goal missed since Friday". */
 export const lapse = (since: string): Run[] => [plain(`Daily goal missed since ${since}`)];
 
@@ -147,4 +142,4 @@ export function barsNote(kind: "correlation" | "shift" | "verdict" | "planned" |
 export const firstFindings = (n: number) => `${n === 1 ? "Day" : "Days"} until the first findings.`;
 export const onDay = (day: number) => `You're on Day ${day}; it needs two weeks to know your usual.`;
 export const emptyFoot = "Until then, add a Marker with the Marker button and Before and after compares the weeks either side of it.";
-export const nothingYet = "Nothing stands out yet: no change this week, pattern, or record is big enough and steady enough to show.";
+export const nothingYet = "Nothing stands out yet: no change this week or pattern is big enough and steady enough to show.";
