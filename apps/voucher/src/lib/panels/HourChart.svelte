@@ -118,9 +118,15 @@
   // height when an hour is picked or the Day changes.
   const CHART_MAX = 150, CHART_MIN = 84;
   /** This device can't count minutes: the foot says what to turn on. */
-  const measureless = $derived(!onWindows && device?.measured === false);
-  /** A foot takes a row from the list. All apps' rows are taller, and under the tabs the row the switch took goes to the list. */
-  const listRoom = $derived(!all ? (measureless ? 108 : 138) : tabbed ? 220 : 140);
+  const measureless = $derived(measure === "distraction" && !onWindows && device?.measured === false);
+  /** The height of "N more apps", which comes and goes as an hour or a Day is picked. */
+  const FOOT = 36;
+  /** A foot takes its room from the list, not the chart. All apps' rows are taller, and under the tabs the row the switch took goes to the list. */
+  const listRoom = $derived.by(() => {
+    if (!all) return measureless ? 108 : 138;
+    if (tabbed) return 220;
+    return measureless || restRows.length ? 140 : 140 + FOOT;
+  });
   let fitted = $state(CHART_MAX);
   const chart = $derived(tall ? fitted : CHART_MIN);
   let listFrame = $state<HTMLDivElement>();
