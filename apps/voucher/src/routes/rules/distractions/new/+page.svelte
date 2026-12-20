@@ -18,7 +18,7 @@
   import SiteField from "$lib/components/SiteField.svelte";
   import { wide } from "$core/wide.svelte";
   import { onMount } from "svelte";
-  import { LIST_COLORS } from "$core/blocklists";
+  import { LIST_COLORS, samePackage } from "$core/blocklists";
   import { hhmm } from "$lib/rules";
   import type { BlockedApp, BlockedSite, Status } from "$core/types";
 
@@ -42,7 +42,7 @@
   });
   const addApps = (list: { package: string; label: string }[]) => {
     adding = null;
-    apps = [...apps, ...list.filter((a) => !apps.some((x) => x.package === a.package)).map((a) => ({ package: a.package, label: a.label, note: null, on: true, added: true }))];
+    apps = [...apps, ...list.filter((a) => !apps.some((x) => samePackage(x.package, a.package))).map((a) => ({ package: a.package, label: a.label, note: null, on: true, added: true }))];
   };
   const addApp = (a: { package: string; label: string }) => addApps([a]);
   const addSite = (s: string) => {

@@ -53,3 +53,35 @@ pub fn verify(wire: &str, key: &VerifyingKey, now: i64) -> Result<Unlock, Reject
     }
     Ok(unlock)
 }
+
+/// Folders that only hold games, as found in Windows program paths (lowercased).
+pub const GAME_FOLDERS: &[&str] = &[
+    "\\steamapps\\common\\",
+    "\\epic games\\",
+    "\\gog galaxy\\games\\",
+    "\\xboxgames\\",
+    "\\riot games\\",
+    "\\ubisoft game launcher\\games\\",
+    "\\ea games\\",
+    "\\battle.net\\games\\",
+];
+
+/// Whether a Windows program, by its full path, lives in a game launcher's folder.
+pub fn is_game(path: &str) -> bool {
+    let path = path.to_lowercase().replace('/', "\\");
+    GAME_FOLDERS.iter().any(|folder| path.contains(folder))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_game;
+
+    #[test]
+    fn programs_in_game_launcher_folders_are_games() {
+        assert!(is_game(r"D:\SteamLibrary\steamapps\common\Hades\Hades.exe"));
+        assert!(is_game("C:/Program Files/Epic Games/RocketLeague/RL.exe"));
+        assert!(is_game(r"C:\XboxGames\Celeste\Content\Celeste.exe"));
+        assert!(!is_game(r"C:\Program Files (x86)\Steam\Steam.exe"));
+        assert!(!is_game(r"C:\Program Files\Obsidian\Obsidian.exe"));
+    }
+}

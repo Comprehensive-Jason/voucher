@@ -131,24 +131,12 @@ pub fn decide(status: &Value, key: &VerifyingKey, device: &str, now: Timestamp) 
     }
 }
 
-/// Folders that only hold games, as found in program paths (lowercased).
-const GAME_FOLDERS: &[&str] = &[
-    "\\steamapps\\common\\",
-    "\\epic games\\",
-    "\\gog galaxy\\games\\",
-    "\\xboxgames\\",
-    "\\riot games\\",
-    "\\ubisoft game launcher\\games\\",
-    "\\ea games\\",
-    "\\battle.net\\games\\",
-];
-
 /// Whether a running program, by its full path, is a Distraction.
 pub fn is_distraction(path: &str, decision: &Decision) -> bool {
-    let path = path.to_lowercase().replace('/', "\\");
-    let name = path.rsplit('\\').next().unwrap_or(&path);
+    let lower = path.to_lowercase().replace('/', "\\");
+    let name = lower.rsplit('\\').next().unwrap_or(&lower);
     decision.programs.iter().any(|p| p == name)
-        || (decision.games && GAME_FOLDERS.iter().any(|folder| path.contains(folder)))
+        || (decision.games && voucher_protocol::is_game(path))
 }
 
 /// The name to show for a blocked program.

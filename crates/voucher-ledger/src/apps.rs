@@ -30,6 +30,8 @@ pub struct Device {
     pub name: String,
     #[serde(default)]
     pub tablet: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pc: bool,
 }
 
 /// Minutes per clock hour (24, midnight first), by package.

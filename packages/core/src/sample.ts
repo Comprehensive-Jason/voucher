@@ -169,9 +169,10 @@ function history(n: number): DayTotal[] {
   return out;
 }
 
+type SampleApp = [pkg: string, label: string, hours: [number, number][], game?: boolean, part?: boolean];
 /** Every app's minutes on one device (GET /apps), for the All apps view: a
  *  few apps with their own hours, a bit different each Day. */
-const SAMPLE_APPS: [pkg: string, label: string, hours: [number, number][], game?: boolean][] = [
+const SAMPLE_APPS: SampleApp[] = [
   ["com.android.chrome", "Chrome", [[9, 18], [11, 12], [14, 20], [17, 25], [22, 34]]],
   ["md.obsidian", "Obsidian", [[8, 14], [10, 22], [15, 18]]],
   ["com.discord", "Discord", [[13, 9], [22, 18], [23, 14]]],
@@ -184,12 +185,23 @@ const SAMPLE_APPS: [pkg: string, label: string, hours: [number, number][], game?
   ["com.google.android.apps.maps", "Maps", [[18, 14]]],
   ["com.android.settings", "Settings", [[7, 2]]],
 ];
-function sampleApps(from: string, to: string): AppDays {
+const SAMPLE_PC_APPS: SampleApp[] = [
+  ["win:brave.exe", "Brave", [[9, 24], [11, 16], [14, 28], [20, 22]]],
+  ["win:obsidian.exe", "Obsidian", [[8, 20], [10, 32], [15, 26]]],
+  ["win:code.exe", "Visual Studio Code", [[13, 35], [16, 40]]],
+  ["win:discord.exe", "Discord", [[12, 12], [21, 18], [22, 15]]],
+  ["win:hades.exe", "Hades", [[20, 18], [21, 12]], true],
+  ["win:steam.exe", "Steam", [[20, 6]]],
+  ["win:explorer.exe", "Windows Explorer", [[9, 3], [14, 2]], false, true],
+];
+function sampleApps(list: SampleApp[], earliest: string, from: string, to: string): AppDays {
   const out: AppDays = { days: {}, apps: {} };
-  for (const [pkg, label, , game] of SAMPLE_APPS) out.apps[pkg] = game ? { label, game } : { label };
-  for (let d = from < "2026-06-20" ? "2026-06-20" : from; d <= to && d <= TODAY; d = shiftDay(d, 1)) {
+  for (const [pkg, label, , game, part] of list) {
+    out.apps[pkg] = { label, ...(game ? { game } : {}), ...(part ? { part } : {}) };
+  }
+  for (let d = from < earliest ? earliest : from; d <= to && d <= TODAY; d = shiftDay(d, 1)) {
     const seed = [...d].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7);
-    out.days[d] = Object.fromEntries(SAMPLE_APPS.filter((_, i) => d === TODAY || (seed + i) % 5).map(([pkg, , pairs], i) => {
+    out.days[d] = Object.fromEntries(list.filter((_, i) => d === TODAY || (seed + i) % 5).map(([pkg, , pairs], i) => {
       const hours = Array<number>(24).fill(0);
       for (const [h, m] of pairs) hours[(h + (d === TODAY ? 0 : (seed >> i) % 2)) % 24] = d === TODAY ? m : Math.round(m * (0.5 + ((seed >> i) % 7) / 6));
       return [pkg, hours];
@@ -316,12 +328,20 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   if (route === "/history") return withMeasures(history(Number(asked("history") ?? params.get("days") ?? 84)));
   if (route === "/apps") {
     const range = Object.fromEntries(params);
+    const devices = {
+      "sample-phone": { name: "Phone", tablet: false },
+      "sample-tablet": { name: "Tablet", tablet: true },
+      "sample-pc": { name: "PC", tablet: false, pc: true },
+    };
+    if (range.device === "sample-pc") {
+      const pc = sampleApps(SAMPLE_PC_APPS, "2026-09-10", range.from, range.to);
+      return { apps: pc.apps, first: "2026-09-10", devices, days: pc.days };
+    }
     // The tablet has the first few apps, and a shorter history than the phone.
-    const all = sampleApps(range.from, range.to), tablet = range.device === "sample-tablet", from = tablet ? "2026-09-01" : "2026-06-20";
-    const few = new Set(SAMPLE_APPS.slice(0, 5).map(([pkg]) => pkg));
-    return { apps: all.apps, first: from, devices: { "sample-phone": { name: "Phone", tablet: false }, "sample-tablet": { name: "Tablet", tablet: true } },
-      days: Object.fromEntries(Object.entries(all.days).filter(([d]) => d >= from)
-        .map(([d, apps]) => [d, tablet ? Object.fromEntries(Object.entries(apps).filter(([pkg]) => few.has(pkg))) : apps])) };
+    const tablet = range.device === "sample-tablet", from = tablet ? "2026-09-01" : "2026-06-20";
+    const list = tablet ? SAMPLE_APPS.slice(0, 5) : SAMPLE_APPS;
+    const all = sampleApps(list, from, range.from, range.to);
+    return { apps: all.apps, first: from, devices, days: all.days };
   }
   if (route === "/markers") return [...markers, ...sampleExperimentMarkers()].sort((a, c) => a.at.localeCompare(c.at));
   if (route === "/marker" && method === "POST") {

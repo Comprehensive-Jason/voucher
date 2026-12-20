@@ -6,6 +6,7 @@
   // and whenever Voucher's window is focused again, so a program opened
   // meanwhile shows up; on Windows a program can also be added from its file.
   import { onMount } from "svelte";
+  import { samePackage } from "$core/blocklists";
   import { gameEntries, launchableApps, onWindows } from "$lib/device";
   import AppIcon from "./AppIcon.svelte";
   import RefreshButton from "./RefreshButton.svelte";
@@ -43,10 +44,11 @@
   });
   const all = $derived<App[]>(games ? [...gameEntries, ...apps] : apps);
   const webApps = $derived(apps.filter((a) => a.package.startsWith("pwa:")).length);
+  const hasMember = (pkg: string) => members.some((m) => samePackage(m, pkg));
   /** A program picked from its file: added at once, like a tap on its row. */
   function picked(app: App) {
     const owner = taken[app.package];
-    if (members.includes(app.package)) flash(`${app.label} is already in the list`);
+    if (hasMember(app.package)) flash(`${app.label} is already in the list`);
     else if (owner) flash(`${app.label} is in ${owner} already`);
     else onadd(app);
   }
@@ -62,7 +64,7 @@
   </div>
   <div class="list">
     {#each shown as a (a.package)}
-      {@const member = members.includes(a.package)}
+      {@const member = hasMember(a.package)}
       {@const owner = member ? undefined : taken[a.package]}
       <button class="row pressdim" class:taken={!!owner} disabled={member || !!owner} aria-label={member ? `${a.label}, added` : owner ? `${a.label}, in ${owner}` : `Add ${a.label}`} onclick={() => onadd(a)}>
         <AppIcon pkg={a.package} label={a.label} size={30} />

@@ -127,6 +127,7 @@ fn it_names_the_devices_in_use_and_where_this_ones_days_start() {
         from: Some(Device {
             name: device.to_uppercase(),
             tablet: device == "tablet",
+            pc: device == "pc",
         }),
         ..report(device, day, &[("chat", 9, 20)])
     };
@@ -155,4 +156,18 @@ fn a_saved_file_loads_again() {
         20
     );
     assert_eq!(serde_json::to_string(&time).unwrap(), saved);
+
+    // A saved file with devices from before `pc` existed loads with `pc: false` and keeps it omitted.
+    let with_device = r#"{"days":{"2026-12-18":{"phone":{"chat":[0,0,0,0,0,0,0,0,0,20,0,0,0,0,0,0,0,0,0,0,0,0,0,0]}}},"apps":{"chat":{"label":"Chat"}},"devices":{"phone":{"name":"Phone","tablet":false}}}"#;
+    let loaded: AppTime = serde_json::from_str(with_device).unwrap();
+    let device = &loaded.of_device("phone", TODAY, TODAY, TODAY).devices["phone"];
+    assert_eq!(
+        device,
+        &Device {
+            name: "Phone".into(),
+            tablet: false,
+            pc: false,
+        }
+    );
+    assert_eq!(serde_json::to_string(&loaded).unwrap(), with_device);
 }
