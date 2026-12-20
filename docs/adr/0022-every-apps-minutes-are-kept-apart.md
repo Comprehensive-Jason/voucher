@@ -11,7 +11,7 @@ Apps are kept by package, since that is what a blocklist names. Which blocklist 
 ## Consequences
 
 - A device's first report includes the Days Android still has in detail (about ten), so the view doesn't start empty.
-- Each device shows only its own minutes. Windows measures only its members and blocked sites, so it has no All apps.
+- A phone or tablet opens on its own minutes and can switch to another device's, which is why each report says what its device is called. Devices are never added together. Windows measures only its members and blocked sites, so it has no All apps.
 - A website counts as its browser's time; Distraction time still counts blocked sites by domain.
 - Anyone with the coach code can read it, as they can every other `GET`. Counterfoil doesn't ask for it.
 - A Ledger older than this answers 404, and devices keep the Days to send until it is updated.

@@ -19,6 +19,17 @@ pub struct AppTime {
     /// What each package in `days` is called, as a device last said.
     #[serde(default)]
     apps: BTreeMap<String, App>,
+    /// What each device in `days` last said it is, once it has.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    devices: BTreeMap<String, Device>,
+}
+
+/// What a device calls itself, for All apps to switch between them by.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Device {
+    pub name: String,
+    #[serde(default)]
+    pub tablet: bool,
 }
 
 /// Minutes per clock hour (24, midnight first), by package.
@@ -30,6 +41,9 @@ pub struct App {
     /// Android calls it a game, so a blocklist that blocks every game blocks it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub game: bool,
+    /// Nothing to open it by (a part of Android), or Voucher itself: not one to block.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub part: bool,
 }
 
 /// One device's minutes in every app for one Day, replacing its last report.
@@ -41,13 +55,23 @@ pub struct AppReport {
     pub minutes: Minutes,
     /// Who each package is, by package.
     pub apps: BTreeMap<String, App>,
+    /// Which device this is; none from the first Voucher to report, which didn't say.
+    #[serde(default)]
+    pub from: Option<Device>,
 }
+
+/// A device reporting nothing for this many Days is left out of the ones to switch to.
+const DEVICE_DAYS: i64 = 7;
 
 /// One device's Days, for its All apps view.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct DeviceApps {
     pub days: BTreeMap<Date, Minutes>,
     pub apps: BTreeMap<String, App>,
+    /// The first Day kept for it, however far back was asked for.
+    pub first: Option<Date>,
+    /// Every device that reported lately and said what it is, by id.
+    pub devices: BTreeMap<String, Device>,
 }
 
 impl AppTime {
@@ -65,8 +89,11 @@ impl AppTime {
         }
         let mut minutes = report.minutes;
         minutes.retain(|_, hours| hours.iter().any(|&m| m > 0));
-        // Once an app is uninstalled, the device knows only its package: the
-        // name it had (and whether it's a game) is kept.
+        if let Some(from) = report.from {
+            self.devices.insert(report.device.clone(), from);
+        }
+        // Once an app is uninstalled, the device knows only its package: what
+        // it was called (and whether it's a game) is kept.
         for (package, app) in report.apps {
             if app.label != package || !self.apps.contains_key(&package) {
                 self.apps.insert(package, app);
@@ -83,12 +110,15 @@ impl AppTime {
             .flat_map(|devices| devices.values().flat_map(BTreeMap::keys))
             .collect();
         self.apps.retain(|package, _| used.contains(package));
+        let days = &self.days;
+        self.devices
+            .retain(|id, _| days.values().any(|devices| devices.contains_key(id)));
         true
     }
 
     /// One device's Days from `from` to `to`, both included, and the apps in
     /// them. A Day it never reported is left out.
-    pub fn of_device(&self, device: &str, from: Date, to: Date) -> DeviceApps {
+    pub fn of_device(&self, device: &str, from: Date, to: Date, today: Date) -> DeviceApps {
         let days: BTreeMap<Date, Minutes> = self
             .days
             .iter()
@@ -101,6 +131,19 @@ impl AppTime {
             .filter(|(package, _)| days.values().any(|m| m.contains_key(*package)))
             .map(|(package, app)| (package.clone(), app.clone()))
             .collect();
-        DeviceApps { days, apps }
+        let first = self.days.iter().find(|(_, d)| d.contains_key(device));
+        let lately = self.days.range(days_before(today, DEVICE_DAYS)..);
+        let reported: BTreeSet<&String> = lately.flat_map(|(_, d)| d.keys()).collect();
+        DeviceApps {
+            days,
+            apps,
+            first: first.map(|(day, _)| *day),
+            devices: self
+                .devices
+                .iter()
+                .filter(|(id, _)| reported.contains(id))
+                .map(|(id, device)| (id.clone(), device.clone()))
+                .collect(),
+        }
     }
 }

@@ -520,7 +520,10 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
             param(query, "to").and_then(|d| d.parse().ok()),
         ) {
             (Some(device), Some(from), Some(to)) => match load_apps(config) {
-                Ok(time) => (200, json(&time.of_device(device, from, to))),
+                Ok(time) => {
+                    let today = ledger.today(now).day;
+                    (200, json(&time.of_device(device, from, to, today)))
+                }
                 Err(failed) => failed,
             },
             _ => (

@@ -8,9 +8,11 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.media.AudioManager
+import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
@@ -639,6 +641,8 @@ object Enforcer {
         val due = (0L..APP_DAYS).map(today::minusDays).filter { it == today || !Store.flag(ctx, "apps_final_$it") }
         // Where Android's log starts, or at least the Day before any sent here. A long read, so only once there's such a Day to send.
         val logStart by lazy { UsageLog.events(ctx, startOf(today.minusDays(APP_DAYS + 1)), UsageLog.now()).firstOrNull()?.at }
+        val self = JSONObject().put("name", Settings.Global.getString(ctx.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
+            .put("tablet", ctx.resources.configuration.smallestScreenWidthDp >= 600)
         for (date in due) {
             val from = startOf(date)
             // A Day the log starts partway through would come out short, so it isn't sent.
@@ -657,9 +661,10 @@ object Enforcer {
                 val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
                 val app = JSONObject().put("label", info?.let { pm.getApplicationLabel(it).toString() } ?: pkg)
                 if (info?.category == ApplicationInfo.CATEGORY_GAME) app.put("game", true)
+                if (pkg == ctx.packageName || pm.getLaunchIntentForPackage(pkg) == null) app.put("part", true)
                 apps.put(pkg, app)
             }
-            val body = JSONObject().put("device", Store.deviceId(ctx)).put("day", date.toString()).put("minutes", minutes).put("apps", apps)
+            val body = JSONObject().put("device", Store.deviceId(ctx)).put("from", self).put("day", date.toString()).put("minutes", minutes).put("apps", apps)
             // A Ledger that can't be reached, or is too old to take them, gets them all next time.
             if (runCatching { LedgerClient.post(c, "/apps", body) }.getOrNull() != 200) return
             if (date == today) Store.setSent(ctx, "apps", text) else Store.setFlag(ctx, "apps_final_$date")
