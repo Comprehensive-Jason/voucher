@@ -122,7 +122,7 @@
   // picked or the Day changes.
   const CHART_MAX = 150, CHART_MIN = 84;
   /** All apps' rows are taller, and under the tabs the row the switch took goes to the list. */
-  const listRoom = $derived(!all ? 108 : tabbed ? 180 : 140);
+  const listRoom = $derived(!all ? 108 : tabbed ? 220 : 140);
   let fitted = $state(CHART_MAX);
   const chart = $derived(tall ? fitted : CHART_MIN);
   let listFrame = $state<HTMLDivElement>();
@@ -600,9 +600,12 @@
     return [...by].map(([pkg, m]) => ({ pkg, label: appLabel(pkg), m, at: standings[pkg] }))
       .sort((a, b) => b.m - a.m || a.label.localeCompare(b.label));
   });
+  /** This device can't count minutes: the foot says what to turn on. */
+  const measureless = $derived(!onWindows && device?.measured === false && appTime.mine);
   const APP_ROWS = 6;
   let everyApp = $state(false);
-  const restRows = $derived(appRows.slice(APP_ROWS));
+  /** Under the tabs the list scrolls through every app, with no foot. */
+  const restRows = $derived(tabbed ? [] : appRows.slice(APP_ROWS));
   /** The total beside the switch: the picked hour's or Day's, the Day's, or the page's a Day. */
   const appTotal = $derived.by(() => {
     const total = appRows.reduce((n, r) => n + r.m, 0);
@@ -612,6 +615,7 @@
     if (zoom === "day" && tabbed) return { total, what: "" };
     const here = onWindows ? "PC" : wide.on ? "tablet" : "phone";
     if (zoom === "day") return { total, what: !appTime.mine && wide.on ? `on ${shownDevice?.name}` : !appTime.next || wide.on ? `on this ${here}` : "" };
+    if (tabbed) return { total, what: "" };
     return { total: Math.round(total / Math.max(1, appDays.filter((d) => appTime.days[d]).length)), what: "a Day" };
   });
   const shownDevice = $derived(appTime.devices[appTime.id]);
@@ -931,24 +935,24 @@
   </div>
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
-    <ScrollCue target={listEl} />
+    <ScrollCue target={listEl} low={tabbed && !measureless} />
     <div class="list" bind:this={listEl}>
-      {#each everyApp ? appRows : appRows.slice(0, APP_ROWS) as row (row.pkg)}
+      {#each everyApp || tabbed ? appRows : appRows.slice(0, APP_ROWS) as row (row.pkg)}
         {@const block = row.at.id === FREE && !row.at.browser && !appTime.apps[row.pkg].part}
         <button class="app pressdim" class:lined={tabbed} aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}{block ? ", open to block" : ""}" onclick={() => openSheet(row.pkg)}>
           <Marker kind="source" color={row.at.color} /><span class="name">{row.label}</span>
           <span class="share"><i style="width: {(row.m / appRows[0].m) * 100}%; background: {row.at.color}"></i></span>
           <b class="mono">{spent(row.m)}</b>
-          {#if block}<span class="block">Block</span>{:else}<span class="tag">{row.at.tag} ›</span>{/if}
+          {#if block}<span class="block">Block</span>{:else}<span class="tag">{tabbed && row.at.browser ? "Sites" : row.at.tag} ›</span>{/if}
         </button>
       {:else}
         <div class="row none empty">{appTime.tooOld ? "Update the Ledger to see every app here" : !appTime.loaded ? "" : appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
       {/each}
     </div>
     </div>
-    {#if !onWindows && device?.measured === false && appTime.mine}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
+    {#if measureless}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
     {:else if restRows.length}<button class="foot more" onclick={() => (everyApp = !everyApp)}><span>{everyApp ? `Show the top ${APP_ROWS}` : `${restRows.length} more ${restRows.length === 1 ? "app" : "apps"}`}</span>{#if !everyApp}<span class="mono">{spent(restRows.reduce((n, r) => n + r.m, 0))}</span>{/if}</button>
-    {:else}<p class="foot">{hint}</p>{/if}
+    {:else if !tabbed}<p class="foot">{hint}</p>{/if}
   </div>
   {:else}
   <div class="legend">

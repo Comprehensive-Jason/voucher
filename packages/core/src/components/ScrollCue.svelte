@@ -8,7 +8,8 @@
   // foot) gets one pill at its foot with both halves instead, so they never
   // overlap.
   import { MOTION } from "../motion";
-  let { target }: { target: HTMLElement | undefined } = $props();
+  /** `low`: the lower pill hangs over the box's bottom edge, clear of the rows. */
+  let { target, low = false }: { target: HTMLElement | undefined; low?: boolean } = $props();
 
   /** The height both pills need apart: each 26 px, 4 px from its edge, and a gap between. */
   const APART = 26 * 2 + 4 * 2 + 6;
@@ -46,10 +47,10 @@
 <button class="cue top" class:on={above > 0 && !paired} tabindex={above > 0 && !paired ? 0 : -1} aria-hidden={above === 0 || paired} aria-label="{above} more above" onclick={toTop}>
   {@render up()}{above}
 </button>
-<button class="cue bottom" class:on={below > 0 && !paired} tabindex={below > 0 && !paired ? 0 : -1} aria-hidden={below === 0 || paired} aria-label="{below} more below" onclick={toEnd}>
+<button class="cue bottom" class:low class:on={below > 0 && !paired} tabindex={below > 0 && !paired ? 0 : -1} aria-hidden={below === 0 || paired} aria-label="{below} more below" onclick={toEnd}>
   {@render down()}{below}
 </button>
-<div class="cue bottom pair" class:on={paired} role="group" aria-label="Rows out of view" inert={!paired}>
+<div class="cue bottom pair" class:low class:on={paired} role="group" aria-label="Rows out of view" inert={!paired}>
   <button class="half" aria-label="{above} more above" onclick={toTop}>{@render up()}{above}</button>
   <i class="sep"></i>
   <button class="half" aria-label="{below} more below" onclick={toEnd}>{@render down()}{below}</button>
@@ -59,6 +60,7 @@
   .cue { position: absolute; left: 50%; z-index: 5; height: 26px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); box-shadow: 0 4px 14px var(--shadow); color: var(--ink); font: 700 12px var(--font); display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--t-base), transform var(--t-base) var(--ease-out), var(--press); }
   .top { top: 4px; transform: translate(-50%, -6px); }
   .bottom { bottom: 4px; transform: translate(-50%, 6px); }
+  .low { bottom: -17px; }
   .cue.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
   .cue:focus-visible, .half:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   /* Both halves in one pill; each half is its own button. */
