@@ -16,7 +16,7 @@
 // lib/cards.ts) and makes one arrangement with createArrangement. The app's
 // root layout hands it down with setArrangementContext, so shared code
 // (the dashboard, PanelOptions, a card's options) reads it with useArrangement.
-import { getContext, setContext } from "svelte";
+import { getContext, setContext, type Component } from "svelte";
 import { storage } from "./storage";
 
 /** A choice a card offers in Arrange mode, kept with the arrangement. */
@@ -31,9 +31,10 @@ export type PanelOption =
 
 /** A panel's name, and its height in thirds of a column: the smallest it can
  *  be, the largest, and where it starts. Equal min and max mean one fixed size.
- *  `tab` is a shorter name for the phone's tab, where the whole one leaves the
- *  card's switch no room. */
-export type Panel = { name: string; tab?: string; min: number; max: number; size: number; options?: PanelOption[] };
+ *  `tab` is a shorter name for a narrow card's tab, where the whole one leaves
+ *  the card's switch no room. `tabs` stands in for the one tab on a card with
+ *  more than one view. */
+export type Panel = { name: string; tab?: string; tabs?: Component; min: number; max: number; size: number; options?: PanelOption[] };
 
 /** Thirds in a column. */
 export const ROWS = 3;

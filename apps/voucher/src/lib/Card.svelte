@@ -24,7 +24,7 @@
   import type { DaySummary, DayTotal, DeviceUsage, Pending, Settings, Status } from "$core/types";
   import type { PanelId } from "./cards";
 
-  let { id, today, timeZone, firstDay, blocklists, history, usage, settings = null, pending = [], keyBelow = true, tabbed = false }: {
+  let { id, today, timeZone, firstDay, blocklists, history, usage, settings = null, pending = [] }: {
     id: PanelId;
     /** Today, from the status; null until it has come. */
     today: DaySummary | null;
@@ -36,10 +36,6 @@
     /** The rules now and the changes waiting, for Insights' suggestions. */
     settings?: Settings | null;
     pending?: Pending[];
-    /** Activity's key under its grid (the phone), or beside it (the tablet). */
-    keyBelow?: boolean;
-    /** Distraction time's two views are folder tabs above the card (AppTabs, on the phone), not a switch in it. */
-    tabbed?: boolean;
   } = $props();
 </script>
 
@@ -47,8 +43,8 @@
 {:else if today}
   {#if id === "insights"}<Insights {history} {firstDay} {timeZone} {settings} {pending} {blocklists} />
   {:else if id === "earned"}<HourChart {today} {timeZone} {firstDay} tall />
-  {:else if id === "heat"}<Heatmap {history} goal={today.goal} {firstDay} selected={selection.day ?? today.day} onpick={(day) => selection.set("heat", { day, picked: true })} {keyBelow} />
-  {:else if id === "distraction"}<HourChart measure="distraction" {today} {timeZone} {firstDay} {blocklists} sources={settings?.sources} morning={settings?.morning_boundary} device={usage} {tabbed} tall />
+  {:else if id === "heat"}<Heatmap {history} goal={today.goal} {firstDay} selected={selection.day ?? today.day} onpick={(day) => selection.set("heat", { day, picked: true })} />
+  {:else if id === "distraction"}<HourChart measure="distraction" {today} {timeZone} {firstDay} {blocklists} sources={settings?.sources} morning={settings?.morning_boundary} device={usage} tall />
   {:else if id === "trend"}<TrendLines {history} {firstDay} goal={today.goal} />
   {:else if id === "when"}<WhenYouEarn {history} />
   {:else if id === "pace"}<PaceToGoal {history} {today} {timeZone} />

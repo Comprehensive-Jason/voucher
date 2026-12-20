@@ -26,14 +26,12 @@
   import { wheelScroll } from "$core/wheel";
   import { deviceUsage } from "$lib/device";
   import Card from "$lib/Card.svelte";
-  import CardTab from "$core/components/CardTab.svelte";
-  import AppTabs from "$lib/components/AppTabs.svelte";
+  import CardTop from "$core/components/CardTop.svelte";
   import PhoneArrange from "$core/components/PhoneArrange.svelte";
   import { ABOUT } from "$lib/about";
   import { ROWS } from "$core/arrangement.svelte";
   import { arrangement, PANELS } from "$lib/cards";
   import { fillSlots } from "$core/fit.svelte";
-  import { headsInStrips } from "$core/headstrip";
   import { phonePages } from "$core/phonepages.svelte";
   import { pageTurner } from "$core/pageturn";
   import { setCurfew } from "$core/curfew.svelte";
@@ -42,7 +40,6 @@
 
   // Cards fill their slots (thirds of a page), as on the tablet.
   fillSlots();
-  headsInStrips();
 
   // Drawn from the last status any screen fetched and the history Trends
   // last drew, when there are both; otherwise the cards wait for both, so
@@ -213,12 +210,9 @@
       {#each columns as column, i (column.join())}
         <div class="page" role="group" aria-label="Page {i + 1} of {columns.length}">
           {#each column as id (id)}
-            <div class="slot" data-slot role="group" aria-label={PANELS[id].name} style="grid-row: span {arrangement.size(id)}" onpointerdown={(e) => onPress(e, id)}>
-              <!-- The card's name, on a tab growing out of its top edge, and beside it a strip, as of the folder's back, that the card's heading moves into. So neither costs the card a row. -->
-              <div class="top" data-strip>
-                <span class="tab">{#if id === "distraction"}<AppTabs />{:else}<CardTab name={PANELS[id].tab ?? PANELS[id].name} tall />{/if}</span>
-              </div>
-              <Card {id} {today} {timeZone} {firstDay} {blocklists} {history} {usage} {settings} {pending} tabbed />
+            <div data-slot role="group" aria-label={PANELS[id].name} style="grid-row: span {arrangement.size(id)}" onpointerdown={(e) => onPress(e, id)}>
+              <CardTop panel={PANELS[id]} />
+              <Card {id} {today} {timeZone} {firstDay} {blocklists} {history} {usage} {settings} {pending} />
             </div>
           {/each}
         </div>
@@ -254,16 +248,6 @@
     .page { grid-template-rows: repeat(var(--rows), minmax(236px, 1fr)); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
     .page::-webkit-scrollbar { display: none; }
   }
-  /* Room at the top of each slot for its card's folder tab (CardTab) and the strip beside it. */
-  .slot { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-top: 30px; }
-  .slot > :global(.tile) { border-top-left-radius: 0; border-top-right-radius: 0; }
-  /* The strip's bottom line is the card's top border. Its left end is under the tab. */
-  .top { position: absolute; z-index: 1; inset: 0 0 auto; height: 31px; display: flex; align-items: center; }
-  .top::before { content: ""; position: absolute; z-index: -1; inset: 0 0 0 8px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 10px 18px 0 0; background: var(--ground); }
-  .tab { flex: none; }
-  /* The name and heading are for holding, so a hold there doesn't select text or open the browser's menu. */
-  .top { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .arrangeend { flex: 0 0 auto; display: flex; align-items: center; padding: 0 16px 0 0; scroll-snap-align: end; }
   .arrangepill { height: 40px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 700 13px var(--font); display: flex; align-items: center; gap: 7px; cursor: pointer; }
-  .slot > :global(.card), .slot > :global(.logcard) { flex: 1; min-height: 0; overflow: hidden; }
 </style>

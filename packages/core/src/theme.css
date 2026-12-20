@@ -165,10 +165,6 @@ html, body { margin: 0; background: var(--ground); color: var(--ink); font-famil
 button { font: inherit; color: inherit; }
 .cap { font: 600 11px/1.2 var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
 .mono { font-family: var(--mono); }
-/* A card's top row: its title on the left, its controls on the right, every
-   item centred on one line, and the same height on every card. */
-.cardhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; }
-.cardhead > .cap { white-space: nowrap; }
 /* A card's empty state, and a sentence at the top of a card (rare: summaries go in the foot). */
 .empty { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .lead { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
@@ -177,8 +173,13 @@ button { font: inherit; color: inherit; }
    they give scale without competing with the data. Axis names stay their
    own style (ChartAxis). */
 :root { --axis-size: 9px; }
+/* A card's place on a page: room at its top for the tab and the strip beside
+   it (CardTop), whose bottom line is the card's top border, then the card,
+   filling the rest. */
+[data-slot] { position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-top: 30px; }
+[data-slot] > .tile { flex: 1; min-height: 0; overflow: hidden; border-top-left-radius: 0; border-top-right-radius: 0; }
 /* A dashboard tile (Trends cards, the bar graphs, Activity, the Log): one
-   shell, so every heading sits at the same height. A named container, so
+   shell, so every card starts at the same height. A named container, so
    controls can shrink on a narrow tile. */
 .tile { container: card / inline-size; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
 /* Stat boxes: a card's headline numbers, at its top, one look everywhere. */
@@ -187,7 +188,6 @@ button { font: inherit; color: inherit; }
 .stats b { font: 700 18px/1.1 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stats .gold b { color: var(--goal); }
 .stats span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cardhead .tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
 .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 /* Every bar slides to a new value ($core/motion.ts sets the timing). */
 .bar > i { display: block; height: 100%; border-radius: 3px; transition: width var(--t-move) var(--ease-out); }

@@ -12,7 +12,6 @@
   // in the strip with a Marker carries Activity's corner tick (the Marker
   // colour), the texts in its tooltip.
   import TrendCard from "$core/components/TrendCard.svelte";
-  import { inStrip } from "$core/headstrip";
   import Legend from "$core/components/Legend.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import type { DayTotal, Marker, Verdict } from "$core/types";
@@ -54,8 +53,6 @@
   /** A Day's Markers as tooltip lines, after its answer. */
   const markLines = (day: string) => (marksOn.get(day) ?? []).map((m) => `\n${m.text}`).join("");
   const LABEL: Record<Verdict, string> = { yes: "Yes", mostly: "Mostly", no: "No" };
-  /** On the phone the answers' colors are keyed at the head of their columns, so the key under the card keeps to one line. */
-  const keyed = inStrip();
 </script>
 
 {#snippet summary()}{hint}{/snippet}
@@ -66,7 +63,7 @@
   {:else}
     <div class="table" class:fit role="table" aria-label="Curfew answers on goal Days and missed Days, last 8 weeks">
       <span class="cap corner">Last 8 weeks</span><span class="q">"Did today go the way you wanted?"</span>
-      <span class="blank"></span>{#each ["yes", "mostly", "no"] as v}<span class="cap h">{#if keyed}<i class="key {v}"></i>{/if}{LABEL[v as Verdict]}</span>{/each}
+      <span class="blank"></span>{#each ["yes", "mostly", "no"] as v}<span class="cap h"><i class="key {v}"></i>{LABEL[v as Verdict]}</span>{/each}
       <span class="cap row gold">Goal met</span>{#each ["yes", "mostly", "no"] as v}<b class="n {v}">{count(true, v as Verdict)}</b>{/each}
       <span class="cap row">Goal missed</span>{#each ["yes", "mostly", "no"] as v}<b class="n {v}">{count(false, v as Verdict)}</b>{/each}
     </div>
@@ -76,12 +73,8 @@
       </div>
       <div class="ends"><span>{strip[0] ? shortDate(strip[0].day, today) : ""}</span><span>Today</span></div>
     </div>
+    <!-- The answers' colors are keyed at the head of their columns, so this key keeps to one line. -->
     <Legend items={[
-      ...(keyed ? [] : [
-        { kind: "box" as const, color: "var(--heat-3)", label: "Yes" },
-        { kind: "box" as const, color: "var(--mostly-mark)", label: "Mostly" },
-        { kind: "box" as const, color: "var(--worse)", label: "No" },
-      ]),
       { kind: "box", color: "var(--heat-0)", label: "No answer" },
       { kind: "frame", color: "var(--goal)", label: "Goal met" },
       ...markerKeys(marks, "corner"),
