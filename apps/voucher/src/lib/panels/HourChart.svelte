@@ -28,13 +28,12 @@
   // "Walked away 49 of 67", over the Day, week, or month in view (or the
   // picked Day), whichever hour is picked, since opens aren't kept by hour.
   //
-  // Distraction time also has a switch to All apps: this phone's, tablet's, or
-  // PC's minutes in every app ($lib/appTime.svelte.ts), on the same chart. Bars
-  // stack by where an app stands (its blocklist, not blocked, or Focused
-  // time), the list ranks the apps, and tapping one opens its sheet, where an
-  // app on no blocklist can be added to one. When more than one device
-  // reports, a button switches between them. Nothing about Vouchers, sleep,
-  // or the calendar is drawn there.
+  // Distraction time also has a switch to All apps: the minutes in every app
+  // on all your devices, each moment counted on one ($lib/appTime.svelte.ts),
+  // on the same chart. Bars stack by where an app stands (its blocklist, not
+  // blocked, or Focused time), the list ranks the apps, and tapping one opens
+  // its sheet, where an app on no blocklist can be added to one. Nothing
+  // about Vouchers, sleep, or the calendar is drawn there.
   import { tick, untrack } from "svelte";
   import { ledger } from "$core/api";
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
@@ -50,8 +49,7 @@
   import { selection } from "$core/selection.svelte";
   import { inCurfew } from "$core/curfew.svelte";
   import Legend from "$core/components/Legend.svelte";
-  import { wide } from "$core/wide.svelte";
-  import { appLabel, appTime, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
+  import { appTime, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
   import AppSheet from "$lib/components/AppSheet.svelte";
   import { hhmm } from "$lib/rules";
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
@@ -145,7 +143,7 @@
     return () => ro.disconnect();
   });
 
-  /** The first Day to go back to: the Ledger's, or on All apps the device's own when that's earlier
+  /** The first Day to go back to: the Ledger's, or on All apps its first one when that's earlier
    *  (a new Ledger gets the Days Android still had). */
   const oldest = $derived(all && appTime.first && (!firstDay || appTime.first < firstDay) ? appTime.first : firstDay);
   /** Every Day from the oldest to today, oldest first, so any Day the
@@ -306,7 +304,7 @@
   // ---- All apps ----
   /** Where each app stands now, worked out once per app. */
   const standings = $derived(Object.fromEntries(Object.entries(all ? appTime.apps : {})
-    .map(([pkg, app]) => [pkg, standingOf(pkg, !!app.game, blocklists, sources)])));
+    .map(([pkg, app]) => [pkg, standingOf(app, blocklists, sources)])));
   function addStanding(counts: Map<string, Part>, pkg: string, m: number) {
     const at: Standing = standings[pkg];
     const part = counts.get(at.id) ?? { id: at.id, name: at.name, color: at.color, n: 0 };
@@ -596,11 +594,11 @@
       const m = zoom === "day" && pick !== null ? hours[hourOfColumn(pick)] : sumOf(hours);
       if (m) by.set(pkg, (by.get(pkg) ?? 0) + m);
     }
-    return [...by].map(([pkg, m]) => ({ pkg, label: appLabel(pkg), m, at: standings[pkg] }))
+    return [...by].map(([pkg, m]) => ({ pkg, label: appTime.apps[pkg].label, m, at: standings[pkg] }))
       .sort((a, b) => b.m - a.m || a.label.localeCompare(b.label));
   });
   /** This device can't count minutes: the foot says what to turn on. */
-  const measureless = $derived(!onWindows && device?.measured === false && appTime.mine);
+  const measureless = $derived(!onWindows && device?.measured === false);
   const APP_ROWS = 6;
   let everyApp = $state(false);
   /** Under the tabs the list scrolls through every app, with no foot. */
@@ -610,13 +608,9 @@
     const total = appRows.reduce((n, r) => n + r.m, 0);
     if (zoom === "day" && pick !== null) return { total, what: `at ${String(hourOfColumn(pick)).padStart(2, "0")}:00` };
     if (zoom !== "day" && periodPick !== null) return { total, what: shownBreakdown.label };
-    // Under the tabs there's no switch: this device's, unless a wider window had picked another.
-    if (tabbed) return { total, what: appTime.mine ? "" : `on ${shownDevice?.name}` };
-    const here = onWindows ? "PC" : wide.on ? "tablet" : "phone";
-    if (zoom === "day") return { total, what: !appTime.mine && wide.on ? `on ${shownDevice?.name}` : !appTime.next || wide.on ? `on this ${here}` : "" };
+    if (tabbed || zoom === "day") return { total, what: "" };
     return { total: Math.round(total / Math.max(1, appDays.filter((d) => appTime.days[d]).length)), what: "a Day" };
   });
-  const shownDevice = $derived(appTime.devices[appTime.id]);
   /** The app whose sheet is open, the Day it opened on (the last one in view it was used on), and in Week or Month the page. */
   let sheet = $state<{ pkg: string; day: string; span: { label: string; days: string[] } | null } | null>(null);
   const openSheet = (pkg: string) => (sheet = { pkg, day: appDays.findLast((d) => appTime.days[d]?.[pkg]) ?? appDays.at(-1)!,
@@ -629,14 +623,13 @@
     const first = zoom === "day" ? days[shown] : pages[Math.max(0, page - 1)];
     const last = zoom === "day" ? shiftDay(days[shown], 1) : daysOf(pages[Math.min(pages.length - 1, page + 1)]).at(-1)!;
     const from = shiftDay(first, -7), to = last < todayDay ? last : todayDay;
-    appTime.id;
     untrack(() => appTime.need(from, to, todayDay));
   });
-  // The phone sends its minutes every two minutes: today's, yesterday's last
+  // Devices send their minutes every two minutes: today's, yesterday's last
   // after 06:00, and on its first run the 8 Days before.
   const beat = $derived(Math.floor(clockNow.ms / 120_000));
   $effect(() => {
-    beat; appTime.id;
+    beat;
     if (all) { const to = todayDay; untrack(() => appTime.fetch(shiftDay(to, -8), to).catch(() => {})); }
   });
   // Changing between Distractions and All apps drops the picked bar.
@@ -795,15 +788,6 @@
     <div class="scope">
       <ZoomSwitch label="Which apps" options={[{ id: "distractions", label: "Distractions" }, { id: "all", label: "All apps" }]} value={appTime.all ? "all" : "distractions"} onchange={(v) => (appTime.all = v === "all")} />
       {#if all}{@render sum()}{/if}
-      {#if all && appTime.next}
-        {@const next = appTime.next}
-        {@const nextName = appTime.devices[next]?.name ?? "this device"}
-        <button class="iconbtn small device" class:other={!appTime.mine} aria-label="Showing {shownDevice?.name ?? "this device"}. Show {nextName}" title="Show {nextName}" onclick={() => { sheet = null; appTime.show(next); }}>
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
-            {#if shownDevice ? shownDevice.pc : onWindows}<rect x="3.4" y="3.8" width="13.2" height="9.2" rx="1.8" /><path d="M1.6 15.8h16.8" />{:else if shownDevice ? shownDevice.tablet : wide.on}<rect x="1.8" y="3.8" width="16.4" height="12.4" rx="2.4" /><path d="M8.5 13.4h3" />{:else}<rect x="5.3" y="1.8" width="9.4" height="16.4" rx="2.4" /><path d="M9 15.4h2" />{/if}
-          </svg>
-        </button>
-      {/if}
     </div>
   {/if}
   <!-- A new zoom level grows in from the old one's scale (larger when zooming
@@ -946,7 +930,7 @@
     <ScrollCue target={listEl} low={tabbed && !measureless} />
     <div class="list" bind:this={listEl}>
       {#each everyApp || tabbed ? appRows : appRows.slice(0, APP_ROWS) as row (row.pkg)}
-        {@const block = row.at.id === FREE && !row.at.browser && !appTime.apps[row.pkg].part}
+        {@const block = row.at.id === FREE && row.at.open.length > 0}
         <button class="app pressdim" class:lined={tabbed} aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}{block ? ", open to block" : ""}" onclick={() => openSheet(row.pkg)}>
           <Marker kind="source" color={row.at.color} /><span class="name">{row.label}</span>
           <span class="share"><i style="width: {(row.m / appRows[0].m) * 100}%; background: {row.at.color}"></i></span>
@@ -1040,7 +1024,6 @@
 <style>
   /* Distractions or All apps, with All apps' total at the right. */
   .scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-  .device.other { color: var(--voucher); border-color: currentColor; }
   .keyline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .keyline > :global(.legend) { flex: none; }
   .sum { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); white-space: nowrap; }

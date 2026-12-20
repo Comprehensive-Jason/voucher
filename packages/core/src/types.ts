@@ -105,14 +105,12 @@ export interface DaySummary {
 
 /** One device's minutes in every app, from the Ledger's `GET /apps`. */
 export interface AppDays {
-  /** By Day, then package: minutes per clock hour (24, midnight first). A Day the device never sent is left out. */
+  /** By Day, then package: minutes per clock hour (24, midnight first), all devices together. A Day none sent is left out. */
   days: Record<string, Record<string, number[]>>;
   /** What each of those packages is. */
   apps: Record<string, { label: string; game?: boolean; /** Not one to block: Voucher, a part of Android nothing opens, or Windows' own shell. */ part?: boolean }>;
-  /** The first Day kept for this device, whatever Days were asked for. */
+  /** The first Day kept, whatever Days were asked for. */
   first?: string | null;
-  /** The devices reporting lately, by id. */
-  devices?: Record<string, { name: string; tablet: boolean; pc?: boolean }>;
 }
 
 /** A dated note on the timeline, by hand or (rule) written by the Ledger when a rule changed. */

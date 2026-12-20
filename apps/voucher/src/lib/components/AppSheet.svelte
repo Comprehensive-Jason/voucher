@@ -2,18 +2,19 @@
   // One app from Distraction time's All apps: its total over what was in view,
   // a bar for each Day of it (the week or month, or the seven Days up to the
   // Day), and the picked Day's hours. Tap a bar to pick its Day. Below, the
-  // blocklist it's on; an app on none can be added to one, or start a new one,
+  // blocklist it's on, with a button to block it on the PC or mobile too if
+  // only the other is; an app on none can be added to one, or start a new one,
   // and a browser points to the blocklists, to block its sites instead.
   import { goto } from "$app/navigation";
   import { ledger } from "$core/api";
-  import { samePackage, summary } from "$core/blocklists";
+  import { platformOf, samePackage, summary } from "$core/blocklists";
   import HourAxis from "$core/components/HourAxis.svelte";
   import Marker from "$core/components/Marker.svelte";
   import Sheet from "$core/components/Sheet.svelte";
   import { dayLabel, hoursAndMinutes, shiftDay } from "$core/time";
   import { actionFailed } from "$core/toast.svelte";
   import type { Blocklist } from "$core/types";
-  import { appLabel, appTime, FREE, type Standing } from "$lib/appTime.svelte";
+  import { appTime, FREE, type Standing } from "$lib/appTime.svelte";
   import { applyNow } from "$lib/device";
 
   let { pkg, standing, day, span, today, blocklists, morning, onclose }: {
@@ -30,7 +31,7 @@
     onclose: () => void;
   } = $props();
 
-  const label = $derived(appLabel(pkg));
+  const label = $derived(appTime.apps[pkg].label);
   const hoursOn = (d: string) => appTime.days[d]?.[pkg] ?? [];
   const sum = (hours: number[]) => hours.reduce((a, b) => a + b, 0);
   /** The Day picked on the bars, until then the one it opened on. */
@@ -45,15 +46,17 @@
     ? span.label.replace(/^(?!This|Last|Week)/, "in ").replace(/^Week/, "in the week").replace(/^[TL]/, (c) => c.toLowerCase())
     : dayLabel(at, today).replace(/^(?!Today|Yesterday|Two)/, "on ").replace(/^[TY]/, (c) => c.toLowerCase()));
   const list = $derived(blocklists[standing.id]);
-  const blockable = $derived(standing.id === FREE && !standing.browser && !appTime.apps[pkg]?.part);
+  const blockable = $derived(standing.id === FREE && standing.open.length > 0);
   const choices = $derived(Object.entries(blocklists).filter(([, l]) => l.on));
 
   let adding = $state(false);
   async function add(id: string) {
     adding = true;
     try {
-      const existing = blocklists[id]?.apps.find((a) => samePackage(a.package, pkg));
-      await ledger("POST", "/change", { BlockApp: { list: id, app: existing ? { ...existing, on: true } : { package: pkg, label, note: null, on: true, added: true } } });
+      for (const open of standing.open) {
+        const existing = blocklists[id]?.apps.find((a) => samePackage(a.package, open));
+        await ledger("POST", "/change", { BlockApp: { list: id, app: existing ? { ...existing, on: true } : { package: open, label, note: null, on: true, added: true } } });
+      }
       applyNow();
     } catch (e) { actionFailed(e, "The Ledger turned this app down."); }
     adding = false;
@@ -91,6 +94,9 @@
       <div class="list"><Marker kind="source" color={list.color} /><span class="name">{list.name}</span><span class="what">{summary(list)}</span>
         <button class="btn small" onclick={() => open(`/rules/distractions/edit?id=${standing.id}`)}>Open</button></div>
     </div>
+    {#if standing.open.length}
+      <button class="btn wide new" disabled={adding} onclick={() => add(standing.id)}>{@render plus()}Block it on {platformOf(standing.open[0]) === "Windows" ? "Windows" : "mobile"} too</button>
+    {/if}
   {:else if standing.browser}
     <div class="lists">
       <span class="cap">Block its sites instead, in a blocklist</span>
@@ -108,7 +114,7 @@
           <button class="btn small" disabled={adding} aria-label="Add {label} to {l.name}" onclick={() => add(id)}>Add</button></div>
       {/each}
     </div>{/if}
-    <button class="btn wide new" onclick={() => open(`/rules/distractions/new?app=${encodeURIComponent(pkg)}&label=${encodeURIComponent(label)}`)}>
+    <button class="btn wide new" onclick={() => open(`/rules/distractions/new?${standing.open.map((p) => `app=${encodeURIComponent(p)}`).join("&")}&label=${encodeURIComponent(label)}`)}>
       {@render plus()}New blocklist with {label}</button>
     <p class="foot">Blocked from now on, outside Unlocks. Taking it off a blocklist later waits for {morning}.</p>
   {/if}
