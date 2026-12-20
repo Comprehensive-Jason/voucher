@@ -46,6 +46,13 @@ pub const AWAY_AFTER_MS: i64 = 180_000;
 /// How long one input counts as using this PC, against another device.
 const TOUCH_SECONDS: i64 = 30;
 
+/// Whether something starting at `from` carries on from one ending at `to`
+/// (Unix seconds): a sample or two of slack for the sampler's own timing, but
+/// not the clock set back.
+fn follows(to: i64, from: i64) -> bool {
+    (from - to).abs() <= 2
+}
+
 /// Browsers whose address bar is read, by lowercased file name.
 pub const BROWSERS: &[&str] = &["brave.exe", "chrome.exe", "msedge.exe", "firefox.exe"];
 
@@ -233,8 +240,8 @@ impl Tally {
         let from = end - seconds.round() as i64;
         match self.spans.last_mut() {
             // A sample or two of slack, for the sampler's own timing.
-            Some(last) if last.program == program && last.host.as_deref() == host && last.watched == watched && from - last.to <= 2 => {
-                last.to = end
+            Some(last) if last.program == program && last.host.as_deref() == host && last.watched == watched && follows(last.to, from) => {
+                last.to = last.to.max(end)
             }
             _ => self.spans.push(Span { program: program.into(), host: host.map(Into::into), from, to: end, watched }),
         }
@@ -257,7 +264,7 @@ impl Tally {
             let stretches = out.front.entry(span.program.clone()).or_default();
             match stretches.last_mut() {
                 // The same program on another site, or with a video now.
-                Some(open) if last == Some(&span.program) && span.from - open.1 <= 2 => open.1 = span.to,
+                Some(open) if last == Some(&span.program) && follows(open.1, span.from) => open.1 = open.1.max(span.to),
                 _ if span.from < span.to => stretches.push((span.from, span.to)),
                 _ => {}
             }
@@ -396,15 +403,11 @@ pub fn seconds_by_program(day: Date) -> Vec<(String, f64)> {
     TALLY.lock().unwrap().seconds_by_program(day)
 }
 
-/// Seconds on `day` in each program per clock hour (midnight first),
-/// by lowercased file name (or `pwa:<id>`).
-pub fn hours_by_program(day: Date) -> BTreeMap<String, [f64; 24]> {
-    TALLY.lock().unwrap().hours_by_program(day)
-}
-
-/// When each program was in front on `day`, and when there was input.
-pub fn timeline(day: Date) -> Timeline {
-    TALLY.lock().unwrap().timeline(day)
+/// `day`'s [`Tally::hours_by_program`] and [`Tally::timeline`], read at once:
+/// the sampler can start a new Day between two reads.
+pub fn all_apps(day: Date) -> (BTreeMap<String, [f64; 24]>, Timeline) {
+    let tally = TALLY.lock().unwrap();
+    (tally.hours_by_program(day), tally.timeline(day))
 }
 
 /// The unbroken spans in programs and on sites kept for `day`.
@@ -746,11 +749,14 @@ mod sampler {
     #[test]
     fn a_program_keeping_the_display_on_shows() {
         use windows::Win32::System::Power::{ES_CONTINUOUS, SetThreadExecutionState};
-        assert!(!display_kept_on());
+        // Something else on this PC may be keeping it on already.
+        let before = display_kept_on();
         unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_DISPLAY_REQUIRED) };
-        assert!(display_kept_on());
+        let during = display_kept_on();
         unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
-        assert!(!display_kept_on());
+        assert!(during);
+        assert_eq!(display_kept_on(), before);
+        println!("display kept on before: {before}, during: {during}");
     }
 
     fn screen_saver_running() -> bool {
@@ -1321,6 +1327,18 @@ mod tests {
         assert_eq!(tally.timeline(day("2026-12-18")), Timeline::default());
         tally.touch(day("2026-12-20"), 90_000);
         assert!(tally.timeline(day("2026-12-20")).front.is_empty());
+    }
+
+    #[test]
+    fn a_clock_set_back_never_makes_a_stretch_run_backward() {
+        let today = day("2026-12-19");
+        let mut tally = Tally::new();
+        tally.record(today, 10, 10_300, "brave.exe", Some("a.com"), 300.0);
+        tally.record(today, 9, 7_000, "brave.exe", Some("b.com"), 300.0);
+        tally.record(today, 9, 7_005, "code.exe", None, 5.0);
+        let timeline = tally.timeline(today);
+        assert_eq!(timeline.front["brave.exe"], vec![(10_000, 10_300), (6_700, 7_000)]);
+        assert!(timeline.front.values().flatten().all(|(a, b)| a < b));
     }
 
     #[test]

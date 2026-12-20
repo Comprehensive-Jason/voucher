@@ -120,7 +120,7 @@ object UsageLog {
         val out = mutableListOf<ForegroundSpan>()
         for (s in spans) {
             val last = out.lastOrNull()
-            if (last != null && last.pkg == s.pkg && s.start - last.end < 1_000) out[out.size - 1] = last.copy(end = s.end) else out.add(s)
+            if (last != null && last.pkg == s.pkg && s.start - last.end < 1_000) out[out.size - 1] = last.copy(end = maxOf(last.end, s.end)) else out.add(s)
         }
         return out
     }

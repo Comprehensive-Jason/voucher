@@ -699,14 +699,17 @@ fn describe_program(program: &str) -> Option<apps::Info> {
 /// Sends this Day's minutes in every program to `POST /apps` for Distraction
 /// time's All apps view, whenever anything has changed since the last send.
 fn report_apps(connection: &crate::connection::Connection, today: jiff::civil::Date, device: &str) -> Option<()> {
-    let hours = sites::hours_by_program(today);
+    let (hours, timeline) = sites::all_apps(today);
     let mut body = apps::build_report(device, today, &hours, describe_program)?;
     // The exact times grow with the minutes, so they don't count as a change.
     let text = body.to_string();
     if *APPS_SENT.lock().unwrap() == text {
         return Some(());
     }
-    body["timeline"] = apps::timeline_of(sites::timeline(today));
+    // A tally saved before times were kept has none to send.
+    if !timeline.front.is_empty() {
+        body["timeline"] = apps::timeline_of(timeline);
+    }
     ledger_request(connection, "POST", "/apps", Some(body))?;
     *APPS_SENT.lock().unwrap() = text;
     Some(())

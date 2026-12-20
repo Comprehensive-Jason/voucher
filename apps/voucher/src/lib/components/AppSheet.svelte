@@ -14,7 +14,7 @@
   import { dayLabel, hoursAndMinutes, shiftDay } from "$core/time";
   import { actionFailed } from "$core/toast.svelte";
   import type { Blocklist } from "$core/types";
-  import { appTime, FREE, type Standing } from "$lib/appTime.svelte";
+  import { appTime, type Standing } from "$lib/appTime.svelte";
   import { applyNow } from "$lib/device";
 
   let { pkg, standing, day, span, today, blocklists, morning, onclose }: {
@@ -46,19 +46,25 @@
     ? span.label.replace(/^(?!This|Last|Week)/, "in ").replace(/^Week/, "in the week").replace(/^[TL]/, (c) => c.toLowerCase())
     : dayLabel(at, today).replace(/^(?!Today|Yesterday|Two)/, "on ").replace(/^[TY]/, (c) => c.toLowerCase()));
   const list = $derived(blocklists[standing.id]);
-  const blockable = $derived(standing.id === FREE && standing.open.length > 0);
+  const sideOf = (p: string) => (platformOf(p) === "Windows" ? "Windows" : "mobile");
+  /** On no blocklist, with a package to block: also when it earns Focused time on one side only. */
+  const blockable = $derived(!list && standing.open.length > 0);
+  /** Where Block would act, when that's not everywhere the app is. */
+  const only = $derived(standing.open.length && standing.open.length < appTime.apps[pkg].packages.length ? ` on ${sideOf(standing.open[0])}` : "");
   const choices = $derived(Object.entries(blocklists).filter(([, l]) => l.on));
 
   let adding = $state(false);
   async function add(id: string) {
     adding = true;
+    const open = standing.open, done: string[] = [];
     try {
-      for (const open of standing.open) {
-        const existing = blocklists[id]?.apps.find((a) => samePackage(a.package, open));
-        await ledger("POST", "/change", { BlockApp: { list: id, app: existing ? { ...existing, on: true } : { package: open, label, note: null, on: true, added: true } } });
+      for (const p of open) {
+        const existing = blocklists[id]?.apps.find((a) => samePackage(a.package, p));
+        await ledger("POST", "/change", { BlockApp: { list: id, app: existing ? { ...existing, on: true } : { package: p, label, note: null, on: true, added: true } } });
+        done.push(p);
       }
-      applyNow();
-    } catch (e) { actionFailed(e, "The Ledger turned this app down."); }
+    } catch (e) { actionFailed(e, done.length ? `${label} is blocked on ${sideOf(done[0])}, but not on ${sideOf(open[done.length])}.` : "The Ledger turned this app down."); }
+    if (done.length) applyNow();
     adding = false;
   }
   function open(path: string) { onclose(); goto(path); }
@@ -95,7 +101,7 @@
         <button class="btn small" onclick={() => open(`/rules/distractions/edit?id=${standing.id}`)}>Open</button></div>
     </div>
     {#if standing.open.length}
-      <button class="btn wide new" disabled={adding} onclick={() => add(standing.id)}>{@render plus()}Block it on {platformOf(standing.open[0]) === "Windows" ? "Windows" : "mobile"} too</button>
+      <button class="btn wide new" disabled={adding} onclick={() => add(standing.id)}>{@render plus()}Block it on {sideOf(standing.open[0])} too</button>
     {/if}
   {:else if standing.browser}
     <div class="lists">
@@ -108,14 +114,14 @@
     <button class="btn wide new" onclick={() => open("/rules/distractions/new")}>{@render plus()}New blocklist</button>
   {:else if blockable}
     {#if choices.length}<div class="lists">
-      <span class="cap">Add to a blocklist</span>
+      <span class="cap">Add to a blocklist{only}</span>
       {#each choices as [id, l] (id)}
         <div class="list"><Marker kind="source" color={l.color} /><span class="name">{l.name}</span><span class="what">{summary(l)}</span>
           <button class="btn small" disabled={adding} aria-label="Add {label} to {l.name}" onclick={() => add(id)}>Add</button></div>
       {/each}
     </div>{/if}
     <button class="btn wide new" onclick={() => open(`/rules/distractions/new?${standing.open.map((p) => `app=${encodeURIComponent(p)}`).join("&")}&label=${encodeURIComponent(label)}`)}>
-      {@render plus()}New blocklist with {label}</button>
+      {@render plus()}New blocklist with {label}{only}</button>
     <p class="foot">Blocked from now on, outside Unlocks. Taking it off a blocklist later waits for {morning}.</p>
   {/if}
 </Sheet>

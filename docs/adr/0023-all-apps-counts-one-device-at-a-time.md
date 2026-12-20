@@ -22,7 +22,7 @@ The same app has a different package on Android and on Windows. The app joins tw
 
 ## Consequences
 
-- Days from before this, and devices that haven't been updated, have only minutes. Those are added up, and an hour that comes to more than 60 is scaled down to 60.
+- Days from before this, and devices that haven't been updated, have only minutes. So does a Day whose times can't be right, such as after the clock was changed. Those are added up, and an hour that comes to more than 60 is scaled down to 60.
 - A program that keeps the display on by itself, such as a keep-awake tool, makes whatever is in front on Windows count while nobody is there, until the PC locks or sleeps.
 - Distraction time doesn't follow the rule: Distractions on two devices at once still count on both.
 - Vouchers from before this can still ask for one device's minutes.

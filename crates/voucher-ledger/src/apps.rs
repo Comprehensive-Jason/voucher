@@ -88,7 +88,10 @@ const DEVICE_DAYS: i64 = 7;
 /// sends, so they are all in before a Day is settled.
 const TIMELINE_DAYS: i64 = 14;
 
-/// Most stretches one device can report for a Day.
+/// How long a touch lasts, as on the devices.
+const TOUCH_SECONDS: i64 = 30;
+
+/// Most stretches of a device's Day kept; one with more has only its minutes.
 const MAX_STRETCHES: usize = 20_000;
 
 /// Every device's Days as one, for the All apps view.
@@ -115,17 +118,13 @@ impl AppTime {
     /// Keeps a report, and forgets Days as old as the log does. Any Day the
     /// log still covers is taken, so a new device can send the Days Android
     /// already has. False if refused: a Day outside that, an hour over 60
-    /// minutes, an app without a name, or times outside the Day.
+    /// minutes, or an app without a name.
     pub fn report(&mut self, report: AppReport, today: Date, zone: &TimeZone) -> bool {
         let oldest = days_before(today, LOG_DAYS);
         let sane = report.minutes.iter().all(|(package, hours)| {
             hours.len() == 24 && hours.iter().all(|&m| m <= 60) && report.apps.contains_key(package)
         });
-        let possible = report
-            .timeline
-            .as_ref()
-            .is_none_or(|t| t.fits(report.day, zone));
-        if !sane || !possible || report.day < oldest || report.day > today {
+        if !sane || report.day < oldest || report.day > today {
             return false;
         }
         let mut minutes = report.minutes;
@@ -140,17 +139,21 @@ impl AppTime {
                 self.apps.insert(package, app);
             }
         }
+        // Times that can't be right are left out, not refused: the device would
+        // send the same ones again, and its minutes still count.
+        let timeline = report.timeline.filter(|t| t.fits(report.day, zone));
         let timelines = self.timelines.entry(report.day).or_default();
-        match report.timeline {
-            Some(mut timeline) => {
-                timeline
-                    .front
-                    .retain(|package, _| minutes.contains_key(package));
-                timelines.insert(report.device.clone(), timeline);
-            }
-            None => {
-                timelines.remove(&report.device);
-            }
+        let before = timelines.remove(&report.device);
+        if let Some(mut timeline) = timeline {
+            timeline
+                .front
+                .retain(|package, _| minutes.contains_key(package));
+            // A device can send a Day again after it has forgotten its touches.
+            timeline
+                .touched
+                .extend(before.into_iter().flat_map(|t| t.touched));
+            timeline.touched = joined(timeline.touched);
+            timelines.insert(report.device.clone(), timeline);
         }
         self.days
             .entry(report.day)
@@ -277,19 +280,29 @@ impl Track<'_> {
     /// The app in front at `at`, and the device's claim to the moment, the
     /// highest winning: being touched then, or else how lately it was. Of two
     /// touched at once, the one whose touches began last wins: it was just
-    /// picked up. Opening an app is a touch too.
+    /// picked up.
     fn at(&self, at: i64) -> Option<((i64, i64), &str)> {
-        let &(opened, end, package) =
-            self.front[..self.front.partition_point(|s| s.0 <= at)].last()?;
+        let &(_, end, package) = self.front[..self.front.partition_point(|s| s.0 <= at)].last()?;
         if at >= end {
             return None;
         }
         let before = &self.touched[..self.touched.partition_point(|t| t.0 <= at)];
-        let touched = before
-            .last()
-            .map(|&(from, to)| (if at < to { i64::MAX } else { to }, from));
-        Some((touched.max(Some((opened, opened)))?, package))
+        let &(from, to) = before.last()?;
+        Some(((if at < to { i64::MAX } else { to }, from), package))
     }
+}
+
+/// `stretches` in order, with overlapping and touching ones as one.
+fn joined(mut stretches: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
+    stretches.sort_unstable();
+    let mut out: Vec<(i64, i64)> = Vec::with_capacity(stretches.len());
+    for (a, b) in stretches {
+        match out.last_mut() {
+            Some(last) if a <= last.1 => last.1 = last.1.max(b),
+            _ => out.push((a, b)),
+        }
+    }
+    out
 }
 
 /// Each device's minutes on one Day, with every moment given to one device:
@@ -303,8 +316,10 @@ fn counted(timelines: &BTreeMap<String, Timeline>, zone: &TimeZone) -> BTreeMap<
             front.extend(spans.iter().map(|&(a, b)| (a, b, package.as_str())));
         }
         front.sort_unstable();
-        let mut touched = timeline.touched.clone();
-        touched.sort_unstable();
+        // Opening an app is a touch too, and the only one known of while
+        // Android's Accessibility service is off.
+        let opened = front.iter().map(|s| (s.0, s.0 + TOUCH_SECONDS));
+        let touched = joined(timeline.touched.iter().copied().chain(opened).collect());
         edges.extend(front.iter().flat_map(|s| [s.0, s.1]));
         edges.extend(touched.iter().flat_map(|t| [t.0, t.1]));
         tracks.push(Track {

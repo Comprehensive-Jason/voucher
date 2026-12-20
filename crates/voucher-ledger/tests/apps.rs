@@ -216,14 +216,52 @@ fn a_settled_day_keeps_what_was_counted_and_forgets_the_times() {
 }
 
 #[test]
-fn times_outside_the_day_are_refused() {
-    let mut time = AppTime::default();
+fn times_that_cannot_be_right_leave_only_the_minutes() {
     for (from, to) in [(-5, 5), (2 * 24 * 60, 2 * 24 * 60 + 5), (10, 10)] {
+        let mut time = AppTime::default();
         let mut wrong = timed("phone", &[("chat", 600, 605)], &[]);
         wrong.timeline.as_mut().unwrap().touched = vec![(at(from), at(to))];
-        assert!(!keep(&mut time, wrong, TODAY));
+        assert!(keep(&mut time, wrong, TODAY));
+        assert_eq!(together(&time), [is("chat", 5)]);
+        assert!(!serde_json::to_string(&time).unwrap().contains("touched"));
     }
-    assert_eq!(time, AppTime::default());
+}
+
+#[test]
+fn opening_an_app_is_a_touch_even_right_after_one_elsewhere() {
+    let mut time = AppTime::default();
+    // The PC was typed on until 10:20 and left open. The phone, which can't
+    // note touches, opens an app then and stays in it.
+    keep(
+        &mut time,
+        timed("pc", &[("code", 600, 660)], &[(600, 620)]),
+        TODAY,
+    );
+    let mut phone = timed("phone", &[("chat", 620, 640)], &[]);
+    let opened = at(620) - 10;
+    phone
+        .timeline
+        .as_mut()
+        .unwrap()
+        .front
+        .insert("chat".into(), vec![(opened, at(640))]);
+    keep(&mut time, phone, TODAY);
+    assert_eq!(together(&time), [is("chat", 20), is("code", 40)]);
+}
+
+#[test]
+fn touches_sent_before_outlast_a_report_without_them() {
+    let mut time = AppTime::default();
+    keep(
+        &mut time,
+        timed("pc", &[("code", 600, 660)], &[(610, 611)]),
+        TODAY,
+    );
+    let phone = |touched: &[(i64, i64)]| timed("phone", &[("chat", 600, 660)], touched);
+    keep(&mut time, phone(&[(630, 631)]), TODAY);
+    let counted = together(&time);
+    keep(&mut time, phone(&[]), TODAY);
+    assert_eq!(together(&time), counted);
 }
 
 #[test]

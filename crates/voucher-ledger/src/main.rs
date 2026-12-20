@@ -1427,7 +1427,7 @@ fn keep_apps(
         return (
             400,
             json(&Message {
-                message: "only Days the log covers, 24 hours of at most 60 minutes, a name for each app, and times within the Day",
+                message: "only Days the log covers, 24 hours of at most 60 minutes, and a name for each app",
             }),
         );
     }
