@@ -10,7 +10,13 @@ export const headsInStrips = () => setContext(KEY, true);
 /** Whether this card's heading goes in its slot's strip. */
 export const inStrip = (): boolean => getContext<boolean>(KEY) ?? false;
 
-/** Moves a heading out of its card and into its slot's strip. The card clips what's past its edges, so it can't just be drawn up there. */
+/** The strip of the slot holding `node`, if it has one. */
+export const stripOf = (node: Element) => node.closest("[data-slot]")?.querySelector("[data-strip]") ?? null;
+
+/** Moves a heading out of its card and into its slot's strip. The card clips
+ *  what's past its edges, so it can't just be drawn up there. Outside the
+ *  card, it has to be taken away itself when the card goes. */
 export function toStrip(node: HTMLElement) {
-  node.closest("[data-slot]")?.querySelector("[data-strip]")?.append(node);
+  stripOf(node)?.append(node);
+  return { destroy: () => node.remove() };
 }

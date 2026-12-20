@@ -94,7 +94,7 @@
   /* It keeps its rows' height: in a short slot the line under the card gives way instead (TrendCard). */
   .table.fit { flex: 1; align-content: center; row-gap: 4px; }
   .table.fit .n { padding-block: 5px; }
-  .h { text-align: center; color: var(--muted); }
+  .h { text-align: center; white-space: nowrap; color: var(--muted); }
   .key { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 3px; }
   /* The question over the answer columns, so the counts say what they count. */
   .q { grid-column: 2 / -1; text-align: center; font-size: 12px; color: var(--muted); }
@@ -105,6 +105,11 @@
     .q { grid-row: 1; grid-column: 1 / -1; }
     .table .corner { grid-row: 2; grid-column: 1; }
     .blank { display: none; }
+  }
+  /* The narrowest phones: "Mostly" and its key color, closer together, stay in their column. */
+  @container card (max-width: 300px) {
+    .h { letter-spacing: .02em; }
+    .key { margin-right: 3px; }
   }
   .days { display: flex; flex-direction: column; gap: 4px; }
   .ends { display: flex; justify-content: space-between; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); }

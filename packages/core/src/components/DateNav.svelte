@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { stripOf } from "../headstrip";
   // The date switcher, ‹ label ›, as a pill the same height and shape as the
   // Today button beside it (the two are a pair). One look everywhere; the
   // card decides what a step is. With `onpick`, the label is a button too,
@@ -15,18 +16,20 @@
   let whole = $state<HTMLElement>();
   let brief = $state<HTMLElement>();
   $effect(() => {
-    const el = whole, other = brief, room = nav?.parentElement;
-    if (!el || !other || !room) return;
+    const el = whole, other = brief, row = nav?.parentElement;
+    if (!el || !other || !row) return;
     label;
     const check = () => {
       el.hidden = false; other.hidden = true;
-      const cut = el.scrollWidth > el.clientWidth;
+      const cut = el.scrollWidth > el.clientWidth + 1;
       el.hidden = cut; other.hidden = !cut;
     };
     check();
     const resized = new ResizeObserver(check);
-    resized.observe(room);
-    return () => resized.disconnect();
+    // In a strip the heading is only as wide as what's in it, so the room is the strip's, less the tab's.
+    const strip = stripOf(row);
+    for (const room of strip ? [strip, ...strip.querySelectorAll(".tab")] : [row]) resized.observe(room);
+    return () => { resized.disconnect(); el.hidden = false; };
   });
 </script>
 
