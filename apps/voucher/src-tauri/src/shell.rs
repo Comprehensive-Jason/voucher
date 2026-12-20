@@ -161,18 +161,11 @@ mod windows_shell {
         }
         let mut data = vec![0u8; size as usize];
         unsafe { GetFileVersionInfoW(&file, None, size, data.as_mut_ptr().cast()) }.ok()?;
-        let mut ptr = std::ptr::null_mut();
-        let mut len = 0u32;
-        let mut langs: Vec<(u16, u16)> = Vec::new();
-        if unsafe { VerQueryValueW(data.as_ptr().cast(), w!(r"\VarFileInfo\Translation"), &mut ptr, &mut len) }.as_bool()
-            && !ptr.is_null()
-            && len >= 4
-        {
-            let raw = unsafe { std::slice::from_raw_parts(ptr.cast::<u8>(), (len as usize / 4) * 4) };
-            for chunk in raw.chunks_exact(4) {
-                langs.push((u16::from_ne_bytes([chunk[0], chunk[1]]), u16::from_ne_bytes([chunk[2], chunk[3]])));
-            }
-        }
+        let mut langs: Vec<(u16, u16)> = version_value(&data, r"\VarFileInfo\Translation", 1)
+            .unwrap_or_default()
+            .chunks_exact(4)
+            .map(|c| (u16::from_ne_bytes([c[0], c[1]]), u16::from_ne_bytes([c[2], c[3]])))
+            .collect();
         // Fall back to US English (Unicode, then Windows-1252) and neutral Unicode if none matched.
         for fallback in [(0x0409, 0x04b0), (0x0409, 0x04e4), (0x0000, 0x04b0)] {
             if !langs.contains(&fallback) {
@@ -180,22 +173,28 @@ mod windows_shell {
             }
         }
         for (lang, codepage) in langs {
-            let sub = HSTRING::from(format!(r"\StringFileInfo\{lang:04x}{codepage:04x}\FileDescription"));
-            let mut value = std::ptr::null_mut();
-            let mut chars = 0u32;
-            if unsafe { VerQueryValueW(data.as_ptr().cast(), &sub, &mut value, &mut chars) }.as_bool()
-                && !value.is_null()
-                && chars > 0
-            {
-                let bytes = unsafe { std::slice::from_raw_parts(value.cast::<u8>(), (chars as usize) * 2) };
-                let units: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_ne_bytes([b[0], b[1]])).collect();
-                let desc = text(&units).trim().to_string();
-                if !desc.is_empty() {
-                    return Some(desc);
-                }
+            let name = format!(r"\StringFileInfo\{lang:04x}{codepage:04x}\FileDescription");
+            let Some(bytes) = version_value(&data, &name, 2) else { continue };
+            let units: Vec<u16> = bytes.chunks_exact(2).map(|b| u16::from_ne_bytes([b[0], b[1]])).collect();
+            let desc = text(&units).trim().to_string();
+            if !desc.is_empty() {
+                return Some(desc);
             }
         }
         None
+    }
+
+    /// One value in a version resource, whose length Windows counts in units
+    /// of `unit` bytes. The length comes from the file, so it is cut to fit `data`.
+    fn version_value<'a>(data: &'a [u8], name: &str, unit: usize) -> Option<&'a [u8]> {
+        let mut value = std::ptr::null_mut();
+        let mut len = 0u32;
+        let found = unsafe { VerQueryValueW(data.as_ptr().cast(), &HSTRING::from(name), &mut value, &mut len) };
+        if !found.as_bool() || value.is_null() {
+            return None;
+        }
+        let rest = data.get((value as usize).checked_sub(data.as_ptr() as usize)?..)?;
+        Some(&rest[..rest.len().min(len as usize * unit)])
     }
 
     /// Writes a shortcut to `target` with `args` and an icon file, as a

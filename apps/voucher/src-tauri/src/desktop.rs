@@ -689,7 +689,7 @@ fn describe_program(program: &str) -> Option<apps::Info> {
         let name = webapps::find(id)?.name;
         (!name.is_empty()).then_some(apps::Info { label: name, game: false })?
     } else {
-        let path = crate::icons::running_path(&program.to_lowercase())?;
+        let path = crate::icons::running_path(program)?;
         apps::describe_path(&path.to_string_lossy(), shell::file_description(&path))?
     };
     APP_INFO.lock().unwrap().get_or_insert_with(HashMap::new).insert(program.to_string(), info.clone());
@@ -700,7 +700,7 @@ fn describe_program(program: &str) -> Option<apps::Info> {
 /// time's All apps view, whenever anything has changed since the last send.
 fn report_apps(connection: &crate::connection::Connection, today: jiff::civil::Date, device: &str) -> Option<()> {
     let hours = sites::hours_by_program(today);
-    let body = apps::build_report(device, device, today, &hours, describe_program)?;
+    let body = apps::build_report(device, today, &hours, describe_program)?;
     let text = body.to_string();
     if *APPS_SENT.lock().unwrap() == text {
         return Some(());

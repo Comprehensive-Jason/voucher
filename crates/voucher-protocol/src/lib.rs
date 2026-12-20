@@ -55,7 +55,7 @@ pub fn verify(wire: &str, key: &VerifyingKey, now: i64) -> Result<Unlock, Reject
 }
 
 /// Folders that only hold games, as found in Windows program paths (lowercased).
-pub const GAME_FOLDERS: &[&str] = &[
+const GAME_FOLDERS: &[&str] = &[
     "\\steamapps\\common\\",
     "\\epic games\\",
     "\\gog galaxy\\games\\",

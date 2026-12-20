@@ -79,7 +79,6 @@ fn stem_without_exe(path: &str) -> Option<String> {
 /// minute yet.
 pub fn build_report(
     device: &str,
-    name: &str,
     day: Date,
     hours: &BTreeMap<String, [f64; 24]>,
     mut describe: impl FnMut(&str) -> Option<Info>,
@@ -102,7 +101,7 @@ pub fn build_report(
         if info.as_ref().is_some_and(|i| i.game) {
             app.insert("game".into(), json!(true));
         }
-        if is_part(&program.to_lowercase()) {
+        if is_part(program) {
             app.insert("part".into(), json!(true));
         }
         minutes.insert(package.clone(), json!(rounded));
@@ -116,7 +115,7 @@ pub fn build_report(
         "day": day.to_string(),
         "minutes": minutes,
         "apps": apps,
-        "from": { "name": name, "pc": true },
+        "from": { "name": device, "pc": true },
     }))
 }
 
@@ -143,7 +142,7 @@ mod tests {
         hours.insert("brief.exe".into(), at(&[(11, 20.0)]));
         hours.insert("pwa:ilhgkbbfojbpmbkpdlahhfmlnnmdgjgb".into(), at(&[(8, 600.0)]));
 
-        let report = build_report("WORKSTATION", "WORKSTATION", day, &hours, |program| match program {
+        let report = build_report("WORKSTATION", day, &hours, |program| match program {
             "chrome.exe" => describe_path(r"C:\Program Files\Google\Chrome\Application\chrome.exe", Some("Google Chrome".into())),
             "hades.exe" => describe_path(r"D:\SteamLibrary\steamapps\common\Hades\Hades.exe", None),
             "explorer.exe" => describe_path(r"C:\Windows\explorer.exe", Some("Windows Explorer".into())),
@@ -188,6 +187,6 @@ mod tests {
         let day: Date = "2026-12-19".parse().unwrap();
         let mut hours = BTreeMap::new();
         hours.insert("brief.exe".into(), at(&[(9, 29.0)]));
-        assert_eq!(build_report("PC", "PC", day, &hours, |_| None), None);
+        assert_eq!(build_report("PC", day, &hours, |_| None), None);
     }
 }
