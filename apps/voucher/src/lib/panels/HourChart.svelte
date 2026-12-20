@@ -113,13 +113,20 @@
   // The chart's height. A tall card gives it up to CHART_MAX, but never at
   // the list's expense: on a short card (a phone's, or a small window's) the
   // chart gives up height, down to CHART_MIN, until the list below shows
-  // listRoom (three and a half rows, so a half row says there's more). The
-  // room asked for is fixed, not the list's length, and the foot keeps its
-  // line on a Day with none, so the chart keeps its height when an hour is
-  // picked or the Day changes.
+  // listRoom (four and a half rows, so a half row says there's more). The
+  // room asked for is fixed, not the list's length, so the chart keeps its
+  // height when an hour is picked or the Day changes.
   const CHART_MAX = 150, CHART_MIN = 84;
-  /** All apps' rows are taller, and under the tabs the row the switch took goes to the list. */
-  const listRoom = $derived(!all ? 108 : tabbed ? 220 : 140);
+  /** This device can't count minutes: the foot says what to turn on. */
+  const measureless = $derived(measure === "distraction" && !onWindows && device?.measured === false);
+  /** The height of "N more apps", which comes and goes as an hour or a Day is picked. */
+  const FOOT = 36;
+  /** A foot takes its room from the list, not the chart. All apps' rows are taller, and under the tabs the row the switch took goes to the list. */
+  const listRoom = $derived.by(() => {
+    if (!all) return measureless ? 108 : 138;
+    if (tabbed) return 220;
+    return measureless || restRows.length ? 140 : 140 + FOOT;
+  });
   let fitted = $state(CHART_MAX);
   const chart = $derived(tall ? fitted : CHART_MIN);
   let listFrame = $state<HTMLDivElement>();
@@ -582,7 +589,6 @@
       unlocked: picked ? picked.unlocked : pageCols.reduce((n, c) => n + c.unlocked, 0),
       opens: minutes ? opensOver(picked ? [picked.day] : pageCols.filter((c) => !c.future).map((c) => c.day)) : { opens: 0, walked: 0 } };
   });
-  const hint = $derived(zoom === "day" ? (pick === null ? "Tap a bar to see that hour" : "Tap it again for the whole Day") : periodPick === null ? "Tap a bar to see that Day" : `Tap it again for the whole ${zoom}`);
   const shownBreakdown = $derived(zoom === "day" ? breakdown : periodBreakdown);
   // ---- All apps: the list, its total, and its minutes ----
   /** The Days All apps lists: the one in view, the picked one, or the page's so far. */
@@ -597,8 +603,6 @@
     return [...by].map(([pkg, m]) => ({ pkg, label: appTime.apps[pkg].label, m, at: standings[pkg] }))
       .sort((a, b) => b.m - a.m || a.label.localeCompare(b.label));
   });
-  /** This device can't count minutes: the foot says what to turn on. */
-  const measureless = $derived(!onWindows && device?.measured === false);
   const APP_ROWS = 6;
   let everyApp = $state(false);
   /** Under the tabs the list scrolls through every app, with no foot. */
@@ -927,7 +931,7 @@
   </div>
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
-    <ScrollCue target={listEl} low={tabbed && !measureless} />
+    <ScrollCue target={listEl} low={!measureless && !restRows.length} />
     <div class="list" bind:this={listEl}>
       {#each everyApp || tabbed ? appRows : appRows.slice(0, APP_ROWS) as row (row.pkg)}
         {@const block = row.at.id === FREE && row.at.open.length > 0}
@@ -943,15 +947,14 @@
     </div>
     </div>
     {#if measureless}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
-    {:else if restRows.length}<button class="foot more" onclick={() => (everyApp = !everyApp)}><span>{everyApp ? `Show the top ${APP_ROWS}` : `${restRows.length} more ${restRows.length === 1 ? "app" : "apps"}`}</span>{#if !everyApp}<span class="mono">{spent(restRows.reduce((n, r) => n + r.m, 0))}</span>{/if}</button>
-    {:else if !tabbed}<p class="foot">{hint}</p>{/if}
+    {:else if restRows.length}<button class="foot more" onclick={() => (everyApp = !everyApp)}><span>{everyApp ? `Show the top ${APP_ROWS}` : `${restRows.length} more ${restRows.length === 1 ? "app" : "apps"}`}</span>{#if !everyApp}<span class="mono">{spent(restRows.reduce((n, r) => n + r.m, 0))}</span>{/if}</button>{/if}
   </div>
   {:else}
   <div class="legend">
     <!-- Outside the scrolling list, so it stays put when the list bounces. -->
     <div class="row head"><span class="mono when">{shownBreakdown.label}</span><span class="mono">{minutes ? `${shownBreakdown.total} min used` : `${shownBreakdown.total} earned`}</span></div>
     <div class="lframe" bind:this={listFrame}>
-    <ScrollCue target={listEl} />
+    <ScrollCue target={listEl} low={!measureless} />
     <div class="list" aria-live="polite" bind:this={listEl}>
     {#each shownBreakdown.rows as row (row.name)}
       <div class="row" class:zero={!row.n}><span class="mk"><Marker kind="source" color={row.color} /></span><span class="name">{row.name}</span><b class="mono">{row.n ? (minutes ? `${row.n} min` : row.n) : "–"}</b></div>
@@ -1011,9 +1014,7 @@
     </div>
     </div>
     <!-- Stays at the bottom of the box, however long the list is. -->
-    {#if minutes && !onWindows && device?.measured === false}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
-    {:else if shownBreakdown.rows.length}<p class="foot">{hint}</p>
-    {:else if tall}<p class="foot held" aria-hidden="true">&nbsp;</p>{/if}
+    {#if measureless}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>{/if}
   </div>
   {/if}
 </section>
@@ -1105,8 +1106,6 @@
   .bar { position: relative; display: flex; flex-direction: column; gap: 1px; border-radius: 4px 4px 2px 2px; overflow: hidden; transition: height var(--t-move) var(--ease-out); }
   .bar i { min-height: 0; transition: flex-grow var(--t-move) var(--ease-out); }
   .fitting .bar { transition: none; }
-  /* A Day with no rows keeps the foot's line empty, so the chart doesn't take it. */
-  .foot.held { visibility: hidden; }
   /* Hours Voucher wasn't watching (a device was silent): hatched, so a low bar there reads as unknown, not as none. */
   .col.silent::after { content: ""; position: absolute; z-index: -1; inset: 0 0 0 0; border-radius: 4px; background: repeating-linear-gradient(135deg, var(--hatch) 0 3px, transparent 3px 7px); pointer-events: none; }
   /* The night asleep: a faint sleep-coloured band behind the bars from
@@ -1199,7 +1198,7 @@
   .tall .n { font-size: 11px; }
   /* On a phone: the tile's usual padding and gap (theme.css), and closer
      spacing around the chart, so a shorter screen still leaves the list its
-     three and a half rows, and a taller one gives the chart the height. */
+     four and a half rows, and a taller one gives the chart the height. */
   @media (max-width: 520px) {
     .tall { gap: 12px; padding: 16px 18px; }
     .tall .day { gap: 8px; }

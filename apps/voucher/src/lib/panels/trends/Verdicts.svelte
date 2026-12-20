@@ -93,12 +93,14 @@
   .table { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 6px 8px; align-items: center; }
   /* It keeps its rows' height: in a short slot the line under the card gives way instead (TrendCard). */
   .table.fit { flex: 1; align-content: center; row-gap: 4px; }
-  .table.fit .n { padding-block: 5px; }
+  .table.fit .n { padding-block: 4px; }
+  /* The question stands clear of the table it heads: 8 px, and more in a card with height to spare (a share of it, so a short card stays at 8). */
+  .table.fit { grid-template-rows: minmax(min-content, 20%); }
   .h { text-align: center; white-space: nowrap; color: var(--muted); }
   .key { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 3px; }
   /* The question over the answer columns, so the counts say what they count. */
-  .q { grid-column: 2 / -1; text-align: center; font-size: 12px; color: var(--muted); }
-  .table .corner { color: var(--muted); align-self: end; }
+  .q { grid-column: 2 / -1; align-self: baseline; padding-bottom: 4px; text-align: center; font-size: 12px; color: var(--muted); }
+  .table .corner { color: var(--muted); align-self: baseline; }
   /* A phone-wide card: the question on a line of its own, so it fits on one,
      and the span beside the answers' heads. */
   @container card (max-width: 440px) {
