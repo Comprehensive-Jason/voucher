@@ -52,24 +52,16 @@ pub fn is_part(program: &str) -> bool {
 }
 
 /// A program's display name and game flag from its `.exe` path and version
-/// resource's FileDescription. Without a description (or with a blank one),
-/// falls back to the file name without `.exe` in its original case.
+/// resource's FileDescription, or its file name when that is missing or blank.
+/// Either way without ".exe", which Notepad's own description ends in.
 pub fn describe_path(path: &str, description: Option<String>) -> Option<Info> {
-    let label = description
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .or_else(|| stem_without_exe(path))?;
-    let game = voucher_protocol::is_game(path);
-    Some(Info { label, game })
-}
-
-fn stem_without_exe(path: &str) -> Option<String> {
-    let name = path.rsplit(['\\', '/']).next()?;
-    let trimmed = match name.len().checked_sub(4).and_then(|i| name.get(i..)) {
-        Some(ext) if ext.eq_ignore_ascii_case(".exe") => &name[..name.len() - 4],
+    let name = description.filter(|s| !s.trim().is_empty()).or_else(|| Some(path.rsplit(['\\', '/']).next()?.into()))?;
+    let name = name.trim();
+    let label = match name.len().checked_sub(4).and_then(|i| name.split_at_checked(i)) {
+        Some((stem, ext)) if ext.eq_ignore_ascii_case(".exe") => stem,
         _ => name,
     };
-    (!trimmed.is_empty()).then(|| trimmed.to_string())
+    (!label.is_empty()).then(|| Info { label: label.into(), game: voucher_protocol::is_game(path) })
 }
 
 /// Builds one Day's `POST /apps` body from the tally's seconds per program
@@ -174,9 +166,12 @@ mod tests {
     }
 
     #[test]
-    fn blank_description_falls_back_to_original_file_name() {
+    fn names_come_from_the_description_then_the_file_without_exe() {
         let info = describe_path(r"C:\Users\me\AppData\Local\Programs\Obsidian\Obsidian.exe", Some("   ".into())).unwrap();
         assert_eq!(info, Info { label: "Obsidian".into(), game: false });
+
+        let notepad = describe_path(r"C:\Windows\notepad.exe", Some("Notepad.exe".into())).unwrap();
+        assert_eq!(notepad.label, "Notepad");
 
         let upper = describe_path(r"C:\Games\MyTool.EXE", None).unwrap();
         assert_eq!(upper, Info { label: "MyTool".into(), game: false });
