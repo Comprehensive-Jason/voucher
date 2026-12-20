@@ -53,7 +53,6 @@
   import { wide } from "$core/wide.svelte";
   import { appLabel, appTime, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
   import AppSheet from "$lib/components/AppSheet.svelte";
-  import DeviceSwitch from "$lib/components/DeviceSwitch.svelte";
   import { hhmm } from "$lib/rules";
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
   import type { Marker as MarkerNote } from "$core/types";
@@ -611,11 +610,10 @@
     const total = appRows.reduce((n, r) => n + r.m, 0);
     if (zoom === "day" && pick !== null) return { total, what: `at ${String(hourOfColumn(pick)).padStart(2, "0")}:00` };
     if (zoom !== "day" && periodPick !== null) return { total, what: shownBreakdown.label };
-    // The phone's tabs name the device when there's another to switch to.
-    if (zoom === "day" && tabbed) return { total, what: "" };
+    // Under the tabs there's no switch: this device's, unless a wider window had picked another.
+    if (tabbed) return { total, what: appTime.mine ? "" : `on ${shownDevice?.name}` };
     const here = onWindows ? "PC" : wide.on ? "tablet" : "phone";
     if (zoom === "day") return { total, what: !appTime.mine && wide.on ? `on ${shownDevice?.name}` : !appTime.next || wide.on ? `on this ${here}` : "" };
-    if (tabbed) return { total, what: "" };
     return { total: Math.round(total / Math.max(1, appDays.filter((d) => appTime.days[d]).length)), what: "a Day" };
   });
   const shownDevice = $derived(appTime.devices[appTime.id]);
@@ -795,7 +793,16 @@
   {#if minutes && !tabbed}
     <div class="scope">
       <ZoomSwitch label="Which apps" options={[{ id: "distractions", label: "Distractions" }, { id: "all", label: "All apps" }]} value={appTime.all ? "all" : "distractions"} onchange={(v) => (appTime.all = v === "all")} />
-      {#if all}{@render sum()}<DeviceSwitch />{/if}
+      {#if all}{@render sum()}{/if}
+      {#if all && appTime.next}
+        {@const next = appTime.next}
+        {@const nextName = appTime.devices[next]?.name ?? "this device"}
+        <button class="iconbtn small device" class:other={!appTime.mine} aria-label="Showing {shownDevice?.name ?? "this device"}. Show {nextName}" title="Show {nextName}" onclick={() => { sheet = null; appTime.show(next); }}>
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true">
+            {#if shownDevice ? shownDevice.pc : onWindows}<rect x="3.4" y="3.8" width="13.2" height="9.2" rx="1.8" /><path d="M1.6 15.8h16.8" />{:else if shownDevice ? shownDevice.tablet : wide.on}<rect x="1.8" y="3.8" width="16.4" height="12.4" rx="2.4" /><path d="M8.5 13.4h3" />{:else}<rect x="5.3" y="1.8" width="9.4" height="16.4" rx="2.4" /><path d="M9 15.4h2" />{/if}
+          </svg>
+        </button>
+      {/if}
     </div>
   {/if}
   <!-- A new zoom level grows in from the old one's scale (larger when zooming
@@ -1032,6 +1039,7 @@
 <style>
   /* Distractions or All apps, with All apps' total at the right. */
   .scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .device.other { color: var(--voucher); border-color: currentColor; }
   .keyline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .keyline > :global(.legend) { flex: none; }
   .sum { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); white-space: nowrap; }
