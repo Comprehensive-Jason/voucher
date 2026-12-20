@@ -75,6 +75,46 @@ object UsageLog {
         return events
     }
 
+    /** How far back to look for an app or service already running when a window opens. */
+    internal const val LOOKBACK_MS = 86_400_000L
+
+    /** One stretch [start, end) an app spent in front inside a window; [openedAt] is when it actually came to the front. */
+    internal data class ForegroundSpan(val pkg: String, val start: Long, val end: Long, val openedAt: Long)
+
+    /**
+     * The stretches [events] (oldest first, including events before [from]) show one of [packages]
+     * (null: any app) in the foreground with the screen on during [from, to), stopping at [now].
+     */
+    internal fun foregroundSpans(
+        events: List<Event>, packages: Set<String>?, from: Long, to: Long, now: Long,
+    ): List<ForegroundSpan> {
+        val out = mutableListOf<ForegroundSpan>()
+        var current: String? = null
+        var since = 0L
+        fun close(at: Long) {
+            val pkg = current ?: return
+            current = null
+            val a = maxOf(since, from)
+            val b = minOf(at, to)
+            if (b > a) out.add(ForegroundSpan(pkg, a, b, since))
+        }
+        for (e in events) {
+            if (e.at >= to) break
+            when (e.type) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    close(e.at)
+                    if (packages == null || e.pkg in packages) { current = e.pkg; since = e.at }
+                }
+                UsageEvents.Event.ACTIVITY_PAUSED -> if (e.pkg == current) close(e.at)
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE,
+                UsageEvents.Event.DEVICE_SHUTDOWN,
+                UsageEvents.Event.DEVICE_STARTUP -> close(e.at)
+            }
+        }
+        close(minOf(to, now))
+        return out
+    }
+
     /** The events of [old] from [from] up to [again], then [newer], which starts there. */
     internal fun join(old: List<Event>, from: Long, again: Long, newer: List<Event>): List<Event> =
         old.filter { it.at in from until again } + newer
