@@ -12,6 +12,8 @@ type DeviceTime = Pick<AppDays, "days" | "apps" | "first">;
 const NONE: DeviceTime = { days: {}, apps: {} };
 
 class AppTime {
+  /** Distraction time shows every app, not only Distractions. Kept while the app is open. */
+  all = $state(false);
   /** What's been fetched, by device. */
   #of = $state.raw<Record<string, DeviceTime>>({});
   /** This device's id, once asked, and the one in view. */
@@ -30,6 +32,8 @@ class AppTime {
   get days() { return (this.#of[this.id] ?? NONE).days; }
   get apps() { return (this.#of[this.id] ?? NONE).apps; }
   get first() { return (this.#of[this.id] ?? NONE).first; }
+  /** The device in view has answered, so an empty list means no app time. */
+  get loaded() { return this.tooOld || this.id in this.#of; }
   /** The device after the one in view, when there's another to show. This one is always among them, reporting or not, so there's a way back. */
   get next(): string | null {
     const ids = Object.keys({ ...this.devices, [this.#mine]: null });

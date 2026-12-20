@@ -32,4 +32,5 @@
   .cardhead { flex: none; }
   .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tools { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+  @container card (max-width: 340px) { .cardhead, .tools { gap: 6px; } }
 </style>

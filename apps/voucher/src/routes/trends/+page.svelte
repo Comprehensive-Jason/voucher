@@ -26,6 +26,7 @@
   import { deviceUsage } from "$lib/device";
   import Card from "$lib/Card.svelte";
   import CardTab from "$core/components/CardTab.svelte";
+  import AppTabs from "$lib/components/AppTabs.svelte";
   import PhoneArrange from "$core/components/PhoneArrange.svelte";
   import { ABOUT } from "$lib/about";
   import { ROWS } from "$core/arrangement.svelte";
@@ -128,7 +129,7 @@
   /** A hold on a card's name or heading arranges; anywhere else on a card, it does the card's own thing. */
   function onPress(e: PointerEvent, id: string) {
     const target = e.target as HTMLElement;
-    if (target.closest("button, a, input") || !target.closest(".cardhead, header, .tab")) return;
+    if (target.closest("button:not(.tab *), a, input") || !target.closest(".cardhead, header, .tab")) return;
     const press = { x: e.clientX, y: e.clientY, pointer: e.pointerId, timer: 0 };
     press.timer = window.setTimeout(() => {
       pressing = null;
@@ -211,8 +212,8 @@
           {#each column as id (id)}
             <div class="slot" role="group" aria-label={PANELS[id].name} style="grid-row: span {arrangement.size(id)}" onpointerdown={(e) => onPress(e, id)}>
               <!-- The card's name, on a tab growing out of its top edge, so naming it costs the card no height. -->
-              <span class="tab"><CardTab name={PANELS[id].name} /></span>
-              <Card {id} {today} {timeZone} {firstDay} {blocklists} {history} {usage} {settings} {pending} />
+              <span class="tab" class:line={id === "distraction"}>{#if id === "distraction"}<AppTabs />{:else}<CardTab name={PANELS[id].name} />{/if}</span>
+              <Card {id} {today} {timeZone} {firstDay} {blocklists} {history} {usage} {settings} {pending} tabbed />
             </div>
           {/each}
         </div>
@@ -252,6 +253,7 @@
   .slot { position: relative; display: flex; flex-direction: column; min-height: 0; min-width: 0; padding-top: 20px; }
   .slot > :global(.tile) { border-top-left-radius: 0; }
   .tab { position: absolute; z-index: 1; top: 0; left: 0; }
+  .tab.line { right: 0; }
   /* The name and heading are for holding, so a hold there doesn't select text or open the browser's menu. */
   .slot :global(.cardhead), .tab { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
   .arrangeend { flex: 0 0 auto; display: flex; align-items: center; padding: 0 16px 0 0; scroll-snap-align: end; }

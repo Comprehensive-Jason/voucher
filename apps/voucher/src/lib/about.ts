@@ -57,7 +57,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "In Day, a {sleep:faint band with a solid top edge} shows time asleep from Health Connect (with none shown, Connect lets this phone read it), and a {calendar:thin lane} under the bars shows busy calendar time.",
       "\"Walked away\" shows your own counts for the Day or Days shown. For example, \"49 of 67\" means that of 67 times you opened a blocked app with nothing unlocked, 49 ended without an Unlock.",
       "Tap a bar to list that hour or Day.",
-      "All apps shows every app on one phone, tablet, or PC instead (the button beside the total switches device): {sources:blocklist colors} for blocked apps, {green:green} for Focused time apps, and {gray:gray} for the rest. Tap a bar for its total, or an app for its Days and to add it to a blocklist. Websites count as their browser, whose sites you block instead.",
+      "All apps shows every app on one phone, tablet, or PC instead (the button with a device's outline switches between them): {sources:blocklist colors} for blocked apps, {green:green} for Focused time apps, and {gray:gray} for the rest. Tap a bar for its total, or an app for its Days and to add it to a blocklist. Websites count as their browser, whose sites you block instead.",
     ],
   },
   log: {
