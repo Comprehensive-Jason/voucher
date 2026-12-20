@@ -23,12 +23,12 @@ class AppTime {
       this.fetch(first, shiftDay(`${shiftDay(first, 31).slice(0, 7)}-01`, -1)).catch(() => this.#months.delete(first));
     }
   }
+  /** Looks again at which apps are installed. */
+  look() {
+    launchableApps().then((list) => (this.installed = new Set(list.map((a) => a.package)))).catch(() => {});
+  }
   async fetch(from: string, to: string) {
     const got = await ledger<AppDays>("GET", `/apps?device=${await deviceId()}&from=${from}&to=${to}`);
-    // An app not seen before may have been installed since the last look.
-    if (Object.keys(got.apps).some((pkg) => !this.apps[pkg])) {
-      launchableApps().then((list) => (this.installed = new Set(list.map((a) => a.package))));
-    }
     this.apps = { ...this.apps, ...got.apps };
     this.days = { ...this.days, ...got.days };
   }

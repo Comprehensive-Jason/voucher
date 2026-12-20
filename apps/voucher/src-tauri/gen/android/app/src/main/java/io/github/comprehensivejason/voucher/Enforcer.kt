@@ -643,12 +643,12 @@ object Enforcer {
         // Nothing since yesterday began is more likely a log Android wouldn't show than two unused Days.
         if (UsageLog.events(ctx, startOf(today.minusDays(1)), UsageLog.now()).isEmpty()) return
         val due = (0L..APP_DAYS).map(today::minusDays).filter { it == today || !Store.flag(ctx, "apps_final_$it") }
-        // Where Android's log starts, or at least the Day before any sent here.
-        val logStart = if (due.last() < today.minusDays(1)) UsageLog.events(ctx, startOf(today.minusDays(APP_DAYS + 1)), UsageLog.now()).firstOrNull()?.at else null
+        // Where Android's log starts, or at least the Day before any sent here. A long read, so only once there's such a Day to send.
+        val logStart by lazy { UsageLog.events(ctx, startOf(today.minusDays(APP_DAYS + 1)), UsageLog.now()).firstOrNull()?.at }
         for (date in due) {
             val from = startOf(date)
             // A Day the log starts partway through would come out short, so it isn't sent.
-            if (date < today.minusDays(1) && (logStart == null || logStart >= from)) {
+            if (date < today.minusDays(1) && (logStart ?: return) >= from) {
                 Store.setFlag(ctx, "apps_final_$date")
                 continue
             }

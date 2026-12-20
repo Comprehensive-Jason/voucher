@@ -621,6 +621,14 @@
     beat;
     if (all) { const to = todayDay; untrack(() => appTime.fetch(shiftDay(to, -8), to).catch(() => {})); }
   });
+  // Apps come and go while Voucher is out of sight.
+  $effect(() => {
+    if (!all) return;
+    const look = () => { if (document.visibilityState === "visible") appTime.look(); };
+    untrack(look);
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  });
   function pickScope(every: boolean) {
     scope.all = every;
     pick = null; periodPick = null; everyApp = false;
