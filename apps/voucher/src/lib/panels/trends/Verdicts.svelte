@@ -12,6 +12,7 @@
   // in the strip with a Marker carries Activity's corner tick (the Marker
   // colour), the texts in its tooltip.
   import TrendCard from "$core/components/TrendCard.svelte";
+  import { inStrip } from "$core/headstrip";
   import Legend from "$core/components/Legend.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import type { DayTotal, Marker, Verdict } from "$core/types";
@@ -53,6 +54,8 @@
   /** A Day's Markers as tooltip lines, after its answer. */
   const markLines = (day: string) => (marksOn.get(day) ?? []).map((m) => `\n${m.text}`).join("");
   const LABEL: Record<Verdict, string> = { yes: "Yes", mostly: "Mostly", no: "No" };
+  /** On the phone the answers' colors are keyed at the head of their columns, so the key under the card keeps to one line. */
+  const keyed = inStrip();
 </script>
 
 {#snippet summary()}{hint}{/snippet}
@@ -63,7 +66,7 @@
   {:else}
     <div class="table" class:fit role="table" aria-label="Curfew answers on goal Days and missed Days, last 8 weeks">
       <span class="cap corner">Last 8 weeks</span><span class="q">"Did today go the way you wanted?"</span>
-      <span class="blank"></span>{#each ["yes", "mostly", "no"] as v}<span class="cap h">{LABEL[v as Verdict]}</span>{/each}
+      <span class="blank"></span>{#each ["yes", "mostly", "no"] as v}<span class="cap h">{#if keyed}<i class="key {v}"></i>{/if}{LABEL[v as Verdict]}</span>{/each}
       <span class="cap row gold">Goal met</span>{#each ["yes", "mostly", "no"] as v}<b class="n {v}">{count(true, v as Verdict)}</b>{/each}
       <span class="cap row">Goal missed</span>{#each ["yes", "mostly", "no"] as v}<b class="n {v}">{count(false, v as Verdict)}</b>{/each}
     </div>
@@ -74,9 +77,11 @@
       <div class="ends"><span>{strip[0] ? shortDate(strip[0].day, today) : ""}</span><span>Today</span></div>
     </div>
     <Legend items={[
-      { kind: "box", color: "var(--heat-3)", label: "Yes" },
-      { kind: "box", color: "var(--mostly-mark)", label: "Mostly" },
-      { kind: "box", color: "var(--worse)", label: "No" },
+      ...(keyed ? [] : [
+        { kind: "box" as const, color: "var(--heat-3)", label: "Yes" },
+        { kind: "box" as const, color: "var(--mostly-mark)", label: "Mostly" },
+        { kind: "box" as const, color: "var(--worse)", label: "No" },
+      ]),
       { kind: "box", color: "var(--heat-0)", label: "No answer" },
       { kind: "frame", color: "var(--goal)", label: "Goal met" },
       ...markerKeys(marks, "corner"),
@@ -89,7 +94,8 @@
   /* It keeps its rows' height: in a short slot the line under the card gives way instead (TrendCard). */
   .table.fit { flex: 1; align-content: center; row-gap: 4px; }
   .table.fit .n { padding-block: 5px; }
-  .h { text-align: center; color: var(--muted); }
+  .h { text-align: center; white-space: nowrap; color: var(--muted); }
+  .key { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 3px; }
   /* The question over the answer columns, so the counts say what they count. */
   .q { grid-column: 2 / -1; text-align: center; font-size: 12px; color: var(--muted); }
   .table .corner { color: var(--muted); align-self: end; }
@@ -99,6 +105,11 @@
     .q { grid-row: 1; grid-column: 1 / -1; }
     .table .corner { grid-row: 2; grid-column: 1; }
     .blank { display: none; }
+  }
+  /* The narrowest phones: "Mostly" and its key color, closer together, stay in their column. */
+  @container card (max-width: 300px) {
+    .h { letter-spacing: .02em; }
+    .key { margin-right: 3px; }
   }
   .days { display: flex; flex-direction: column; gap: 4px; }
   .ends { display: flex; justify-content: space-between; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); }
@@ -111,6 +122,6 @@
   .strip i { position: relative; aspect-ratio: 1; border-radius: 3px; background: var(--heat-0); box-sizing: border-box; }
   /* A Day with a Marker: Activity's corner, in the Marker colour. */
   .strip i.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 6px solid var(--marker); border-left: 6px solid transparent; border-top-right-radius: 3px; }
-  .strip i.yes { background: var(--heat-3); } .strip i.mostly { background: var(--mostly-mark); } .strip i.no { background: var(--worse); }
+  i.yes { background: var(--heat-3); } i.mostly { background: var(--mostly-mark); } i.no { background: var(--worse); }
   .strip i.met { outline: 1.5px solid var(--goal); outline-offset: -1.5px; }
 </style>
