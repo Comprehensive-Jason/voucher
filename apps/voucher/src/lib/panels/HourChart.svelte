@@ -602,21 +602,24 @@
     if (zoom === "day") return { total, what: `on this ${wide.on ? "tablet" : "phone"}` };
     return { total: Math.round(total / Math.max(1, appDays.filter((d) => appTime.days[d]).length)), what: "a Day" };
   });
-  /** The app whose sheet is open, and the Day it opened on. */
+  /** The app whose sheet is open, and the Day it opened on: the last one in view it was used on. */
   let sheet = $state<{ pkg: string; day: string } | null>(null);
+  /** Changes once a Day, where `today` does on every refresh. */
+  const todayDay = $derived(today.day);
   // What's on screen, a page either side, and the week before for an app's sheet.
   $effect(() => {
     if (!all) return;
     const first = zoom === "day" ? days[shown] : pages[Math.max(0, page - 1)];
     const last = zoom === "day" ? shiftDay(days[shown], 1) : daysOf(pages[Math.min(pages.length - 1, page + 1)]).at(-1)!;
-    const from = shiftDay(first, -7), to = last < today.day ? last : today.day;
-    untrack(() => appTime.need(from, to));
+    const from = shiftDay(first, -7), to = last < todayDay ? last : todayDay;
+    untrack(() => appTime.need(from, to, todayDay));
   });
-  // The phone sends its minutes every two minutes: today's, and yesterday's last after 06:00.
+  // The phone sends its minutes every two minutes: today's, yesterday's last
+  // after 06:00, and on its first run the 8 Days before.
   const beat = $derived(Math.floor(clockNow.ms / 120_000));
   $effect(() => {
     beat;
-    if (all) { const to = today.day; untrack(() => appTime.fetch(shiftDay(to, -1), to).catch(() => {})); }
+    if (all) { const to = todayDay; untrack(() => appTime.fetch(shiftDay(to, -8), to).catch(() => {})); }
   });
   function pickScope(every: boolean) {
     scope.all = every;
@@ -850,7 +853,7 @@
                 {#if minutes && c.unlocked}<i class="allow" style="height: {c.unlocked * unit}px"></i>{/if}
                 {#if c.total}
                   <!-- A month's bars are too narrow for every count: it labels the busiest Day and the picked one. -->
-                  {#if counted}<span class="mono n">{all ? spent(c.total) : c.total}</span>{:else}<span class="mono n blank"></span>{/if}
+                  {#if counted}<span class="mono n" class:last={all && n > 7 && i === n - 1}>{all ? spent(c.total) : c.total}</span>{:else}<span class="mono n blank"></span>{/if}
                   <div class="bar" style="height: {heightOf(c, unit)}px">
                     {#each c.segments as seg}<i style="flex: {seg.n} 0 {MIN_SEGMENT}px; background: {seg.color}"></i>{/each}
                   </div>
@@ -887,7 +890,7 @@
     <div class="list" bind:this={listEl}>
       {#each everyApp ? appRows : appRows.slice(0, APP_ROWS) as row (row.pkg)}
         {@const block = row.at.id === FREE && !row.at.tag && appTime.installed.has(row.pkg)}
-        <button class="app pressdim" aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}" onclick={() => (sheet = { pkg: row.pkg, day: appDays.at(-1)! })}>
+        <button class="app pressdim" aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}" onclick={() => (sheet = { pkg: row.pkg, day: appDays.findLast((d) => appTime.days[d]?.[row.pkg]) ?? appDays.at(-1)! })}>
           <Marker kind="source" color={row.at.color} /><span class="name">{row.label}</span>
           <span class="share"><i style="width: {(row.m / appRows[0].m) * 100}%; background: {row.at.color}"></i></span>
           <b class="mono">{spent(row.m)}</b>
@@ -1007,6 +1010,8 @@
   @keyframes rise { from { transform: scaleY(0); } }
   .col.future { cursor: default; }
   .n.blank { height: 11px; }
+  /* Over a month's last bar, "4h31" would run past the card's edge. */
+  .n.last { align-self: flex-end; }
   .periodaxis { display: grid; justify-content: stretch; }
   .periodaxis span { text-align: center; white-space: nowrap; }
   .periodaxis span.today { color: var(--ink); font-weight: 700; }

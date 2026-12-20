@@ -65,7 +65,13 @@ impl AppTime {
         }
         let mut minutes = report.minutes;
         minutes.retain(|_, hours| hours.iter().any(|&m| m > 0));
-        self.apps.extend(report.apps);
+        // Once an app is uninstalled, the device knows only its package: the
+        // name it had (and whether it's a game) is kept.
+        for (package, app) in report.apps {
+            if app.label != package || !self.apps.contains_key(&package) {
+                self.apps.insert(package, app);
+            }
+        }
         self.days
             .entry(report.day)
             .or_default()

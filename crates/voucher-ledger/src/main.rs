@@ -503,23 +503,15 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
             }
         }
         // A device's minutes in every app for a Day, for the All apps view.
-        (Method::Post, "/apps") => {
-            let mut body = String::new();
-            let parsed = request
-                .as_reader()
-                .read_to_string(&mut body)
-                .ok()
-                .and_then(|_| serde_json::from_str::<AppReport>(&body).ok());
-            match parsed {
-                Some(report) => keep_apps(config, report, ledger.today(now).day),
-                None => (
-                    400,
-                    json(&Message {
-                        message: "body is not an app report",
-                    }),
-                ),
-            }
-        }
+        (Method::Post, "/apps") => match read_json::<AppReport>(&mut request) {
+            Some(report) => keep_apps(config, report, ledger.today(now).day),
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not an app report",
+                }),
+            ),
+        },
         // One device's Days of it, both ends included:
         // `?device=<id>&from=2026-12-01&to=2026-12-31`.
         (Method::Get, "/apps") => match (

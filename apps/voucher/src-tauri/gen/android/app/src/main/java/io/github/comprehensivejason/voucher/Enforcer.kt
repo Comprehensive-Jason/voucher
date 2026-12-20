@@ -638,32 +638,37 @@ object Enforcer {
     private fun reportApps(ctx: Context, c: Connection, zone: ZoneId, end: LocalTime, day: String) {
         val pm = ctx.packageManager
         val home = pm.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
-        for (back in 0L..APP_DAYS) {
-            val date = LocalDate.parse(day).minusDays(back)
-            if (back > 0 && Store.flag(ctx, "apps_final_$date")) continue
-            val from = date.atTime(end).atZone(zone).toInstant().toEpochMilli()
-            val to = date.plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
-            // A Day Android's log starts partway through would come out short, so it isn't sent.
-            if (back > 1 && UsageLog.events(ctx, from - 86_400_000L, from).isEmpty()) {
+        val today = LocalDate.parse(day)
+        fun startOf(date: LocalDate) = date.atTime(end).atZone(zone).toInstant().toEpochMilli()
+        // Nothing since yesterday began is more likely a log Android wouldn't show than two unused Days.
+        if (UsageLog.events(ctx, startOf(today.minusDays(1)), UsageLog.now()).isEmpty()) return
+        val due = (0L..APP_DAYS).map(today::minusDays).filter { it == today || !Store.flag(ctx, "apps_final_$it") }
+        // Where Android's log starts, or at least the Day before any sent here.
+        val logStart = if (due.last() < today.minusDays(1)) UsageLog.events(ctx, startOf(today.minusDays(APP_DAYS + 1)), UsageLog.now()).firstOrNull()?.at else null
+        for (date in due) {
+            val from = startOf(date)
+            // A Day the log starts partway through would come out short, so it isn't sent.
+            if (date < today.minusDays(1) && (logStart == null || logStart >= from)) {
                 Store.setFlag(ctx, "apps_final_$date")
                 continue
             }
             val minutes = JSONObject()
+            for ((pkg, h) in (foregroundByHour(ctx, null, from, startOf(date.plusDays(1)), zone) ?: return).toSortedMap()) {
+                if (pkg != home && pkg != "com.android.systemui" && h.any { it > 0 }) minutes.put(pkg, JSONArray(h.toList()))
+            }
+            val text = "$date|$minutes"
+            if (date == today && text == Store.sent(ctx, "apps")) continue
             val apps = JSONObject()
-            for ((pkg, h) in (foregroundByHour(ctx, null, from, to, zone) ?: return).toSortedMap()) {
-                if (pkg == home || pkg == "com.android.systemui" || h.all { it == 0 }) continue
+            for (pkg in minutes.keys()) {
                 val info = runCatching { pm.getApplicationInfo(pkg, 0) }.getOrNull()
                 val app = JSONObject().put("label", info?.let { pm.getApplicationLabel(it).toString() } ?: pkg)
                 if (info?.category == ApplicationInfo.CATEGORY_GAME) app.put("game", true)
-                minutes.put(pkg, JSONArray(h.toList()))
                 apps.put(pkg, app)
             }
-            val text = minutes.toString()
-            if (back == 0L && text == Store.sent(ctx, "apps")) continue
             val body = JSONObject().put("device", Store.deviceId(ctx)).put("day", date.toString()).put("minutes", minutes).put("apps", apps)
             // A Ledger that can't be reached, or is too old to take them, gets them all next time.
             if (runCatching { LedgerClient.post(c, "/apps", body) }.getOrNull() != 200) return
-            if (back == 0L) Store.setSent(ctx, "apps", text) else Store.setFlag(ctx, "apps_final_$date")
+            if (date == today) Store.setSent(ctx, "apps", text) else Store.setFlag(ctx, "apps_final_$date")
         }
     }
 

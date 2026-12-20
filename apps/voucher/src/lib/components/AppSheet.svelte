@@ -33,7 +33,7 @@
   const week = $derived(Array.from({ length: 7 }, (_, i) => shiftDay(day, i - 6)).map((d) => ({ day: d, minutes: sum(hoursOn(d)) })));
   const most = $derived(Math.max(1, ...week.map((d) => d.minutes)));
   const total = $derived(sum(hours));
-  const when = $derived(day === today ? "today" : `on ${dayLabel(day, today)}`.replace("on Y", "y").replace("on T", "t"));
+  const when = $derived(dayLabel(day, today).replace(/^(?!Today|Yesterday|Two)/, "on ").replace(/^[TY]/, (c) => c.toLowerCase()));
   const list = $derived(blocklists[standing.id]);
   const blockable = $derived(standing.id === FREE && !standing.tag && appTime.installed.has(pkg));
   const choices = $derived(Object.entries(blocklists).filter(([, l]) => l.on));
@@ -78,13 +78,13 @@
         <button class="btn small" onclick={() => open(`/rules/distractions/edit?id=${standing.id}`)}>Open</button></div>
     </div>
   {:else if blockable}
-    <div class="lists">
+    {#if choices.length}<div class="lists">
       <span class="cap">Add to a blocklist</span>
       {#each choices as [id, l] (id)}
         <div class="list"><Marker kind="source" color={l.color} /><span class="name">{l.name}</span><span class="what">{summary(l)}</span>
           <button class="btn small" disabled={adding} aria-label="Add {label} to {l.name}" onclick={() => add(id)}>Add</button></div>
       {/each}
-    </div>
+    </div>{/if}
     <button class="btn wide new" onclick={() => open(`/rules/distractions/new?app=${encodeURIComponent(pkg)}&label=${encodeURIComponent(label)}`)}>
       <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1v12M1 7h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>New blocklist with {label}</button>
     <p class="foot">Blocked from now on, outside Unlocks. Taking it off a blocklist later waits for {morning}.</p>

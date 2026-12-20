@@ -66,6 +66,23 @@ fn a_later_report_replaces_the_days_last_one() {
 }
 
 #[test]
+fn an_uninstalled_app_keeps_its_name() {
+    let mut time = AppTime::default();
+    time.report(report("phone", TODAY, &[("chess", 9, 20)]), TODAY);
+    let mut gone = report("phone", TODAY, &[("chess", 9, 25)]);
+    let package_only = App {
+        label: "chess".into(),
+        game: false,
+    };
+    gone.apps.insert("chess".into(), package_only);
+    time.report(gone, TODAY);
+    let phone = time.of_device("phone", TODAY, TODAY);
+    assert_eq!(phone.days[&TODAY]["chess"][9], 25);
+    assert_eq!(phone.apps["chess"].label, "CHESS");
+    assert!(phone.apps["chess"].game);
+}
+
+#[test]
 fn days_android_still_has_are_taken_and_old_ones_go_with_the_log() {
     let mut time = AppTime::default();
     let week = date(2026, 12, 10);

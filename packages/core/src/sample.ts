@@ -278,7 +278,7 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   if (measured !== undefined) return measured;
   if (route === "/status") {
     const expired = asked("expired");
-    return { bank: 9, curfew_active: false, unlock: null, settings: structuredClone(settings), pending, today: withMeasures([days[TODAY]])[0],
+    return { bank: 9, curfew_active: false, unlock: null, settings: JSON.parse(JSON.stringify(settings)), pending, today: withMeasures([days[TODAY]])[0],
       source_errors: expired ? { [expired]: "sign-in expired" } : {},
       setup_complete: !asked("fresh"),
       first_day: "2026-06-29", log_first_day: "2026-06-29",

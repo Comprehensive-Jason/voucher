@@ -12,20 +12,23 @@ class AppTime {
   apps = $state.raw<AppDays["apps"]>({});
   /** Apps this device can open, and so can block: not Voucher itself, or parts of Android with no icon. */
   installed = $state.raw<Set<string>>(new Set());
-  /** Months asked for, so each is fetched once; a failed one is asked for again. */
-  #months = new Set<string>();
+  /** The Day each month was last asked for on, so each is fetched once a Day; a failed one is asked for again. */
+  #months = new Map<string, string>();
 
-  /** Fetches the months holding the Days from `from` to `to` that aren't here yet. */
-  need(from: string, to: string) {
+  /** Fetches the months holding the Days from `from` to `to` that weren't fetched yet on `today`. */
+  need(from: string, to: string, today: string) {
     for (let first = `${from.slice(0, 7)}-01`; first <= to; first = `${shiftDay(first, 31).slice(0, 7)}-01`) {
-      if (this.#months.has(first)) continue;
-      this.#months.add(first);
+      if (this.#months.get(first) === today) continue;
+      this.#months.set(first, today);
       this.fetch(first, shiftDay(`${shiftDay(first, 31).slice(0, 7)}-01`, -1)).catch(() => this.#months.delete(first));
     }
-    if (!this.installed.size) launchableApps().then((list) => (this.installed = new Set(list.map((a) => a.package))));
   }
   async fetch(from: string, to: string) {
     const got = await ledger<AppDays>("GET", `/apps?device=${await deviceId()}&from=${from}&to=${to}`);
+    // An app not seen before may have been installed since the last look.
+    if (Object.keys(got.apps).some((pkg) => !this.apps[pkg])) {
+      launchableApps().then((list) => (this.installed = new Set(list.map((a) => a.package))));
+    }
     this.apps = { ...this.apps, ...got.apps };
     this.days = { ...this.days, ...got.days };
   }
