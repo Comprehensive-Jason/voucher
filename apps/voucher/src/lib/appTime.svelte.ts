@@ -23,9 +23,10 @@ class AppTime {
       this.fetch(first, shiftDay(`${shiftDay(first, 31).slice(0, 7)}-01`, -1)).catch(() => this.#months.delete(first));
     }
   }
-  /** Looks again at which apps are installed. */
-  look() {
-    launchableApps().then((list) => (this.installed = new Set(list.map((a) => a.package)))).catch(() => {});
+  /** Looks again at which apps are installed. An empty list is a lookup that failed, so the last one stays. */
+  async look() {
+    const list = await launchableApps();
+    if (list.length) this.installed = new Set(list.map((a) => a.package));
   }
   async fetch(from: string, to: string) {
     const got = await ledger<AppDays>("GET", `/apps?device=${await deviceId()}&from=${from}&to=${to}`);
