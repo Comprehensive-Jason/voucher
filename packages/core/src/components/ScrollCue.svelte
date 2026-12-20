@@ -18,11 +18,12 @@
   let below = $state(0);
   let short = $state(false);
   function measure() {
+    const countCut = low; // Read on every pass, so the effect below always follows it.
     if (!target) return;
     const top = target.scrollTop, bottom = top + target.clientHeight;
     const rows = [...target.children] as HTMLElement[];
     above = top < 2 ? 0 : rows.filter((el) => el.offsetTop + el.offsetHeight <= top + 6).length;
-    below = bottom >= target.scrollHeight - 2 ? 0 : rows.filter((el) => (low ? el.offsetTop + el.offsetHeight > bottom + 2 : el.offsetTop >= bottom - 6)).length;
+    below = bottom >= target.scrollHeight - 2 ? 0 : rows.filter((el) => (countCut ? el.offsetTop + el.offsetHeight > bottom + 2 : el.offsetTop >= bottom - 6)).length;
     short = target.clientHeight < APART;
   }
   const paired = $derived(short && above > 0 && below > 0);
@@ -31,7 +32,7 @@
   $effect(() => {
     const el = target;
     if (!el) return;
-    measure(); // Reads `low`, so a change in it measures again.
+    measure();
     el.addEventListener("scroll", measure, { passive: true });
     // Rows come, go, grow, and move (a sort's slide ends after the change).
     const resized = new ResizeObserver(measure);
