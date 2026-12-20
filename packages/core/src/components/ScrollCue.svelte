@@ -8,7 +8,8 @@
   // foot) gets one pill at its foot with both halves instead, so they never
   // overlap.
   import { MOTION } from "../motion";
-  /** `low`: the lower pill hangs over the box's bottom edge, clear of the rows. */
+  /** `low`: the lower pill hangs over the box's bottom edge, clear of the rows. It hides nothing there,
+   *  so it also counts a row the edge cuts off, and shows whenever there's more to scroll to. */
   let { target, low = false }: { target: HTMLElement | undefined; low?: boolean } = $props();
 
   /** The height both pills need apart: each 26 px, 4 px from its edge, and a gap between. */
@@ -17,11 +18,12 @@
   let below = $state(0);
   let short = $state(false);
   function measure() {
+    const countCut = low; // Read on every pass, so the effect below always follows it.
     if (!target) return;
     const top = target.scrollTop, bottom = top + target.clientHeight;
     const rows = [...target.children] as HTMLElement[];
     above = top < 2 ? 0 : rows.filter((el) => el.offsetTop + el.offsetHeight <= top + 6).length;
-    below = bottom >= target.scrollHeight - 2 ? 0 : rows.filter((el) => el.offsetTop >= bottom - 6).length;
+    below = bottom >= target.scrollHeight - 2 ? 0 : rows.filter((el) => (countCut ? el.offsetTop + el.offsetHeight > bottom + 2 : el.offsetTop >= bottom - 6)).length;
     short = target.clientHeight < APART;
   }
   const paired = $derived(short && above > 0 && below > 0);
