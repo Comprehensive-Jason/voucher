@@ -433,14 +433,15 @@ object Enforcer {
      * blocked sites is left out, since it counts as the site's ([siteHours]).
      */
     private fun blockedAppSpans(
-        ctx: Context, status: JSONObject, packages: Set<String>, fromMillis: Long, toMillis: Long = System.currentTimeMillis(),
+        ctx: Context, status: JSONObject, packages: Set<String>, fromMillis: Long, toMillis: Long,
     ): List<UsageLog.ForegroundSpan>? {
         val spans = foregroundSpans(ctx, packages, fromMillis, toMillis) ?: return null
         val rules = SiteRules(status)
         if (rules.sites.isEmpty()) return spans
         val marks = Store.siteMarks(ctx)
         return spans.flatMap { s ->
-            buildList { Sites.outside(marks[s.pkg].orEmpty(), s.start, s.end, { rules.blocking(it) != null }) { a, b -> add(s.copy(start = a, end = b)) } }
+            val own = marks[s.pkg] ?: return@flatMap listOf(s)
+            buildList { Sites.outside(own, s.start, s.end, { rules.blocking(it) != null }) { a, b -> add(s.copy(start = a, end = b)) } }
         }
     }
 
@@ -743,7 +744,7 @@ object Enforcer {
         var sites: Map<String, IntArray> = emptyMap()
         UsageLog.shared(ctx, sharedFrom(decision, zone, end)) {
             // Without usage access the minutes are unknown, but opens are still counted.
-            minutes = minutesOf(blockedAppSpans(ctx, status, apps, from) ?: emptyList())
+            minutes = minutesOf(blockedAppSpans(ctx, status, apps, from, UsageLog.now()) ?: emptyList())
             sites = siteHours(ctx, status, from, UsageLog.now(), zone)
         }
         val pm = ctx.packageManager

@@ -80,6 +80,7 @@ class SitesTest {
         assertEquals(listOf(150L to 200L, 250L to 300L), outside(marks, 100, 300))
         assertEquals(emptyList<Pair<Long, Long>>(), outside(marks, 200, 250))
         assertEquals(listOf(160L to 190L), outside(marks, 160, 190))
+        assertEquals(listOf(160L to 200L), outside(marks, 160, 220))
         // No address bar read: all of it stays the browser's.
         assertEquals(listOf(100L to 300L), outside(emptyList(), 100, 300))
     }
