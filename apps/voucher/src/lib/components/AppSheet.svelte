@@ -12,7 +12,7 @@
   import Marker from "$core/components/Marker.svelte";
   import Sheet from "$core/components/Sheet.svelte";
   import { dayLabel, hoursAndMinutes, shiftDay } from "$core/time";
-  import { actionFailed } from "$core/toast.svelte";
+  import { actionFailed, flash } from "$core/toast.svelte";
   import type { Blocklist } from "$core/types";
   import { appTime, type Standing } from "$lib/appTime.svelte";
   import { applyNow } from "$lib/device";
@@ -63,7 +63,11 @@
         await ledger("POST", "/change", { BlockApp: { list: id, app: existing ? { ...existing, on: true } : { package: p, label, note: null, on: true, added: true } } });
         done.push(p);
       }
-    } catch (e) { actionFailed(e, done.length ? `${label} is blocked on ${sideOf(done[0])}, but not on ${sideOf(open[done.length])}.` : "The Ledger turned this app down."); }
+    } catch (e) {
+      // Half done is worth saying even when the Ledger can't be reached, which actionFailed would say instead.
+      if (done.length) flash(`${label} is blocked on ${sideOf(done[0])}. Blocking it on ${sideOf(open[done.length])} didn't finish.`, null, { detail: String(e) });
+      else actionFailed(e, "The Ledger turned this app down.");
+    }
     if (done.length) applyNow();
     adding = false;
   }
