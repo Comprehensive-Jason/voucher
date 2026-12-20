@@ -1,3 +1,8 @@
+<script lang="ts" module>
+  /** Distraction time's switch: Distractions, or every app on this device. Kept while the app is open. */
+  const scope = $state({ all: false });
+</script>
+
 <script lang="ts">
   // Two twins share this chart (`measure`): Vouchers earned, from the log,
   // and Distraction time, from the minutes the phone reports per app and
@@ -27,6 +32,13 @@
   // blocklisted app while nothing is unlocked) ended without an Unlock:
   // "Walked away 49 of 67", over the Day, week, or month in view (or the
   // picked Day), whichever hour is picked, since opens aren't kept by hour.
+  //
+  // Distraction time also has a switch to All apps: this phone's or tablet's
+  // minutes in every app ($lib/appTime.svelte.ts), on the same chart. Bars
+  // stack by where an app stands (its blocklist, not blocked, or Focused
+  // time), the list ranks the apps, and tapping one opens its sheet, where an
+  // app on no blocklist can be added to one. Nothing about Vouchers, sleep,
+  // or the calendar is drawn there. Windows doesn't measure it, so it has no switch.
   import { tick, untrack } from "svelte";
   import { ledger } from "$core/api";
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
@@ -34,13 +46,18 @@
   import { clock, dayLabel, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate } from "$core/time";
   import CardHead from "$core/components/CardHead.svelte";
   import Marker from "$core/components/Marker.svelte";
-  import type { Blocklist, DaySummary, DayTotal, DeviceUsage, Entry } from "$core/types";
+  import type { Blocklist, DaySummary, DayTotal, DeviceUsage, Entry, Source } from "$core/types";
   import ScrollCue from "$core/components/ScrollCue.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { ms, zoomFade } from "$core/motion";
   import { wheelScroll } from "$core/wheel";
   import { selection } from "$core/selection.svelte";
   import { inCurfew } from "$core/curfew.svelte";
+  import Legend from "$core/components/Legend.svelte";
+  import { wide } from "$core/wide.svelte";
+  import { appTime, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
+  import AppSheet from "$lib/components/AppSheet.svelte";
+  import { hhmm } from "$lib/rules";
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
   import type { Marker as MarkerNote } from "$core/types";
   import { healthGranted, onWindows, requestHealth } from "$lib/device";
@@ -72,17 +89,23 @@
     return () => { ro.disconnect(); widths.delete(el); };
   });
 
-  let { today, timeZone, tall = false, firstDay, measure = "earned", blocklists = {}, device = null }: {
+  let { today, timeZone, tall = false, firstDay, measure = "earned", blocklists = {}, sources = {}, morning = "06:00:00", device = null }: {
     today: DaySummary; timeZone: string; tall?: boolean;
     /** What the bars count: Vouchers earned, or minutes in Distractions. */
     measure?: "earned" | "distraction";
     /** Distraction time only: each app takes its blocklist's colour. */
     blocklists?: Record<string, Blocklist>;
+    /** Distraction time only, for All apps: the sources (for Focused time's apps), and when a Loosening applies. */
+    sources?: Record<string, Source>;
+    morning?: string;
     /** Distraction time only: this device's blocked opens today, fresher than the Ledger's for today. */
     device?: DeviceUsage | null;
     /** The oldest Day whose log the Ledger keeps; without it, only today shows. */
     firstDay?: string;
   } = $props();
+
+  /** Distraction time on All apps. */
+  const all = $derived(measure === "distraction" && !onWindows && scope.all);
 
   const FIRST_HOUR = 6;
   // The whole Day, 06:00 to 06:00: Vouchers earned during Curfew count too,
@@ -94,11 +117,13 @@
   // The chart's height. A tall card gives it up to CHART_MAX, but never at
   // the list's expense: on a short card (a phone's, or a small window's) the
   // chart gives up height, down to CHART_MIN, until the list below shows
-  // LIST_ROOM (three and a half rows, so a half row says there's more). The
+  // listRoom (three and a half rows, so a half row says there's more). The
   // room asked for is fixed, not the list's length, and the foot keeps its
   // line on a Day with none, so the chart keeps its height when an hour is
   // picked or the Day changes.
-  const CHART_MAX = 150, CHART_MIN = 84, LIST_ROOM = 108;
+  const CHART_MAX = 150, CHART_MIN = 84;
+  /** All apps' rows are taller. */
+  const listRoom = $derived(all ? 140 : 108);
   let fitted = $state(CHART_MAX);
   const chart = $derived(tall ? fitted : CHART_MIN);
   let listFrame = $state<HTMLDivElement>();
@@ -106,15 +131,15 @@
    *  or shrinking into them, so a short card doesn't open on a shrinking chart. */
   let fitting = $state(true);
   $effect(() => {
-    const el = listFrame;
+    const el = listFrame, room = listRoom;
     if (!tall || !el) return;
     // Any height the chart gives up goes to the list's frame, so one step
-    // lands it on LIST_ROOM, and the next measure changes nothing.
+    // lands it on the room asked for, and the next measure changes nothing.
     // The first fit can take two passes (the head settles a frame late), so
     // the bars start animating two frames after the last pass, not the first.
     let pass = 0;
     const ro = new ResizeObserver(() => {
-      fitted = Math.min(CHART_MAX, Math.max(CHART_MIN, fitted + el.clientHeight - LIST_ROOM));
+      fitted = Math.min(CHART_MAX, Math.max(CHART_MIN, fitted + el.clientHeight - room));
       const mine = ++pass;
       if (fitting) requestAnimationFrame(() => requestAnimationFrame(() => { if (mine === pass) fitting = false; }));
     });
@@ -192,9 +217,11 @@
     part.n += m;
     counts.set(fresh.id, part);
   }
+  /** Blocklists first (at the bottom of a bar), then what's on none, then Focused time. */
+  const rankOf = (id: string) => (id === FOCUS ? 2 : id === OTHER.id || id === FREE ? 1 : 0);
   function partsOf(counts: Map<string, Part>): Part[] {
     return [...counts.values()].sort((a, b) => minutes
-      ? Number(a.id === OTHER.id) - Number(b.id === OTHER.id) || a.name.localeCompare(b.name)
+      ? rankOf(a.id) - rankOf(b.id) || a.name.localeCompare(b.name)
       : Number(a.id === EARLIER) - Number(b.id === EARLIER) || compareSources(a, b));
   }
   /** A bar's segments, top to bottom: neighbours of one colour (apps on the
@@ -273,9 +300,32 @@
     }
     return out;
   }
-  function columnsOf(summary: DaySummary | undefined) {
+  // ---- All apps ----
+  /** Where each app stands now, worked out once per app. */
+  const standings = $derived(Object.fromEntries(Object.entries(all ? appTime.apps : {})
+    .map(([pkg, app]) => [pkg, standingOf(pkg, !!app.game, blocklists, sources)])));
+  function addStanding(counts: Map<string, Part>, pkg: string, m: number) {
+    const at: Standing = standings[pkg];
+    const part = counts.get(at.id) ?? { id: at.id, name: at.name, color: at.color, n: 0 };
+    part.n += m;
+    counts.set(at.id, part);
+  }
+  const sumOf = (hours: number[]) => hours.reduce((a, b) => a + b, 0);
+  /** A length of time in the list: "47 min" or "2h24". */
+  const spent = (m: number) => (m < 60 ? `${m} min` : hoursAndMinutes(m));
+
+  function columnsOf(day: string) {
+    const summary = summaryOf(day);
     const cols = Array.from({ length: HOURS }, () => ({ counts: new Map<string, Part>(), total: 0, redeemed: 0, unlocked: 0 }));
     const colOf = columnOf;
+    if (all) {
+      for (const [pkg, hours] of Object.entries(appTime.days[day] ?? {})) hours.forEach((m, h) => {
+        if (!m) return;
+        addStanding(cols[colOf(h)].counts, pkg, m);
+        cols[colOf(h)].total += m;
+      });
+      return cols.map((c) => ({ ...c, parts: partsOf(c.counts), segments: segmentsOf(c.counts) }));
+    }
     if (minutes) {
       for (const [app, hours] of Object.entries(summary?.usage ?? {})) {
         hours.forEach((m, h) => {
@@ -324,6 +374,8 @@
    *  busiest hour, and at least 2, so the half-way line is a whole number. */
   function topOf(cols: { total: number; unlocked: number }[]): number {
     const max = Math.max(0, ...cols.map((c) => Math.max(c.total, c.unlocked)));
+    // All apps: a whole hour in Day, and an even number of hours in Week and Month.
+    if (all) return zoom === "day" ? 60 : Math.max(120, Math.ceil(max / 120) * 120);
     return Math.max(2, max + (max % 2));
   }
   // Two tick lines that never move, at half and full height; their numbers
@@ -332,6 +384,9 @@
   const LABEL = 14;
   const MIN_SEGMENT = 3;
   const plot = $derived(chart - LABEL);
+  const tickText = (n: number) => (all && zoom !== "day" ? `${n / 60}h` : n);
+  /** A bar's height: an hour's apps, each rounded to the minute, can add up to a little over 60. */
+  const heightOf = (c: { total: number; segments: Part[] }, unit: number) => Math.min(plot, Math.max(c.total * unit, c.segments.length * MIN_SEGMENT));
   function unitOf(cols: { total: number; unlocked: number }[]) {
     return plot / topOf(cols);
   }
@@ -392,7 +447,7 @@
   // The list keeps the Day's sources in place whichever hour is picked, so it
   // doesn't jump; an hour without a source shows a dash for it.
   const breakdown = $derived.by(() => {
-    const cols = columnsOf(current);
+    const cols = columnsOf(days[shown]);
     const day = breakdownOf(cols, null);
     const now = pick === null ? day : breakdownOf(cols, pick);
     const rows = day.parts.map((p) => ({ ...p, n: now.parts.find((q) => q.name === p.name)?.n ?? 0 }));
@@ -473,6 +528,11 @@
     return daysOf(start).map((day) => {
       const t = totalOf(day);
       const counts = new Map<string, Part>();
+      if (all) {
+        for (const [pkg, hours] of Object.entries(appTime.days[day] ?? {})) addStanding(counts, pkg, sumOf(hours));
+        const total = [...counts.values()].reduce((a, q) => a + q.n, 0);
+        return { day, total, unlocked: 0, redeemed: 0, goal: false, parts: partsOf(counts), segments: segmentsOf(counts), future: day > today.day, marks: notes.on(day) };
+      }
       if (minutes) {
         for (const [app, n] of Object.entries(t?.used ?? {})) if (n) addTo(counts, app, n, t?.used_lists);
         const total = [...counts.values()].reduce((a, q) => a + q.n, 0);
@@ -517,7 +577,63 @@
       unlocked: picked ? picked.unlocked : pageCols.reduce((n, c) => n + c.unlocked, 0),
       opens: minutes ? opensOver(picked ? [picked.day] : pageCols.filter((c) => !c.future).map((c) => c.day)) : { opens: 0, walked: 0 } };
   });
+  const hint = $derived(zoom === "day" ? (pick === null ? "Tap a bar to see that hour" : "Tap it again for the whole Day") : periodPick === null ? "Tap a bar to see that Day" : `Tap it again for the whole ${zoom}`);
   const shownBreakdown = $derived(zoom === "day" ? breakdown : periodBreakdown);
+  // ---- All apps: the list, its total, and its minutes ----
+  /** The Days All apps lists: the one in view, the picked one, or the page's so far. */
+  const appDays = $derived(zoom === "day" ? [days[shown]] : periodPick !== null && pageCols[periodPick] ? [pageCols[periodPick].day] : pageCols.filter((c) => !c.future).map((c) => c.day));
+  const appRows = $derived.by(() => {
+    if (!all) return [];
+    const by = new Map<string, number>();
+    for (const day of appDays) for (const [pkg, hours] of Object.entries(appTime.days[day] ?? {})) {
+      const m = zoom === "day" && pick !== null ? hours[hourOfColumn(pick)] : sumOf(hours);
+      if (m) by.set(pkg, (by.get(pkg) ?? 0) + m);
+    }
+    return [...by].map(([pkg, m]) => ({ pkg, label: appTime.apps[pkg].label, m, at: standings[pkg] }))
+      .sort((a, b) => b.m - a.m || a.label.localeCompare(b.label));
+  });
+  const APP_ROWS = 6;
+  let everyApp = $state(false);
+  const restRows = $derived(appRows.slice(APP_ROWS));
+  /** The total beside the switch: the picked hour's or Day's, the Day's, or the page's a Day. */
+  const appTotal = $derived.by(() => {
+    const total = appRows.reduce((n, r) => n + r.m, 0);
+    if (zoom === "day" ? pick !== null : periodPick !== null) return { total, what: shownBreakdown.label };
+    if (zoom === "day") return { total, what: `on this ${wide.on ? "tablet" : "phone"}` };
+    return { total: Math.round(total / Math.max(1, appDays.filter((d) => appTime.days[d]).length)), what: "a Day" };
+  });
+  /** The app whose sheet is open, and the Day it opened on: the last one in view it was used on. */
+  let sheet = $state<{ pkg: string; day: string } | null>(null);
+  /** Changes once a Day, where `today` does on every refresh. */
+  const todayDay = $derived(today.day);
+  // What's on screen, a page either side, and the week before for an app's sheet.
+  $effect(() => {
+    if (!all) return;
+    const first = zoom === "day" ? days[shown] : pages[Math.max(0, page - 1)];
+    const last = zoom === "day" ? shiftDay(days[shown], 1) : daysOf(pages[Math.min(pages.length - 1, page + 1)]).at(-1)!;
+    const from = shiftDay(first, -7), to = last < todayDay ? last : todayDay;
+    untrack(() => appTime.need(from, to, todayDay));
+  });
+  // The phone sends its minutes every two minutes: today's, yesterday's last
+  // after 06:00, and on its first run the 8 Days before.
+  const beat = $derived(Math.floor(clockNow.ms / 120_000));
+  $effect(() => {
+    beat;
+    if (all) { const to = todayDay; untrack(() => appTime.fetch(shiftDay(to, -8), to).catch(() => {})); }
+  });
+  // Apps come and go while Voucher is out of sight.
+  $effect(() => {
+    if (!all) return;
+    const look = () => { if (document.visibilityState === "visible") appTime.look(); };
+    untrack(look);
+    document.addEventListener("visibilitychange", look);
+    return () => document.removeEventListener("visibilitychange", look);
+  });
+  function pickScope(every: boolean) {
+    scope.all = every;
+    pick = null; periodPick = null; everyApp = false;
+  }
+
   /** Week and Month: the Markers of the picked Day, or else of the whole
    *  page, newest first. Past 3 the list keeps the 3 newest and a count of
    *  the rest, so a busy month doesn't push the sources out of view. */
@@ -639,6 +755,12 @@
       <ZoomSwitch options={[{ id: "day", label: "Day" }, { id: "week", label: "Week" }, { id: "month", label: "Month" }]} value={zoom} onchange={(z) => pickZoom(z as Zoom)} />
     {/snippet}
   </CardHead>
+  {#if minutes && !onWindows}
+    <div class="scope">
+      <ZoomSwitch label="Which apps" options={[{ id: "distractions", label: "Distractions" }, { id: "all", label: "All apps" }]} value={scope.all ? "all" : "distractions"} onchange={(v) => pickScope(v === "all")} />
+      {#if all && appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
+    </div>
+  {/if}
   <!-- A new zoom level grows in from the old one's scale (larger when zooming
        out, smaller when zooming in), and its bars rise one after another. -->
   {#key entrance}
@@ -650,7 +772,7 @@
         <!-- Out of reach: an empty page of the same width, drawn when it nears. -->
         <div class="day" aria-hidden="true"></div>
       {:else}
-      {@const cols = columnsOf(summaryOf(day))}
+      {@const cols = columnsOf(day)}
       {@const unit = unitOf(cols)}
       {@const here = days[shown] === day}
       {@const goalCol = goalColOf(summaryOf(day))}
@@ -665,13 +787,13 @@
             {/each}
           </div>
           <!-- The night's sleep behind the bars, to the minute, and the calendar's busy stretches in a thin lane just under the baseline. -->
-          {#each nightsOf(day) as n (n.sleep.wake)}<i class="asleep" style="{spanStyle(n)}; top: {LANE}px" title={sleptText(n.sleep)}></i>{/each}
-          <div class="events">{#each busyOf(day) as s (s.a)}<i style={spanStyle(s)}></i>{/each}</div>
+          {#each all ? [] : nightsOf(day) as n (n.sleep.wake)}<i class="asleep" style="{spanStyle(n)}; top: {LANE}px" title={sleptText(n.sleep)}></i>{/each}
+          <div class="events">{#each all ? [] : busyOf(day) as s (s.a)}<i style={spanStyle(s)}></i>{/each}</div>
           {#if nowAt !== null}<i class="now" style="left: calc({xOf(nowAt)}); top: {LANE}px"></i>{/if}
           <div class="tick" style="bottom: {plot / 2}px"><span class="mono">{topOf(cols) / 2}</span></div>
           <div class="tick" style="bottom: {plot}px"><span class="mono">{topOf(cols)}</span></div>
           {#each cols as c, i}
-            {@const quiet = minutes && silentAt(summaryOf(day), hourOfColumn(i)) >= 15}
+            {@const quiet = minutes && !all && silentAt(summaryOf(day), hourOfColumn(i)) >= 15}
             {@const marks = marksAt(day, hourOfColumn(i))}
             <button class="col pressdim" style="--i: {i}" class:faded={here && pick !== null && pick !== i} class:picked={here && pick === i} class:goal={i === goalCol} class:night={inCurfew(hourOfColumn(i))} class:silent={quiet}
               title={[quiet ? "Voucher wasn't watching for part of this hour, so its minutes may be missing" : "", ...markTitle(marks)].filter(Boolean).join("\n") || undefined}
@@ -679,8 +801,9 @@
               onclick={() => (pick = pick === i || (!c.total && !c.unlocked) ? null : i)}>
               {#if minutes && c.unlocked}<i class="allow" style="height: {c.unlocked * unit}px"></i>{/if}
               {#if c.total}
-                <span class="mono n">{c.total}</span>
-                <div class="bar" style="height: {Math.max(c.total * unit, c.segments.length * MIN_SEGMENT)}px">
+                <!-- Nearly every hour has a bar on All apps, so only the picked one's count is written. -->
+                {#if !all || (here && pick === i)}<span class="mono n">{c.total}</span>{/if}
+                <div class="bar" style="height: {heightOf(c, unit)}px">
                   {#each c.segments as seg}<i style="flex: {seg.n} 0 {MIN_SEGMENT}px; background: {seg.color}"></i>{/each}
                 </div>
               {/if}
@@ -689,12 +812,12 @@
         </div>
         <!-- Vouchers earned: a star in the hour the Daily goal was met. Distraction time: each hour's Unlocks,
              the count under its triangle, since an hour's column is narrower than the two side by side. -->
-        <div class="dots" class:stack={minutes}>
+        {#if !all}<div class="dots" class:stack={minutes}>
           {#each cols as c, i}
             {#if i === goalCol}<div title="Daily goal met"><Marker kind="goal" size={tall ? 12 : 9} /></div>
             {:else}<div>{#if minutes && c.redeemed}<Marker kind="redeemed" size={tall ? 9 : 7} /><span class="mono tn">{c.redeemed}</span>{/if}</div>{/if}
           {/each}
-        </div>
+        </div>{/if}
         <!-- A label every three hours, each over its own column. -->
         <div class="mono axis hours">{#each Array(HOURS) as _, i}<span class:night={inCurfew(hourOfColumn(i))}>{i % 3 === 0 ? String(hourOfColumn(i)).padStart(2, "0") : ""}</span>{/each}</div>
       </div>
@@ -726,11 +849,11 @@
                 <div class:faded={here && periodPick !== null && periodPick !== i} title={c.marks.length ? markTitle(c.marks).join("\n") : undefined}>{#if c.marks.length}<i class="flag"></i>{/if}</div>
               {/each}
             </div>
-            <div class="tick" style="bottom: {plot / 2}px"><span class="mono">{top / 2}</span></div>
-            <div class="tick" style="bottom: {plot}px"><span class="mono">{top}</span></div>
+            <div class="tick" style="bottom: {plot / 2}px"><span class="mono">{tickText(top / 2)}</span></div>
+            <div class="tick" style="bottom: {plot}px"><span class="mono">{tickText(top)}</span></div>
             {#each cols as c, i (c.day)}
               {@const picked = here && periodPick === i}
-              {@const counted = n <= 7 || picked || ((!here || periodPick === null) && c.total === busiest)}
+              {@const counted = all ? picked : n <= 7 || picked || ((!here || periodPick === null) && c.total === busiest)}
               <button class="col pressdim" class:faded={here && periodPick !== null && periodPick !== i} class:picked class:future={c.future} class:goal={c.goal}
                 style="--i: {i}" aria-label="{c.day}, {c.total} {minutes ? "min used" : "earned"}" aria-pressed={picked} disabled={c.future}
                 title={c.marks.length ? markTitle(c.marks).join("\n") : undefined}
@@ -738,15 +861,15 @@
                 {#if minutes && c.unlocked}<i class="allow" style="height: {c.unlocked * unit}px"></i>{/if}
                 {#if c.total}
                   <!-- A month's bars are too narrow for every count: it labels the busiest Day and the picked one. -->
-                  {#if counted}<span class="mono n">{c.total}</span>{:else}<span class="mono n blank"></span>{/if}
-                  <div class="bar" style="height: {Math.max(c.total * unit, c.segments.length * MIN_SEGMENT)}px">
+                  {#if counted}<span class="mono n" class:last={all && n > 7 && i === n - 1}>{all ? spent(c.total) : c.total}</span>{:else}<span class="mono n blank"></span>{/if}
+                  <div class="bar" style="height: {heightOf(c, unit)}px">
                     {#each c.segments as seg}<i style="flex: {seg.n} 0 {MIN_SEGMENT}px; background: {seg.color}"></i>{/each}
                   </div>
                 {/if}
               </button>
             {/each}
           </div>
-          <div class="dots" style="grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px" bind:clientWidth={stripWidth}>
+          {#if !all}<div class="dots" style="grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px" bind:clientWidth={stripWidth}>
             <!-- A star under each Day that met the Daily goal, or the Vouchers torn that Day: a week's
                  triangle and count, a month's count alone (the list names the triangle), or its
                  triangle alone when the counts don't fit. -->
@@ -754,7 +877,7 @@
               {#if !minutes && c.goal}<div title="Daily goal met"><Marker kind="goal" size={tall ? 12 : n > 7 ? 8 : 9} /></div>
               {:else}<div>{#if minutes && c.redeemed}{#if n <= 7 || !countsFit}<Marker kind="redeemed" size={tall ? 9 : 7} />{/if}{#if countsFit}<span class="mono tn">{c.redeemed}</span>{/if}{/if}</div>{/if}
             {/each}
-          </div>
+          </div>{/if}
           <div class="mono axis periodaxis" style="grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
             {#each cols as c, i}
               <span class:today={c.day === today.day}>{zoom === "week" ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i] : [0, 7, 14, 21, 28].includes(i) ? i + 1 : ""}</span>
@@ -767,6 +890,30 @@
   {/if}
   </div>
   {/key}
+  {#if all}
+  <Legend items={[{ kind: "split", colors: Object.values(blocklists).filter((l) => l.on).slice(0, 2).map((l) => l.color), label: "Blocklists" }, { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: "Not blocked" }]} />
+  <div class="legend">
+    <div class="lframe" bind:this={listFrame}>
+    <ScrollCue target={listEl} />
+    <div class="list" bind:this={listEl}>
+      {#each everyApp ? appRows : appRows.slice(0, APP_ROWS) as row (row.pkg)}
+        {@const block = row.at.id === FREE && !row.at.tag && appTime.installed.has(row.pkg)}
+        <button class="app pressdim" aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}" onclick={() => (sheet = { pkg: row.pkg, day: appDays.findLast((d) => appTime.days[d]?.[row.pkg]) ?? appDays.at(-1)! })}>
+          <Marker kind="source" color={row.at.color} /><span class="name">{row.label}</span>
+          <span class="share"><i style="width: {(row.m / appRows[0].m) * 100}%; background: {row.at.color}"></i></span>
+          <b class="mono">{spent(row.m)}</b>
+          {#if block}<span class="block">Block</span>{:else}<span class="tag">{row.at.tag} ›</span>{/if}
+        </button>
+      {:else}
+        <div class="row none empty">{appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
+      {/each}
+    </div>
+    </div>
+    {#if device?.measured === false}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
+    {:else if restRows.length}<button class="foot more" onclick={() => (everyApp = !everyApp)}><span>{everyApp ? `Show the top ${APP_ROWS}` : `${restRows.length} more ${restRows.length === 1 ? "app" : "apps"}`}</span>{#if !everyApp}<span class="mono">{spent(restRows.reduce((n, r) => n + r.m, 0))}</span>{/if}</button>
+    {:else}<p class="foot">{hint}</p>{/if}
+  </div>
+  {:else}
   <div class="legend">
     <!-- Outside the scrolling list, so it stays put when the list bounces. -->
     <div class="row head"><span class="mono when">{shownBreakdown.label}</span><span class="mono">{minutes ? `${shownBreakdown.total} min used` : `${shownBreakdown.total} earned`}</span></div>
@@ -832,12 +979,31 @@
     </div>
     <!-- Stays at the bottom of the box, however long the list is. -->
     {#if minutes && device?.measured === false}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>
-    {:else if shownBreakdown.rows.length}<p class="foot">{zoom === "day" ? (pick === null ? "Tap a bar to see that hour" : "Tap it again for the whole Day") : periodPick === null ? "Tap a bar to see that Day" : `Tap it again for the whole ${zoom}`}</p>
+    {:else if shownBreakdown.rows.length}<p class="foot">{hint}</p>
     {:else if tall}<p class="foot held" aria-hidden="true">&nbsp;</p>{/if}
   </div>
+  {/if}
 </section>
+{#if sheet && standings[sheet.pkg]}
+  <AppSheet pkg={sheet.pkg} standing={standings[sheet.pkg]} day={sheet.day} today={today.day} {blocklists} morning={hhmm(morning)} onclose={() => (sheet = null)} />
+{/if}
 
 <style>
+  /* Distractions or All apps, with All apps' total at the right. */
+  .scope { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .sum { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sum b { color: var(--ink); }
+  /* An app: its color, name, share of the longest one's time, time, and where it stands. */
+  .app { display: grid; grid-template-columns: 12px minmax(0, 5fr) minmax(0, 6fr) 50px 64px; align-items: center; column-gap: 10px; min-height: 40px; padding: 0; border: 0; border-top: 1px solid var(--divider); background: none; color: var(--ink-soft); font: inherit; text-align: left; cursor: pointer; }
+  .app:first-child { border-top: 0; }
+  .app:focus-visible { outline: 2px solid var(--voucher); outline-offset: -2px; border-radius: 6px; }
+  .app .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app b { text-align: right; font-weight: 500; color: var(--ink); white-space: nowrap; }
+  .share { height: 6px; border-radius: 3px; background: var(--well); }
+  .share i { display: block; height: 100%; border-radius: 3px; }
+  .tag { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; color: var(--muted); }
+  .block { display: grid; place-items: center; height: 30px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 700; }
+  .foot.more { display: flex; justify-content: space-between; border-width: 1px 0 0; background: none; font-family: inherit; cursor: pointer; }
   /* A named container, so the Today button can shrink to its arrow on a narrow card. */
   /* Clipped to its own box while it zooms in: Android's WebView kept the
      scroller's clip at the unscaled size, so a few pixels of the page before
@@ -852,6 +1018,8 @@
   @keyframes rise { from { transform: scaleY(0); } }
   .col.future { cursor: default; }
   .n.blank { height: 11px; }
+  /* Over a month's last bar, "4h31" would run past the card's edge. */
+  .n.last { align-self: flex-end; }
   .periodaxis { display: grid; justify-content: stretch; }
   .periodaxis span { text-align: center; white-space: nowrap; }
   .periodaxis span.today { color: var(--ink); font-weight: 700; }

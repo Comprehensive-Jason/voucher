@@ -103,6 +103,14 @@ export interface DaySummary {
   planned?: PlannedBlock[];
 }
 
+/** One device's minutes in every app, from the Ledger's `GET /apps`. */
+export interface AppDays {
+  /** By Day, then package: minutes per clock hour (24, midnight first). A Day the device never sent is left out. */
+  days: Record<string, Record<string, number[]>>;
+  /** What each of those packages is. */
+  apps: Record<string, { label: string; game?: boolean }>;
+}
+
 /** A dated note on the timeline, by hand or (rule) written by the Ledger when a rule changed. */
 export interface Marker { at: string; text: string; rule: boolean }
 

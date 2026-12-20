@@ -30,6 +30,7 @@ use voucher_ledger::{
     Change, DEFAULT_DAILY_GOAL, DaySummary, GoalRefusal, Ledger, NewGoal, Scheduled, Settings,
     SourceKind,
     access::Access,
+    apps::{AppReport, AppTime},
     clickup, default_blocklists, default_sources,
     faults::{Fault, Faults},
     todoist,
@@ -501,6 +502,34 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 ),
             }
         }
+        // A device's minutes in every app for a Day, for the All apps view.
+        (Method::Post, "/apps") => match read_json::<AppReport>(&mut request) {
+            Some(report) => keep_apps(config, report, ledger.today(now).day),
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not an app report",
+                }),
+            ),
+        },
+        // One device's Days of it, both ends included:
+        // `?device=<id>&from=2026-12-01&to=2026-12-31`.
+        (Method::Get, "/apps") => match (
+            param(query, "device"),
+            param(query, "from").and_then(|d| d.parse().ok()),
+            param(query, "to").and_then(|d| d.parse().ok()),
+        ) {
+            (Some(device), Some(from), Some(to)) => match load_apps(config) {
+                Ok(time) => (200, json(&time.of_device(device, from, to))),
+                Err(failed) => failed,
+            },
+            _ => (
+                400,
+                json(&Message {
+                    message: "needs a device, and from and to as YYYY-MM-DD",
+                }),
+            ),
+        },
         // The phone's running total of minutes for a Workout or Focus source.
         (Method::Post, "/report") => {
             let mut body = String::new();
@@ -1320,14 +1349,62 @@ fn json(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("responses always serialize")
 }
 
-/// Writes the state to a temporary file, then renames it into place, so a
-/// crash mid-write can never leave a half-written state.json. Then answers
-/// the requests waiting to hear of a change, if there was one.
+/// Writes the state, then answers the requests waiting to hear of a change,
+/// if there was one.
 fn save(ledger: &Ledger, path: &Path) {
-    let temporary = path.with_extension("json.tmp");
-    fs::write(&temporary, ledger.save()).expect("write state");
-    fs::rename(&temporary, path).expect("replace state.json");
+    replace(path, &ledger.save()).expect("write state.json");
     HELD.changed(|| ledger.revision());
+}
+
+/// Writes to a temporary file, then renames it into place, so a crash
+/// mid-write can never leave a half-written file.
+fn replace(path: &Path, text: &str) -> std::io::Result<()> {
+    let temporary = path.with_extension("json.tmp");
+    fs::write(&temporary, text)?;
+    fs::rename(&temporary, path)
+}
+
+/// Every app's minutes, in a file of their own beside state.json, read when
+/// they're asked for. A problem with it is only ever that request's: blocking
+/// never waits on it, and a file that can't be read is left as it is.
+fn load_apps(config: &Config) -> Result<AppTime, (u16, String)> {
+    let read = match fs::read_to_string(config.data_dir.join(APPS_FILE)) {
+        Ok(saved) => serde_json::from_str(&saved).map_err(|e| e.to_string()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(AppTime::default()),
+        Err(e) => Err(e.to_string()),
+    };
+    read.map_err(apps_failed)
+}
+
+const APPS_FILE: &str = "apps.json";
+
+fn keep_apps(config: &Config, report: AppReport, today: jiff::civil::Date) -> (u16, String) {
+    let mut time = match load_apps(config) {
+        Ok(time) => time,
+        Err(failed) => return failed,
+    };
+    if !time.report(report, today) {
+        return (
+            400,
+            json(&Message {
+                message: "only Days the log covers, 24 hours of at most 60 minutes, and a name for each app",
+            }),
+        );
+    }
+    match replace(&config.data_dir.join(APPS_FILE), &json(&time)) {
+        Ok(()) => (200, json(&Message { message: "kept" })),
+        Err(e) => apps_failed(e.to_string()),
+    }
+}
+
+fn apps_failed(problem: String) -> (u16, String) {
+    eprintln!("{APPS_FILE}: {problem}");
+    (
+        500,
+        json(&Message {
+            message: "the Ledger can't use its apps.json",
+        }),
+    )
 }
 
 /// Loads the signing key, or creates one on first run. The public half is
