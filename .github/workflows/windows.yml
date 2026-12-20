@@ -339,7 +339,8 @@ jobs:
           function Start-TestGuard {
             Stop-Service VoucherGuard
             Get-Process voucher-guard -ErrorAction SilentlyContinue | Wait-Process -Timeout 30
-            Copy-Item target/release/voucher-guard.exe $installed -Force
+            # Windows can hold the file for a moment after its process has gone.
+            Wait-Until 'the test guard is in place' { Copy-Item target/release/voucher-guard.exe $installed -Force -ErrorAction Stop; $true } 30
             Start-Service VoucherGuard
             Wait-Until 'the guard offers 99.0.0' { (Invoke-RestMethod http://127.0.0.1:8790/state).update -eq '99.0.0' }
           }
