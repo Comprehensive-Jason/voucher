@@ -57,7 +57,7 @@
         await ledger("POST", "/change", { SourceColor: { id, color } });
       } else if (waiting) {
         const queued = (waiting[0] as any).AddSource.source as Source;
-        // Sent again, it goes to the back of the queue, so send it only for a new color.
+        // The color it already has changes nothing, so send nothing.
         if ((queued.color ?? null) === color) return;
         await ledger("POST", "/change", { AddSource: { id, source: { ...queued, color: color ?? undefined } } });
       }
@@ -69,9 +69,10 @@
   // Tasks, Workout, and Steps first, then groups of apps by name (compareSources).
   const groups = $derived(status ? Object.entries(status.settings.sources)
     .sort(([a, x], [b, y]) => compareSources({ id: a, name: x.name || a }, { id: b, name: y.name || b })) : []);
-  /** New groups waiting for the morning, which the Ledger doesn't list yet. */
+  /** New groups waiting for the morning, which the Ledger doesn't list yet, A to Z. */
   const comingUp = $derived((status?.pending ?? []).filter(([c]) => (c as any).AddSource)
-    .map(([c, at]) => ({ id: (c as any).AddSource.id as string, source: (c as any).AddSource.source as Source, at })));
+    .map(([c, at]) => ({ id: (c as any).AddSource.id as string, source: (c as any).AddSource.source as Source, at }))
+    .sort((x, y) => compareSources({ id: x.id, name: x.source.name || x.id }, { id: y.id, name: y.source.name || y.id })));
 
   /** "Readwise Reader, Moon+ Reader Pro +1": what a group counts. */
   function members(s: Source): string {
