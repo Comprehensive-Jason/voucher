@@ -139,7 +139,7 @@
 
 {#snippet who(f: Tested)}
   {@const d = doerOf.get(f.driver)!}
-  <span class="who"><i style="background: {d.color}"></i><span>{driverWords(f, d)}</span></span>
+  <span class="who"><i style="background: {d.color}"></i><span class="ellip">{driverWords(f, d)}</span></span>
 {/snippet}
 
 <!-- The key's two-colored marks: crimson for worse, green for better, a thin slash where they meet. -->
@@ -158,7 +158,7 @@
 <!-- The axis's row of ticks: its name in the label column, a factor on each gridline. -->
 {#snippet axis(a: Axis)}
   <div class="axis">
-    <span class="name">{a.name}</span>
+    <span class="name ellip">{a.name}</span>
     <span class="ticks">{#each a.ticks as t, i (i)}{#if t.text}<span style="left: {t.at * 100}%" class:first={t.at < 0.02} class:last={t.at > 0.98}>{t.text}</span>{/if}{/each}</span>
   </div>
 {/snippet}
@@ -184,7 +184,7 @@
         <div class="boxes" class:two={twoCols}>
           {#each groups as g (g.outcome.id)}
             <section class="box">
-              <h3><i style="background: {g.outcome.color}"></i><b>{g.outcome.name}</b><span class="unit">{g.outcome.unit === "vouchers" ? "Vouchers a Day" : g.outcome.note}</span></h3>
+              <h3><i style="background: {g.outcome.color}"></i><b class="ellip">{g.outcome.name}</b><span class="unit">{g.outcome.unit === "vouchers" ? "Vouchers a Day" : g.outcome.note}</span></h3>
               {#each g.findings as f (key(f))}
                 {@const good = better(f, g.outcome)}
                 <div class="finding">
@@ -206,7 +206,7 @@
         <ScrollCue target={scroller} rows=".row" foot low />
         <div class="rows scrolly" bind:this={scroller}>
           {#each groups as g (g.outcome.id)}
-            <h3 class="ghead"><span><i style="background: {g.outcome.color}"></i><b>{g.outcome.name}</b><span class="unit">{g.outcome.note}</span></span></h3>
+            <h3 class="ghead"><span><i style="background: {g.outcome.color}"></i><b class="ellip">{g.outcome.name}</b><span class="unit">{g.outcome.note}</span></span></h3>
             {#each g.findings as f (key(f))}
               {@const u = g.outcome.unit}
               {@const [fa, fb] = scale.at(f)}
@@ -244,7 +244,7 @@
       </div>
       {#if quiet.length}
         {@const vouchersOnly = quiet.every((m) => m.unit === "vouchers")}
-        <p class="quiet" class:wrap={roomy}>Nothing stands out yet for {#each quiet as m, i (m.id)}{i ? (i === quiet.length - 1 ? (quiet.length > 2 ? ", or " : " or ") : ", ") : ""}<b><i style="background: {m.color}"></i>{m.name}</b>{/each}{vouchersOnly ? " Vouchers" : ""}</p>
+        <p class="quiet ellip" class:wrap={roomy}>Nothing stands out yet for {#each quiet as m, i (m.id)}{i ? (i === quiet.length - 1 ? (quiet.length > 2 ? ", or " : " or ") : ", ") : ""}<b><i style="background: {m.color}"></i>{m.name}</b>{/each}{vouchersOnly ? " Vouchers" : ""}</p>
       {/if}
       {#if roomy && short.length}
         <p class="gather">Still gathering Days</p>
@@ -266,7 +266,6 @@
   /* A driver: its dot and "Anki Days" or "Day after Workout". */
   .who { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
   .who i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-  .who span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .end { display: inline-flex; align-items: center; justify-self: end; gap: 6px; }
 
@@ -293,7 +292,6 @@
   .box { display: flex; flex-direction: column; gap: 7px; padding: 7px 10px 8px; border-radius: 10px; background: var(--raised); }
   h3 { margin: 0; display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; font-weight: 700; color: var(--ink); }
   h3 i { flex: none; align-self: center; width: 10.5px; height: 10.5px; border-radius: 50%; }
-  h3 b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .unit { flex: none; font: 500 9px var(--mono); color: var(--muted); white-space: nowrap; }
   .finding { display: flex; flex-direction: column; gap: 3px; }
   .line1, .line2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -303,7 +301,7 @@
   /* Two-thirds: labels, the scale, then the pill and bars. */
   .axis, .row { display: grid; grid-template-columns: var(--label-col) minmax(0, 1fr) var(--end-col); column-gap: var(--col-gap); }
   .axis { align-items: center; height: 14px; }
-  .axis .name { font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .axis .name { font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .ticks { position: relative; height: 12px; }
   .ticks span { position: absolute; top: 0; transform: translateX(-50%); font: 500 var(--axis-size)/12px var(--mono); color: var(--faint); white-space: nowrap; }
   .ticks .first { transform: none; }
@@ -353,7 +351,7 @@
   .both .head { stroke-width: 1.6; }
   .both .slash { stroke: var(--ink); stroke-width: 1.2; }
 
-  .quiet { flex: none; margin: 0; padding: 7px 12px; border: 1.5px dashed var(--line); border-radius: 10px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .quiet { flex: none; margin: 0; padding: 7px 12px; border: 1.5px dashed var(--line); border-radius: 10px; font-size: 12.5px; color: var(--muted); }
   .quiet.wrap { white-space: normal; }
   .quiet b { color: var(--ink); }
   .quiet b i { display: inline-block; width: 7px; height: 7px; margin: 0 5px 1px 2px; border-radius: 50%; vertical-align: middle; }

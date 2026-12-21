@@ -9,7 +9,7 @@
 <div class="meters" class:fit class:scrolly={fit}>
   {#each meters as m, i (i)}
     <div class="meter">
-      <span class="who"><i style="background: {m.color}"></i><span>{m.name}</span></span>
+      <span class="who"><i style="background: {m.color}"></i><span class="ellip">{m.name}</span></span>
       <span class="bar"><i style="width: {Math.min(1, m.n / m.of) * 100}%; background: {m.color}"></i></span>
       <span class="count">{m.label}</span>
     </div>
@@ -23,7 +23,6 @@
   .meter { display: contents; }
   .who { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13.5px; color: var(--ink); }
   .who i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-  .who span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .count { font: 500 11px var(--mono); color: var(--muted); white-space: nowrap; }
   @container card (max-width: 420px) { .meters { grid-template-columns: minmax(0, 110px) minmax(30px, 1fr) auto; } }
 </style>
