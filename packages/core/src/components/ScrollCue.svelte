@@ -9,8 +9,11 @@
   // overlap.
   import { MOTION } from "../motion";
   /** `low`: the lower pill hangs over the box's bottom edge, clear of the rows. It hides nothing there,
-   *  so it also counts a row the edge cuts off, and shows whenever there's more to scroll to. */
-  let { target, low = false }: { target: HTMLElement | undefined; low?: boolean } = $props();
+   *  so it also counts a row the edge cuts off, and shows whenever there's more to scroll to.
+   *  `rows`: a selector for the rows, for a list whose rows aren't its own children (a grid
+   *  inside it); one element of each row is enough. `pinned`: how tall a heading pinned to the
+   *  list's top is, so a row hidden under it counts as above. */
+  let { target, low = false, rows: rowSelector, pinned = 0 }: { target: HTMLElement | undefined; low?: boolean; rows?: string; pinned?: number } = $props();
 
   /** The height both pills need apart: each 26 px, 4 px from its edge, and a gap between. */
   const APART = 26 * 2 + 4 * 2 + 6;
@@ -18,11 +21,11 @@
   let below = $state(0);
   let short = $state(false);
   function measure() {
-    const countCut = low; // Read on every pass, so the effect below always follows it.
+    const countCut = low, pick = rowSelector, under = pinned; // Read on every pass, so the effect below always follows them.
     if (!target) return;
     const top = target.scrollTop, bottom = top + target.clientHeight;
-    const rows = [...target.children] as HTMLElement[];
-    above = top < 2 ? 0 : rows.filter((el) => el.offsetTop + el.offsetHeight <= top + 6).length;
+    const rows = [...(pick ? target.querySelectorAll(pick) : target.children)] as HTMLElement[];
+    above = top < 2 ? 0 : rows.filter((el) => el.offsetTop + el.offsetHeight <= top + under + 6).length;
     below = bottom >= target.scrollHeight - 2 ? 0 : rows.filter((el) => (countCut ? el.offsetTop + el.offsetHeight > bottom + 2 : el.offsetTop >= bottom - 6)).length;
     short = target.clientHeight < APART;
   }
@@ -37,8 +40,10 @@
     // Rows come, go, grow, and move (a sort's slide ends after the change).
     const resized = new ResizeObserver(measure);
     resized.observe(el);
+    // Rows inside a grid in the list (`rows`) can grow or shrink with the grid alone.
+    if (rowSelector) for (const inner of el.children) resized.observe(inner);
     const changed = new MutationObserver(() => { measure(); setTimeout(measure, MOTION.move + 20); });
-    changed.observe(el, { childList: true });
+    changed.observe(el, { childList: true, subtree: !!rowSelector });
     return () => { el.removeEventListener("scroll", measure); resized.disconnect(); changed.disconnect(); };
   });
 </script>

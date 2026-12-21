@@ -7,7 +7,10 @@
 // thing: over a list that scrolls, the wheel scrolls that list, even once
 // it reaches its end; over a strip inside a strip (a card's Days), the
 // inner strip, even at its end; anywhere else (a card's heading, a chart
-// that doesn't scroll, the gaps), the strip.
+// that doesn't scroll, the gaps), the strip. A strip that also scrolls up
+// and down (Source streaks in a short slot) marks the parts pinned beside
+// its rows (the names and the runs) `data-wheel="updown"`: over those, the
+// wheel scrolls it up and down instead.
 import { reduced } from "./motion";
 
 /** A burst of wheel events closer together than this is one turn. */
@@ -24,6 +27,13 @@ function scrollsUpDown(el: Element): boolean {
 function overList(from: Element | null, strip: HTMLElement): boolean {
   for (let el = from; el && el !== strip; el = el.parentElement) if (scrollsUpDown(el)) return true;
   return false;
+}
+
+/** Whether `from` is inside a part of `strip` marked to scroll it up and
+ *  down, while it has rows out of view to scroll to. */
+function overUpDown(from: Element | null, strip: HTMLElement): boolean {
+  const part = from?.closest(`[data-wheel="updown"]`);
+  return !!part && strip.contains(part) && scrollsUpDown(strip);
 }
 
 /** Whether the page around `strip` can still scroll up or down by `dy` (a
@@ -75,7 +85,7 @@ function startTurn() {
 export function wheelScroll(node: HTMLElement, options: { pages?: boolean } = {}) {
   let pages = !!options.pages;
   function onWheel(e: WheelEvent) {
-    if (notOurs(e) || overList(e.target as Element, node)) return;
+    if (notOurs(e) || overList(e.target as Element, node) || overUpDown(e.target as Element, node)) return;
     // A strip with nothing out of view isn't one; the wheel goes to whatever holds it.
     if (node.scrollWidth <= node.clientWidth + 1) return;
     const dy = travel(e, node.clientWidth);
