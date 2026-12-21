@@ -53,7 +53,7 @@
       {#each rows as x (x.r)}
         <div class="line reason" class:top={x.n === most} role="row">
           <span class="name" role="rowheader">{name(x.r)}</span>
-          <span class="track"><i style="width: {(x.n / most) * 100}%"></i></span>
+          <span class="bar"><i style="width: {(x.n / most) * 100}%"></i></span>
           <b class="mono count">{x.n}</b>
           {#each x.cells as c, i}
             <span class="mono cell" class:strong={c / busiest > 0.6} role="cell" title="{name(x.r)}, {PARTS[i].name}: {c}"
@@ -81,14 +81,14 @@
   .head .short { display: none; }
   .reason > * { align-self: center; }
   .name { font-size: 13.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .track { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
-  .track i { display: block; height: 100%; border-radius: 5px; background: var(--spend); transition: width var(--t-move) var(--ease-out); }
+  .bar { height: 10px; border-radius: 5px; }
+  .bar i { border-radius: inherit; background: var(--spend); }
   .count { text-align: right; font-size: 12px; color: var(--muted); }
   .cell { height: 22px; border-radius: 5px; background: var(--raised); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--ink); }
   /* Dark figures on the strongest salmon, where light ones would wash out. */
   .cell.strong { color: var(--surface); }
   /* The most common reason (or reasons, on a tie) stands out; the rest step back. */
-  .reason:not(.top) .track i { opacity: .4; }
+  .reason:not(.top) .bar i { opacity: .4; }
   .reason:not(.top) .name { color: var(--muted); }
   .reason.top .count { color: var(--ink); }
   /* A phone-wide card: narrower names and cells, and the parts of the Day shortened. */
