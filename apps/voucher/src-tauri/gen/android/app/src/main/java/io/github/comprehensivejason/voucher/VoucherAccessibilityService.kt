@@ -54,6 +54,8 @@ class VoucherAccessibilityService : AccessibilityService() {
     /** Each app window's package, by window id: a window's app never changes, and asking for it costs a call into that app. */
     private val packagesById = HashMap<Int, String>()
     private val scanLater = Runnable { scan() }
+    /** Looks again when a cover asked for has had its time to show up. */
+    private val settleLater = Runnable { scan() }
     private var cachedHome: String? = null
     private var cachedHomeAt = 0L
     private var lastGuardAt = 0L
@@ -100,6 +102,8 @@ class VoucherAccessibilityService : AccessibilityService() {
         if (playing) noteSound()
         playing = false
         endSites()
+        covering = Windows.Memory()
+        packagesById.clear()
         return super.onUnbind(intent)
     }
 
@@ -167,9 +171,10 @@ class VoucherAccessibilityService : AccessibilityService() {
         val apps = windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION }
         packagesById.keys.retainAll(apps.map { it.id }.toSet())
         apps.map { w ->
-            val pkg = packagesById[w.id]
+            val known = w.id >= 0
+            val pkg = (if (known) packagesById[w.id] else null)
                 ?: runCatching { w.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS)?.packageName?.toString() }.getOrNull()
-                    ?.also { packagesById[w.id] = it }
+                    ?.also { if (known) packagesById[w.id] = it }
             Windows.Entry(pkg = pkg, isApplication = true, isActive = w.isActive, isPip = w.isInPictureInPictureMode)
         }
     }.getOrDefault(emptyList())
@@ -196,18 +201,23 @@ class VoucherAccessibilityService : AccessibilityService() {
     /**
      * Looks at every app window for a blocked app and covers it (see
      * [Windows.decide]); [hint] is an app that just opened. True if it acted.
+     * A look already set for when a burst settles is kept: this one may
+     * have come too early to see the app's window.
      */
     private fun scan(hint: String? = null): Boolean {
-        main.removeCallbacks(scanLater)
+        val now = SystemClock.uptimeMillis()
         val blocked = Store.blockedApps(this)
         val entries = if (blocked.isEmpty()) emptyList() else visibleWindows()
         val active = entries.firstOrNull { it.isActive }?.pkg
             ?: if (blocked.isEmpty()) null else rootInActiveWindow?.packageName?.toString()
         val (action, memory) = Windows.decide(
-            covering, SystemClock.uptimeMillis(), entries, blocked, packageName, homePackage(), active,
+            covering, now, entries, blocked, packageName, homePackage(), active,
             MainActivity.isInMultiWindow(), hint,
         )
         covering = memory
+        // A cover on its way that never shows gets asked for again, even if no window changes meanwhile.
+        main.removeCallbacks(settleLater)
+        if (memory.pendingUntil > now) main.postDelayed(settleLater, memory.pendingUntil - now + 1)
         action ?: return false
         cover(action)
         return true
@@ -240,8 +250,8 @@ class VoucherAccessibilityService : AccessibilityService() {
         val route = "/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}"
         when (action.way) {
             Windows.Way.COVER -> showBlocked(route, after = 0)
+            // SplitExitActivity sets the route as it hands off, so a hop cut short leaves none behind.
             Windows.Way.HOP -> {
-                Store.setPendingRoute(this, route)
                 startActivity(
                     Intent(this, SplitExitActivity::class.java)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
@@ -464,7 +474,7 @@ class VoucherAccessibilityService : AccessibilityService() {
         /** What is blocked changed (the Enforcer calls this): look at the app in front again. */
         fun recheck() {
             val service = instance ?: return
-            service.main.post { service.checkFront() }
+            service.main.post { if (instance === service) service.checkFront() }
         }
     }
 }

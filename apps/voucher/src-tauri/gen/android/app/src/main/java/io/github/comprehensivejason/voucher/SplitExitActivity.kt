@@ -29,6 +29,12 @@ class SplitExitActivity : Activity() {
         main.postDelayed({ handOff() }, if (isInMultiWindowMode) 0 else FALLBACK_MS)
     }
 
+    /** Asked again while still open (it is single-task): hand off the latest route. */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+    }
+
     override fun onEnterAnimationComplete() {
         super.onEnterAnimationComplete()
         if (!isInMultiWindowMode) handOff()

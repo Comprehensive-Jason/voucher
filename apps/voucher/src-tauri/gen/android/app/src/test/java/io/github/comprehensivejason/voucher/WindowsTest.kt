@@ -282,4 +282,50 @@ class WindowsTest {
         val windows = listOf(app(voucher, active = true), app(settings))
         assertTrue(Windows.alreadyCovered(windows, settings, voucher, clock))
     }
+
+    @Test
+    fun aHopWaitsWhileVoucherIsActiveInItsHalf() {
+        // Voucher has focus in its half: the hop is still on its way, so no second hop before it settles.
+        val split = listOf(app(clock), app(voucher, active = true))
+        val (actions, _) = run(listOf(Triple(0L, split, true), Triple(120L, split, true), Triple(700L, split, true)))
+        assertEquals(1, actions.size)
+    }
+
+    @Test
+    fun theHopsFullscreenStepNeitherEndsTheWaitNorStartsHopsOver() {
+        // Each hop: the split, then the hop's own fullscreen screen hiding the clock, then back in the split.
+        val split = listOf(app(clock), app(voucher, active = true))
+        val hopping = listOf(app(voucher, active = true))
+        val hop = { t: Long -> listOf(Triple(t, split, true), Triple(t + 300, hopping, true), Triple(t + 1_700, split, true)) }
+        // Two hops' worth, then the split, which no further hop is asked for.
+        val steps = hop(0L) + hop(2_500L) + (2L until 20L).map { Triple(it * 2_500, split, true) }
+        val (actions, _) = run(steps)
+        assertEquals(listOf(Windows.Way.HOP, Windows.Way.HOP), actions.map { it.way })
+    }
+
+    @Test
+    fun anAppStillInPictureInPictureAfterExpandingDoesNotShieldAnother() {
+        val (actions, _) = run(
+            listOf(
+                Triple(0L, listOf(app(launcher, active = true), pip(youtube)), false),
+                // YouTube never left picture-in-picture; Instagram opens.
+                Triple(1_000L, listOf(app(instagram, active = true), pip(youtube)), false),
+            ),
+        )
+        assertEquals(listOf(youtube to Windows.Way.EXPAND, instagram to Windows.Way.COVER), actions.map { it.pkg to it.way })
+    }
+
+    @Test
+    fun anAppOpeningBesideVoucherInSplitScreenIsCoveredBeforeItIsListed() {
+        val (actions, _) = run(listOf(Triple(0L, listOf(app(voucher, active = true), app(settings)), true)), hint = clock)
+        assertEquals(listOf(Windows.Action(clock, Windows.Way.HOP, count = true)), actions)
+    }
+
+    @Test
+    fun anActiveWindowWhosePackageCouldNotBeReadFallsBackToTheActivePackage() {
+        val windows = listOf(app(settings), app(null, active = true))
+        assertEquals(clock, Windows.blockedPackage(windows, blocked, voucher, launcher, clock))
+        // A listed active window without a blocked app keeps the fallback out.
+        assertEquals(null, Windows.blockedPackage(listOf(app(settings, active = true)), blocked, voucher, launcher, clock))
+    }
 }
