@@ -20,7 +20,7 @@
   import ScrollCue from "./components/ScrollCue.svelte";
   import AboutText from "./components/AboutText.svelte";
   import PanelOptions from "./components/PanelOptions.svelte";
-  import type { About } from "./about";
+  import { explain, type About } from "./about";
 
   let { first, footLeft, card, about }: {
     /** The first column's contents, above its foot. */
@@ -100,9 +100,10 @@
     // Upright, the cards are one column in Arrange's order; arranging happens on its side.
     if (wide.portrait) return;
     // While arranging, a press anywhere drags at once, except on the
-    // explanation: a finger there may be scrolling it, so it drags only once
+    // explanation (a finger there may be scrolling it) and on a card's tabs
+    // (a tap there switches which view it explains): those drag only once
     // held, as a heading does outside arranging.
-    if (arranging && !target.closest(".about")) { startDrag(id, e.clientX, e.clientY, e.pointerId); return; }
+    if (arranging && !target.closest(".about, [data-strip] .tab button")) { startDrag(id, e.clientX, e.clientY, e.pointerId); return; }
     // Only a heading starts arranging, so a hold on a chart or a list does its own thing.
     if (!arranging && !target.closest("[data-strip]")) return;
     const press = { id, x: e.clientX, y: e.clientY, pointer: e.pointerId, timer: 0 };
@@ -411,20 +412,25 @@
           <CardTop panel={PANELS[id]} still={arranging} />
           {@render card(id)}
           {#if arranging}
+            {@const view = PANELS[id].view?.()}
+            {@const ex = explain(about[id], view)}
             <!-- While arranging, the card is covered by what it's for and how
                  to read it, scrolling when it's long, over its size (if it has a
                  choice) at the bottom left and Hide at the bottom right. The
                  name stays on the tab. Drag it from anywhere; on the text, hold first. -->
             <div class="tools" role="group" aria-label="Arrange {PANELS[id].name}">
+              <!-- It follows the tab open on a card with more than one, from its top again on each change. -->
+              {#key view}
               <div class="aboutframe">
                 <ScrollCue target={abouts[id]} />
                 <div class="about" bind:this={abouts[id]}>
                   <p class="cap label">What it's for</p>
-                  <p class="for"><AboutText text={about[id].for} /></p>
+                  <p class="for"><AboutText text={ex.for} /></p>
                   <p class="cap label">How to read it</p>
-                  {#each about[id].read as line, i (i)}<p class="point"><AboutText text={line} /></p>{/each}
+                  {#each ex.read as line, i (i)}<p class="point"><AboutText text={line} /></p>{/each}
                 </div>
               </div>
+              {/key}
               {#if PANELS[id].options}<div class="options"><PanelOptions {id} /></div>{/if}
               <div class="controls">
                 {#if PANELS[id].max > PANELS[id].min}

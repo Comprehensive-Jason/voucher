@@ -33,8 +33,9 @@ export type PanelOption =
  *  be, the largest, and where it starts. Equal min and max mean one fixed size.
  *  `tab` is a shorter name for a narrow card's tab, where the whole one leaves
  *  the card's switch no room. `tabs` stands in for the one tab on a card with
- *  more than one view. */
-export type Panel = { name: string; tab?: string; tabs?: Component; min: number; max: number; size: number; options?: PanelOption[] };
+ *  more than one view, and `view` says which of them is open (nothing for the
+ *  first), so its explanation follows (about.ts' `views`). */
+export type Panel = { name: string; tab?: string; tabs?: Component; view?: () => string | undefined; min: number; max: number; size: number; options?: PanelOption[] };
 
 /** Thirds in a column. */
 export const ROWS = 3;

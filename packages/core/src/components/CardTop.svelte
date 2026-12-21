@@ -5,16 +5,29 @@
   // (CardHead, headstrip.ts). So neither costs the card a row. The slot
   // around it is marked `data-slot`, which gives it the room (theme.css).
   // The whole of it is what you hold to arrange the cards. `still` is while
-  // they're being arranged: nothing on it takes a tap.
+  // they're being arranged: nothing on it takes a tap, except a card's tabs
+  // when it has more than one, so its explanation can follow either.
   import type { Panel } from "../arrangement.svelte";
   import CardTab from "./CardTab.svelte";
   let { panel, still = false }: { panel: Panel; still?: boolean } = $props();
   /** A strip narrower than this takes the panel's shorter name, if it has one. */
   const NARROW = 420;
   let width = $state(0);
+  let top = $state<HTMLDivElement>();
+  // The heading arrives from the card (headstrip.ts), so it's made inert here
+  // whenever it's in the strip, not in markup.
+  $effect(() => {
+    const el = top, off = still, tabs = !!panel.tabs;
+    if (!el) return;
+    const apply = () => { for (const child of el.children) (child as HTMLElement).inert = off && !(tabs && child.classList.contains("tab")); };
+    apply();
+    const watch = new MutationObserver(apply);
+    watch.observe(el, { childList: true });
+    return () => { watch.disconnect(); for (const child of el.children) (child as HTMLElement).inert = false; };
+  });
 </script>
 
-<div class="top" class:still data-strip inert={still} bind:clientWidth={width}>
+<div class="top" class:still data-strip bind:this={top} bind:clientWidth={width}>
   <span class="tab">{#if panel.tabs}<panel.tabs />{:else}<CardTab name={width < NARROW ? panel.tab ?? panel.name : panel.name} />{/if}</span>
 </div>
 
