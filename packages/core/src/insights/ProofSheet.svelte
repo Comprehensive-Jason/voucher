@@ -30,6 +30,16 @@
   const at = $derived(t && scale ? scale.at(t) : null);
   const show = (v: number) => (t?.unit === "vouchers" ? v.toFixed(1) : `${Math.round(v)}${t?.unit === "percent" ? "%" : " min"}`);
   const noun = $derived(t?.per === "stretch" ? "stretches" : "Days");
+  const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+  // 11px JetBrains Mono is about 7px a character: snap labels that would pass
+  // an edge flush to that side of the track.
+  const LABEL_CH = 7;
+  const edgeOf = (frac: number, text: string): "first" | "last" | "" => {
+    const half = (text.length * LABEL_CH) / 2;
+    if (frac < 0.02 || (width > 0 && frac * width < half)) return "first";
+    if (frac > 0.98 || (width > 0 && frac * width > width - half)) return "last";
+    return "";
+  };
 </script>
 
 <Sheet {onclose} label="proof-h">
@@ -42,14 +52,23 @@
 
   <div class="picture" bind:clientWidth={width}>
     {#if t && scale && at}
+      {@const [fa, fb] = at}
+      {@const a = clamp01(fa)}
+      {@const b = clamp01(fb)}
+      {@const note = scale.note(t)}
+      {@const ta = show(t.withoutAvg)}
+      {@const tb = note ? `${show(t.withAvg)} ${note}` : show(t.withAvg)}
+      {@const ea = edgeOf(a, ta)}
+      {@const eb = edgeOf(b, tb)}
       <div class="axis">{#each scale.axis.ticks as tick, i (i)}{#if tick.text}<span style="left: {tick.at * 100}%" class:first={tick.at < 0.02} class:last={tick.at > 0.98}>{tick.text}</span>{/if}{/each}</div>
       <div class="track">
-        {#each scale.grid as g, i (i)}<i class="grid" class:zero={Math.abs(g - scale.zero) < 1e-6} style="left: {g * 100}%"></i>{/each}
-        <span class="line" class:worse={f.pill?.tone === "worse"} style="left: {Math.min(at[0], at[1]) * 100}%; width: {Math.abs(at[1] - at[0]) * 100}%"></span>
-        <span class="dot hollow" style="left: {at[0] * 100}%; border-color: {t.color}"></span>
-        <span class="dot" style="left: {Math.min(1, Math.max(0, at[1])) * 100}%; background: {t.color}"></span>
-        <span class="label was" style="left: {at[0] * 100}%">{show(t.withoutAvg)}</span>
-        <span class="label" style="left: {Math.min(1, Math.max(0, at[1])) * 100}%">{show(t.withAvg)}</span>
+        {#each scale.grid as g, i (i)}<i class="grid" class:zero={Math.abs(g - scale.zero) < 1e-6} class:end={g > 0.99} style="left: {g * 100}%"></i>{/each}
+        <span class="line" class:worse={f.pill?.tone === "worse"} style="left: {Math.min(a, b) * 100}%; width: {Math.abs(b - a) * 100}%"></span>
+        <span class="dot hollow" style="left: {a * 100}%; border-color: {t.color}"></span>
+        <span class="dot" style="left: {b * 100}%; background: {t.color}"></span>
+        {#if fb > 1 || fb < 0}<span class="pinned" class:low={fb < 0} style="left: {b * 100}%; color: {t.color}" aria-hidden="true">{fb > 1 ? "›" : "‹"}</span>{/if}
+        <span class="label was" class:first={ea === "first"} class:last={ea === "last"} style="left: {ea === "first" ? 0 : ea === "last" ? 100 : a * 100}%">{ta}</span>
+        <span class="label" class:first={eb === "first"} class:last={eb === "last"} style="left: {eb === "first" ? 0 : eb === "last" ? 100 : b * 100}%">{tb}</span>
       </div>
       <div class="split" aria-label="{t.withoutN} {noun} without, {t.withN} with">
         <span class="side"><i class="ring" style="border-color: {t.color}"></i>{t.withoutN} {noun} without</span>
@@ -105,12 +124,18 @@
   .track { position: relative; height: 54px; margin-top: 2px; }
   .track > * { position: absolute; }
   .grid { top: 0; bottom: 0; width: 1px; background: var(--line); }
+  .grid.end { transform: translateX(-1px); }
   .grid.zero { background: var(--axis-ink); }
   .line { top: 29px; height: 2px; background: var(--voucher); }
   .line.worse { top: 28.5px; height: 3px; background: var(--worse); }
   .dot { top: 30px; width: 12px; height: 12px; border-radius: 50%; transform: translate(-50%, -50%); }
   .dot.hollow { width: 11px; height: 11px; border: 1.8px solid; background: var(--surface); }
+  /* A change past the axis, pinned at its edge. */
+  .pinned { top: 30px; transform: translate(6px, -55%); font: 700 13px/1 var(--mono); }
+  .pinned.low { transform: translate(-14px, -55%); }
   .label { top: 4px; transform: translateX(-50%); font: 600 11px/12px var(--mono); color: var(--ink); white-space: nowrap; }
+  .label.first { transform: none; }
+  .label.last { transform: translateX(-100%); }
   .label.was { top: 40px; color: var(--muted); }
   .split { display: grid; grid-template-columns: auto minmax(40px, 1fr) auto; align-items: center; gap: 10px; margin-top: 10px; font: 500 11px var(--mono); color: var(--muted); }
   .side { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
