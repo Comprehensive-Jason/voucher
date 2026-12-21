@@ -233,7 +233,7 @@
   /* "N more" over the first of the rest. */
   .row.more { margin-top: 22px; border-top: 0; }
   .row.more::after { content: ""; position: absolute; left: 8px; right: 8px; top: -13px; height: 1px; background: var(--well); }
-  .row.more::before { content: attr(data-more); position: absolute; z-index: 1; left: 8px; top: -18px; padding-right: 8px; background: var(--surface); font: 600 10px/10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
+  .row.more::before { content: attr(data-more); position: absolute; z-index: 1; left: 8px; top: -18px; padding-right: 8px; background: var(--surface); font: 600 9px/10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
   .sent { margin: 0; font-size: 13.5px; line-height: 1.38; color: var(--ink); }
   .meta { display: flex; align-items: center; gap: 8px; margin-top: 5px; min-height: 11px; }
   .side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-top: 1px; }

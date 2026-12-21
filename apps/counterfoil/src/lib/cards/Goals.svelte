@@ -111,7 +111,7 @@
   /* A row: who, the strip, the streak, and the two hit rates. */
   .heads, .row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.5fr) 44px 58px 58px; gap: 4px 12px; align-items: center; }
   .heads { padding: 0 8px 2px; margin: 0 -8px; }
-  .heads span { font: 600 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); text-align: right; }
+  .heads span { font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); text-align: right; }
   .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .name { display: flex; align-items: center; min-width: 0; font-size: 13.5px; color: var(--ink); }
   .label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -130,7 +130,7 @@
   .streak b { font: 700 15px var(--mono); color: var(--ink); }
   .streak span { font-size: 10px; color: var(--muted); }
   .rate { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
-  .rate .bar { width: 100%; height: 4px; background: var(--well); }
+  .rate .bar { width: 100%; height: 4px; background: var(--line); }
   .rate .bar i { background: var(--goal); }
   .pct { font: 600 11.5px var(--mono); color: var(--ink-soft); }
   .add { color: var(--ink-soft); }

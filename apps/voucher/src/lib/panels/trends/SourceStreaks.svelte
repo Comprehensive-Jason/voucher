@@ -226,7 +226,7 @@
     .track { animation: slide-days auto linear both; animation-timeline: --days; }
   }
   @keyframes slide-days { to { translate: calc(-1 * var(--range)) 0; } }
-  .name { font-size: 13px; line-height: var(--row); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { font-size: 13.5px; line-height: var(--row); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .run { font: 500 12px/var(--row) var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
   /* The longest run going: name and run in ink. */
   .name.best { color: var(--ink); font-weight: 600; }
