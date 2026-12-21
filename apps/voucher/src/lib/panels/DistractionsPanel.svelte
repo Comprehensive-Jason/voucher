@@ -91,14 +91,13 @@
   .dot { position: relative; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0; border: 0; padding: 0; cursor: pointer; }
   /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
   button.dot::before { content: ""; position: absolute; inset: -8px; }
-  .dot:focus-visible { outline: 2px solid var(--voucher); outline-offset: 3px; }
+  .dot:focus-visible { outline-offset: 3px; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .title { display: flex; align-items: center; gap: 8px; }
   .name { font-size: 15px; font-weight: 700; }
   .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub.warn { color: var(--goal); }
   /* The shared .btn, as a link. */
-  a.btn { text-decoration: none; }
   .footnote { font-size: 12px; color: var(--muted); line-height: 1.4; }
   .error { margin: 0; color: var(--danger-text); }
 </style>

@@ -25,5 +25,5 @@
   button.on :global(.name) { color: var(--ink); }
   button::after { content: ""; position: absolute; pointer-events: auto; inset: -7px 12px -4px 0; }
   button + button::after { inset: -7px 0 -4px 13px; }
-  button:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 10px 10px 0 0; }
+  button:focus-visible { border-radius: 10px 10px 0 0; }
 </style>

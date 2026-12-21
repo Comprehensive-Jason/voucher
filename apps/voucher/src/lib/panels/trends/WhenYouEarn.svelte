@@ -163,7 +163,7 @@
           {@const over = `over ${counted.length} ${counted.length === 1 ? "Day" : "Days"}`}
           <div class="cols peak" aria-hidden="true"><span style="grid-column: {peakSpan}" class:end={busiest >= COLS / 2}>{#if busiest >= COLS / 2}busiest {over} <b>{time}</b>{:else}<b>{time}</b> busiest {over}{/if}</span></div>
         {/if}
-        <div class="rows" bind:this={scroller}>
+        <div class="rows scrolly" bind:this={scroller}>
           {#each rows as r (r.key)}
             <div class="row" class:chosen={r.key === chosenKey} data-key={r.key}><span class="label">{r.label}{#if r.marks.length}{@const color = "var(--marker)"}<svg class="flag" width="9" height="11" viewBox="0 0 10 12" role="img" aria-label="Markers: {flagTip(r.marks)}"><title>{flagTip(r.marks)}</title><path d="M1.6 11.2V1" stroke={color} stroke-width="1.6" stroke-linecap="round" /><path d="M1.6 1h7l-2 2.75 2 2.75h-7z" fill={color} /></svg>{/if}</span>{#each r.cells as v, c}<i style="background: {v <= 0 && inCurfew(hourOf(c)) ? NIGHT : shade(v)}" title="{v.toFixed(by === 'day' ? 0 : 1)}"></i>{/each}</div>
           {/each}
@@ -199,8 +199,7 @@
      they keep their own, so the outline and the hours stop at the last one. */
   .grid.fit { flex: 1; min-height: 0; }
   .grid.fit .stage, .grid.fit .rows { flex: 0 1 auto; min-height: 0; max-height: none; }
-  .rows { position: relative; display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
-  .rows::-webkit-scrollbar { display: none; }
+  .rows { position: relative; display: flex; flex-direction: column; gap: 3px; max-height: 260px; }
   .row i { display: block; height: 14px; border-radius: 3px; }
   .label { display: flex; align-items: center; gap: 3px; min-width: 0; font: 500 var(--axis-size) var(--mono); color: var(--faint); white-space: nowrap; }
   .label .flag { flex: none; }

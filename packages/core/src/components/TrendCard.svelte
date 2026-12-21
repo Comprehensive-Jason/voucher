@@ -50,10 +50,17 @@
      sets --k to its drawing's units per pixel (W / its width), so the
      axis size on screen is that many px times --k in the drawing. */
   .card :global(svg.chart text) { font-family: var(--mono); font-size: calc(var(--axis-size) * var(--k, 1)); fill: var(--faint); }
+  /* Values and labels on a chart (text.tag) carry a halo in the card's
+     colour, so they read where they cross a grid line, a column, or a
+     line; the latest value at a line's end (text.end) is bold. */
+  .card :global(svg.chart text.tag) { paint-order: stroke; stroke: var(--surface); stroke-width: calc(3px * var(--k, 1)); stroke-linejoin: round; }
+  .card :global(svg.chart text.end) { font-weight: 700; }
   /* Filling a slot: the chart's box takes the spare height and its drawing
      is redrawn to that shape (see drawHeight). Under 64px its scale's labels
      would overlap, so the line under the card gives way first. */
   .fit :global(.plot) { flex: 1; min-height: 64px; }
+  /* A line chart with labels at both ends needs more to read: .plot.tall. */
+  .fit :global(.plot.tall) { min-height: 90px; }
   .fit :global(.plot svg.chart) { height: 100%; }
   .fit .foot { flex: none; }
 </style>

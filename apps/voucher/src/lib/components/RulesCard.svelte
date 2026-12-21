@@ -32,7 +32,6 @@
   .row { flex-direction: row; align-items: center; gap: 12px; }
   button.rulecard { width: 100%; cursor: pointer; }
   button.rulecard:disabled { cursor: default; }
-  .rulecard:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   .coming { border-style: dashed; background: none; }
   .good { background: var(--voucher-wash); border-color: var(--voucher-line); }
 </style>

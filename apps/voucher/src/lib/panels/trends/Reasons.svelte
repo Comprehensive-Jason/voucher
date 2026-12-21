@@ -43,7 +43,7 @@
   {#if !all.length}
     <p class="empty">Tap a reason after an Unlock ("Why now?") and the pattern shows here.</p>
   {:else}
-    <div class="table" class:fit role="table" aria-label="Reasons for Unlocks by part of the Day, last 4 weeks">
+    <div class="table" class:fit class:scrolly={fit} role="table" aria-label="Reasons for Unlocks by part of the Day, last 4 weeks">
       <!-- The span, and how many of its Unlocks had a reason, over the rows. -->
       <div class="mono cover"><span>Last 4 weeks</span>{#if unlocks}<span>Reason given for <b>{Math.min(all.length, unlocks)}</b> of <b>{unlocks}</b> {unlocks === 1 ? "Unlock" : "Unlocks"}</span>{/if}</div>
       <div class="line head" role="row">
@@ -70,7 +70,7 @@
      Rows keep their height in a short card (the rows scroll), or the parts'
      heading, cut to fit its column, would close up over the line above it. */
   .table { display: grid; grid-template-columns: 104px minmax(40px, 1fr) 22px repeat(4, minmax(30px, 54px)); grid-auto-rows: max-content; column-gap: 8px; row-gap: 5px; align-content: start; }
-  .table.fit { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  .table.fit { flex: 1; min-height: 0; }
   .line { display: contents; }
   .head > span { font-size: var(--axis-size); color: var(--faint); white-space: nowrap; align-self: end; padding-bottom: 1px; }
   .head .span { grid-column: span 3; }

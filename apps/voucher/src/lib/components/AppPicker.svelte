@@ -121,6 +121,6 @@
   .sub.plain { font: 500 12px var(--font); }
   .state { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; }
   .state.on { border-color: var(--voucher); background: var(--voucher); color: var(--voucher-on); }
-  .row:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 8px; }
+  .row:focus-visible { border-radius: 8px; }
   .list .empty { margin: 8px 0; }
 </style>

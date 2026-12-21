@@ -59,7 +59,7 @@
   .pick .label { flex: 0 1 auto; padding-inline: 2px; }
   .pick svg { flex: none; color: var(--muted); transition: transform var(--t-quick) var(--ease-out); }
   .pick svg.open { transform: rotate(180deg); }
-  .nav:focus-visible, .pick:focus-visible { outline: 2px solid var(--voucher); outline-offset: -2px; }
+  .nav:focus-visible, .pick:focus-visible { outline-offset: -2px; }
   /* The Today pill's type, so the pair reads as one set. */
   .label { flex: 1 1 auto; text-align: center; font: 700 12px var(--font); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
   /* The date wraps to a second line when it must, and the one line there's height for shows the last. */

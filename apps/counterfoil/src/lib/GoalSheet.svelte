@@ -170,7 +170,7 @@
 <style>
   .field { display: flex; flex-direction: column; gap: 6px; }
   select { height: 44px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font: 600 15px var(--font); }
-  select:focus-visible { outline: 2px solid var(--voucher); outline-offset: 1px; }
+  select:focus-visible { outline-offset: 1px; }
   .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .preview { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: var(--raised); }
   .phead { display: flex; align-items: baseline; justify-content: space-between; }

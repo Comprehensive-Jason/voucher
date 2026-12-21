@@ -205,7 +205,7 @@
     <PhoneArrange about={ABOUT} focus={held} ondone={done} />
   {:else}
     <div class="notice-room"><LedgerNotice {...LEDGER_NOTICE} /></div>
-    <div class="strip" role="group" aria-label="Charts" data-page-strip bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} onscrollend={land} style="--rows: {ROWS}"
+    <div class="strip noscrollbar" role="group" aria-label="Charts" data-page-strip bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onScroll} onscrollend={land} style="--rows: {ROWS}"
       onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}>
       {#each columns as column, i (column.join())}
         <div class="page" role="group" aria-label="Page {i + 1} of {columns.length}">
@@ -236,8 +236,7 @@
   .notice-room { padding: 12px 16px; }
   /* Nothing to say: no room. */
   .notice-room:empty { display: none; }
-  .strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .strip::-webkit-scrollbar { display: none; }
+  .strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }
   /* A page: the phone's full width, three equal thirds, stopping one at a
      time. On a phone the thirds share the height and the page never scrolls
      up and down; each card redraws to its third. Only a window shorter than

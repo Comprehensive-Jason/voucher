@@ -161,7 +161,7 @@
           {/each}
         </div>
       {:else}
-        <div class="scroller" bind:this={scroller} use:wheelScroll onscroll={onScroll} transition:squish={{ year: false }}>
+        <div class="scroller noscrollbar" bind:this={scroller} use:wheelScroll onscroll={onScroll} transition:squish={{ year: false }}>
           <div class="heat">
             {#each weeks as week (week.days[0].day)}
               <span class="month">{week.month}</span>
@@ -195,8 +195,7 @@
   .stack { flex: 1; min-width: 0; display: grid; clip-path: inset(-8px -16px -8px 0); }
   .stack > * { grid-area: 1 / 1; transform-origin: calc(100% - 3px) 50%; }
   /* Past the newest weeks, a further swipe moves the tablet's strip of cards. */
-  .scroller { min-width: 0; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 3px; scrollbar-width: none; }
-  .scroller::-webkit-scrollbar { display: none; }
+  .scroller { min-width: 0; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 3px; }
   /* Whole weeks rarely fill the width exactly. The spare room goes on the
      left, so this week ends at the same right edge as the year's, which
      fills the width; once the weeks overflow, the margin comes to nothing.
@@ -213,7 +212,6 @@
   .yheat { grid-auto-columns: var(--ycell); column-gap: 2px; width: auto; }
   .yheat .h { aspect-ratio: auto; height: 100%; border-radius: 2px; }
   .yheat .h.sel { outline-width: 1.5px; }
-  .yheat .month { font-size: 9px; }
   /* Month names fade out early while zooming (--zoom-t runs 0 to 1), so they never show stretched. */
   .month { scroll-snap-align: start; align-items: flex-end; overflow: visible; opacity: clamp(0, (var(--zoom-t, 1) - .75) * 4, 1); }
   .h { aspect-ratio: 1; border-radius: 4px; background: var(--well); padding: 0; border: 0; display: block; width: 100%; }
@@ -223,7 +221,8 @@
   .yheat .h.marked::after { border-top-width: 4px; border-left-width: 4px; }
   /* The Day the hour chart is showing. */
   .h.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
-  button.h:focus-visible { outline: 2px solid var(--voucher); outline-offset: 1px; }
+  /* Over the picked Day's ink outline too. */
+  button.h:focus-visible { outline-color: var(--voucher); outline-offset: 1px; }
   .h1 { background: var(--heat-1); } .h2 { background: var(--heat-2); } .h3 { background: var(--heat-3); }
   /* Goal met: gold with a dark dot, since gold and full green merge for protanopes. */
   .h4 { background: var(--goal-mark); }

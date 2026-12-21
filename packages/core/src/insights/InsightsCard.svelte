@@ -148,7 +148,7 @@
 </script>
 
 {#snippet row(f: Finding, first: boolean, more: number)}
-  <div class="row" class:first class:more={more > 0} data-more="{more} more" role="button" tabindex="0" aria-label={f.sentence.map((r) => r.text).join("")}
+  <div class="row listrow pressdim" class:first class:more={more > 0} data-more="{more} more" role="button" tabindex="0" aria-label={f.sentence.map((r) => r.text).join("")}
     onclick={() => (open = f)} onkeydown={keyOn(() => (open = f))} out:reveal>
     <div class="text">
       <p class="sent"><AboutText parts={f.sentence} /></p>
@@ -177,7 +177,7 @@
 
 {#snippet trying(e: Experiment)}
   {@const p = progress(e, today)}
-  <div class="row running" role="button" tabindex="0" aria-label={sayRunning(e, p.waiting ? 0 : p.day)[0].text} onclick={() => actions?.experiment(e)} onkeydown={keyOn(() => actions?.experiment(e))} out:reveal>
+  <div class="row listrow pressdim running" role="button" tabindex="0" aria-label={sayRunning(e, p.waiting ? 0 : p.day)[0].text} onclick={() => actions?.experiment(e)} onkeydown={keyOn(() => actions?.experiment(e))} out:reveal>
     <div class="text">
       <p class="sent">{sayRunning(e, p.waiting ? 0 : p.day)[0].text}</p>
       <div class="meta"><Marker kind="rule" color="var(--marker)" size={11} /><span class="when">{runningWhen(e, today, p.waiting)}</span></div>
@@ -191,7 +191,7 @@
 
 <TrendCard title="Insights">
   {#if early && wait}
-    <div class="early" class:fit>
+    <div class="early" class:fit class:scrolly={fit}>
       <div class="firstday"><b>{wait.left}</b><span>{firstFindings(wait.left)} {onDay(wait.on)}</span></div>
       <div class="meters">
         {#each wait.meters as m (m.name)}
@@ -205,7 +205,7 @@
   {:else}
     <div class="frame" class:fit>
       <ScrollCue target={scroller} />
-      <div class="rows" bind:this={scroller} bind:clientWidth={rowsW}>
+      <div class="rows" class:scrolly={fit} bind:this={scroller} bind:clientWidth={rowsW}>
         {#each top as f, i (f.id)}{@render row(f, i === 0, 0)}{/each}
         {#each runningNow as e (e.id)}{@render trying(e)}{/each}
         {#each rest as f, i (f.id)}{@render row(f, false, i === 0 ? rest.length : 0)}{/each}
@@ -223,22 +223,17 @@
   .frame { position: relative; display: flex; flex-direction: column; min-height: 0; }
   .frame.fit { flex: 1; }
   .rows { position: relative; display: flex; flex-direction: column; }
-  .fit .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; }
-  .fit .rows::-webkit-scrollbar { display: none; }
+  .fit .rows { flex: 1; min-height: 0; margin: 0 -8px; padding: 0 8px; }
 
   /* One row a finding, as the Log's: the sentence and its bars on the left,
      the pill over the picture on the right, then the ×. */
-  .row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; gap: 4px 10px; align-items: start; padding: 9px 8px; margin: 0 -8px; border-bottom: 1px solid var(--well); border-radius: 10px; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
-  .row:active { filter: var(--press-glow); }
-  .row:focus-visible { outline: 2px solid var(--voucher); outline-offset: -2px; }
+  .row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; gap: 4px 10px; align-items: start; padding: 9px 8px; }
   /* The top finding: the same row on a raised ground. */
   .row.first { background: var(--raised); border-bottom-color: transparent; }
-  .row:has(+ .row.first), .row.first + .row { border-top-color: transparent; }
   /* "N more" over the first of the rest. */
   .row.more { margin-top: 22px; border-top: 0; }
   .row.more::after { content: ""; position: absolute; left: 8px; right: 8px; top: -13px; height: 1px; background: var(--well); }
   .row.more::before { content: attr(data-more); position: absolute; z-index: 1; left: 8px; top: -18px; padding-right: 8px; background: var(--surface); font: 600 10px/10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
-  .row:last-child { border-bottom-color: transparent; }
   .sent { margin: 0; font-size: 13.5px; line-height: 1.38; color: var(--ink); }
   .meta { display: flex; align-items: center; gap: 8px; margin-top: 5px; min-height: 11px; }
   .side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-top: 1px; }
@@ -253,7 +248,7 @@
 
   /* Under two weeks of history. */
   .early { display: flex; flex-direction: column; gap: 14px; }
-  .early.fit { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+  .early.fit { flex: 1; min-height: 0; }
   .firstday { display: flex; align-items: baseline; gap: 10px; }
   .firstday b { font: 700 30px/1 var(--mono); color: var(--ink); }
   .firstday span { font-size: 14px; color: var(--ink-soft); line-height: 1.35; }

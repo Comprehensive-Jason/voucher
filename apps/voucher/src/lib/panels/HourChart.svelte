@@ -792,7 +792,7 @@
   {#key entrance}
   <div class="viewport" class:entering in:zoomFade={{ out: zoomedOut }}>
   {#if zoom === "day"}
-  <div class="days" bind:this={scroller} use:wheelScroll={{ pages: true }} onscroll={onScroll} onscrollend={() => { if (!beforeOldest(days[shown])) share(days[shown]); }}>
+  <div class="days noscrollbar" bind:this={scroller} use:wheelScroll={{ pages: true }} onscroll={onScroll} onscrollend={() => { if (!beforeOldest(days[shown])) share(days[shown]); }}>
     {#each days as day, di (day)}
       {#if !near(di, shown)}
         <!-- Out of reach: an empty page of the same width, drawn when it nears. -->
@@ -851,7 +851,7 @@
     {/each}
   </div>
   {:else}
-    <div class="days" bind:this={periodScroller} use:wheelScroll={{ pages: true }} onscroll={onPeriodScroll} onscrollend={sharePage}>
+    <div class="days noscrollbar" bind:this={periodScroller} use:wheelScroll={{ pages: true }} onscroll={onPeriodScroll} onscrollend={sharePage}>
       {#each pages as first, pi (first)}
         {#if !near(pi, page)}
           <div class="day period" aria-hidden="true"></div>
@@ -925,7 +925,7 @@
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
     <ScrollCue target={listEl} foot={measureless} />
-    <div class="list" bind:this={listEl}>
+    <div class="list" class:scrolly={tall} bind:this={listEl}>
       {#each appRows as row (row.pkg)}
         {@const block = row.at.id === FREE && row.at.open.length > 0}
         <button class="app pressdim" aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}{block ? ", open to block" : ""}" onclick={() => openSheet(row.pkg)}>
@@ -947,7 +947,7 @@
     <div class="row head"><span class="mono when">{shownBreakdown.label}</span><span class="mono">{minutes ? `${shownBreakdown.total} min used` : `${shownBreakdown.total} earned`}</span></div>
     <div class="lframe" bind:this={listFrame}>
     <ScrollCue target={listEl} foot={measureless} />
-    <div class="list" aria-live="polite" bind:this={listEl}>
+    <div class="list" class:scrolly={tall} aria-live="polite" bind:this={listEl}>
     {#each shownBreakdown.rows as row (row.name)}
       <div class="row" class:zero={!row.n}><span class="mk"><Marker kind="source" color={row.color} /></span><span class="name">{row.name}</span><b class="mono">{row.n ? (minutes ? `${row.n} min` : row.n) : "–"}</b></div>
     {/each}
@@ -994,7 +994,7 @@
       <div class="row" title={m.text}><span class="mk"><Marker kind={m.rule ? "rule" : "note"} /></span><span class="name">{m.text}</span><b class="mono">{shortDate(dayOfMoment(m.at), today.day)} {clockOf(m.at)}</b></div>
     {/each}
     {#if periodMarks.more.length}
-      <div class="row zero more" title={periodMarks.more.map((m) => `${shortDate(dayOfMoment(m.at), today.day)} ${clockOf(m.at)} ${m.text}`).join("\n")}>
+      <div class="row zero" title={periodMarks.more.map((m) => `${shortDate(dayOfMoment(m.at), today.day)} ${clockOf(m.at)} ${m.text}`).join("\n")}>
         <span class="mk"></span><span class="name">+{periodMarks.more.length} more {periodMarks.more.length === 1 ? "Marker" : "Markers"}</span><b class="mono"></b>
       </div>
     {/if}
@@ -1023,7 +1023,7 @@
      its share of the longest one's time, which leaves a long name its room
      and stops short of Block. */
   .app { position: relative; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 64px; align-items: center; column-gap: 10px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; text-align: left; cursor: pointer; }
-  .app:focus-visible { outline: 2px solid var(--voucher); outline-offset: -2px; border-radius: 6px; }
+  .app:focus-visible { outline-offset: -2px; border-radius: 6px; }
   .app .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app b { text-align: right; font-weight: 500; color: var(--ink); white-space: nowrap; }
   .share { position: absolute; left: 22px; right: 74px; bottom: 3px; height: 3px; border-radius: 3px; background: var(--line); }
@@ -1052,8 +1052,7 @@
      the header say where you are. */
   /* No overscroll containment: past the newest (or oldest) page, a further
      swipe moves the tablet's strip of cards instead. */
-  .days { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .days::-webkit-scrollbar { display: none; }
+  .days { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
   /* Each page clips its own drawing, so nothing from a neighbour shows, and
      keeps clear space at both sides: at a fractional pixel density (the
      tablet's 1.75) a page can sit a pixel off, and the Unlock outline, which
@@ -1074,7 +1073,7 @@
   }
   .col.faded { opacity: .3; }
   .col.picked .n { color: var(--ink); font-weight: 700; }
-  .col:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 4px; }
+  .col:focus-visible { border-radius: 4px; }
   /* A count is often wider than its column (two digits on the phone), so it
      centers on the column and sits over the Unlock outlines, with a halo in
      the card's colour that breaks the outline's lines where they cross it. */
@@ -1173,7 +1172,7 @@
   .tall .days, .tall .viewport { flex: none; }
   .tall .legend { flex: 1; min-height: 96px; }
   .tall .lframe { flex: 1; min-height: 0; }
-  .tall .list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  .tall .list { flex: 1; min-height: 0; }
   .tall .foot { flex: none; }
   .tall .row.head { flex: none; }
   .tall .chart, .tall .dots { gap: 6px; }

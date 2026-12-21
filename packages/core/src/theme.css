@@ -176,6 +176,19 @@ button { font: inherit; color: inherit; }
 .stats b { font: 700 18px/1.1 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stats .gold b { color: var(--goal); }
 .stats span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A tappable row in a divided list (Insights, Goals): it reaches into the
+   card's padding so its focus ring and press have room, has a hairline
+   under it (none under the last), and brightens when held (.pressdim). */
+.listrow { padding: 8px; margin: 0 -8px; border-bottom: 1px solid var(--well); border-radius: 10px; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
+.listrow:last-child { border-bottom-color: transparent; }
+.listrow:focus-visible { outline-offset: -2px; }
+/* A scroller inside a card or a column: it scrolls with no bar showing
+   (a ScrollCue says there is more), and a swipe past its end stays in it
+   rather than moving the page. A sideways scroller that should pass the
+   swipe on (the tablet's strip of cards) takes .noscrollbar alone. */
+.noscrollbar, .scrolly { scrollbar-width: none; }
+.noscrollbar::-webkit-scrollbar, .scrolly::-webkit-scrollbar { display: none; }
+.scrolly { overflow-y: auto; overscroll-behavior-y: contain; }
 .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 /* Every bar slides to a new value ($core/motion.ts sets the timing). */
 .bar > i { display: block; height: 100%; border-radius: 3px; transition: width var(--t-move) var(--ease-out); }
@@ -192,6 +205,10 @@ button { font: inherit; color: inherit; }
 :where(button, a[href], [role="button"], [role="tab"]) { transition: var(--press); }
 :where(button, a[href], [role="button"], [role="tab"]):active:not(:disabled, [aria-disabled="true"]) { scale: var(--press-scale); }
 .pressdim:active:not(:disabled, [aria-disabled="true"]) { scale: none; filter: var(--press-glow); }
+/* Keyboard focus, one ring for every focusable thing: 2px of Voucher green
+   just outside it. A component changes only the offset (inside, for a row
+   that fills its list) or the corner radius. */
+:where(button, a[href], select, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   :where(button, a[href], [role="button"], [role="tab"]):active:not(:disabled, [aria-disabled="true"]) { scale: none; filter: var(--press-glow); }
 }

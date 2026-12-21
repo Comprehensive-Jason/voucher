@@ -18,5 +18,4 @@
   /* Without room for its word (CardHead), only the arrow shows. */
   .today.short { padding: 0 8px; }
   .today.short .word { display: none; }
-  .today:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
 </style>

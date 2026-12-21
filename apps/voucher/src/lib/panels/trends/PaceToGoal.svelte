@@ -225,8 +225,5 @@
 
 
 <style>
-  /* Labels on the chart: a halo in the card's colour keeps them readable
-     where they cross a grid line or the band's edge. */
-  svg.chart text.tag { paint-order: stroke; stroke: var(--surface); stroke-width: calc(3px * var(--k, 1)); stroke-linejoin: round; }
   svg.chart text.big { font-size: calc(10px * var(--k, 1)); font-weight: 700; }
 </style>

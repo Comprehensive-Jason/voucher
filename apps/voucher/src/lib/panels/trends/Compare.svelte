@@ -91,7 +91,7 @@
   {#if !choices.length}
     <p class="empty">Add a Marker with Today's Add Marker button (a new term, a dose change), or change a rule, and this compares the two weeks either side of it.</p>
   {:else}
-    <p class="what" class:left={moreLeft} class:right={moreRight} bind:this={what} use:wheelScroll>{marker?.text}</p>
+    <p class="what noscrollbar" class:left={moreLeft} class:right={moreRight} bind:this={what} use:wheelScroll>{marker?.text}</p>
     {#if after.length < 5}
       <p class="empty">Too soon after this Marker: the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
     {:else}
@@ -100,7 +100,7 @@
       <ScrollCue target={table} rows=".name" x="22%" />
       <!-- The Before and After line sits outside the scroller, so a fling past the last row stretches only the rows. -->
       <div class="head"><span></span><span class="cap h">Before</span><span class="cap h">After</span><span></span></div>
-      <div class="table" class:fit bind:this={table}>
+      <div class="table" class:fit class:scrolly={fit} bind:this={table}>
         {#each rows as r (r.name)}
           {@const up = r.b! > r.a!}
           {@const same = alike(r, r.a!, r.b!)}
@@ -122,8 +122,7 @@
   /* One line however long; a long name slides sideways under a finger, or
      the mouse wheel. Padding makes the line a bigger target for the finger,
      and the margin takes it back out of the layout. */
-  .what { flex: none; margin-block: -8px; padding-block: 8px; font: 600 14px/1.3 var(--font); color: var(--ink); white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; --fade: 28px; }
-  .what::-webkit-scrollbar { display: none; }
+  .what { flex: none; margin-block: -8px; padding-block: 8px; font: 600 14px/1.3 var(--font); color: var(--ink); white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; --fade: 28px; }
   .what.left { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
   .what.right { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
   .what.left.right { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
@@ -138,13 +137,11 @@
      at a third's height; in a shorter slot the summary gives way first
      (TrendCard). */
   .frame.fit { flex: 1 1 0; min-height: 66px; margin-bottom: 4px; grid-template-rows: auto minmax(0, 1fr); }
-  .table.fit { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
+  .table.fit { min-height: 0; align-content: start; }
   /* The margin under the frame is room, with the gap, for the lower pill (ScrollCue). */
-  .table.fit::-webkit-scrollbar { display: none; }
   .h { text-align: right; color: var(--muted); }
   .name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .table b { text-align: right; font-size: 13.5px; }
-  .table b:nth-of-type(2n) { color: var(--ink); }
+  .table b { text-align: right; }
   .arrow { text-align: center; font-size: 11px; color: var(--muted); }
   .arrow.good { color: var(--voucher); }
   .arrow.bad { color: var(--worse-text); }

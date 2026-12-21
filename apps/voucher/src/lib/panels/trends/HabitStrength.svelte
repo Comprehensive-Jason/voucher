@@ -132,7 +132,7 @@
   {#if days.length < 2}
     <p class="empty">Two finished Days draw the first line.</p>
   {:else}
-  <div class="plot" bind:clientWidth={pw} bind:clientHeight={ph}>
+  <div class="plot tall" bind:clientWidth={pw} bind:clientHeight={ph}>
   <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="img" aria-label="Habit strength over time">
     <ChartAxis ticks={[0, 0.5, 1]} {yAt} {x0} {x1} {y0} {y1} title="Strength" format={(v) => `${v * 100}%`} />
     {#each runs as r (r.from)}
@@ -169,12 +169,6 @@
 </TrendCard>
 
 <style>
-  /* A chart that still reads in a short slot: the line under it gives way first (TrendCard). */
-  :global(.card.fit) div.plot { min-height: 90px; }
-  /* Values on the chart: a halo in the card's colour keeps them readable
-     where they cross a grid line or the line itself. */
-  svg.chart text.tag { paint-order: stroke; stroke: var(--surface); stroke-width: calc(3px * var(--k, 1)); stroke-linejoin: round; }
-  svg.chart text.end { font-weight: 700; }
   svg.chart text.lapse { fill: var(--muted); }
   svg.chart text.lapse tspan { fill: var(--ink); font-weight: 700; }
 </style>

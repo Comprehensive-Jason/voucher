@@ -118,6 +118,6 @@
   .loose { background: repeating-linear-gradient(135deg, var(--line-strong) 0 4px, var(--well) 4px 8px); }
   .night { background: var(--night); }
   .knob { position: absolute; top: 2px; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 4px var(--night-glow); }
-  .knob:focus-visible { outline: 2px solid var(--voucher); outline-offset: 4px; }
+  .knob:focus-visible { outline-offset: 4px; }
   .ghost { position: absolute; top: 2px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; border: 2px dashed var(--goal); }
 </style>

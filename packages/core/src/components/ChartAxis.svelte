@@ -23,7 +23,7 @@
 </g>
 
 <style>
-  /* The axis's name is quieter than its numbers: smaller and dimmer, so it labels without cluttering. */
-  .title { font-size: calc(9px * var(--k, 1)); fill: var(--faint); letter-spacing: .04em; }
+  /* The axis's name: the numbers' size and color (TrendCard), spaced out a little. */
+  .title { letter-spacing: .04em; }
   .goal { font-weight: 700; }
 </style>

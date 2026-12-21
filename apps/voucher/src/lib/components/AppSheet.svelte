@@ -142,7 +142,7 @@
   .bars.month { gap: 2px; }
   .bars button { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; min-height: 64px; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; }
   .bars button:disabled { cursor: default; }
-  .bars button:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 4px; }
+  .bars button:focus-visible { border-radius: 4px; }
   .bars i { width: 100%; border-radius: 3px; }
   .bars span { min-height: 1.2em; font-size: 11px; color: var(--muted); white-space: nowrap; }
   .bars .axis { color: var(--faint); }
