@@ -141,8 +141,10 @@
    *  to it: the Days move, as they do under the wheel over the squares. */
   function wheelDays(node: HTMLElement) {
     const pass = (e: WheelEvent) => {
-      if (!scroller) return;
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { scroller.scrollBy({ left: e.deltaX }); e.preventDefault(); return; }
+      if (!scroller || e.ctrlKey) return;
+      // Sideways already (a touchpad, or Shift with a mouse wheel): the clip can't scroll, so move the Days here.
+      const sideways = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.shiftKey ? e.deltaY : 0;
+      if (sideways) { scroller.scrollBy({ left: sideways }); e.preventDefault(); return; }
       const copy = new WheelEvent("wheel", { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, cancelable: true });
       if (!scroller.dispatchEvent(copy)) e.preventDefault();
     };
