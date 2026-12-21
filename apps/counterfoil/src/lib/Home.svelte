@@ -29,7 +29,7 @@
     try {
       const s = await ledger<Status>("GET", "/status");
       status = s;
-      setCurfew(s.settings.curfew_start, s.settings.curfew_end);
+      setCurfew(s.settings.curfew_start, s.settings.curfew_end, s.settings.time_zone);
       history = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
     } catch { /* the Ledger notice says what's wrong */ }
   }

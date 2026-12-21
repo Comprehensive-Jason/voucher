@@ -98,6 +98,26 @@ async fn today(app: tauri::AppHandle, revision: Option<String>) -> Result<Today,
 /// when the tear went through but the Ledger didn't answer the read after it.
 #[tauri::command]
 async fn tear(app: tauri::AppHandle, count: u32) -> Result<Option<Today>, String> {
+    // On Android the tile, the notification, and the watch tear through
+    // Kotlin, so the app does too: one memory of a tear whose answer never
+    // came, so tearing again elsewhere can't spend a second Voucher.
+    #[cfg(target_os = "android")]
+    {
+        use tauri::Manager;
+        let plugin = app.state::<Device>().0.clone();
+        blocking(move || {
+            let reply: serde_json::Value = plugin
+                .run_mobile_plugin("redeem", serde_json::json!({ "count": count }))
+                .map_err(|e| e.to_string())?;
+            match reply.get("value").and_then(serde_json::Value::as_bool) {
+                Some(true) => Ok(client(&app)?.today(None).ok()),
+                Some(false) => Err("Refused by the Ledger".to_string()),
+                None => Err("Can't reach the Ledger".to_string()),
+            }
+        })
+        .await
+    }
+    #[cfg(not(target_os = "android"))]
     blocking(move || client(&app)?.tear(count)).await
 }
 

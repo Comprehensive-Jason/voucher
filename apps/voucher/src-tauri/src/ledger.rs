@@ -223,6 +223,8 @@ impl Client {
     /// Tears `count` Vouchers in one go: all of them, or none if the Bank is short.
     /// A tear whose answer never came keeps its id for two minutes, so
     /// tearing again then can't spend a second Voucher if the first went through.
+    /// Android tears through Kotlin instead (`tear` in lib.rs).
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub fn redeem(&self, count: u32) -> Result<(), String> {
         static UNANSWERED: Mutex<Option<(String, u32, Instant)>> = Mutex::new(None);
         let mut unanswered = UNANSWERED.lock().unwrap_or_else(|e| e.into_inner());
@@ -248,6 +250,7 @@ impl Client {
     /// Tears `count` Vouchers, then reads Today again. None when the tear went
     /// through but that read didn't: the tear still counts, so the app mustn't
     /// say it failed and invite a second one.
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub fn tear(&self, count: u32) -> Result<Option<Today>, String> {
         self.redeem(count)?;
         Ok(self.today(None).ok())
@@ -256,6 +259,7 @@ impl Client {
 
 /// An id for one tear: the time to the nanosecond and this process, which
 /// no other tear from this PC shares.
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn tear_id() -> String {
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

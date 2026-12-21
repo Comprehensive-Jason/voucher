@@ -70,10 +70,14 @@ export function listBlocks(list: Blocklist, host: string): boolean {
 }
 
 /** The id of the blocklist naming a Distraction: an app by its name, or a
- *  site by its domain (Distraction time names sites by domain). */
+ *  site by its domain (Distraction time names sites by domain). A list
+ *  where the app is switched on wins over one where it's switched off,
+ *  which still names its past minutes. */
 export function blocklistOf(name: string, blocklists: Record<string, Blocklist>): string | undefined {
   const key = name.toLowerCase();
-  return Object.entries(blocklists).find(([, l]) => l.apps.some((a) => a.label.toLowerCase() === key))?.[0]
+  const lists = Object.entries(blocklists);
+  const naming = (on: boolean) => lists.find(([, l]) => l.apps.some((a) => a.label.toLowerCase() === key && (!on || (a.on && l.on))))?.[0];
+  return naming(true) ?? naming(false)
     ?? (isDomain(key) ? Object.entries(blocklists).find(([, l]) => listBlocks(l, key))?.[0] : undefined);
 }
 

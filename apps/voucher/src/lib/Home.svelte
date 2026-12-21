@@ -63,7 +63,7 @@
   async function loadColumns() {
     try {
       const s = await ledger<Status>("GET", "/status");
-      if (changed("status", s)) { status = kept.status = s; setCurfew(s.settings.curfew_start, s.settings.curfew_end); }
+      if (changed("status", s)) { status = kept.status = s; setCurfew(s.settings.curfew_start, s.settings.curfew_end, s.settings.time_zone); }
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
       if (changed("history", h)) history = kept.history = h;
       const u = await deviceUsage();

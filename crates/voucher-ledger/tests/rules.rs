@@ -231,6 +231,19 @@ fn shrinking_curfew_waits_but_widening_it_is_immediate() {
 }
 
 #[test]
+fn shrinking_curfew_by_seconds_still_waits() {
+    let mut ledger = stocked();
+    let later = Change::Curfew {
+        start: time(22, 0, 30, 0),
+        end: time(6, 0, 0, 0),
+    };
+    assert_eq!(
+        ledger.request(later, at("2026-10-06T21:00-07:00")),
+        Effect::At(at("2026-10-07T06:00-07:00"))
+    );
+}
+
+#[test]
 fn a_tightening_cancels_a_pending_loosening_of_the_same_setting() {
     let mut ledger = stocked();
     ledger.request(Change::UnlockMinutes(60), at("2026-10-06T21:00-07:00"));

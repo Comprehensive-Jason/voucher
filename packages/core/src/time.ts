@@ -99,6 +99,9 @@ export function periodShort(unit: "day" | "week" | "month", day: string, today: 
   return unit === "day" && day === today ? "Today" : shortDate(unit === "week" ? mondayOf(day) : day, today);
 }
 
+/** The most Days the Ledger's `/history` answers (HISTORY_DAYS_MAX in its lib.rs). */
+export const HISTORY_DAYS_MAX = 1100;
+
 /** Days to fetch so the history grid's week-columns start on a Monday and end
  *  with `today`: back to the week of `firstDay`, and never fewer than twelve
  *  weeks (or more than about three years). */
@@ -107,7 +110,7 @@ export function historyDays(today: string, firstDay?: string): number {
   if (!firstDay || firstDay >= today) return twelve;
   const weekday = (new Date(`${firstDay}T12:00:00Z`).getUTCDay() + 6) % 7;
   const span = Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${firstDay}T12:00:00Z`)) / 86_400_000);
-  return Math.min(1100, Math.max(twelve, span + weekday + 1));
+  return Math.min(HISTORY_DAYS_MAX, Math.max(twelve, span + weekday + 1));
 }
 
 /** Days to fetch so twelve week-columns start on a Monday and end with `today`. */

@@ -261,6 +261,17 @@ fn history_starts_at_the_first_day_and_the_log_keeps_half_a_year() {
 }
 
 #[test]
+fn history_reaches_back_as_far_as_the_grid_asks() {
+    let mut ledger = fresh();
+    let days = ledger.history(
+        voucher_ledger::HISTORY_DAYS_MAX,
+        at("2027-06-15T09:00-07:00"),
+    );
+    assert_eq!(days.len(), 1100);
+    assert_eq!(days.last().unwrap().day.to_string(), "2027-06-15");
+}
+
+#[test]
 fn a_day_that_earned_nothing_has_24_empty_hours_and_one_without_a_record_has_none() {
     let mut ledger = fresh(); // started on the Day of 2026-09-30
     let hours_by_day = |ledger: &mut Ledger, days: u32, now: &str| {

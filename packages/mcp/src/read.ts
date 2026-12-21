@@ -14,7 +14,7 @@ import { goalRuns } from "$core/insights/goals";
 import type { Finding, InsightsState } from "$core/insights/types";
 import { measured } from "$core/notes.svelte";
 import { rateText, styleOf } from "$core/sources";
-import { clock, historyDays } from "$core/time";
+import { clock, HISTORY_DAYS_MAX, historyDays } from "$core/time";
 import type { DaySummary, DayTotal, Marker, Status } from "$core/types";
 import { ledger, type Connection } from "./ledger";
 
@@ -22,7 +22,7 @@ import { ledger, type Connection } from "./ledger";
  *  hours, the sources' names, and this process's clock on the Ledger's zone. */
 export async function status(c: Connection): Promise<Status> {
   const s = await ledger<Status>(c, "GET", "/status");
-  setCurfew(s.settings.curfew_start, s.settings.curfew_end);
+  setCurfew(s.settings.curfew_start, s.settings.curfew_end, s.settings.time_zone);
   rememberSources(s.settings.sources);
   // A Day starts at Curfew's end on the Ledger's clock; core's date helpers use the process's.
   process.env.TZ = s.settings.time_zone;
@@ -30,7 +30,7 @@ export async function status(c: Connection): Promise<Status> {
 }
 
 /** The last `n` Days, oldest first, today last. */
-export const history = (c: Connection, n: number) => ledger<DayTotal[]>(c, "GET", `/history?days=${Math.max(1, Math.min(400, n))}`);
+export const history = (c: Connection, n: number) => ledger<DayTotal[]>(c, "GET", `/history?days=${Math.max(1, Math.min(HISTORY_DAYS_MAX, n))}`);
 
 /** Days from `from` to `to` back from today, inclusive, as /history counts them. */
 export const daysBack = (from: string, today: string) => Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1;
