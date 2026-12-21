@@ -912,7 +912,7 @@
   </div>
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
-    <ScrollCue target={listEl} low={!measureless} />
+    <ScrollCue target={listEl} foot={measureless} />
     <div class="list" bind:this={listEl}>
       {#each appRows as row (row.pkg)}
         {@const block = row.at.id === FREE && row.at.open.length > 0}
@@ -934,7 +934,7 @@
     <!-- Outside the scrolling list, so it stays put when the list bounces. -->
     <div class="row head"><span class="mono when">{shownBreakdown.label}</span><span class="mono">{minutes ? `${shownBreakdown.total} min used` : `${shownBreakdown.total} earned`}</span></div>
     <div class="lframe" bind:this={listFrame}>
-    <ScrollCue target={listEl} low={!measureless} />
+    <ScrollCue target={listEl} foot={measureless} />
     <div class="list" aria-live="polite" bind:this={listEl}>
     {#each shownBreakdown.rows as row (row.name)}
       <div class="row" class:zero={!row.n}><span class="mk"><Marker kind="source" color={row.color} /></span><span class="name">{row.name}</span><b class="mono">{row.n ? (minutes ? `${row.n} min` : row.n) : "–"}</b></div>

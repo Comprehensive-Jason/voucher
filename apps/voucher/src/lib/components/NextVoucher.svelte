@@ -153,7 +153,8 @@
 <section class="next">
   <div class="cap">Toward the next Voucher</div>
   <div class="frame">
-    <ScrollCue target={list} />
+    <!-- Right of the heading's words, so the upper pill sits on its line beside them. -->
+    <ScrollCue target={list} x="75%" />
     <!-- On the tablet only this list scrolls; the heading above it stays put. -->
     <div class="list" bind:this={list}>
       {#each order.filter((k) => byKey[k]) as key (key)}

@@ -141,7 +141,8 @@
      everything above it stays put. On a screen too short for even a few
      rows, the list keeps its minimum and the page scrolls instead. */
   main > :global(section.next) { flex: 1 1 0; min-height: 150px; }
-  main > :global(section.next .frame) { flex: 1; min-height: 0; }
+  /* With the page's padding, room under it for the lower pill hanging over its edge (ScrollCue). */
+  main > :global(section.next .frame) { flex: 1; min-height: 0; margin-bottom: 6px; }
   main > :global(section.next .list) { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; margin: 0 -16px; padding: 4px 16px; }
   /* In the dashboard's first column everything keeps its size, but the list
      of sources takes what's left and scrolls under its fixed heading when
