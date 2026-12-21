@@ -11,7 +11,7 @@
   const label = $derived(page.url.searchParams.get("label") ?? "This program");
   const path = $derived(page.url.searchParams.get("path") ?? "");
   const site = $derived(page.url.searchParams.get("site") === "1");
-  const away = $derived(site ? "close this tab and keep going" : "keep going");
+  const away = $derived(site ? "close this tab and keep going" : "get back to work");
   const live = new Live();
   onMount(() => live.start());
 
@@ -47,7 +47,7 @@
   {#if live.error}<p class="error">{live.error}</p>{/if}
   <!-- A program (the guard) or web app (Voucher) is closed before this
        window opens; only a site's tab is still open behind it. -->
-  <button class="btn wide" onclick={() => device("goHome", { closed: true, closeTab: site })}>{site ? "Close this tab" : "Keep going"}</button>
+  <button class="btn wide" onclick={() => device("goHome", { closed: true, closeTab: site })}>{site ? "Close this tab" : "OK"}</button>
 </main>
 
 <style>
