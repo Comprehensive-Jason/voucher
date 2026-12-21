@@ -53,11 +53,13 @@
     try {
       const now = await ledger<Status>("GET", "/status");
       const waiting = now.pending.find(([c]) => (c as any).AddSource?.id === id);
-      if (waiting) {
-        const source: Source = { ...(waiting[0] as any).AddSource.source, color: color ?? undefined };
-        await ledger("POST", "/change", { AddSource: { id, source } });
-      } else if (now.settings.sources[id]) {
+      if (now.settings.sources[id]) {
         await ledger("POST", "/change", { SourceColor: { id, color } });
+      } else if (waiting) {
+        const queued = (waiting[0] as any).AddSource.source as Source;
+        // Sent again, it goes to the back of the queue, so send it only for a new color.
+        if ((queued.color ?? null) === color) return;
+        await ledger("POST", "/change", { AddSource: { id, source: { ...queued, color: color ?? undefined } } });
       }
       await load();
     } catch (e) { actionFailed(e, "The Ledger turned this color down.", colorDot); }
@@ -235,20 +237,20 @@
 {/if}
 
 {#if coloring && status}
-  {@const coming = comingUp.find((g) => g.id === coloring)}
-  {#if coming}
-    <ColorSheet title="{coming.source.name} color" current={coming.source.color ?? defaultColorOf(coming.id)} fallback={defaultColorOf(coming.id)}
-      onpick={(c) => setComingColor(coming.id, c)} onclose={() => (coloring = null)} />
-  {:else}
+  <!-- One sheet for both, so it stays put when a waiting source starts while it's open. -->
+  {@const running = status.settings.sources[coloring]}
+  {@const coming = running ? null : comingUp.find((g) => g.id === coloring)}
+  {#if running || coming}
     {@const style = styleOf(coloring)}
-    <ColorSheet title="{style.name} color" current={style.color} fallback={defaultColorOf(coloring)}
-      onpick={(c) => setColor(coloring!, c)} onclose={() => (coloring = null)} />
+    <ColorSheet title="{coming ? coming.source.name : style.name} color" current={coming ? coming.source.color ?? defaultColorOf(coloring) : style.color}
+      fallback={defaultColorOf(coloring)} onpick={(c) => (coming ? setComingColor : setColor)(coloring!, c)} onclose={() => (coloring = null)} />
   {/if}
 {/if}
 
 <style>
   .line { display: flex; align-items: center; gap: 10px; min-height: 40px; }
-  .open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; }
+  .open { flex: 1; min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; border-radius: 8px; }
+  .open:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   /* The color dot opens the color picker; its tap area is bigger than it looks. */
   .dot { position: relative; width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; border: 0; padding: 0; cursor: pointer; }
   /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
