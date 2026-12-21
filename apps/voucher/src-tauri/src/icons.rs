@@ -49,7 +49,7 @@ pub fn icon(pkg: &str, cache: Option<&Path>) -> Option<String> {
 /// A Store app's list icon. The manifest names a base PNG, but the package
 /// often ships only versions for particular sizes and backgrounds.
 fn package_logo(exe: &Path) -> Option<Vec<u8>> {
-    let root = exe.parent()?.ancestors().take(4).find(|dir| dir.join("AppxManifest.xml").is_file())?;
+    let root = exe.parent()?.ancestors().take(8).find(|dir| dir.join("AppxManifest.xml").is_file())?;
     let manifest = fs::read_to_string(root.join("AppxManifest.xml")).ok()?;
     let relative = exe.strip_prefix(root).ok()?.to_str()?.replace('\\', "/").to_lowercase();
     let logo = manifest_logo(&manifest, &relative)?;
@@ -61,27 +61,38 @@ fn package_logo(exe: &Path) -> Option<Vec<u8>> {
         .flatten()
         .filter_map(|entry| {
             let name = entry.file_name().to_str()?.to_lowercase();
-            let suffix = name.strip_suffix(".png")?.strip_prefix(&stem)?;
-            if (!suffix.is_empty() && !suffix.starts_with('.')) || suffix.contains("contrast-") {
+            // Qualifiers follow one dot, so `Logo.Badge.png` is another asset.
+            let qualifiers = match name.strip_suffix(".png")?.strip_prefix(&stem)? {
+                "" => "",
+                rest => rest.strip_prefix('.')?,
+            };
+            if qualifiers.contains('.') || qualifiers.contains("contrast-") {
                 return None;
             }
             let info = entry.metadata().ok()?;
             if !info.is_file() || info.len() > 1024 * 1024 {
                 return None;
             }
-            Some((logo_rank(suffix), entry.path()))
+            Some((logo_rank(qualifiers), entry.path()))
         })
-        .min_by_key(|(rank, _)| *rank)?;
+        .min()?;
     fs::read(path).ok()
 }
 
 /// Extensions can name other executables. Only the opening tag names this app.
 fn manifest_logo(manifest: &str, relative: &str) -> Option<PathBuf> {
     for app in manifest.split("<Application").skip(1).filter(|s| s.starts_with(char::is_whitespace)) {
-        let (tag, body) = app.split_once('>')?;
+        let Some((tag, body)) = app.split_once('>') else { continue };
+        // A self-closing entry has no logo, and its body would be the next app's.
+        if tag.trim_end().ends_with('/') {
+            continue;
+        }
         let Some(exe) = attribute(tag, "Executable") else { continue };
-        if exe.replace('\\', "/").to_lowercase() == relative {
-            let logo = attribute(body.split_once("</Application>")?.0, "Square44x44Logo")?;
+        if exe.replace('\\', "/").to_lowercase() != relative {
+            continue;
+        }
+        // An entry without a logo may be followed by one that has it.
+        if let Some(logo) = body.split_once("</Application>").and_then(|(inner, _)| attribute(inner, "Square44x44Logo")) {
             return Some(PathBuf::from(logo.replace('\\', "/")));
         }
     }
@@ -99,24 +110,27 @@ fn attribute(text: &str, name: &str) -> Option<String> {
     })
 }
 
-/// Prefer icons drawn without an accent plate, then the smallest that
-/// won't need enlarging, or the largest available if all are too small.
-fn logo_rank(suffix: &str) -> (u8, bool, u32) {
-    let form = if suffix.contains("altform-unplated") {
+/// Prefer icons drawn without an accent plate, then ones made for no
+/// particular language or theme, then the smallest that won't need
+/// enlarging, or the largest available if all are too small.
+fn logo_rank(qualifiers: &str) -> (u8, usize, bool, u32) {
+    let form = if qualifiers.contains("altform-unplated") {
         0
-    } else if suffix.contains("altform-lightunplated") {
+    } else if qualifiers.contains("altform-lightunplated") {
         1
     } else {
         2
     };
-    let size = suffix.split(['.', '_']).find_map(|part| {
+    let parts = || qualifiers.split('_').filter(|part| !part.is_empty());
+    let other = parts().filter(|part| !["targetsize-", "scale-", "altform-"].iter().any(|kind| part.starts_with(kind))).count();
+    let size = parts().find_map(|part| {
         if let Some(px) = part.strip_prefix("targetsize-") {
             return px.parse::<u32>().ok();
         }
         let scale = part.strip_prefix("scale-")?.parse::<u32>().ok()?;
         Some(44u32.checked_mul(scale)? / 100)
     }).unwrap_or(44);
-    (form, size < SIZE, size.abs_diff(SIZE))
+    (form, other, size < SIZE, size.abs_diff(SIZE))
 }
 
 /// An installed web app's icon, from the file its shortcut names.
@@ -319,6 +333,7 @@ mod tests {
         std::fs::write(
             dir.join("AppxManifest.xml"),
             r#"<Package><Applications>
+                <Application Id="Headless" Executable="Bin\Second.exe"/>
                 <Application Id="First" Executable="First.exe">
                     <uap:VisualElements Square44x44Logo="Assets\First.png"/>
                     <Extensions><Extension Executable="Helper.exe"/></Extensions>
@@ -345,6 +360,11 @@ mod tests {
         std::fs::write(assets.join("First.targetsize-48_altform-lightunplated.png"), [8]).unwrap();
         std::fs::write(assets.join("First.targetsize-32_altform-lightunplated.png"), [9]).unwrap();
         assert_eq!(package_logo(&dir.join("First.exe")), Some(vec![8]));
+        // Another asset named like the logo, and a version for one language, lose.
+        std::fs::write(assets.join("First.Badge.targetsize-64_altform-unplated.png"), [10]).unwrap();
+        std::fs::write(assets.join("First.lang-ar_targetsize-64_altform-unplated.png"), [11]).unwrap();
+        std::fs::write(assets.join("First.targetsize-64_altform-unplated.png"), [12]).unwrap();
+        assert_eq!(package_logo(&dir.join("First.exe")), Some(vec![12]));
         std::fs::remove_dir_all(dir).unwrap();
     }
 
