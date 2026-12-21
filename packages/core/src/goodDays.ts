@@ -118,7 +118,7 @@ export function goodDaySetup(days: DayTotal[], timeZone: string, dayStart: numbe
     { id: "~longest", name: "Longest focus stretch", color: "var(--ink)", unit: "minutes", up: true, note: "minutes", value: longest },
     { id: DISTRACTED, name: "Distraction", color: "var(--muted)", unit: "minutes", up: false, note: "minutes", value: distracted },
     // In green, as a Yes is on the Verdicts card.
-    { id: WENT_WELL, name: "Days that went well", color: "var(--voucher)", unit: "percent", up: true, note: "% of Curfew answers", value: wentWell },
+    { id: WENT_WELL, name: "Days that went well", color: "var(--voucher)", unit: "percent", up: true, note: "% of answers", value: wentWell },
     // The night that led into the Day.
     { id: SLEEP, name: "Time asleep", color: "var(--sleep)", unit: "minutes", up: true, note: "minutes", value: (d) => d.sleep?.asleep ?? NaN },
   ];
