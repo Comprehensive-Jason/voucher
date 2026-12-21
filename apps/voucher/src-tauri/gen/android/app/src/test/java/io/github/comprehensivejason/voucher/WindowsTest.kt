@@ -122,6 +122,45 @@ class WindowsTest {
         assertFalse(Windows.alreadyCovered(emptyList(), clock, voucher, clock))
     }
 
+    @Test
+    fun onlyOtherDisplaysGetOverlaysAndEachCountsItsOwnOpeningOnce() {
+        val screens = mapOf(0 to listOf(app(youtube)), 2 to listOf(app(clock)), 7 to listOf(app(clock)))
+        val first = Windows.overlays(emptyMap(), screens, blocked, voucher, launcher)
+        assertEquals(mapOf(2 to Windows.Overlay(clock, true), 7 to Windows.Overlay(clock, true)), first)
+        val again = Windows.overlays(first, screens, blocked, voucher, launcher)
+        assertEquals(mapOf(2 to Windows.Overlay(clock, false), 7 to Windows.Overlay(clock, false)), again)
+    }
+
+    @Test
+    fun displaysIgnoreBothLaunchersSystemUiAndVoucher() {
+        val desktop = "com.example.desktop"
+        val ignored = listOf(voucher, launcher, desktop, "com.android.systemui")
+        val windows = ignored.map { app(it) } + system(clock) + app(null)
+        val overlays = Windows.overlays(emptyMap(), mapOf(5 to windows), blocked + ignored, voucher, launcher, desktop)
+        assertTrue(overlays.isEmpty())
+    }
+
+    @Test
+    fun aChangeOfFocusKeepsTheCoverButChangingAppsCountsAgain() {
+        val first = Windows.overlays(emptyMap(), mapOf(1 to listOf(app(clock))), blocked, voucher, launcher)
+        val split = mapOf(1 to listOf(app(youtube, active = true), app(clock)))
+        val same = Windows.overlays(first, split, blocked, voucher, launcher)
+        assertEquals(Windows.Overlay(clock, false), same[1])
+        val changed = Windows.overlays(same, split, blocked - clock, voucher, launcher)
+        assertEquals(Windows.Overlay(youtube, true), changed[1])
+        assertTrue(Windows.overlays(changed, split, emptySet(), voucher, launcher).isEmpty())
+    }
+
+    @Test
+    fun closingAnAppOrDisconnectingItsDisplayEndsTheOpening() {
+        val screens = mapOf(2 to listOf(app(clock)), 7 to listOf(pip(youtube)))
+        val first = Windows.overlays(emptyMap(), screens, blocked, voucher, launcher)
+        val gone = Windows.overlays(first, mapOf(2 to listOf(app(settings))), blocked, voucher, launcher)
+        assertTrue(gone.isEmpty())
+        val again = Windows.overlays(gone, screens, blocked, voucher, launcher)
+        assertEquals(mapOf(2 to Windows.Overlay(clock, true), 7 to Windows.Overlay(youtube, true)), again)
+    }
+
     // Sequences through decide: one look at the windows after another.
 
     private val instagram = "com.instagram.android"

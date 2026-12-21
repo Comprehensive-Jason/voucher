@@ -75,6 +75,31 @@ object Windows {
     private fun voucherActive(windows: List<Entry>, activePackage: String?, ownPackage: String) =
         activePackage == ownPackage || windows.any { it.isApplication && it.isActive && it.pkg == ownPackage }
 
+    /** The app named on another display, and whether this opening is new there. */
+    data class Overlay(val pkg: String, val count: Boolean)
+
+    /**
+     * The overlays needed now, by display id. The result is also the next
+     * look's memory: losing sight of an app or disconnecting its display ends
+     * that opening. Display 0 stays with [decide].
+     */
+    fun overlays(
+        previous: Map<Int, Overlay>,
+        displays: Map<Int, List<Entry>>,
+        blocked: Set<String>,
+        ownPackage: String,
+        homePackage: String?,
+        secondaryHome: String? = null,
+    ): Map<Int, Overlay> = buildMap {
+        for ((id, windows) in displays) {
+            if (id == 0) continue
+            val last = previous[id]?.pkg
+            val apps = windows.filterNot { it.pkg == "com.android.systemui" || it.pkg == secondaryHome }
+            val pkg = blockedPackage(apps, blocked, ownPackage, homePackage, stay = last) ?: continue
+            put(id, Overlay(pkg, count = pkg != last))
+        }
+    }
+
     /** How a blocked app gets covered. */
     enum class Way {
         /** Voucher's blocked screen opens over it, fullscreen. */
