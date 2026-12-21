@@ -30,8 +30,6 @@
 <style>
   .option { flex: none; display: flex; flex-direction: column; gap: 6px; }
   /* The "Why now?" chips' look (ReasonChips), a size smaller to sit over the size switch. */
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chips button { height: 30px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font: 600 12px var(--font); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), opacity var(--t-base), var(--press); }
-  .chips button.on { background: var(--ink); color: var(--ground); }
-  .chips button:disabled { opacity: .35; cursor: default; }
+  .chips button { height: 30px; padding: 0 11px; font-size: 12px; }
+  .chips button:disabled { cursor: default; }
 </style>

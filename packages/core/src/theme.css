@@ -215,6 +215,11 @@ button.marker-corner { --corner-size: min(8px, var(--cell)); }
 /* The picked Day has an outer ring. Goal Days have a gold frame inside. */
 button.day-picked { outline: 2px solid var(--ink); outline-offset: 1px; }
 .day-met { outline: 1.5px solid var(--goal); outline-offset: -1.5px; }
+/* Pill buttons for reasons, Markers, and panel options. */
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips > button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--chip-line, var(--line)); background: var(--chip-bg, var(--raised)); color: var(--chip-ink, var(--ink)); font: 600 13px var(--font); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), opacity var(--t-base), var(--press); }
+.chips > button.on { background: var(--ink); color: var(--ground); }
+.chips > button:disabled:not(.on) { opacity: .35; }
 
 /* Press feedback, one for every tappable thing (buttons, links, tabs): held
    down it shrinks a little, and on release it springs back on the quick
