@@ -57,7 +57,7 @@
         await ledger("POST", "/change", { SourceColor: { id, color } });
       } else if (waiting) {
         const queued = (waiting[0] as any).AddSource.source as Source;
-        // Sent again, it goes to the back of the queue, so send it only for a new color.
+        // The color it already has changes nothing, so send nothing.
         if ((queued.color ?? null) === color) return;
         await ledger("POST", "/change", { AddSource: { id, source: { ...queued, color: color ?? undefined } } });
       }

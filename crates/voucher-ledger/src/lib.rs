@@ -2068,10 +2068,18 @@ impl Ledger {
         let Change::AddSource { source: before, .. } = &self.state.pending[index].0 else {
             return None;
         };
+        // Only waiting changes that will apply count: a new source whose id
+        // is already running is ignored, as is a running source's apps
+        // change left behind after the source was deleted.
+        let running = &self.state.settings.sources;
         let asked_for = |package: &String| {
             self.state.pending.iter().any(|(queued, _)| match queued {
-                Change::AddSource { id: other, source } => other != id && source.packages.contains(package),
-                Change::SourceApps { id: other, packages, .. } => other != id && packages.contains(package),
+                Change::AddSource { id: other, source } => {
+                    other != id && !running.contains_key(other) && source.packages.contains(package)
+                }
+                Change::SourceApps { id: other, packages, .. } => {
+                    other != id && running.contains_key(other) && packages.contains(package)
+                }
                 _ => false,
             })
         };

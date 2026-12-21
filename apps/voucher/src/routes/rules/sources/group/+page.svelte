@@ -74,11 +74,14 @@
     for (const [other, s] of Object.entries(status?.settings.sources ?? {})) {
       if (other !== id) for (const p of s.packages) out[p] = s.name || styleOf(other).name;
     }
+    // Only waiting changes that will apply, as the Ledger counts them: a new
+    // group whose id is already running, or apps for a deleted group, never do.
+    const running = status?.settings.sources ?? {};
     for (const [c] of status?.pending ?? []) {
       const added = (c as any).AddSource as { id: string; source: Source } | undefined;
       const apps = (c as any).SourceApps as { id: string; packages: string[] } | undefined;
-      if (added && added.id !== id) for (const p of added.source.packages) out[p] ??= added.source.name || added.id;
-      if (apps && apps.id !== id) for (const p of apps.packages) out[p] ??= styleOf(apps.id).name;
+      if (added && added.id !== id && !running[added.id]) for (const p of added.source.packages) out[p] ??= added.source.name || added.id;
+      if (apps && apps.id !== id && running[apps.id]) for (const p of apps.packages) out[p] ??= running[apps.id].name || styleOf(apps.id).name;
     }
     return out;
   });

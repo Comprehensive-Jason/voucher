@@ -583,6 +583,25 @@ fn an_edited_new_source_keeps_its_apps_but_not_ones_another_waiting_change_asked
 }
 
 #[test]
+fn waiting_changes_that_will_never_apply_dont_keep_apps_from_an_edited_new_source() {
+    let mut ledger = fresh();
+    let now = at("2026-10-07T10:00-07:00");
+    let anki = ledger.settings(now).sources["anki"].packages.clone();
+    let mut anki_more: Vec<String> = anki.clone();
+    anki_more.push("app.b".into());
+    // Anki asks for B, then is deleted; its waiting apps change stays behind.
+    ledger.request(Change::SourceApps { id: "anki".into(), packages: anki_more, labels: BTreeMap::new() }, now);
+    ledger.request(Change::DeleteSource("anki".into()), now);
+    // A new source named like a running one asks for C; it will never start.
+    ledger.request(Change::AddSource { id: "obsidian".into(), source: group("Obsidian", &["app.c"]) }, now);
+    ledger.request(Change::AddSource { id: "chinese".into(), source: group("Chinese", &["app.a"]) }, now);
+    ledger.request(Change::AddSource { id: "chinese".into(), source: group("Chinese", &["app.a", "app.b", "app.c"]) }, now);
+
+    let settings = ledger.settings(at("2026-10-08T06:00-07:00"));
+    assert_eq!(settings.sources["chinese"].packages, ["app.a", "app.b", "app.c"]);
+}
+
+#[test]
 fn renaming_or_deleting_a_group_applies_now() {
     let mut ledger = fresh();
     let now = at("2026-10-07T10:00-07:00");
