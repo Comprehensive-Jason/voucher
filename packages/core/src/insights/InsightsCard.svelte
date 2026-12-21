@@ -237,8 +237,10 @@
   .sent { margin: 0; font-size: 13.5px; line-height: 1.38; color: var(--ink); }
   .meta { display: flex; align-items: center; gap: 8px; margin-top: 5px; min-height: 11px; }
   .side { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; padding-top: 1px; }
-  .x { width: 24px; height: 24px; margin-top: -3px; border-radius: 8px; color: var(--faint); }
-  .try { height: 26px; padding: 0 9px; border-radius: 9px; font-size: 12px; gap: 5px; border-style: dashed; border-color: var(--line-strong); background: none; color: var(--ink-soft); }
+  /* Its size and color are the shared small bare icon button's. */
+  .x { margin-top: -3px; }
+  /* Its size is the shared small button's. */
+  .try { gap: 5px; border-style: dashed; border-color: var(--line-strong); background: none; color: var(--ink-soft); }
   .row.first .try { background: var(--surface); }
 
   /* An Experiment running: in progress, dashed in the Marker color. */
