@@ -40,6 +40,8 @@
     // Rows come, go, grow, and move (a sort's slide ends after the change).
     const resized = new ResizeObserver(measure);
     resized.observe(el);
+    // Rows inside a grid in the list (`rows`) can grow or shrink with the grid alone.
+    if (rowSelector) for (const inner of el.children) resized.observe(inner);
     const changed = new MutationObserver(() => { measure(); setTimeout(measure, MOTION.move + 20); });
     changed.observe(el, { childList: true, subtree: !!rowSelector });
     return () => { el.removeEventListener("scroll", measure); resized.disconnect(); changed.disconnect(); };
