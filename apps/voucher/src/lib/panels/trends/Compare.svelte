@@ -15,6 +15,7 @@
   import type { DayTotal } from "$core/types";
   import { finishedDays } from "$core/insights";
   import { shortDate } from "$core/time";
+  import { wheelScroll } from "$core/wheel";
   import { MEASURES, SETTLE, measureOf, luck, same as alike, show, sides } from "$core/beforeAfter";
 
   let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
@@ -69,6 +70,8 @@
     el.addEventListener("scroll", measure, { passive: true });
     const resized = new ResizeObserver(measure);
     resized.observe(el);
+    // The font arriving widens the name without resizing its line.
+    document.fonts?.ready.then(measure);
     return () => { el.removeEventListener("scroll", measure); resized.disconnect(); };
   });
   // Each Marker's name starts from its beginning.
@@ -86,7 +89,7 @@
   {#if !choices.length}
     <p class="empty">Add a Marker with Today's Add Marker button (a new term, a dose change), or change a rule, and this compares the two weeks either side of it.</p>
   {:else}
-    <p class="what" class:left={moreLeft} class:right={moreRight} bind:this={what}>{marker?.text}</p>
+    <p class="what" class:left={moreLeft} class:right={moreRight} bind:this={what} use:wheelScroll>{marker?.text}</p>
     {#if after.length < 5}
       <p class="empty">Too soon after this Marker: the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
     {:else}
@@ -109,8 +112,10 @@
 </TrendCard>
 
 <style>
-  /* One line however long; a long name slides sideways under a finger. */
-  .what { flex: none; margin: 0; font: 600 14px/1.3 var(--font); color: var(--ink); white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; --fade: 28px; }
+  /* One line however long; a long name slides sideways under a finger, or
+     the mouse wheel. Padding makes the line a bigger target for the finger,
+     and the margin takes it back out of the layout. */
+  .what { flex: none; margin-block: -8px; padding-block: 8px; font: 600 14px/1.3 var(--font); color: var(--ink); white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; --fade: 28px; }
   .what::-webkit-scrollbar { display: none; }
   .what.left { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
   .what.right { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
