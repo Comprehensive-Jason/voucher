@@ -231,7 +231,7 @@
   /* The longest run going: name and run in ink. */
   .name.best { color: var(--ink); font-weight: 600; }
   .run.best { color: var(--ink); font-weight: 700; }
-  .cell { position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--well); cursor: pointer; }
+  .cell { --corner-size: min(8px, var(--cell)); position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--well); cursor: pointer; }
   /* Keyboard focus shows over it, as on Activity. */
   .cell:focus-visible { outline-color: var(--voucher); }
 </style>

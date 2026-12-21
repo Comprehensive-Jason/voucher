@@ -211,9 +211,10 @@ button { font: inherit; color: inherit; }
 .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 /* Every bar slides to a new value ($core/motion.ts sets the timing). */
 .bar > i { display: block; height: 100%; border-radius: 3px; transition: width var(--t-move) var(--ease-out); }
-/* A Day with a Marker has a corner tick, no wider than its cell. */
-button.marker-corner { --corner-size: min(8px, var(--cell)); }
-.marker-corner::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: var(--corner-size, 6px) solid var(--marker); border-left: var(--corner-size, 6px) solid transparent; border-top-right-radius: 3px; }
+/* A Day with a Marker has a corner tick. 6 px, unless its grid sets
+   --corner-size on the cell itself (set here, so a parent's never leaks in). */
+.marker-corner { --corner-size: 6px; }
+.marker-corner::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: var(--corner-size) solid var(--marker); border-left: var(--corner-size) solid transparent; border-top-right-radius: 3px; }
 /* The picked Day has an outer ring. Goal Days have a gold frame inside. */
 button.day-picked { outline: 2px solid var(--ink); outline-offset: 1px; }
 .day-met { outline: 1.5px solid var(--goal); outline-offset: -1.5px; }

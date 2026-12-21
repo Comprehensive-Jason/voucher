@@ -285,6 +285,8 @@
   /* Positioned, so ScrollCue's pills hang from its edges and measure the boxes from the scroller's top. */
   .frame { position: relative; display: flex; flex-direction: column; min-height: 0; }
   .frame.fit, .scroller.fit { flex: 1; min-height: 0; }
+  /* When it scrolls: room under it for ScrollCue's lower pill, clear of the line over the foot. */
+  .frame.fit { margin-bottom: 6px; }
   .scroller { position: relative; }
   .boxes { display: flex; flex-direction: column; gap: 8px; }
   .boxes.two { display: block; columns: 2; column-gap: 8px; }

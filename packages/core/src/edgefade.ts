@@ -10,14 +10,20 @@ export function edgeFade(node: HTMLElement, text?: string) {
   let last = text;
   let alive = true;
   let frame = 0;
+  let titled = false;
   function measure() {
     if (!alive) return;
     const over = node.scrollWidth > node.clientWidth + 1;
     node.classList.toggle("fadeleft", node.scrollLeft > 1);
     node.classList.toggle("faderight", node.scrollLeft + node.clientWidth < node.scrollWidth - 1);
-    if (last === undefined) return;
-    if (over) node.title = last;
-    else node.removeAttribute("title");
+    // Only a title it set itself, and gone once the text fits or is gone.
+    if (over && last !== undefined) {
+      node.title = last;
+      titled = true;
+    } else if (titled) {
+      node.removeAttribute("title");
+      titled = false;
+    }
   }
   measure();
   node.addEventListener("scroll", measure, { passive: true });

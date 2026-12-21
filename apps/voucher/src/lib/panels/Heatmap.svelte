@@ -214,7 +214,8 @@
   .yheat .h.day-picked { outline-width: 1.5px; }
   /* Month names fade out early while zooming (--zoom-t runs 0 to 1), so they never show stretched. */
   .month { scroll-snap-align: start; align-items: flex-end; overflow: visible; opacity: clamp(0, (var(--zoom-t, 1) - .75) * 4, 1); }
-  .h { aspect-ratio: 1; border-radius: 4px; background: var(--well); padding: 0; border: 0; display: block; width: 100%; }
+  /* A Marker's corner tick, no wider than the cell. */
+  .h { --corner-size: min(8px, var(--cell)); aspect-ratio: 1; border-radius: 4px; background: var(--well); padding: 0; border: 0; display: block; width: 100%; }
   button.h { cursor: pointer; position: relative; }
   /* Over the picked Day's ink outline too. */
   button.h:focus-visible { outline-color: var(--voucher); outline-offset: 1px; }
