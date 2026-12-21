@@ -66,6 +66,11 @@
     if (open && switches?.contains(document.activeElement)) head?.querySelector<HTMLElement>(".pick")?.focus();
     open = false;
   }
+  /** Today beside the date, with the switches open below: they close as a tap on one would, and focus goes to the date, as the button goes. */
+  function back(go: () => void) {
+    if (open) { open = false; head?.querySelector<HTMLElement>(".pick")?.focus(); }
+    go();
+  }
   /** A tap, or a Tab, to something outside. */
   const away = (to: EventTarget | null) => { if (open && to && !head?.contains(to as Node)) open = false; };
 </script>
@@ -74,7 +79,7 @@
 
 {#if nav || tools}
   <div class="cardhead" class:compact aria-label={title} style="--steady: {steady}px" bind:this={head} onfocusout={(e) => away(e.relatedTarget)} use:toStrip>
-    {#if today && beside}<TodayButton show={today.show} onclick={today.onclick} short={!worded} />{/if}
+    {#if today && beside}<TodayButton show={today.show} onclick={() => back(today.onclick)} short={!worded} />{/if}
     {#if nav}<DateNav {...nav} {open} onpick={compact ? () => (open = !open) : undefined} />{/if}
     {#if tools}
       <!-- Dropped below, a tap on any of them has done its job, so they go. -->
