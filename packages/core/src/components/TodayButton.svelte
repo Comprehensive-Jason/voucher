@@ -14,9 +14,8 @@
 {/if}
 
 <style>
-  .today { flex: none; height: 28px; padding: 0 10px 0 8px; border-radius: 999px; border: 1px solid var(--unlocked-line); background: var(--unlocked-bg); color: var(--voucher); font: 700 12px var(--font); display: flex; align-items: center; gap: 5px; cursor: pointer; }
+  .today { flex: none; height: 28px; padding: 0 10px 0 8px; border-radius: 999px; border: 1px solid var(--voucher-line); background: var(--voucher-wash); color: var(--voucher); font: 700 12px var(--font); display: flex; align-items: center; gap: 5px; cursor: pointer; }
   /* Without room for its word (CardHead), only the arrow shows. */
   .today.short { padding: 0 8px; }
   .today.short .word { display: none; }
-  .today:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
 </style>

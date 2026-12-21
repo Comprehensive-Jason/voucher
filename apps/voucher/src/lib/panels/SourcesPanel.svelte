@@ -251,12 +251,11 @@
 <style>
   .line { display: flex; align-items: center; gap: 10px; min-height: 40px; }
   .open { flex: 1; min-width: 0; min-height: 40px; display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; border-radius: 8px; }
-  .open:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   /* The color dot opens the color picker; its tap area is bigger than it looks. */
   .dot { position: relative; width: 14px; height: 14px; border-radius: 4px; flex-shrink: 0; border: 0; padding: 0; cursor: pointer; }
   /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
   button.dot::before { content: ""; position: absolute; inset: -8px; }
-  .dot:focus-visible { outline: 2px solid var(--voucher); outline-offset: 3px; }
+  .dot:focus-visible { outline-offset: 3px; }
   .label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .name { font-size: 15px; font-weight: 700; }
   .name.off { color: var(--muted); }
@@ -271,7 +270,6 @@
   .hr .iconbtn { font: 700 16px var(--font); }
   .waiting { font-size: 12px; color: var(--goal); }
   /* The shared .btn, as a link. */
-  a.btn { text-decoration: none; }
   .calicon { flex: none; }
   .calbtn { align-self: flex-start; }
   .footnote { font-size: 12px; color: var(--muted); line-height: 1.4; }

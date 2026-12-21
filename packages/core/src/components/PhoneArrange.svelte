@@ -160,7 +160,7 @@
 </script>
 
 <div class="arrange">
-  <div class="list" role="list" aria-label="Arrange cards" bind:this={list} class:dragging={!!dragging}
+  <div class="list scrolly" role="list" aria-label="Arrange cards" bind:this={list} class:dragging={!!dragging}
     onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}>
     {#each items as item (item.key)}
       <div class="item" class:holding={item.id !== null && item.id === dragging?.id} animate:flip={{ duration: item.id === dragging?.id ? 0 : ms("move"), easing: easeOut }}>
@@ -221,8 +221,7 @@
 
 <style>
   .arrange { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-  .list { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
-  .list::-webkit-scrollbar { display: none; }
+  .list { position: relative; flex: 1; min-height: 0; padding: 4px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
   .pagelabel { margin: 10px 2px 0; }
   /* Where the dragged card will land: a dashed outline of its place, as on the tablet. */
   .item { border-radius: 14px; }
@@ -252,6 +251,6 @@
   .end .add { border-style: dashed; }
   .end .reset { margin-top: 8px; color: var(--muted); font-weight: 500; font-size: 13px; }
   /* Outside the list, so it stays put while the list scrolls. */
-  .foot { flex: none; display: flex; justify-content: flex-end; padding: 10px 16px 6px; border-top: 1px solid var(--divider); }
+  .foot { flex: none; display: flex; justify-content: flex-end; padding: 10px 16px 6px; border-top: 1px solid var(--well); }
   .donepill { height: 34px; padding: 0 22px; border-radius: 999px; border: 0; background: var(--voucher); color: var(--ground); font: 700 14px var(--font); box-shadow: 0 6px 18px var(--shadow); cursor: pointer; }
 </style>

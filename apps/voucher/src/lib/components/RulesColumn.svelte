@@ -16,7 +16,7 @@
 {#if column}
   <section class="column" aria-label={title}>
     <h2>{title}{#if count}<span class="cap count">{count}</span>{/if}</h2>
-    <div class="body">{@render children()}</div>
+    <div class="body scrolly">{@render children()}</div>
   </section>
 {:else}
   <div class="body">{#if count}<span class="cap">{label} · {count}</span>{/if}{@render children()}</div>
@@ -26,8 +26,7 @@
   .column { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
   h2 { flex: none; margin: 0; font: 700 18px/24px var(--font); display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
   .body { display: flex; flex-direction: column; gap: 10px; }
-  .column .body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; padding-bottom: 28px; scrollbar-width: none; }
-  .column .body::-webkit-scrollbar { display: none; }
+  .column .body { flex: 1; min-height: 0; padding-bottom: 28px; }
   /* Rows keep their size; the body scrolls instead of squeezing them. */
   .column .body > :global(*) { flex-shrink: 0; }
 </style>

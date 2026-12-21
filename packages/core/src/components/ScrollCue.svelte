@@ -79,7 +79,6 @@
   .bottom { bottom: -15px; transform: translate(-50%, 6px); }
   .foot { bottom: 4px; }
   .cue.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
-  .cue:focus-visible, .half:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   /* Both halves in one pill; each half is its own button. */
   .pair { padding: 0 4px; gap: 0; cursor: default; }
   .half { height: 100%; padding: 0 8px; border: 0; border-radius: 999px; background: none; color: inherit; font: inherit; display: flex; align-items: center; gap: 6px; cursor: pointer; }

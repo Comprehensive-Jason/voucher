@@ -353,7 +353,7 @@
      third's height). -->
 <div class="wide portrait">
   <section class="col today">{@render first()}<div class="leftfoot">{@render foot()}</div></section>
-  <div class="vstrip" role="group" aria-label="Charts">
+  <div class="vstrip scrolly" role="group" aria-label="Charts">
     {#each arrangement.order as id (id)}
       <div class="slot" data-slot role="group" aria-label={PANELS[id].name} style="height: calc({arrangement.size(id)} * var(--third) + {arrangement.size(id) - 1} * var(--gap)); flex: none">
         <CardTop panel={PANELS[id]} />
@@ -372,7 +372,7 @@
       {@render foot()}
       <!-- Pages of two columns: tap one to go there, or turn the wheel over them for the next or the one before. -->
       {#if pageCount > 1}
-        <div class="pages" role="tablist" aria-label="Pages of charts" style="--page: {pageW}px" bind:this={bar} bind:clientWidth={barW} use:wheelTurns={wheelPage}>
+        <div class="pages noscrollbar" role="tablist" aria-label="Pages of charts" style="--page: {pageW}px" bind:this={bar} bind:clientWidth={barW} use:wheelTurns={wheelPage}>
           <!-- One pill behind the numbers, stretching over both pages while the view sits across two. -->
           <span class="thumb" class:right={pillRight} class:still={!barW} style="left: {3 + pages.a * (pageW + PAGE_GAP)}px; right: {pillEnd}px"></span>
           {#each Array(pageCount) as _, i (i)}
@@ -397,7 +397,7 @@
     </div>
   </section>
   <div class="stripwrap">
-    <div class="strip" role="group" aria-label="Charts" data-page-strip class:arranging class:dragging={!!dragging} bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onStripScroll} onscrollend={land}
+    <div class="strip noscrollbar" role="group" aria-label="Charts" data-page-strip class:arranging class:dragging={!!dragging} bind:this={strip} use:wheelScroll={{ pages: true }} onscroll={onStripScroll} onscrollend={land}
       onpointermove={onMove} onpointerup={onRelease} onpointercancel={onRelease}
       style="--rows: {ROWS}; --cols: {totalCols}">
       <!-- One invisible marker per column for the strip to stop on. -->
@@ -423,7 +423,7 @@
               {#key view}
               <div class="aboutframe">
                 <ScrollCue target={abouts[id]} />
-                <div class="about" bind:this={abouts[id]}>
+                <div class="about scrolly" bind:this={abouts[id]}>
                   <p class="cap label">What it's for</p>
                   <p class="for"><AboutText text={ex.for} /></p>
                   <p class="cap label">How to read it</p>
@@ -484,8 +484,7 @@
   /* Upright: two equal columns, the cards scrolling up and down; no page bar, so less room at the bottom. */
   .wide.portrait { --third: 300px; padding-bottom: calc(28px + env(safe-area-inset-bottom)); }
   .wide.portrait > .today { flex: 0 0 calc((100% - var(--gap)) / 2); }
-  .vstrip { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--gap); overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
-  .vstrip::-webkit-scrollbar { display: none; }
+  .vstrip { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--gap); }
   .stripwrap { position: relative; flex: 1; min-width: 0; display: flex; }
   /* The page before and the next, for a mouse (a finger swipes): each fills
      its margin beside the cards, from the cards' tops down, and shows a
@@ -505,8 +504,7 @@
   }
   /* One grid: a column per arrangement column (two in view), three equal
      rows, and the end tile after them. */
-  .strip { --colw: calc((100% - var(--gap)) / 2); position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(var(--cols), var(--colw)); grid-auto-columns: var(--colw); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: var(--gap); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; scrollbar-width: none; }
-  .strip::-webkit-scrollbar { display: none; }
+  .strip { --colw: calc((100% - var(--gap)) / 2); position: relative; flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(var(--cols), var(--colw)); grid-auto-columns: var(--colw); grid-template-rows: repeat(var(--rows), minmax(0, 1fr)); gap: var(--gap); overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }
   /* The strip can't snap while a drag scrolls it. */
   .strip.dragging { scroll-snap-type: none; }
   /* A stop at every column, so a view can sit across two pages. */
@@ -533,8 +531,7 @@
      swipes only), with no scrollbar; ScrollCue says what's above or below. */
   /* Room around it for its pills hanging over its edges (ScrollCue), clear of the tab above and the buttons below. */
   .aboutframe { position: relative; flex: 1; min-height: 0; display: flex; margin: 2px 0 6px; }
-  .about { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; touch-action: pan-y; display: flex; flex-direction: column; gap: 5px; }
-  .about::-webkit-scrollbar { display: none; }
+  .about { position: relative; flex: 1; min-height: 0; touch-action: pan-y; display: flex; flex-direction: column; gap: 5px; }
   .about p { margin: 0; }
   .about .label:not(:first-child) { margin-top: 8px; }
   .about .for { font-size: 14px; line-height: 1.45; color: var(--ink); }
@@ -563,13 +560,12 @@
   .arrangepill.worded { width: auto; height: 30px; padding: 0 14px; }
   .donepill { width: 40px; height: 40px; padding: 0; display: flex; align-items: center; justify-content: center; border-radius: 999px; border: 0; background: var(--voucher); color: var(--ground); box-shadow: 0 6px 18px var(--shadow); cursor: pointer; }
   /* Centred in the first column's foot, Arrange or Done to its right. */
-  .pages { position: relative; grid-column: 2; min-width: 0; overflow-x: auto; scrollbar-width: none; display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
+  .pages { position: relative; grid-column: 2; min-width: 0; overflow-x: auto; display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: var(--raised); border: 1px solid var(--line); }
   .thumb { position: absolute; top: 3px; height: 32px; border-radius: 999px; background: var(--line); transition: left var(--t-move) var(--ease-out), right var(--t-move) var(--ease-out) var(--t-trail); }
   /* The edge on the side it's heading leads; the far edge follows a beat later, in one stretch and shrink. */
   .thumb.right { transition: right var(--t-move) var(--ease-out), left var(--t-move) var(--ease-out) var(--t-trail); }
   /* Placed, not slid, until the bar's width is measured: the first numbers drawn are full width. */
   .thumb.still { transition: none; }
-  .pages::-webkit-scrollbar { display: none; }
   .pages button { position: relative; flex: none; width: var(--page, 40px); height: 32px; border: 0; border-radius: 999px; background: none; color: var(--muted); font: 700 13px var(--mono); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), var(--press); }
   .pages button.on { color: var(--ink); }
   .col { display: flex; flex-direction: column; gap: var(--gap, 20px); min-width: 0; min-height: 0; }

@@ -71,7 +71,7 @@
       <div class="frame">
       <!-- Over the names, so the lower pill hangs over the hours' empty first column, not the hours. -->
       <ScrollCue target={scroller} x="42px" />
-      <div class="rows" bind:this={scroller}>
+      <div class="rows scrolly" bind:this={scroller}>
         {#each rows as r (r.id)}
           {@const top = Math.max(...r.cells)}
           <div class="row" title="{r.name}: busiest around {hh(r.peak)}">
@@ -95,8 +95,7 @@
   .grid.fit { flex: 1; min-height: 0; }
   .row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: end; gap: 8px; }
   .frame { position: relative; display: flex; flex-direction: column; min-height: 0; }
-  .rows { position: relative; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
-  .rows::-webkit-scrollbar { display: none; }
+  .rows { position: relative; display: flex; flex-direction: column; gap: 6px; }
   .grid.fit .frame, .grid.fit .rows { flex: 1; min-height: 0; }
   /* In a tablet slot the rows share the height left, so the peaks' times don't push the last row out of view;
      past a few sources they keep a floor and scroll. */

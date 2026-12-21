@@ -112,7 +112,7 @@
      rather than widening it, and packages are cut off. */
   .list { min-height: 0; flex: 1; overflow-y: auto; overflow-x: hidden; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; column-gap: 14px; }
   @container (min-width: 340px) { .list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-  .row { min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 6px 0; border: 0; border-top: 1px solid var(--divider); background: none; color: var(--ink); text-align: left; cursor: pointer; }
+  .row { min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 6px 0; border: 0; border-top: 1px solid var(--well); background: none; color: var(--ink); text-align: left; cursor: pointer; }
   .row:disabled { cursor: default; }
   .row.taken { opacity: .45; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -120,7 +120,7 @@
   .sub { font: 500 11.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub.plain { font: 500 12px var(--font); }
   .state { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; }
-  .state.on { border-color: var(--voucher); background: var(--voucher); color: var(--voucher-ink); }
-  .row:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 8px; }
+  .state.on { border-color: var(--voucher); background: var(--voucher); color: var(--voucher-on); }
+  .row:focus-visible { border-radius: 8px; }
   .list .empty { margin: 8px 0; }
 </style>

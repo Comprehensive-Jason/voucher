@@ -63,7 +63,7 @@
   .box { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
   .outline { width: 10px; height: 10px; border-radius: 3px; border: 1.5px dashed var(--c); box-sizing: border-box; }
   /* A grid square with the corner tick a Marker's Day carries (Activity). */
-  .corner { width: 10px; height: 10px; border-radius: 3px; background: var(--heat-0); position: relative; overflow: hidden; }
+  .corner { width: 10px; height: 10px; border-radius: 3px; background: var(--well); position: relative; overflow: hidden; }
   .corner::after { content: ""; position: absolute; top: 0; right: 0; border-top: 6px solid var(--c); border-left: 6px solid transparent; }
   .frame { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--c); box-sizing: border-box; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
@@ -71,11 +71,11 @@
   .tick { width: 2px; height: 9px; border-radius: 1px; background: var(--c); margin-inline: 4px; }
   .usual { width: 2px; height: 12px; background: repeating-linear-gradient(180deg, var(--c) 0 3px, transparent 3px 5px); }
   /* Vouchers earned: part of a bar filled green, the gold goal tick standing over it. */
-  .goalbar { width: 16px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--voucher) 0 70%, var(--heat-0) 70%); position: relative; }
+  .goalbar { width: 16px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--voucher) 0 70%, var(--well) 70%); position: relative; }
   .goalbar::after { content: ""; position: absolute; left: 55%; top: -2px; width: 2px; height: 12px; background: var(--goal); }
   .split { width: 16px; height: 8px; border-radius: 2px; overflow: hidden; display: inline-flex; }
   .split b { flex: 1; }
   .hatch { width: 10px; height: 10px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--hatch-key) 0 2px, transparent 2px 4px); }
   /* Block layout has no auto margins along a row, so the note floats right. */
-  .legend > .note { float: right; margin-right: 0; font-size: 11px; color: var(--axis-ink); }
+  .legend > .note { float: right; margin-right: 0; font-size: 11px; color: var(--faint); }
 </style>

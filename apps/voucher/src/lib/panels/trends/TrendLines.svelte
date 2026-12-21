@@ -161,10 +161,6 @@
 
 
 <style>
-  /* Values on the chart: a halo in the card's colour keeps them readable
-     where they cross a grid or Marker line. */
-  svg.chart text.tag { paint-order: stroke; stroke: var(--surface); stroke-width: calc(3px * var(--k, 1)); stroke-linejoin: round; }
-  svg.chart text.end { font-weight: 700; }
   /* The averaging note among the month names: dimmer than they are, so it reads as a caption. */
   svg.chart text.note { fill: var(--faint); }
 </style>

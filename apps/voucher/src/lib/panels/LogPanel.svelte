@@ -173,7 +173,7 @@
     <ScrollCue target={list} />
     <!-- A different Day's rows fade in, rather than replacing these at once. -->
     {#key day}
-    <div class="rows" bind:this={list} in:fade={{ duration: ms("base") }}>
+    <div class="rows" class:scrolly={compact} bind:this={list} in:fade={{ duration: ms("base") }}>
       {#each rows as r}
         <div class="row">
           <span class="mono time">{r.time}</span>
@@ -204,7 +204,7 @@
   .frame { position: relative; display: flex; flex-direction: column; }
   .rows { position: relative; display: flex; flex-direction: column; }
   /* One line per entry; a long one wraps rather than being cut off. */
-  .row { display: grid; grid-template-columns: 44px 12px minmax(0, 1fr) 32px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--divider); }
+  .row { display: grid; grid-template-columns: 44px 12px minmax(0, 1fr) 32px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--well); }
   .time { font-size: 12px; color: var(--muted); }
   .dot { display: flex; align-items: center; justify-content: center; }
   .title { min-width: 0; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
@@ -218,5 +218,5 @@
      header sits above them, outside the scrolling part. */
   .compact { flex: 1; height: 100%; min-height: 0; }
   .compact .frame { flex: 1; min-height: 0; }
-  .compact .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; margin-right: -8px; padding-right: 8px; }
+  .compact .rows { flex: 1; min-height: 0; margin-right: -8px; padding-right: 8px; }
 </style>

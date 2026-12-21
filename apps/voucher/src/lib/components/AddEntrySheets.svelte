@@ -155,7 +155,7 @@
   .search:focus { outline: none; border-color: var(--voucher); }
   /* One height however many apps match, so the sheet doesn't jump as you type. */
   .list { height: min(440px, 50vh); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; margin: 0 -4px; padding: 0 4px; }
-  .row { flex: none; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0; border: 0; border-top: 1px solid var(--divider); background: none; color: var(--ink); text-align: left; }
+  .row { flex: none; display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 0; border: 0; border-top: 1px solid var(--well); background: none; color: var(--ink); text-align: left; }
   .row:first-child { border-top: 0; }
   .row:disabled { cursor: default; opacity: .55; }
   .row.taken { opacity: .45; }
@@ -164,7 +164,7 @@
   .sub { font: 500 11.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub.plain { font: 500 12px var(--font); }
   .state { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; }
-  .state.on { border-color: var(--voucher); background: var(--voucher); color: var(--voucher-ink); }
-  .row:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 8px; }
+  .state.on { border-color: var(--voucher); background: var(--voucher); color: var(--voucher-on); }
+  .row:focus-visible { border-radius: 8px; }
   .list .empty { margin: 8px 0; }
 </style>

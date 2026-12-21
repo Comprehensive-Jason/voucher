@@ -130,18 +130,6 @@
   --select: color-mix(in srgb, var(--ink) 4.5%, transparent);   /* the chosen column or row */
   --now: color-mix(in srgb, var(--ink) 55%, transparent);       /* the current-time line on a chart of today */
 
-  /* Old names, kept as aliases until their uses are renamed. */
-  --heat-0: var(--well);
-  --divider: var(--well);
-  --axis-ink: var(--faint);
-  --voucher-ink: var(--voucher-on);
-  --unlocked-bg: var(--voucher-wash);
-  --unlocked-line: var(--voucher-line);
-  --goal-bg: var(--goal-wash);
-  --spend-bg: var(--spend-wash);
-  --danger-bg: var(--danger-wash);
-  --marker-ink: var(--marker-on);
-
   --font: "Space Grotesk", system-ui, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, monospace;
 }
@@ -188,6 +176,19 @@ button { font: inherit; color: inherit; }
 .stats b { font: 700 18px/1.1 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stats .gold b { color: var(--goal); }
 .stats span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A tappable row in a divided list (Insights, Goals): it reaches into the
+   card's padding so its focus ring and press have room, has a hairline
+   under it (none under the last), and brightens when held (.pressdim). */
+.listrow { padding: 8px; margin: 0 -8px; border-bottom: 1px solid var(--well); border-radius: 10px; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
+.listrow:last-child { border-bottom-color: transparent; }
+.listrow:focus-visible { outline-offset: -2px; }
+/* A scroller inside a card or a column: it scrolls with no bar showing
+   (a ScrollCue says there is more), and a swipe past its end stays in it
+   rather than moving the page. A sideways scroller that should pass the
+   swipe on (the tablet's strip of cards) takes .noscrollbar alone. */
+.noscrollbar, .scrolly { scrollbar-width: none; }
+.noscrollbar::-webkit-scrollbar, .scrolly::-webkit-scrollbar { display: none; }
+.scrolly { overflow-y: auto; overscroll-behavior-y: contain; }
 .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 /* Every bar slides to a new value ($core/motion.ts sets the timing). */
 .bar > i { display: block; height: 100%; border-radius: 3px; transition: width var(--t-move) var(--ease-out); }
@@ -204,6 +205,10 @@ button { font: inherit; color: inherit; }
 :where(button, a[href], [role="button"], [role="tab"]) { transition: var(--press); }
 :where(button, a[href], [role="button"], [role="tab"]):active:not(:disabled, [aria-disabled="true"]) { scale: var(--press-scale); }
 .pressdim:active:not(:disabled, [aria-disabled="true"]) { scale: none; filter: var(--press-glow); }
+/* Keyboard focus, one ring for every focusable thing: 2px of Voucher green
+   just outside it. A component changes only the offset (inside, for a row
+   that fills its list) or the corner radius. */
+:where(button, a[href], select, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) {
   :where(button, a[href], [role="button"], [role="tab"]):active:not(:disabled, [aria-disabled="true"]) { scale: none; filter: var(--press-glow); }
 }
@@ -212,10 +217,10 @@ button { font: inherit; color: inherit; }
    ghost is quiet; danger destroys or weakens something. */
 .btn { text-decoration: none; height: 44px; padding: 0 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--raised); color: var(--ink); font: 700 15px var(--font); display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; transition: background-color var(--t-quick), color var(--t-quick), opacity var(--t-base), var(--press); }
 .btn:disabled { opacity: .4; cursor: default; }
-.btn.primary { background: var(--voucher); border-color: transparent; color: var(--voucher-ink); }
+.btn.primary { background: var(--voucher); border-color: transparent; color: var(--voucher-on); }
 .btn.ghost { background: none; color: var(--muted); }
-.btn.danger { color: var(--danger-text); border-color: var(--danger-line); background: var(--danger-bg); }
-.btn.goal { color: var(--goal-text); border-color: var(--goal-line); background: var(--goal-bg); }
+.btn.danger { color: var(--danger-text); border-color: var(--danger-line); background: var(--danger-wash); }
+.btn.goal { color: var(--goal-text); border-color: var(--goal-line); background: var(--goal-wash); }
 .btn.small { height: 34px; padding: 0 12px; border-radius: 11px; font-size: 13px; }
 .btn.wide { width: 100%; }
 /* Icon-only buttons, in the same two sizes. */
@@ -227,9 +232,9 @@ button { font: inherit; color: inherit; }
 /* A notice: a tinted card with a caps line in its tone, its text, and its
    buttons on the right. Tones: .goal (gold: waiting, partly on), .good
    (green: the grace period), .danger (red: Protection off). */
-.notice { --tone: var(--goal); --tone-text: var(--goal-text); --tone-bg: var(--goal-bg); --tone-line: var(--goal-line); display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--tone-bg); border: 1px solid var(--tone-line); }
-.notice.good { --tone: var(--voucher); --tone-text: var(--voucher-text); --tone-bg: var(--unlocked-bg); --tone-line: var(--unlocked-line); }
-.notice.danger { --tone: var(--danger); --tone-text: var(--danger-text); --tone-bg: var(--danger-bg); --tone-line: var(--danger-line); }
+.notice { --tone: var(--goal); --tone-text: var(--goal-text); --tone-bg: var(--goal-wash); --tone-line: var(--goal-line); display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-radius: 16px; background: var(--tone-bg); border: 1px solid var(--tone-line); }
+.notice.good { --tone: var(--voucher); --tone-text: var(--voucher-text); --tone-bg: var(--voucher-wash); --tone-line: var(--voucher-line); }
+.notice.danger { --tone: var(--danger); --tone-text: var(--danger-text); --tone-bg: var(--danger-wash); --tone-line: var(--danger-line); }
 .notice .ntext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 14px; line-height: 1.35; color: var(--ink); }
 .notice .ntext .cap { color: var(--tone-text); letter-spacing: .06em; }
 .notice .btn { flex: none; }
@@ -239,5 +244,5 @@ button { font: inherit; color: inherit; }
 .empty.box { display: flex; align-items: center; justify-content: center; min-height: 64px; padding: 12px; border: 1.5px dashed var(--line); border-radius: 14px; text-align: center; }
 
 /* A card's one line at the bottom, under a divider: an instruction or a definition, never a summary. */
-.foot { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); border-top: 1px solid var(--divider); padding-top: 10px; }
+.foot { margin: 0; font-size: 13px; line-height: 1.45; color: var(--muted); border-top: 1px solid var(--well); padding-top: 10px; }
 .foot b { color: var(--ink); font-family: var(--mono); font-weight: 700; }

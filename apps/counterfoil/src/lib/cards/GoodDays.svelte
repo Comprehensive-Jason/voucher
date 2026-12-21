@@ -14,6 +14,8 @@
   // findings ($core/panels/trends/goodDayAxes.ts); a hollow dot for
   // without, always at ×1, and a filled one for with.
   import TrendCard from "$core/components/TrendCard.svelte";
+  import Bars from "$core/insights/Bars.svelte";
+  import Pill from "$core/insights/Pill.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import { MIN_N, type Tested } from "$core/correlate";
   import { correlateOff } from "$core/correlateOff";
@@ -73,7 +75,6 @@
   /** Those still short of MIN_N Days on a side. */
   const short = $derived(progress.filter((p) => Math.min(p.withN, p.withoutN) < MIN_N));
 
-  const LEVEL = ["Very low", "Low", "Medium", "High"];
   const noun = (f: Tested) => (f.per === "stretch" ? "stretches" : "Days");
 
   // Which layout: two columns of boxes once the card has the width, and the
@@ -125,16 +126,10 @@
   });
 </script>
 
-<!-- Confidence, like a signal icon: one bar Low, two Medium, three High. -->
-{#snippet bars(f: Tested)}
-  <span class="conf" role="img" aria-label="{LEVEL[f.confidence]} confidence">
-    <i class:on={f.confidence >= 1} style="height: 5px"></i><i class:on={f.confidence >= 2} style="height: 8px"></i><i class:on={f.confidence >= 3} style="height: 11px"></i>
-  </span>
-{/snippet}
-
-{#snippet pill(f: Tested, o: Measure)}
-  <b class="pill" class:good={better(f, o)}>{change(f, o.unit)}</b>
-{/snippet}
+<!-- Confidence, like a signal icon (a shown finding is at least Low), and
+     the change in its direction's color. -->
+{#snippet bars(f: Tested)}<Bars level={f.confidence as 1 | 2 | 3} />{/snippet}
+{#snippet pill(f: Tested, o: Measure)}<Pill text={change(f, o.unit)} tone={better(f, o) ? "good" : "worse"} />{/snippet}
 
 {#snippet split(f: Tested, w: number)}
   {@const share = Math.round((w - 2) * (f.withoutN / (f.withN + f.withoutN)))}
@@ -164,7 +159,7 @@
 {/snippet}
 
 {#snippet glyph()}
-  <span class="conf" aria-hidden="true"><i class="on" style="height: 5px"></i><i class="on" style="height: 8px"></i><i style="height: 11px"></i></span>
+  <Bars level={2} decorative />
 {/snippet}
 
 <!-- The axis's row of ticks: its name in the label column, a factor on each gridline. -->
@@ -177,7 +172,7 @@
 
 <!-- How far each activity still short of Days is from MIN_N each way. -->
 {#snippet meters()}
-  <div class="meters" class:fit>
+  <div class="meters" class:fit class:scrolly={fit}>
     {#each short as p (p.id)}
       {@const without = p.withoutN < p.withN}
       {@const n = Math.min(p.withN, p.withoutN)}
@@ -204,7 +199,7 @@
         <p class="empty">Nothing stands out yet: no activity goes with a change in anything else that is both big enough and steady enough to show.</p>
       {/if}
     {:else if !tall}
-      <div class="scroller" class:fit class:more bind:this={scroller}>
+      <div class="scroller" class:fit class:scrolly={fit} class:more bind:this={scroller}>
         <div class="boxes" class:two={twoCols}>
           {#each groups as g (g.outcome.id)}
             <section class="box">
@@ -225,7 +220,7 @@
       <div class="edge">{@render axis(scale.axis)}</div>
       <div class="mid">
         <div class="grid" aria-hidden="true" bind:clientWidth={trackW}>{#each scale.grid as at, i (i)}<i class:zero={Math.abs(at - scale.zero) < 1e-6} class:end={at > 0.99} style="left: {at * 100}%"></i>{/each}</div>
-        <div class="rows" class:more bind:this={scroller}>
+        <div class="rows scrolly" class:more bind:this={scroller}>
           {#each groups as g (g.outcome.id)}
             <h3 class="ghead"><span><i style="background: {g.outcome.color}"></i><b>{g.outcome.name}</b><span class="unit">{g.outcome.note}</span></span></h3>
             {#each g.findings as f (key(f))}
@@ -289,24 +284,13 @@
   .who i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
   .who span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-  /* The change, one look at every confidence (the bars say how sure): its
-     direction's color on a tint of it, green when better and crimson when
-     worse. Crimson text is --worse-text, which reads at 4.9:1 on its wash
-     and 5.0:1 on the card. */
-  .pill { font: 700 11px/1 var(--mono); padding: 3px 5px; border-radius: 6px; white-space: nowrap; color: var(--worse-text); background: var(--worse-wash); }
-  .pill.good { color: var(--voucher); background: var(--voucher-wash); }
-
-  /* Confidence: three bars like a signal icon. */
-  .conf { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; }
-  .conf i { display: block; width: 3px; border-radius: 1px; background: var(--line); }
-  .conf i.on { background: var(--muted); }
   .end { display: inline-flex; align-items: center; justify-self: end; gap: 6px; }
 
   /* Days or stretches without (hollow) and with (filled), as one bar split by count. */
   .split { display: inline-flex; align-items: center; gap: 4px; font: 500 9px var(--mono); color: var(--muted); white-space: nowrap; }
   .sbar { display: flex; gap: 2px; height: 5px; }
   .sbar i { display: block; height: 100%; border-radius: 1.5px; }
-  .sbar .without { flex: none; border: 1px solid var(--axis-ink); }
+  .sbar .without { flex: none; border: 1px solid var(--faint); }
   .sbar .with { flex: 1; min-width: 3px; background: var(--muted); }
 
   .arrow { flex: none; }
@@ -315,7 +299,7 @@
   .arrow.worse path { stroke: var(--worse); stroke-width: 2.4; }
 
   /* One-third: boxes in two columns that each keep their own height. */
-  .scroller.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  .scroller.fit { flex: 1; min-height: 0; }
   .scroller.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent); }
   .boxes { display: flex; flex-direction: column; gap: 8px; }
   .boxes.two { display: block; columns: 2; column-gap: 8px; }
@@ -335,23 +319,23 @@
   .axis { align-items: center; height: 14px; }
   .axis .name { font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ticks { position: relative; height: 12px; }
-  .ticks span { position: absolute; top: 0; transform: translateX(-50%); font: 500 var(--axis-size)/12px var(--mono); color: var(--axis-ink); white-space: nowrap; }
+  .ticks span { position: absolute; top: 0; transform: translateX(-50%); font: 500 var(--axis-size)/12px var(--mono); color: var(--faint); white-space: nowrap; }
   .ticks .first { transform: none; }
   .ticks .last { transform: translateX(-100%); }
   /* As tall as its rows, down to what the card has left, then they scroll:
      a Full card with few findings keeps them, and the bottom axis, together
      at the top. */
-  .mid { flex: 0 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; border-bottom: 1px solid var(--divider); }
+  .mid { flex: 0 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; border-bottom: 1px solid var(--well); }
   /* The gridlines, drawn once behind every row and pinned while they scroll. */
   .grid { position: absolute; inset: 0 calc(var(--end-col) + var(--col-gap)) 0 calc(var(--label-col) + var(--col-gap)); pointer-events: none; }
   .grid i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
   .grid i.end { transform: translateX(-1px); }
   /* ×1, no change, where every hollow dot sits. */
-  .grid i.zero { background: var(--axis-ink); }
-  .rows { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  .grid i.zero { background: var(--faint); }
+  .rows { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
   /* Only the rows fade; the gridlines behind stay solid. */
   .rows.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
-  .ghead { flex: none; padding: 8px 0 2px; border-top: 1px solid var(--divider); font-size: 14px; }
+  .ghead { flex: none; padding: 8px 0 2px; border-top: 1px solid var(--well); font-size: 14px; }
   .ghead:first-child { border-top-color: transparent; padding-top: 4px; }
   /* A card-colored backing, so gridlines don't run through the letters. */
   .ghead > span { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; max-width: 100%; padding-right: 6px; background: var(--surface); }
@@ -405,7 +389,7 @@
   /* Needs more Days: how far each source is from 8 Days each way. */
   .gather { flex: none; margin: 4px 0 0; font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .meters { display: flex; flex-direction: column; gap: 8px; }
-  .meters.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  .meters.fit { flex: 1; min-height: 0; }
   .meter { display: grid; grid-template-columns: minmax(0, 120px) minmax(40px, 1fr) auto; align-items: center; gap: 10px; }
   .meter .who { color: var(--ink); font-size: 13px; }
   .count { font: 500 11px var(--mono); color: var(--muted); white-space: nowrap; }

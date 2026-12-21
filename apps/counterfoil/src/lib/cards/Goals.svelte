@@ -79,10 +79,10 @@
   {/snippet}
   <div class="frame" class:fit>
     <ScrollCue target={scroller} rows=".row" />
-    <div class="rows" bind:this={scroller}>
+    <div class="rows" class:scrolly={fit} bind:this={scroller}>
       <div class="heads" aria-hidden="true"><span></span><span></span><span>Streak</span><span>4 wk</span><span>12 wk</span></div>
       {#each rows as x (x.g.id)}
-        <div class="row" role="button" tabindex="0" aria-label="Edit {x.name.map((r) => r.text).join('')}"
+        <div class="row listrow pressdim" role="button" tabindex="0" aria-label="Edit {x.name.map((r) => r.text).join('')}"
           onclick={() => (editing = x.g)} onkeydown={keyOn(() => (editing = x.g))} transition:reveal>{@render row(x)}</div>
       {/each}
     </div>
@@ -106,17 +106,12 @@
   .frame { position: relative; display: flex; flex-direction: column; min-height: 0; margin-bottom: 6px; }
   .frame.fit { flex: 1; }
   .rows { position: relative; display: flex; flex-direction: column; }
-  .fit .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; }
-  .fit .rows::-webkit-scrollbar { display: none; }
+  .fit .rows { flex: 1; min-height: 0; margin: 0 -8px; padding: 0 8px; }
 
   /* A row: who, the strip, the streak, and the two hit rates. */
   .heads, .row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.5fr) 44px 58px 58px; gap: 4px 12px; align-items: center; }
   .heads { padding: 0 8px 2px; margin: 0 -8px; }
   .heads span { font: 600 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); text-align: right; }
-  .row { padding: 8px; margin: 0 -8px; border-bottom: 1px solid var(--divider); border-radius: 10px; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
-  .row:last-child { border-bottom-color: transparent; }
-  .row:active { filter: var(--press-glow); }
-  .row:focus-visible { outline: 2px solid var(--voucher); outline-offset: -2px; }
   .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .name { display: flex; align-items: center; min-width: 0; font-size: 13.5px; color: var(--ink); }
   .label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

@@ -75,7 +75,7 @@
     </div>
     <!-- The answers' colors are keyed at the head of their columns, so this key keeps to one line. -->
     <Legend items={[
-      { kind: "box", color: "var(--heat-0)", label: "No answer" },
+      { kind: "box", color: "var(--well)", label: "No answer" },
       { kind: "frame", color: "var(--goal)", label: "Goal met" },
       ...markerKeys(marks, "corner"),
     ]} />
@@ -107,14 +107,14 @@
     .key { margin-right: 3px; }
   }
   .days { display: flex; flex-direction: column; gap: 4px; }
-  .ends { display: flex; justify-content: space-between; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); }
+  .ends { display: flex; justify-content: space-between; font: 500 var(--axis-size) var(--mono); color: var(--faint); }
   .row { color: var(--muted); }
   .row.gold { color: var(--goal); }
   /* Each count in a box with the shared stat boxes' look (theme.css .stats). */
   .n { text-align: center; padding: 8px 10px; border-radius: 10px; background: var(--raised); font: 700 18px/1.1 var(--mono); min-width: 0; }
   .n.yes { color: var(--voucher); } .n.mostly { color: var(--mostly-ink); } .n.no { color: var(--worse-text); }
   .strip { display: grid; grid-template-columns: repeat(28, minmax(0, 1fr)); gap: 3px; }
-  .strip i { position: relative; aspect-ratio: 1; border-radius: 3px; background: var(--heat-0); box-sizing: border-box; }
+  .strip i { position: relative; aspect-ratio: 1; border-radius: 3px; background: var(--well); box-sizing: border-box; }
   /* A Day with a Marker: Activity's corner, in the Marker colour. */
   .strip i.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 6px solid var(--marker); border-left: 6px solid transparent; border-top-right-radius: 3px; }
   i.yes { background: var(--heat-3); } i.mostly { background: var(--mostly-mark); } i.no { background: var(--worse); }

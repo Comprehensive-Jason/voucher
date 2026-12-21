@@ -13,6 +13,10 @@
 //           and every built-in Svelte transition passes its duration. Plain
 //           "ease" is allowed: it is CSS's default, the same as writing none.
 //   dash    No em dashes in UI text (or anywhere in these sources).
+//   token   Every var(--name) without a fallback names a custom property
+//           set somewhere in these sources (theme.css, a component, a
+//           style attribute, or setProperty), so a renamed or deleted
+//           token can't leave a color or size silently unset.
 //   insights  The row sentences in insights/text.ts (the templates that
 //           return Run[]) never say how sure, how big, or before and after:
 //           no confidence words, no percentages, no "rose", "fell", or
@@ -37,6 +41,20 @@ for (const root of ROOTS) {
     }
   })(path.join(repo, root));
 }
+
+// Custom properties set anywhere: "--name:" in CSS or a style string,
+// style:--name, setProperty("--name"), or a "--name" key in script. A name
+// built from a template ("--t-${k}") counts as a prefix.
+const setTokens = new Set();
+const setPrefixes = [];
+for (const f of files) {
+  const t = readFileSync(f, "utf8");
+  for (const m of t.matchAll(/(?:^|[\s;{"'`(,])--([\w-]*)(\$\{[^}]*\}[\w-]*)?\s*:/gm)) (m[2] ? setPrefixes.push(m[1]) : setTokens.add(m[1]));
+  for (const m of t.matchAll(/style:--([\w-]+)/g)) setTokens.add(m[1]);
+  for (const m of t.matchAll(/setProperty\(\s*[`"']--([\w-]*)(\$\{)?/g)) (m[2] ? setPrefixes.push(m[1]) : setTokens.add(m[1]));
+  for (const m of t.matchAll(/["'`]--([\w-]+)["'`]\s*[,\]:]/g)) setTokens.add(m[1]);
+}
+const tokenSet = (name) => setTokens.has(name) || setPrefixes.some((p) => p && name.startsWith(p));
 
 const findings = [];
 let lines = [];
@@ -162,6 +180,10 @@ for (const [file, text] of texts) {
     }
   }
 
+  // token: var(--name) with no fallback names something set somewhere.
+  for (const m of stripComments(text).matchAll(/var\(\s*--([\w-]+)\s*\)/g))
+    if (!tokenSet(m[1])) report(lineAt(text, m.index), "token", `--${m[1]} is set nowhere; use a token from theme.css`);
+
   // insights: the row sentences.
   if (where === "packages/core/src/insights/text.ts") {
     const CONFIDENCE = /\b(sure|surely|likely|unlikely|probably|probable|confident|confidence|certain|certainly|significant|significance|chance|odds|maybe|perhaps|definitely|clearly)\b/i;
@@ -185,4 +207,4 @@ if (findings.length) {
   console.error(`UI rules broken (see AGENTS.md, UI conventions):\n  ${findings.join("\n  ")}`);
   process.exit(1);
 }
-console.log(`UI rules: ${files.length} files checked, no raw colors, snapping presses, stray timings, em dashes, or numbers in Insights sentences.`);
+console.log(`UI rules: ${files.length} files checked, no raw colors, unset tokens, snapping presses, stray timings, em dashes, or numbers in Insights sentences.`);

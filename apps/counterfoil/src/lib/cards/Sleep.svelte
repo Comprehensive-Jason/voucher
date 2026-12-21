@@ -183,7 +183,7 @@
         <text x={colX.asleep} y={10 * k} text-anchor="end">asleep</text>
         {#each cols as c (c)}<text x={colX[c] + (COL_W[c] * k) / 2} y={10 * k} text-anchor="middle">{COL_HEAD[c]}</text>{/each}
       </svg>
-      <div class="rows" bind:this={scroller}>
+      <div class="rows scrolly" bind:this={scroller}>
         <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="img" aria-label="Each night's sleep, with the Day after it">
           <defs>
             <pattern id="{uid}-hatch" width={7 * k} height={7 * k} patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width={3 * k} height={7 * k} fill="var(--hatch)" /></pattern>
@@ -209,7 +209,7 @@
                   <path d="M1.6 1h7l-2 2.75 2 2.75h-7z" fill="var(--marker)" />
                 </g>
               {/if}
-              <line x1={x0} x2={x1} y1={y} y2={y} stroke="var(--divider)" stroke-width={k} />
+              <line x1={x0} x2={x1} y1={y} y2={y} stroke="var(--well)" stroke-width={k} />
               {#if s && n.bed !== null && n.wake !== null}
                 {@const a = xAt(n.bed)}
                 {@const b = xAt(n.wake)}
@@ -230,20 +230,20 @@
                     <path d="M{sx + sw} {y + sq / 2 - sw} H{sx + sq - sw} V{y - sq / 2 + sw} Z" fill="var(--mostly)" />
                   </g>
                 {:else}
-                  <rect x={sx} y={y - sq / 2} width={sq} height={sq} rx={3 * k} style="fill: {v?.fill ?? 'var(--heat-0)'}"><title>{shortDate(n.d.day, today)}: {v ? v.word : "no answer"}</title></rect>
+                  <rect x={sx} y={y - sq / 2} width={sq} height={sq} rx={3 * k} style="fill: {v?.fill ?? 'var(--well)'}"><title>{shortDate(n.d.day, today)}: {v ? v.word : "no answer"}</title></rect>
                 {/if}
               {/if}
               {#if cols.includes("vouchers")}
                 {@const w = COL_W.vouchers * k}
                 {@const goal = n.d.goal ?? 0}
-                <rect x={colX.vouchers} y={y - bh / 2} width={w} height={bh} rx={2 * k} style="fill: var(--heat-0)" />
+                <rect x={colX.vouchers} y={y - bh / 2} width={w} height={bh} rx={2 * k} style="fill: var(--well)" />
                 <rect x={colX.vouchers} y={y - bh / 2} width={(n.d.earned / vMax) * w} height={bh} rx={2 * k} fill="var(--voucher)"><title>{shortDate(n.d.day, today)}: {n.d.earned} Vouchers{goal ? `, goal ${goal}${n.d.goal_met ? " met" : ""}` : ""}</title></rect>
                 {#if goal}<rect x={colX.vouchers + (goal / vMax) * w - 0.75 * k} y={y - bh / 2 - 1.5 * k} width={1.5 * k} height={bh + 3 * k} fill="var(--goal)" />{/if}
               {/if}
               {#if cols.includes("distraction")}
                 {@const w = COL_W.distraction * k}
                 {@const parts = n.parts}
-                <rect x={colX.distraction} y={y - bh / 2} width={w} height={bh} rx={2 * k} style="fill: {measured(n.d) ? 'var(--heat-0)' : `url(#${uid}-hatch)`}"><title>{shortDate(n.d.day, today)}: {measured(n.d) ? `${parts.reduce((a, p) => a + p.minutes, 0)} min in Distractions` : "Distraction not measured"}</title></rect>
+                <rect x={colX.distraction} y={y - bh / 2} width={w} height={bh} rx={2 * k} style="fill: {measured(n.d) ? 'var(--well)' : `url(#${uid}-hatch)`}"><title>{shortDate(n.d.day, today)}: {measured(n.d) ? `${parts.reduce((a, p) => a + p.minutes, 0)} min in Distractions` : "Distraction not measured"}</title></rect>
                 {#each parts as p, i (p.id)}
                   {@const before = parts.slice(0, i).reduce((a, q) => a + q.minutes, 0)}
                   <rect x={colX.distraction + (before / dMax) * w} y={y - bh / 2} width={(p.minutes / dMax) * w} height={bh} fill={p.color}><title>{shortDate(n.d.day, today)}: {p.minutes} min {p.name}</title></rect>
@@ -268,14 +268,12 @@
 <style>
   .wrap { display: flex; flex-direction: column; gap: 2px; }
   /* About ten nights in view on a phone; in a tablet slot, whatever height is left. */
-  .rows { max-height: 170px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
-  .rows::-webkit-scrollbar { display: none; }
+  .rows { max-height: 170px; }
   .wrap.fit { flex: 1; min-height: 0; }
   .wrap.fit .rows { flex: 1; min-height: 0; max-height: none; }
   .head, .axis { flex: none; }
   .row { cursor: pointer; transition: var(--press); }
   /* Two classes deep, to outrank TrendCard's axis-ink for chart text. */
-  svg.chart text.tag { paint-order: stroke; stroke: var(--surface); stroke-width: calc(3px * var(--k, 1)); stroke-linejoin: round; }
   svg.chart text.usual { fill: var(--goal); font-weight: 700; }
   svg.chart text.tracked { fill: var(--muted); }
   svg.chart text.chosen { fill: var(--ink); font-weight: 700; }

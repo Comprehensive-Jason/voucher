@@ -102,7 +102,7 @@
     <p class="empty">Stretches show here once a device reports time in your sources.</p>
   {:else}
     {#key range}
-    <div class="plot" bind:clientWidth={pw} bind:clientHeight={ph} in:zoomFade={{ out: widened }}>
+    <div class="plot tall" bind:clientWidth={pw} bind:clientHeight={ph} in:zoomFade={{ out: widened }}>
       <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="img" aria-label="Typical stretch in a source, by {range === 'week' ? 'Day' : range === 'month' ? 'week' : 'month'}">
         <ChartAxis {ticks} {yAt} {x0} {x1} {y0} {y1} title="Minutes" />
         {#each weeks as w, j (w.key)}
@@ -140,12 +140,3 @@
   {#snippet foot()}A stretch: unbroken time in a source; breaks under 2 min don't end it.{/snippet}
 </TrendCard>
 
-
-<style>
-  /* A chart that still reads in a short slot: the line under it gives way first (TrendCard). */
-  :global(.card.fit) div.plot { min-height: 90px; }
-  /* Values on the chart: a halo in the card's colour keeps them readable
-     where they cross a grid line or a column. */
-  svg.chart text.tag { paint-order: stroke; stroke: var(--surface); stroke-width: calc(3px * var(--k, 1)); stroke-linejoin: round; }
-  svg.chart text.end { font-weight: 700; }
-</style>

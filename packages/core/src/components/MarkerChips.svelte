@@ -104,7 +104,7 @@
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   /* The "Why now?" chips' shape (ReasonChips); added ones fill with the Markers' cream. */
   .chips button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--chip-line, var(--line)); background: var(--chip-bg, var(--raised)); color: var(--chip-ink, var(--ink)); font: 600 13px var(--font); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), border-color var(--t-base), var(--press); }
-  .chips button.on { background: var(--marker); border-color: var(--marker); color: var(--marker-ink); cursor: default; }
+  .chips button.on { background: var(--marker); border-color: var(--marker); color: var(--marker-on); cursor: default; }
   .chips button svg { flex: none; }
   .other span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .write { display: flex; gap: 8px; }

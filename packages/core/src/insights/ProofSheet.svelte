@@ -118,14 +118,14 @@
 
   /* The ratio scale, as on What goes with a good Day's two-thirds rows. */
   .axis { position: relative; height: 14px; }
-  .axis span { position: absolute; top: 0; transform: translateX(-50%); font: 500 var(--axis-size)/12px var(--mono); color: var(--axis-ink); white-space: nowrap; }
+  .axis span { position: absolute; top: 0; transform: translateX(-50%); font: 500 var(--axis-size)/12px var(--mono); color: var(--faint); white-space: nowrap; }
   .axis .first { transform: none; }
   .axis .last { transform: translateX(-100%); }
   .track { position: relative; height: 54px; margin-top: 2px; }
   .track > * { position: absolute; }
   .grid { top: 0; bottom: 0; width: 1px; background: var(--line); }
   .grid.end { transform: translateX(-1px); }
-  .grid.zero { background: var(--axis-ink); }
+  .grid.zero { background: var(--faint); }
   .line { top: 29px; height: 2px; background: var(--voucher); }
   .line.worse { top: 28.5px; height: 3px; background: var(--worse); }
   .dot { top: 30px; width: 12px; height: 12px; border-radius: 50%; transform: translate(-50%, -50%); }
@@ -143,5 +143,5 @@
   .disc { width: 10px; height: 10px; border-radius: 50%; }
   .sbar { display: flex; gap: 2px; height: 6px; }
   .sbar i { display: block; min-width: 3px; height: 100%; border-radius: 2px; }
-  .sbar .without { border: 1px solid var(--axis-ink); }
+  .sbar .without { border: 1px solid var(--faint); }
 </style>

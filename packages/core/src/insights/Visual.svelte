@@ -94,7 +94,7 @@
       <text x="4" y={spark.usualY - 4} text-anchor="start" style="fill: var(--muted)">usual {fmt(v.usual)}</text>
     {/if}
   {:else if v.kind === "dumbbell" && bell}
-    <path d="M{bell.xa},{bell.dy - 6}V{bell.dy + 6}" stroke="var(--axis-ink)" stroke-width="1" />
+    <path d="M{bell.xa},{bell.dy - 6}V{bell.dy + 6}" stroke="var(--faint)" stroke-width="1" />
     <path d="M{bell.xa},{bell.dy}H{bell.xb}" class="line" class:worse={!v.good} />
     <circle cx={bell.xa} cy={bell.dy} r="3.6" fill="var(--surface)" stroke={v.color} stroke-width="1.7" />
     <circle cx={bell.xb} cy={bell.dy} r="4.3" fill={v.color} />

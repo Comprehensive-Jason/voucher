@@ -167,7 +167,7 @@
   .val.preview { color: var(--muted); }
   .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
   /* Curfew's hours read as a chart axis, small and dim. */
-  .hours { display: flex; justify-content: space-between; font-size: var(--axis-size); color: var(--axis-ink); }
+  .hours { display: flex; justify-content: space-between; font-size: var(--axis-size); color: var(--faint); }
   /* Whether work in Curfew earns: a switch row under Curfew's slider, set off by a rule. */
   .earn { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
   .ptitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }

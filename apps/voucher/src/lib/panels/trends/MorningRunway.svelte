@@ -176,7 +176,7 @@
           {#if showBefore}<text class="time" x={xAt(before) + (late ? -4 : 4) * k} y={10 * k} text-anchor={late ? "end" : "start"}>{usualText(before)}</text>{/if}
         </svg>
       {/if}
-      <div class="rows" bind:this={scroller}>
+      <div class="rows scrolly" bind:this={scroller}>
         <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="group" aria-label={fromWake ? "Hours from waking to each Day's first Unlock, by week" : "Each Day's first Unlock, by week"}>
           <!-- Curfew's hours, in the night colour behind the rows. -->
           {#each night as h (h)}<rect x={xAt(h)} y="0" width={xAt(h + 1) - xAt(h)} height={H} style="fill: var(--night-band)" />{/each}
@@ -186,7 +186,7 @@
           {#each weeks as w, r (w.monday)}
             {@const y = r * ROW + ROW / 2}
             <text x={x0 - 8} y={y + 3} text-anchor="end">{shortDate(w.monday, today)}</text>
-            <line x1={x0} x2={x1} y1={y} y2={y} stroke="var(--divider)" />
+            <line x1={x0} x2={x1} y1={y} y2={y} stroke="var(--well)" />
             {#each w.list as d, i (d.day)}
               {@const v = valueOf(d)}
               {@const cx = v === null ? x1 + 22 : xAt(v)}
@@ -241,8 +241,7 @@
   .wrap { display: flex; flex-direction: column; gap: 2px; }
   /* About eight weeks in view on a phone; in a tablet slot, whatever height is left. */
   /* Room at the top for a Marker's flag on the oldest week's first Days, which rises past the row. */
-  .rows { max-height: 190px; padding-top: 4px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
-  .rows::-webkit-scrollbar { display: none; }
+  .rows { max-height: 190px; padding-top: 4px; }
   .wrap.fit { flex: 1; min-height: 0; }
   .wrap.fit .rows { flex: 1; min-height: 0; max-height: none; }
   .axis, .times { flex: none; }
@@ -250,9 +249,8 @@
   .times text.time { fill: var(--muted); }
   .times text.time.recent { fill: var(--goal); font-weight: 700; }
   .dot { cursor: pointer; transition: var(--press); }
-  .dot:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   .wake { fill: var(--sleep); }
   /* HourAxis's look: 10px mono hour labels, Curfew's in the night colour. */
-  .axis text.hour { font-size: calc(var(--axis-size) * var(--k, 1)); font-weight: 500; }
+  .axis text.hour { font-weight: 500; }
   .axis text.hour.night { fill: var(--night); }
 </style>

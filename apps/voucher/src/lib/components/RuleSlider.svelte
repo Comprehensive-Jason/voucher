@@ -139,7 +139,7 @@
 <style>
   /* Sideways drags are the slider's; up and down stay the page's scroll. */
   .track { position: relative; height: 28px; touch-action: pan-y; cursor: pointer; border-radius: 14px; }
-  .track:focus-visible { outline: 2px solid var(--voucher); outline-offset: 4px; }
+  .track:focus-visible { outline-offset: 4px; }
   .rail { position: absolute; top: 11px; height: 6px; border-radius: 3px; }
   .strictness { background: var(--voucher); }
   .room { background: repeating-linear-gradient(135deg, var(--line-strong) 0 4px, var(--well) 4px 8px); }

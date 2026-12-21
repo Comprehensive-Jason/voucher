@@ -127,7 +127,7 @@
   .sactions { display: flex; gap: 8px; }
   /* Cards across the sheet's width: one column on a phone, several on a tablet. */
   .plist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 10px; }
-  .pcard { min-height: 64px; border-radius: 14px; background: var(--goal-bg); border: 1px solid var(--goal-line); padding: 10px 10px 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+  .pcard { min-height: 64px; border-radius: 14px; background: var(--goal-wash); border: 1px solid var(--goal-line); padding: 10px 10px 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
   .pcard.gone { background: transparent; border-color: var(--line); color: var(--muted); }
   .pcard.gone .pdesc { text-decoration: line-through; }
   .gonelabel { color: var(--muted); padding-right: 6px; }

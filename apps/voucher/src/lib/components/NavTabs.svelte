@@ -72,7 +72,7 @@
       {#if t.id === "trends"}
         <!-- Always here, so it can grow out of the Trends icon as Trends opens and shrink back into it as Trends closes. -->
         <div class="pages" role="tablist" aria-label="Pages of charts" inert={!paging}>
-          <div class="scroller" class:before class:after bind:this={scroller} style="--n: {n}">
+          <div class="scroller noscrollbar" class:before class:after bind:this={scroller} style="--n: {n}">
           <div class="track">
             <!-- One highlight behind the numbers, stretching over both pages while a swipe sits across two. -->
             <span class="thumb" class:right={phonePages.right} style="left: {(phonePages.a / n) * 100}%; right: {((n - 1 - phonePages.b) / n) * 100}%"></span>
@@ -89,7 +89,7 @@
 </nav>
 
 <style>
-  nav { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--divider); padding: 4px 8px calc(10px + env(safe-area-inset-bottom)); }
+  nav { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--well); padding: 4px 8px calc(10px + env(safe-area-inset-bottom)); }
   .tab { flex: 1 1 0; min-width: 0; min-height: 48px; display: flex; align-items: center; }
   /* The pill spills into Today's and Rules' tabs, up to 30 px from the middle
      of each (their labels are about 36 px wide), so neither label moves. */
@@ -110,8 +110,7 @@
   /* The numbers share the pill evenly while they fit, and are 40 px each
      when they don't, so they scroll. The numbers fade at an edge with more
      past it; the pill's own edge stays sharp. */
-  .scroller { container-type: inline-size; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; border-radius: 999px; --fade: 28px; }
-  .scroller::-webkit-scrollbar { display: none; }
+  .scroller { container-type: inline-size; overflow-x: auto; overscroll-behavior-x: contain; border-radius: 999px; --fade: 28px; }
   .scroller.before { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
   .scroller.after { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
   .scroller.before.after { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }

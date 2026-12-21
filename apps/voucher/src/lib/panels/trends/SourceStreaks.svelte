@@ -166,7 +166,7 @@
       </div>
     </div>
   </div>
-  <div class="grid" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
+  <div class="grid noscrollbar" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
       {#each rows as r (r.id)}
         <span class="name" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.name}</span>
@@ -189,8 +189,7 @@
   .frame { position: relative; display: flex; flex-direction: column; margin-bottom: 6px; timeline-scope: --days; }
   .frame.fit { flex: 1; min-height: 0; }
   /* Positioned, so the pills measure the rows from its top. */
-  .grid { position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
-  .grid::-webkit-scrollbar { display: none; }
+  .grid { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
   .grid.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   /* A row is a square tall, or a line of names tall when Activity's squares
      are smaller than that, so the names never overlap. As wide as its Days
@@ -216,7 +215,7 @@
   .dates { position: relative; flex: none; height: 14px; margin-top: 4px; }
   .clip { position: absolute; top: 0; bottom: 0; overflow: hidden; }
   .track { position: absolute; inset: 0 auto 0 4px; }
-  .track b { position: absolute; bottom: 1px; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); white-space: nowrap; }
+  .track b { position: absolute; bottom: 1px; font: 500 var(--axis-size) var(--mono); color: var(--faint); white-space: nowrap; }
   .track b.month { color: var(--muted); font-weight: 700; }
   .track b.on { color: var(--ink); }
   /* The dates move as far as the Days have scrolled, in step with the
@@ -232,9 +231,11 @@
   /* The longest run going: name and run in ink. */
   .name.best { color: var(--ink); font-weight: 600; }
   .run.best { color: var(--ink); font-weight: 700; }
-  .cell { position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--heat-0); cursor: pointer; }
+  .cell { position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--well); cursor: pointer; }
   /* A Day with a Marker: Activity's corner, in the Marker colour. */
   .cell.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: min(8px, var(--cell)) solid var(--marker); border-left: min(8px, var(--cell)) solid transparent; border-top-right-radius: 3px; }
   /* The shared Day, outlined as Activity outlines it. */
   .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+  /* Keyboard focus shows over it, as on Activity. */
+  .cell:focus-visible { outline-color: var(--voucher); }
 </style>

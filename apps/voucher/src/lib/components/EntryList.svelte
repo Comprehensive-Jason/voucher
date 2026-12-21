@@ -71,7 +71,7 @@
   .section { display: flex; flex-direction: column; gap: 4px; }
   .head { display: flex; align-items: center; justify-content: space-between; height: 32px; }
   .card { border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 0 14px; }
-  .row { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--divider); }
+  .row { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--well); }
   .row.first { border-top: 0; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .name { font-size: 14px; font-weight: 500; }
