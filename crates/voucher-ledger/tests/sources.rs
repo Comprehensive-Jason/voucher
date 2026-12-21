@@ -413,6 +413,60 @@ fn a_new_group_waits_for_morning_then_its_apps_add_up_toward_one_voucher() {
 }
 
 #[test]
+fn a_new_group_still_waiting_can_be_edited_or_cancelled_before_it_starts() {
+    let mut ledger = fresh();
+    let first = ledger.request(
+        Change::AddSource {
+            id: "chinese".into(),
+            source: group("Chinese", &["com.pleco.chinesesystem"]),
+        },
+        at("2026-10-07T10:00-07:00"),
+    );
+    // Sending it again with the same id replaces the waiting one, and it
+    // still starts at the same morning: editing it earns nothing sooner.
+    let mut edited = group("Mandarin", &["com.pleco.chinesesystem", "com.duolingo"]);
+    edited.every = 20;
+    let second = ledger.request(
+        Change::AddSource {
+            id: "chinese".into(),
+            source: edited.clone(),
+        },
+        at("2026-10-07T21:00-07:00"),
+    );
+    assert_eq!(first, second);
+    let pending = ledger.pending(at("2026-10-07T21:00-07:00")).to_vec();
+    assert_eq!(pending.len(), 1);
+    assert!(
+        !ledger
+            .settings(at("2026-10-08T05:59-07:00"))
+            .sources
+            .contains_key("chinese")
+    );
+    assert_eq!(
+        ledger.settings(at("2026-10-08T06:00-07:00")).sources["chinese"],
+        edited
+    );
+
+    // Cancelling one that hasn't started leaves no source behind.
+    let mut ledger = fresh();
+    ledger.request(
+        Change::AddSource {
+            id: "chinese".into(),
+            source: group("Chinese", &["com.pleco.chinesesystem"]),
+        },
+        at("2026-10-07T10:00-07:00"),
+    );
+    let (change, _) = ledger.pending(at("2026-10-07T11:00-07:00"))[0].clone();
+    assert!(ledger.cancel_pending_of(0, &change, at("2026-10-07T11:00-07:00")));
+    assert!(
+        !ledger
+            .settings(at("2026-10-08T07:00-07:00"))
+            .sources
+            .contains_key("chinese")
+    );
+}
+
+#[test]
 fn an_app_already_in_one_group_is_left_out_of_another() {
     let mut ledger = fresh();
     ledger.request(

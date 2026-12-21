@@ -176,12 +176,14 @@
       </RulesCard>
     {/each}
     {#each comingUp as g (g.id)}
-      <RulesCard tone="coming" row>
+      <!-- Still editable until it starts: the edit page sends it again, which replaces this one. -->
+      <RulesCard tone="coming" row href="/rules/sources/group?id={encodeURIComponent(g.id)}" label="Edit {g.source.name}">
         <span class="dot static" style="background: {g.source.color ?? defaultColorOf(g.id)}"></span>
         <span class="label">
           <span class="name">{g.source.name}</span>
           <span class="sub warn">Starts at {hhmm(status.settings.morning_boundary)}, {until(g.at)} · {members(g.source)}</span>
         </span>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
       </RulesCard>
     {/each}
     <a class="btn wide" href="/rules/sources/group">
