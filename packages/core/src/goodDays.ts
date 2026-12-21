@@ -1,18 +1,19 @@
 // What goes with a good Day, as correlate.ts tests it: for each source, the
 // Days it earned against the Days it didn't, on the same Day and the Day
 // after: did another source earn more, did fewer blocked opens end in an
-// Unlock, was the Day's longest focus stretch longer, or the night after
-// longer? A good night, a busy calendar, and late Distraction are drivers
-// too (rules below), and a focus stretch with an Unlock or Distraction in the
-// hour before it is set against stretches without. Plain averages, no
-// guessing at causes. Unlocks and Distraction are never Day drivers of
-// Voucher outcomes, and Unlocked minutes never an outcome: earning is what
-// pays for Unlocks, so those pairs would partly be the Bank's own
-// bookkeeping. For the same reason Distraction minutes are an outcome only of
-// what lies outside that economy (a good night and a busy calendar), never
-// of a source; late Distraction goes only with the night after. A Day
-// without the data (no night recorded, no calendar chosen, no device
-// reporting Distraction, no Distraction spans) is missing, never zero.
+// Unlock, was the Day's longest focus stretch longer, did the Curfew answer
+// say the Day went well, or was the night after longer? A good night, a
+// busy calendar, and late Distraction are drivers too (rules below), and a
+// focus stretch with an Unlock or Distraction in the hour before it is set
+// against stretches without. Plain averages, no guessing at causes. Unlocks
+// and Distraction are never Day drivers of Voucher outcomes, and Unlocked
+// minutes never an outcome: earning is what pays for Unlocks, so those pairs
+// would partly be the Bank's own bookkeeping. For the same reason
+// Distraction minutes are an outcome only of what lies outside that economy
+// (a good night and a busy calendar), never of a source; late Distraction
+// goes only with the night after. A Day without the data (no night
+// recorded, no calendar chosen, no device reporting Distraction, no
+// Distraction spans, no Curfew answer) is missing, never zero.
 //
 // This builds the drivers, outcomes, and the request for the worker
 // (correlateOff.ts), with the names and colors to say each finding by.
@@ -47,17 +48,21 @@ export type Doer = { id: string; name: string; color: string; days: string; afte
 /** A Day driver: 1 on Days it happened, 0 on Days it didn't, -1 when unknown. */
 export type DayDriver = { id: string; name: string; did: number[] };
 
-export const SLEEP = "~asleep", DISTRACTED = "~distracted", GOOD_NIGHT = "~goodnight", BUSY = "~busy", LATE = "~late";
+export const SLEEP = "~asleep", DISTRACTED = "~distracted", WENT_WELL = "~wentwell", GOOD_NIGHT = "~goodnight", BUSY = "~busy", LATE = "~late";
 
 /** Finished Days the log still holds hours for: what the comparison reads. */
 export const comparedDays = (history: DayTotal[]) => history.slice(0, -1).filter((d) => d.hours && d.hours.length);
 /** The fields of a Day the comparison reads, as text, to tell when a new history changes nothing. */
-export const readOf = (d: DayTotal) => JSON.stringify([d.day, d.by_source, d.opens, d.walked, d.stretches, d.used, d.reported, d.sleep?.asleep, d.calendar?.busy_minutes, d.distraction_spans, d.timed_stretches, d.unlocks]);
+export const readOf = (d: DayTotal) => JSON.stringify([d.day, d.by_source, d.opens, d.walked, d.stretches, d.used, d.reported, d.sleep?.asleep, d.calendar?.busy_minutes, d.distraction_spans, d.timed_stretches, d.unlocks, d.verdict]);
 
 /** The Day's longest focus stretch, as Before and after's "Longest focus" takes it. */
 const longest = (d: DayTotal) => (d.stretches?.length ? Math.max(...d.stretches) : NaN);
 /** The Day's Distraction minutes, every app and device together, or NaN when no device reported. */
 const distracted = (d: DayTotal) => (measured(d) ? Object.values(d.used ?? {}).reduce((a, b) => a + b, 0) : NaN);
+/** The Curfew answer as Before and after's "Days that went well" counts it:
+ *  100 for Yes or Mostly, 0 for No, NaN with no answer, so its average is
+ *  the share of answered Days that went well. */
+const wentWell = (d: DayTotal) => (d.verdict ? (d.verdict === "no" ? 0 : 100) : NaN);
 /** Sources that are time in an app: a session there is itself a focus stretch. Tasks, Workout, and Steps aren't. */
 const makesStretches = (id: string) => !["tasks", "workout", "steps"].includes(id);
 /** The value that `share` of `values` are at or above. */
@@ -73,6 +78,11 @@ export function skip(driver: string, outcome: string, lag: 0 | 1): boolean {
   // An Anki session both makes an Anki Day and is a focus stretch, so the same Day's pair says nothing.
   if (lag === 0 && outcome === "~longest" && makesStretches(driver)) return true;
   if (outcome === SLEEP && lag === 0) return true;
+  // The Curfew answer judges the whole Day: every source and a busy
+  // calendar, that Day or the Day before, and the night that led into it
+  // can shape it. It's given as Curfew starts, when late Distraction is only
+  // beginning, so late Distraction stays with the night after.
+  if (outcome === WENT_WELL) return driver === LATE || (driver === GOOD_NIGHT && lag === 1);
   if (driver === GOOD_NIGHT) return lag === 1 || outcome === SLEEP;
   // Late Distraction only with the night after.
   if (driver === LATE) return !(lag === 1 && outcome === SLEEP);
@@ -107,6 +117,8 @@ export function goodDaySetup(days: DayTotal[], timeZone: string, dayStart: numbe
     { id: "~gavein", name: "Gave in", color: "var(--muted)", unit: "percent", up: false, note: "% of blocked opens", value: (d) => (d.opens ? ((d.opens - Math.min(d.walked ?? 0, d.opens)) / d.opens) * 100 : NaN) },
     { id: "~longest", name: "Longest focus stretch", color: "var(--ink)", unit: "minutes", up: true, note: "minutes", value: longest },
     { id: DISTRACTED, name: "Distraction", color: "var(--muted)", unit: "minutes", up: false, note: "minutes", value: distracted },
+    // In green, as a Yes is on the Verdicts card.
+    { id: WENT_WELL, name: "Days that went well", color: "var(--voucher)", unit: "percent", up: true, note: "% of answers", value: wentWell },
     // The night that led into the Day.
     { id: SLEEP, name: "Time asleep", color: "var(--sleep)", unit: "minutes", up: true, note: "minutes", value: (d) => d.sleep?.asleep ?? NaN },
   ];

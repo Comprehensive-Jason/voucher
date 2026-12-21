@@ -3,7 +3,7 @@
 // as "Day after Workout: Chinese Vouchers", with its ratio dumbbell.
 import type { Run } from "../about";
 import { STRETCH, type Tested } from "../correlate";
-import { better, change, DISTRACTED, driverWords, GOOD_NIGHT, LATE, SLEEP, type GoodDaySetup } from "../goodDays";
+import { better, change, DISTRACTED, driverWords, GOOD_NIGHT, LATE, SLEEP, WENT_WELL, type GoodDaySetup } from "../goodDays";
 import { hoursAndMinutes } from "../time";
 import { clamp } from "./context";
 import { correlation } from "./text";
@@ -22,13 +22,14 @@ function driverRuns(f: Tested, setup: GoodDaySetup): Run[] {
   return [...(i ? [{ text: words.slice(0, i) }] : []), { text: short, color: d.color }, ...(words.slice(i + short.length) ? [{ text: words.slice(i + short.length) }] : [])];
 }
 
-/** How an outcome reads: "Chinese Vouchers", "longest focus stretch". */
+/** How an outcome reads: "Chinese Vouchers", "longest focus stretch", and
+ *  for the Curfew answer, "how the Day went" (its pill says which way). */
 function outcomeRuns(f: Tested, setup: GoodDaySetup): Run[] {
   const o = setup.measureOf.get(f.outcome)!;
   if (o.unit === "vouchers") return [{ text: o.name, color: o.color }, { text: " Vouchers" }];
   const words: Record<string, string> = {
     "~gavein": "giving in to blocked apps", "~longest": "longest focus stretch", [DISTRACTED]: "Distraction",
-    [SLEEP]: "time asleep", [STRETCH]: "focus stretch length",
+    [SLEEP]: "time asleep", [STRETCH]: "focus stretch length", [WENT_WELL]: "how the Day went",
   };
   return [{ text: words[f.outcome] ?? o.name.toLowerCase() }];
 }
@@ -41,7 +42,7 @@ export function correlationFindings(tested: Tested[], setup: GoodDaySetup): Find
     return {
       id: `cor:${f.driver}|${f.outcome}|${f.lag}`,
       kind: "correlation",
-      domain: o.unit === "vouchers" ? "earning" : f.outcome === SLEEP ? "sleep" : f.outcome === DISTRACTED ? "distraction" : "focus",
+      domain: o.unit === "vouchers" ? "earning" : f.outcome === SLEEP ? "sleep" : f.outcome === DISTRACTED ? "distraction" : f.outcome === WENT_WELL ? "went_well" : "focus",
       subject: f.driver.startsWith("~") ? undefined : { id: f.driver, color: d.color },
       sentence: correlation(driverRuns(f, setup), outcomeRuns(f, setup)),
       size: clamp(f.effect * 2, 0, 3),
