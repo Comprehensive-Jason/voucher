@@ -8,8 +8,7 @@
   import VoucherStack from "$lib/components/VoucherStack.svelte";
 
   // Known when the guard named the program; otherwise it is "This program".
-  const named = $derived(page.url.searchParams.get("label"));
-  const label = $derived(named ?? "This program");
+  const label = $derived(page.url.searchParams.get("label") ?? "This program");
   const path = $derived(page.url.searchParams.get("path") ?? "");
   const site = $derived(page.url.searchParams.get("site") === "1");
   const away = $derived(site ? "close this tab and keep going" : "keep going");
@@ -46,8 +45,8 @@
     {#if site && live.mode !== "curfew" && d.bank > 0}<p class="hint">After the tear, the page opens by itself in a few seconds. In Firefox, restart it instead.</p>{/if}
   {/if}
   {#if live.error}<p class="error">{live.error}</p>{/if}
-  <!-- The guard has already closed a program or web app; only a site's tab
-       is still open behind this window. -->
+  <!-- A program (the guard) or web app (Voucher) is closed before this
+       window opens; only a site's tab is still open behind it. -->
   <button class="btn wide" onclick={() => device("goHome", { closed: true, closeTab: site })}>{site ? "Close this tab" : "Keep going"}</button>
 </main>
 
