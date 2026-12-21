@@ -78,7 +78,7 @@
     </button>
   {/snippet}
   <div class="frame" class:fit>
-    <ScrollCue target={scroller} />
+    <ScrollCue target={scroller} rows=".row" />
     <div class="rows" bind:this={scroller}>
       <div class="heads" aria-hidden="true"><span></span><span></span><span>Streak</span><span>4 wk</span><span>12 wk</span></div>
       {#each rows as x (x.g.id)}
@@ -105,7 +105,7 @@
   /* Room under it, with the gap, for the lower pill hanging over its edge (ScrollCue). */
   .frame { position: relative; display: flex; flex-direction: column; min-height: 0; margin-bottom: 6px; }
   .frame.fit { flex: 1; }
-  .rows { display: flex; flex-direction: column; }
+  .rows { position: relative; display: flex; flex-direction: column; }
   .fit .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; margin: 0 -8px; padding: 0 8px; }
   .fit .rows::-webkit-scrollbar { display: none; }
 

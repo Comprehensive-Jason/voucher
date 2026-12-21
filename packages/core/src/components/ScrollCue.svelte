@@ -21,9 +21,9 @@
    *  center, for a heading above that's left-aligned and would sit under a centered pill. */
   let { target, foot = false, rows: rowSelector, pinned = 0, x = "50%" }: { target: HTMLElement | undefined; foot?: boolean; rows?: string; pinned?: number; x?: string } = $props();
 
-  /** The height both pills need apart: the part of each inside the box (9 px over an edge, or
+  /** The height both pills need apart: the part of each inside the box (11 px over an edge, or
    *  all 26 px 4 px from it when the lower one sits inside), and a gap between. */
-  const apart = $derived(9 + (foot ? 26 + 4 : 9) + 6);
+  const apart = $derived(11 + (foot ? 26 + 4 : 11) + 6);
   let above = $state(0);
   let below = $state(0);
   let short = $state(false);
@@ -32,8 +32,10 @@
     if (!target) return;
     const top = target.scrollTop, bottom = top + target.clientHeight;
     const rows = [...(pick ? target.querySelectorAll(pick) : target.children)] as HTMLElement[];
+    // A row that reaches over the gap under it (a negative bottom margin) ends where its margin does.
+    const reach = pick && rows[0] ? Math.min(0, parseFloat(getComputedStyle(rows[0]).marginBottom) || 0) : 0;
     above = top < 2 ? 0 : rows.filter((el) => el.offsetTop < top + under - 2).length;
-    below = bottom >= target.scrollHeight - 2 ? 0 : rows.filter((el) => (inside ? el.offsetTop >= bottom - 6 : el.offsetTop + el.offsetHeight > bottom + 2)).length;
+    below = bottom >= target.scrollHeight - 2 ? 0 : rows.filter((el) => (inside ? el.offsetTop >= bottom - 6 : el.offsetTop + el.offsetHeight + reach > bottom + 2)).length;
     short = target.clientHeight < need;
   }
   const paired = $derived(short && above > 0 && below > 0);
@@ -72,9 +74,9 @@
 
 <style>
   .cue { position: absolute; left: 50%; z-index: 5; height: 26px; padding: 0 11px; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); box-shadow: 0 4px 14px var(--shadow); color: var(--ink); font: 700 12px var(--font); display: flex; align-items: center; gap: 6px; cursor: pointer; white-space: nowrap; opacity: 0; pointer-events: none; transition: opacity var(--t-base), transform var(--t-base) var(--ease-out), var(--press); }
-  /* 9 px of each pill inside the box, the rest over its edge. */
-  .top { top: -17px; transform: translate(-50%, -6px); }
-  .bottom { bottom: -17px; transform: translate(-50%, 6px); }
+  /* 11 px of each pill inside the box, the rest over its edge: inside a card's 16 px padding. */
+  .top { top: -15px; transform: translate(-50%, -6px); }
+  .bottom { bottom: -15px; transform: translate(-50%, 6px); }
   .foot { bottom: 4px; }
   .cue.on { opacity: 1; pointer-events: auto; transform: translate(-50%, 0); }
   .cue:focus-visible, .half:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
