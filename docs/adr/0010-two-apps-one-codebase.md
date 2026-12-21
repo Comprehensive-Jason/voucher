@@ -16,7 +16,7 @@ Both apps live in this repository as npm workspaces: `apps/voucher` (where it al
 - Each kind of data has one reporter: Voucher's Android app keeps reporting workouts, steps, sleep, calendars, focus, and Distraction. Counterfoil reports nothing until mood, which the user enters there.
 - Counterfoil must never call the Ledger's spending or device endpoints, or change a rule other than the Daily goal; above all not `/check-in`, since a new device would show up as Gaps. Its Ledger calls go through an allowlist, first in its own code (`apps/counterfoil/src/lib/allowed.js`, also used by the dev server's proxy), later in its Rust side.
 - Until Counterfoil has a Tauri shell, the cards that move to it (Sleep and Calendar load) show only in its browser build.
-- Until the Ledger has a code scoped to what Counterfoil does, Counterfoil holds a full-power one. The coach code (below) doesn't fit it: it can't write Markers.
+- Until the Ledger has a code scoped to what Counterfoil does, Counterfoil holds a full-power one. The coach code (below) doesn't fit it: it can't write Markers. (Changed 2026-12-21: it can now; see the last amendment.)
 - A saved Voucher arrangement keeps its key, `voucher:tablet-arrangement`; cards that moved away drop out of it on its next load. Counterfoil keeps its own as `counterfoil:dashboard-arrangement`.
 
 ## Amendment (2026-10-15): goals, and the coach code
@@ -26,3 +26,9 @@ Counterfoil is no longer read-only apart from Markers. It has the Goals card and
 Considered: a separate Daily goal copy among the goals, rejected because two values would drift; and a goal endpoint that changes the Daily goal itself, rejected because it would be a second path around the rule path.
 
 The Ledger also has a second, narrower access code, the coach code (`access.coach.code`), made for the MCP server in `packages/mcp`, which lets an AI assistant read and set goals. It may make any GET, the goal endpoints, and a Daily goal `/change`; the Ledger answers 403 to anything else, so a leaked coach code can't Redeem, change other rules, report, or check in.
+
+## Amendment (2026-12-21): the coach code writes Markers
+
+The coach code may now add and remove hand-written Markers (`POST /marker`, `POST /marker/remove`), so it covers everything Counterfoil does and Counterfoil can run on it instead of a full-power code. This came with moving the live Ledger off the machine AI sessions run on: that machine keeps only the coach code. A Marker is a note on the timeline; it changes no rule, balance, or Voucher, and `/marker/remove` never removes a rule Marker, whoever asks. The MCP server still doesn't write Markers.
+
+Considered: a third code made just for Counterfoil, rejected as one more secret to set up for the same reach.

@@ -7,7 +7,7 @@ It can:
 - **Read:** Days in a date range, one Day in detail, goals with their hit rates, the current Insights findings, Markers, Experiments, Activity sources, and blocklists (names only).
 - **Write:** add, change, and remove goals, including the Daily goal.
 
-It can't: change any rule but the Daily goal, Redeem or Unlock, answer the Curfew question, check in, or report anything for a device. The Ledger enforces the same: the coach code gets 403 for anything else.
+It can't: change any rule but the Daily goal, Redeem or Unlock, answer the Curfew question, check in, or report anything for a device. The Ledger enforces the same, except that the coach code may also add and remove hand-written Markers, for Counterfoil: anything else gets 403.
 
 ## The tools
 

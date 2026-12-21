@@ -39,9 +39,9 @@ pub enum Access {
     /// The Ledger's own code (or a Ledger without one): everything.
     Full,
     /// The coach code (`access.coach.code`), for an AI or any helper that
-    /// reads and sets goals: every GET, the goal endpoints, and a Daily goal
-    /// change through `POST /change`. Nothing that spends, reports, checks
-    /// in, or changes another rule.
+    /// reads and sets goals: every GET, the goal endpoints, hand-written
+    /// Markers, and a Daily goal change through `POST /change`. Nothing that
+    /// spends, reports, checks in, or changes another rule.
     Coach,
 }
 
@@ -58,7 +58,9 @@ pub fn access(code: Option<&str>, coach: Option<&str>, header: Option<&str>) -> 
 }
 
 /// The POST endpoints the coach code may call besides `POST /change`.
-pub const COACH_POSTS: [&str; 2] = ["/goal", "/goal/remove"];
+/// Markers are notes on the timeline, so Counterfoil can run on the coach
+/// code; `/marker/remove` never removes a rule Marker, whoever asks.
+pub const COACH_POSTS: [&str; 4] = ["/goal", "/goal/remove", "/marker", "/marker/remove"];
 
 /// Whether the coach code may make this request. `daily_goal_change` says
 /// whether a `POST /change` body is a Daily goal change (`{"DailyGoal": n}`),

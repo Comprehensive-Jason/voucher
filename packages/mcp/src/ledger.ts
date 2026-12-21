@@ -1,7 +1,7 @@
 // The Ledger, over HTTP: its address and the coach code from the
 // environment, and one request function. The coach code is the Ledger's
-// narrow one (access.coach.code): it reads, sets goals, and changes the
-// Daily goal, and the Ledger answers 403 to anything else. This server asks
+// narrow one (access.coach.code): it reads, sets goals and Markers, and
+// changes the Daily goal, and the Ledger answers 403 to anything else. This server asks
 // for nothing outside that, and checks so before sending (`mayCall`).
 import { readFileSync } from "node:fs";
 import process from "node:process";
@@ -53,7 +53,7 @@ export async function ledger<T>(c: Connection, method: "GET" | "POST", path: str
   }
   const text = await reply.text();
   if (reply.status === 401) throw new LedgerError(401, "The Ledger wants its coach code: set COUNTERFOIL_CODE or COUNTERFOIL_CODE_FILE.");
-  if (reply.status === 403) throw new LedgerError(403, "The Ledger refused this: the coach code may only read, set goals, and change the Daily goal.");
+  if (reply.status === 403) throw new LedgerError(403, "The Ledger refused this: the coach code may only read, set goals and Markers, and change the Daily goal.");
   if (!reply.ok) {
     let why = text;
     try { const j = JSON.parse(text); why = j.message ?? (j.refused ? `refused: ${j.refused}` : text); } catch { /* plain text */ }
