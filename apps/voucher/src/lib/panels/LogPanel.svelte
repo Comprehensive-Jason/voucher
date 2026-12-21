@@ -22,6 +22,7 @@
   import { clock, dayLabel, hoursAndMinutes, shiftDay } from "$core/time";
   import type { DaySummary } from "$core/types";
   import ScrollCue from "$core/components/ScrollCue.svelte";
+  import { edgeFade } from "$core/edgefade";
   import { fade } from "svelte/transition";
   import { ms } from "$core/motion";
   import CardHead from "$core/components/CardHead.svelte";
@@ -178,7 +179,7 @@
         <div class="row">
           <span class="mono time">{r.time}</span>
           <span class="dot"><Marker kind={r.marker} color={r.color} /></span>
-          <span class="title" class:goal={r.tone === "goal"}>{r.title}</span>
+          <span class="title hscroll" class:goal={r.tone === "goal"} use:edgeFade={r.title}>{r.title}</span>
           {#if r.at}
             <button class="iconbtn small bare drop" aria-label="Remove this Marker" onclick={() => removeMarker(r.at!)}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
@@ -203,12 +204,13 @@
   .spend { color: var(--spend); }
   .frame { position: relative; display: flex; flex-direction: column; }
   .rows { position: relative; display: flex; flex-direction: column; }
-  /* One line per entry; a long one wraps rather than being cut off. */
+  /* One line per entry; a long one scrolls sideways rather than wrapping
+     or being cut off, its hidden end faded (theme.css .hscroll). */
   .row { display: grid; grid-template-columns: 44px 12px minmax(0, 1fr) 32px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--well); }
   .time { font-size: 12px; color: var(--muted); }
   .dot { display: flex; align-items: center; justify-content: center; }
-  /* 13px, half a size under the other lists, so a phone fits its longest lines on one. */
-  .title { min-width: 0; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
+  /* 13px, half a size under the other lists, so a phone fits most lines whole. */
+  .title { min-width: 0; font-size: 13px; line-height: 1.3; --fade: 20px; }
   .title.goal { color: var(--goal); }
   /* Keeps a Marker's row as tall as the others. */
   .drop { margin: -8px 0; }
