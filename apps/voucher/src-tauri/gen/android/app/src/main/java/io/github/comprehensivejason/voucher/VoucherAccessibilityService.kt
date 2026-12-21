@@ -2,6 +2,7 @@ package io.github.comprehensivejason.voucher
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.net.Uri
@@ -10,12 +11,14 @@ import android.os.Looper
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityWindowInfo
 
 /**
  * Voucher's blocking on Android (ADR 0012, in place of Device Owner).
  *
- * - **Apps:** when a blocked app comes to the front, Voucher's blocked
- *   screen opens over it for that app.
+ * - **Apps:** when a blocked app is visible in any application window
+ *   (fullscreen, split screen, or floating), Voucher's blocked screen opens
+ *   fullscreen over it for that app.
  * - **Sites:** it reads the address bar of Chrome and Brave, and the header of
  *   a page previewed from a link's menu. A blocked site is left (Back, or the
  *   preview's Close) and the blocked screen opens; any other change of host
@@ -46,6 +49,10 @@ class VoucherAccessibilityService : AccessibilityService() {
     /** When something was last blocked, so one opening isn't counted twice. */
     private var lastBlocked: String? = null
     private var lastBlockedAt = 0L
+    /** Suppresses redundant launches during a single transition into the blocked screen. */
+    private var launchPendingUntil = 0L
+    private var cachedHome: String? = null
+    private var cachedHomeAt = 0L
     private var lastGuardAt = 0L
     private var lastSettingsReadAt = 0L
 
@@ -94,13 +101,23 @@ class VoucherAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent) {
-        val pkg = event.packageName?.toString() ?: return
         val type = event.eventType
         // Inputs only say someone is here; blocking and site time go on window and content changes, as before.
         if (type in INPUTS) return noteInput()
-        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg in Store.blockedApps(this)) {
-            blockApp(pkg)
+        if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            checkVisibleApps()
             return
+        }
+        val pkg = event.packageName?.toString() ?: return
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            val blocked = Store.blockedApps(this)
+            if (blocked.isNotEmpty()) {
+                if (Windows.isBlockedApp(pkg, blocked, packageName, homePackage())) {
+                    blockApp(pkg)
+                    return
+                }
+                if (checkVisibleApps(blocked)) return
+            }
         }
         if (pkg in Sites.BROWSERS) browserChanged()
         if (pkg in Guard.PACKAGES && Store.guarded(this)) settingsChanged(type)
@@ -140,31 +157,85 @@ class VoucherAccessibilityService : AccessibilityService() {
         Store.setSound(this, sound)
     }
 
-    /** Looks at whatever is in front now, as if it had just opened. */
+    /** Interactive windows currently on screen, distilled for [Windows]. */
+    private fun visibleWindows(): List<Windows.Entry> = runCatching {
+        windows.map { w ->
+            Windows.Entry(
+                pkg = runCatching { w.root?.packageName?.toString() }.getOrNull(),
+                isApplication = w.type == AccessibilityWindowInfo.TYPE_APPLICATION,
+                isActive = w.isActive,
+            )
+        }
+    }.getOrDefault(emptyList())
+
+    private fun homePackage(): String? {
+        val now = SystemClock.uptimeMillis()
+        if (cachedHomeAt != 0L && now - cachedHomeAt < HOME_CACHE_MS) return cachedHome
+        cachedHomeAt = now
+        cachedHome = runCatching {
+            packageManager.resolveActivity(
+                Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                PackageManager.MATCH_DEFAULT_ONLY,
+            )?.activityInfo?.packageName
+        }.getOrNull()
+        return cachedHome
+    }
+
+    /** Checks every visible application window for a blocked app. */
+    private fun checkVisibleApps(blocked: Set<String> = Store.blockedApps(this)): Boolean {
+        if (blocked.isEmpty()) return false
+        val entries = visibleWindows()
+        val active = rootInActiveWindow?.packageName?.toString()
+        val hit = Windows.blockedPackage(entries, blocked, packageName, homePackage(), active) ?: return false
+        blockApp(hit, entries)
+        return true
+    }
+
+    /** Looks at every visible app (and the active browser or settings page), as if it had just opened. */
     private fun checkFront() {
+        val blocked = Store.blockedApps(this)
+        if (checkVisibleApps(blocked)) return
         val pkg = rootInActiveWindow?.packageName?.toString() ?: return
         when {
-            pkg in Store.blockedApps(this) -> blockApp(pkg)
             pkg in Sites.BROWSERS -> readAddressBar()
             pkg in Guard.PACKAGES && Store.guarded(this) -> checkSettings()
         }
     }
 
     /**
-     * Opens Voucher's blocked screen over a blocked app. Not by pressing Home
-     * first: a video app takes Home as leaving and keeps playing in
-     * picture-in-picture, where it's never the window in front again.
+     * Opens Voucher's blocked screen over a blocked app, filling the whole
+     * display even when the app is in split screen or a floating window. Not
+     * by pressing Home first: a video app takes Home as leaving and keeps
+     * playing in picture-in-picture, where it's never the window in front
+     * again. If Voucher itself sits in multi-window (such as the other half of
+     * a split), hopping through [SplitExitActivity] dismisses the split
+     * without destroying [MainActivity] or pressing Home, then brings
+     * [MainActivity] back fullscreen.
      */
-    private fun blockApp(pkg: String) {
+    private fun blockApp(pkg: String, entries: List<Windows.Entry> = visibleWindows()) {
         // The app sits right under the blocked screen, so leaving that screen
         // brings it back at once: cover it every time, and count it once.
         val repeat = recentlyBlocked(pkg)
-        // A late event from an app Voucher already covers: asking again would
-        // leave a blocked screen waiting for Voucher's next ordinary opening.
-        if (repeat && rootInActiveWindow?.packageName?.toString() == packageName) return
+        val now = SystemClock.uptimeMillis()
+        // A late event from an app Voucher is already launching over or covers
+        // alone: asking again would leave a blocked screen waiting for
+        // Voucher's next ordinary opening.
+        if (repeat && (now < launchPendingUntil || Windows.alreadyCovered(entries, rootInActiveWindow?.packageName?.toString(), packageName, pkg))) return
         val label = runCatching { packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
         if (!repeat) Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), pkg)
-        showBlocked("/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}", after = 0)
+        val route = "/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}"
+        if (MainActivity.isInMultiWindow()) {
+            launchPendingUntil = now + MULTI_WINDOW_EXIT_MS
+            Store.setPendingRoute(this, route)
+            startActivity(
+                Intent(this, SplitExitActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+                    .putExtra("route", route),
+            )
+            return
+        }
+        launchPendingUntil = now + LAUNCH_GUARD_MS
+        showBlocked(route, after = 0)
     }
 
     /**
@@ -198,6 +269,7 @@ class VoucherAccessibilityService : AccessibilityService() {
     private fun showBlocked(route: String, after: Long = 400) {
         Store.setPendingRoute(this, route)
         main.postDelayed({
+            Store.setPendingRoute(this, route)
             startActivity(Intent(this, MainActivity::class.java)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
                 .putExtra("route", route))
@@ -351,6 +423,13 @@ class VoucherAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     companion object {
+        /** Guard while [SplitExitActivity] settles fullscreen and hands off to [MainActivity]. */
+        private const val MULTI_WINDOW_EXIT_MS = 600L
+        /** Window-change burst guard while a blocked screen launch is already in flight. */
+        private const val LAUNCH_GUARD_MS = 250L
+        /** How long the default launcher package is cached before re-querying PackageManager. */
+        private const val HOME_CACHE_MS = 60_000L
+
         /** Parts of the view ids Chromium forks give their address bar. */
         private val ADDRESS_BAR_IDS = listOf("url_bar", "location_bar", "omnibox")
 

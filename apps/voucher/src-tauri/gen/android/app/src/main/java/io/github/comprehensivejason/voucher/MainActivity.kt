@@ -22,6 +22,12 @@ class MainActivity : TauriActivity() {
     // maybe a block long since left.
     if (savedInstanceState == null && (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0) remember(intent)
     EnforcerService.start(this)
+    current = java.lang.ref.WeakReference(this)
+  }
+
+  override fun onDestroy() {
+    if (current?.get() === this) current = null
+    super.onDestroy()
   }
 
   /** A foldable opened or closed is a different screen, so the choice is made again. */
@@ -70,8 +76,14 @@ class MainActivity : TauriActivity() {
     }
   }
 
-  private companion object {
+  companion object {
     /** The shortest side Android counts as a tablet's, in dp. */
-    const val TABLET_DP = 600
+    private const val TABLET_DP = 600
+
+    @Volatile private var current: java.lang.ref.WeakReference<MainActivity>? = null
+
+    /** Whether Voucher's activity is currently in split screen or a floating window. */
+    fun isInMultiWindow(): Boolean =
+      current?.get()?.let { !it.isDestroyed && it.isInMultiWindowMode } == true
   }
 }
