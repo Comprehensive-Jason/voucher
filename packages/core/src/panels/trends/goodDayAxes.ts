@@ -49,7 +49,8 @@ const times = (r: number) => {
   if (r >= 1 - 1e-9) return `×${say(r)}`;
   const inv = 1 / r;
   // A unit fraction when 1/r is whole (1/2, 1/8), otherwise the nearest of a few (2/3, 4/5), else a decimal.
-  if (Math.abs(inv - Math.round(inv)) < 1e-6) return `×1/${Math.round(inv)}`;
+  // Past a tenth, the nearest unit fraction (×1/213), since two decimals would round it to ×0.
+  if (Math.abs(inv - Math.round(inv)) < 1e-6 || inv > 10) return `×1/${Math.round(inv)}`;
   for (const [a, b] of [[2, 3], [4, 5], [3, 4]]) if (Math.abs(r - a / b) < 1e-6) return `×${a}/${b}`;
   return `×${say(r)}`;
 };
