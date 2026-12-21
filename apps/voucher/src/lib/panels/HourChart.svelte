@@ -222,7 +222,7 @@
   const rankOf = (id: string) => (id === FOCUS ? 2 : id === OTHER.id || id === FREE ? 1 : 0);
   function partsOf(counts: Map<string, Part>): Part[] {
     return [...counts.values()].sort((a, b) => minutes
-      ? rankOf(a.id) - rankOf(b.id) || a.name.localeCompare(b.name)
+      ? rankOf(a.id) - rankOf(b.id) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
       : Number(a.id === EARLIER) - Number(b.id === EARLIER) || compareSources(a, b));
   }
   /** A bar's segments, top to bottom: neighbours of one colour (apps on the
@@ -596,12 +596,13 @@
     return [...by].map(([pkg, m]) => ({ pkg, label: appTime.apps[pkg].label, m, at: standings[pkg] }))
       .sort((a, b) => b.m - a.m || a.label.localeCompare(b.label));
   });
-  /** The Blocked key's colors: the blocklists with minutes in the Days in
-   *  view, in the order the bars stack them (left is the bottom), so the
-   *  key always matches what's drawn. */
+  /** The Blocked key's colors: the blocklists with minutes in any bar on
+   *  screen (the Day, or the whole page even when one Day is picked), in
+   *  the order the bars stack them (left is the bottom). */
   const keyColors = $derived.by(() => {
     const seen = new Map<string, Part>();
-    for (const day of appDays) for (const [pkg, hours] of Object.entries(appTime.days[day] ?? {})) {
+    const shownDays = zoom === "day" ? [days[shown]] : pageCols.filter((c) => !c.future).map((c) => c.day);
+    for (const day of shownDays) for (const [pkg, hours] of Object.entries(appTime.days[day] ?? {})) {
       const at = standings[pkg];
       if (at && blocklists[at.id] && sumOf(hours) > 0) seen.set(at.id, { id: at.id, name: at.name, color: at.color, n: 0 });
     }
@@ -918,7 +919,7 @@
   {#if all}
   <!-- The key shares its line with the total, so its words are short. -->
   <div class="keyline">
-    <Legend items={[{ kind: "split", colors: keyColors, label: "Blocked" }, { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
+    <Legend items={[...(keyColors.length ? [{ kind: "split" as const, colors: keyColors, label: "Blocked" }] : []), { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
     {#if appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
   </div>
   <div class="legend">
