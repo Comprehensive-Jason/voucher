@@ -4,9 +4,11 @@
   // skipping the first 3 after it while things settle. Then it checks luck:
   // how often two stretches the same length, anywhere else in your history,
   // differ by as much just from ordinary ups and downs. A change that random
-  // stretches often match isn't evidence yet. The switcher in the title's
-  // place steps through the Markers; the lines under the table say what was
-  // compared and how likely luck is.
+  // stretches often match isn't evidence yet. The switcher in the strip
+  // steps through the Markers by date, with the Marker's name on one line
+  // above the table (sliding sideways when it's long, as rule changes'
+  // names often are); the lines under the table say what was compared and
+  // how likely luck is.
   import TrendCard from "$core/components/TrendCard.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import { dayOfMoment, notes } from "$core/notes.svelte";
@@ -46,9 +48,34 @@
     const from = days[at]?.day, to = days[Math.min(days.length - 1, at + SETTLE - 1)]?.day;
     return `${from ? shortDate(from, today) : ""} to ${to ? shortDate(to, today) : ""}`;
   });
-  const label = (m: { at: string; text: string }) => `${shortDate(dayOfMoment(m.at), today)} ${m.text}`;
+  const label = (m: { at: string }) => shortDate(dayOfMoment(m.at), today);
   /** Whether the table and its summary show (not an empty state). */
   const compared = $derived(choices.length > 0 && after.length >= 5);
+
+  // The name's line: more of it out of view to the left, or to the right,
+  // fades that edge (as the tab bar's page numbers do).
+  let what = $state<HTMLElement>();
+  let moreLeft = $state(false);
+  let moreRight = $state(false);
+  function measure() {
+    if (!what) return;
+    moreLeft = what.scrollLeft > 1;
+    moreRight = what.scrollLeft + what.clientWidth < what.scrollWidth - 1;
+  }
+  $effect(() => {
+    const el = what;
+    if (!el) return;
+    measure();
+    el.addEventListener("scroll", measure, { passive: true });
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    return () => { el.removeEventListener("scroll", measure); resized.disconnect(); };
+  });
+  // Each Marker's name starts from its beginning.
+  $effect(() => {
+    marker;
+    if (what) { what.scrollLeft = 0; measure(); }
+  });
 </script>
 
 {#snippet summary()}
@@ -58,27 +85,36 @@
 <TrendCard title="Before and after" nav={choices.length ? { label: marker ? label(marker) : "", back: pos >= 0 && pos < choices.length - 1, forward: pos > 0, onback: () => (pickedAt = choices[pos + 1].at), onforward: () => (pickedAt = choices[pos - 1].at) } : undefined} foot={compared ? summary : undefined}>
   {#if !choices.length}
     <p class="empty">Add a Marker with Today's Add Marker button (a new term, a dose change), or change a rule, and this compares the two weeks either side of it.</p>
-  {:else if after.length < 5}
-    <p class="empty">Too soon after "{marker?.text}": the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
   {:else}
-    <div class="table" class:fit>
-      <span></span><span class="cap h">Before</span><span class="cap h">After</span><span></span>
-      {#each rows as r (r.name)}
-        {@const up = r.b! > r.a!}
-        {@const same = alike(r, r.a!, r.b!)}
-        {@const good = same || r.better === "neither" ? null : (up === (r.better === "up"))}
-        <span class="name">{r.name}</span>
-        <b class="mono">{show(r.a!, r)}</b>
-        <b class="mono">{show(r.b!, r)}</b>
-        <span class="arrow" class:good={good === true} class:bad={good === false} class:neutral={!same && good === null}>{same ? "=" : up ? "▲" : "▼"}</span>
-      {/each}
-    </div>
-    <!-- The card's conclusion: under the table, not in the summary line, so a short slot keeps it. -->
-    {#if luckNow}<p class="foot verdict" class:unusual={luckNow.share <= 10}>{#if luckNow.share <= 10}<b>Likely real</b>: a swing this big shows up in only {luckNow.share}% of other stretches.{:else}<b>Could be chance</b>: swings this big show up in {luckNow.share}% of other stretches.{/if}</p>{/if}
+    <p class="what" class:left={moreLeft} class:right={moreRight} bind:this={what}>{marker?.text}</p>
+    {#if after.length < 5}
+      <p class="empty">Too soon after this Marker: the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
+    {:else}
+      <div class="table" class:fit>
+        <span></span><span class="cap h">Before</span><span class="cap h">After</span><span></span>
+        {#each rows as r (r.name)}
+          {@const up = r.b! > r.a!}
+          {@const same = alike(r, r.a!, r.b!)}
+          {@const good = same || r.better === "neither" ? null : (up === (r.better === "up"))}
+          <span class="name">{r.name}</span>
+          <b class="mono">{show(r.a!, r)}</b>
+          <b class="mono">{show(r.b!, r)}</b>
+          <span class="arrow" class:good={good === true} class:bad={good === false} class:neutral={!same && good === null}>{same ? "=" : up ? "▲" : "▼"}</span>
+        {/each}
+      </div>
+      <!-- The card's conclusion: under the table, not in the summary line, so a short slot keeps it. -->
+      {#if luckNow}<p class="foot verdict" class:unusual={luckNow.share <= 10}>{#if luckNow.share <= 10}<b>Likely real</b>: a swing this big shows up in only {luckNow.share}% of other stretches.{:else}<b>Could be chance</b>: swings this big show up in {luckNow.share}% of other stretches.{/if}</p>{/if}
+    {/if}
   {/if}
 </TrendCard>
 
 <style>
+  /* One line however long; a long name slides sideways under a finger. */
+  .what { flex: none; margin: 0; font: 600 14px/1.3 var(--font); color: var(--ink); white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; --fade: 28px; }
+  .what::-webkit-scrollbar { display: none; }
+  .what.left { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
+  .what.right { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
+  .what.left.right { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
   .table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; gap: 6px 14px; align-items: center; font-size: 13.5px; }
   /* In a tablet slot (a third to two thirds high) the table takes the spare
      height and scrolls, rather than being cut off at the card's edge. Its
