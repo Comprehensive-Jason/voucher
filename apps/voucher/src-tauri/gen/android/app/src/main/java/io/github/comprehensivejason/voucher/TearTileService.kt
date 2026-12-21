@@ -29,7 +29,12 @@ class TearTileService : TileService() {
     override fun onClick() {
         // The Ledger decides: what the phone last heard may be from before Curfew ended or a Voucher was earned.
         Thread {
-            if (Enforcer.tear(this)) Questions.askReason(this) else Surfaces.tearFailed(this)
+            // A plain no shows on the tile the tear redrew; only a missing answer is news.
+            when (Enforcer.tear(this)) {
+                true -> Questions.askReason(this)
+                false -> {}
+                null -> Surfaces.tearFailed(this)
+            }
             onStartListening()
         }.start()
     }

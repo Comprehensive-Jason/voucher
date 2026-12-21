@@ -851,16 +851,17 @@ object Enforcer {
         return (if (local.toLocalTime() < end) local.toLocalDate().minusDays(1) else local.toLocalDate()).toString()
     }
 
-    /** Asks the Ledger to Redeem `count` Vouchers, then applies the result at once. */
-    fun tear(ctx: Context, count: Int = 1): Boolean {
-        val torn = redeem(ctx, count) ?: return false
+    /** Asks the Ledger to Redeem `count` Vouchers, then applies the result at once:
+     *  as [redeem] answers. */
+    fun tear(ctx: Context, count: Int = 1): Boolean? {
+        val torn = redeem(ctx, count) ?: return null
         tick(ctx)
         return torn
     }
 
     /** Asks the Ledger to Redeem `count` Vouchers without applying the result,
-     *  for a caller that answers first and runs tick() after: whether it
-     *  did, or null with no Ledger to ask. */
+     *  for a caller that answers first and runs tick() after: true if it did,
+     *  false if it said no (no Vouchers, or Curfew), or null with no answer. */
     @Synchronized
     fun redeem(ctx: Context, count: Int = 1): Boolean? {
         val c = Store.connection(ctx) ?: return null
@@ -871,7 +872,11 @@ object Enforcer {
             ?: Tear(java.util.UUID.randomUUID().toString(), count, now)
         val code = runCatching { LedgerClient.post(c, "/redeem?count=$count&id=${tear.id}") }.getOrNull()
         unanswered = if (code == null || code >= 500) tear else null
-        return code == 200
+        return when {
+            code == 200 -> true
+            code != null && code in 400..499 -> false
+            else -> null
+        }
     }
 
     private class Tear(val id: String, val count: Int, val since: Long)

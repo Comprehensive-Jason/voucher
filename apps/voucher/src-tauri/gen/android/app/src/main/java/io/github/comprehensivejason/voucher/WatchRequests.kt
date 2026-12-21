@@ -27,7 +27,9 @@ class WatchRequests : WearableListenerService() {
             // the watch's next ask isn't kept waiting behind it either.
             if (torn != null) ticks.execute { runCatching { Enforcer.tick(app) } }
             val answer = if (torn == true) Glance.TORN else "no"
-            if (id != null) answers[id] = answer
+            // No answer isn't kept: the watch's next ask tries the Ledger again,
+            // with the same tear id, so it still can't spend twice.
+            if (id != null && torn != null) answers[id] = answer
             answer.toByteArray()
         }
         Glance.REASON -> Tasks.call(work) {
