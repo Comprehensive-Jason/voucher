@@ -215,7 +215,7 @@
   .dates { position: relative; flex: none; height: 14px; margin-top: 4px; }
   .clip { position: absolute; top: 0; bottom: 0; overflow: hidden; }
   .track { position: absolute; inset: 0 auto 0 4px; }
-  .track b { position: absolute; bottom: 1px; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); white-space: nowrap; }
+  .track b { position: absolute; bottom: 1px; font: 500 var(--axis-size) var(--mono); color: var(--faint); white-space: nowrap; }
   .track b.month { color: var(--muted); font-weight: 700; }
   .track b.on { color: var(--ink); }
   /* The dates move as far as the Days have scrolled, in step with the
