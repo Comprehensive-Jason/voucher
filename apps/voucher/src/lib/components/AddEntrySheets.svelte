@@ -81,9 +81,10 @@
   const all = $derived<App[]>(games ? [...gameEntries, ...apps] : apps);
   const shown = $derived(all.filter((a) => (a.label + a.package).toLowerCase().includes(filter.trim().toLowerCase())));
   const isPicked = (p: string) => picked.some((a) => a.package === p);
+  /** Unmarking keeps the search, since it's usually fixing a tap in it. */
   const toggle = (a: App) => {
-    used = true;
-    picked = isPicked(a.package) ? picked.filter((x) => x.package !== a.package) : [...picked, a];
+    if (isPicked(a.package)) picked = picked.filter((x) => x.package !== a.package);
+    else { picked = [...picked, a]; used = true; }
   };
   const confirm = () => { if (picked.length) onapps(picked.map(({ package: p, label }) => ({ package: p, label }))); };
   const domain = $derived(domainOf(site));
