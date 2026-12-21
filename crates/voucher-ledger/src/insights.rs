@@ -352,6 +352,18 @@ impl Ledger {
             .map(|e| (e.id, format!("Trying {}", e.text)))
     }
 
+    /// Ends the Experiment still waiting for `change` to apply, once that
+    /// change is cancelled: it can never start, so it can't hold the place
+    /// of another or be judged.
+    pub(crate) fn end_waiting_experiment(&mut self, change: &Change, now: Timestamp) {
+        if let Some(e) = self.state.experiments.iter_mut().find(|e| {
+            e.status == ExperimentStatus::Running && e.marker_at.is_none() && e.change == *change
+        }) {
+            e.status = ExperimentStatus::Ended;
+            e.ended_at = Some(now);
+        }
+    }
+
     /// Records where an Experiment's Marker went.
     pub(crate) fn mark_experiment(&mut self, id: u32, at: Timestamp) {
         if let Some(e) = self.state.experiments.iter_mut().find(|e| e.id == id) {

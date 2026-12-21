@@ -836,10 +836,22 @@ object Enforcer {
     /** Asks the Ledger to Redeem `count` Vouchers without applying the result,
      *  for a caller that answers first and runs tick() after: whether it
      *  did, or null with no Ledger to ask. */
+    @Synchronized
     fun redeem(ctx: Context, count: Int = 1): Boolean? {
         val c = Store.connection(ctx) ?: return null
-        return runCatching { LedgerClient.post(c, "/redeem?count=$count") }.getOrNull() == 200
+        // A tear whose answer never came keeps its id for two minutes, so
+        // tearing again then can't spend a second Voucher if the first went through.
+        val now = SystemClock.elapsedRealtime()
+        val tear = unanswered?.takeIf { it.count == count && now - it.since < UNANSWERED_MS }
+            ?: Tear(java.util.UUID.randomUUID().toString(), count, now)
+        val code = runCatching { LedgerClient.post(c, "/redeem?count=$count&id=${tear.id}") }.getOrNull()
+        unanswered = if (code == null || code >= 500) tear else null
+        return code == 200
     }
+
+    private class Tear(val id: String, val count: Int, val since: Long)
+    private var unanswered: Tear? = null
+    private const val UNANSWERED_MS = 120_000L
 
     /** Used until the Workout source carries your own maximum heart rate. */
     private const val DEFAULT_MAX_HEART_RATE = 195

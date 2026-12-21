@@ -415,3 +415,22 @@ fn an_older_state_loads_with_no_dismissals_or_experiments_and_keeps_new_ones() {
     assert_eq!(again.experiments()[0].finding, "shift:per_unlock");
     assert_eq!(again.experiments()[0].undo, Change::UnlockMinutes(10));
 }
+
+#[test]
+fn cancelling_the_change_one_waits_for_ends_it() {
+    let mut ledger = set_up();
+    let now = at("2026-10-12T15:00-07:00");
+    let e = ledger
+        .start_experiment(Change::DailyGoal(18), "a Daily goal of 18", "went_well", "", now)
+        .unwrap();
+
+    assert!(ledger.cancel_pending_of(0, &Change::DailyGoal(18), now));
+
+    assert_eq!(ledger.experiments()[0].status, ExperimentStatus::Ended);
+    // Another can start, since none is running.
+    assert!(
+        ledger
+            .start_experiment(Change::DailyGoal(14), "a Daily goal of 14", "went_well", "", now)
+            .is_ok_and(|next| next.id != e.id)
+    );
+}

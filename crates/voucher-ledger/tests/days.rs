@@ -301,3 +301,44 @@ fn a_day_that_earned_nothing_has_24_empty_hours_and_one_without_a_record_has_non
     assert_eq!(hours["2026-10-07"][10], 1);
     assert_eq!(hours["2026-10-08"], vec![0; 24]);
 }
+
+#[test]
+fn moving_curfews_end_never_pays_a_task_twice() {
+    let mut ledger = fresh();
+    let task = [done("todoist:t", "2026-10-07T06:30-07:00")];
+    ledger.record(&task, at("2026-10-07T06:35-07:00"));
+    let paid = ledger.bank();
+    assert!(paid > 0);
+
+    // A later end is a Tightening: it applies now, and 06:30 falls on the
+    // Day before. The next poll sees the same Completion again.
+    let later = Change::Curfew {
+        start: time(22, 0, 0, 0),
+        end: time(7, 0, 0, 0),
+    };
+    ledger.request(later, at("2026-10-07T09:00-07:00"));
+    ledger.record(&task, at("2026-10-07T09:05-07:00"));
+    assert_eq!(ledger.bank(), paid);
+}
+
+#[test]
+fn a_state_saved_before_paid_completions_loads_and_keeps_them() {
+    let saved = include_str!("fixtures/state-before-planned.json");
+    let mut ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let now = at("2026-10-10T23:30-07:00");
+    let task = [done("todoist:new", "2026-10-10T06:30-07:00")];
+    ledger.record(&task, now);
+    let bank = ledger.bank();
+
+    // What was paid survives a save, so a later Curfew end can't pay it again.
+    let mut again = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    again.request(
+        Change::Curfew {
+            start: time(22, 0, 0, 0),
+            end: time(7, 0, 0, 0),
+        },
+        now,
+    );
+    again.record(&task, now);
+    assert_eq!(again.bank(), bank);
+}

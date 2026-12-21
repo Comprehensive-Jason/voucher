@@ -368,17 +368,7 @@ fn for_each_hour(tz: &TimeZone, a: Timestamp, b: Timestamp, mut add: impl FnMut(
     let mut at = a;
     while at < b {
         let local = at.to_zoned(tz.clone());
-        let next = local
-            .start_of_day()
-            .ok()
-            .and_then(|d| {
-                d.checked_add(jiff::Span::new().hours(i64::from(local.hour()) + 1))
-                    .ok()
-            })
-            .map(|z| z.timestamp())
-            .filter(|n| *n > at)
-            .unwrap_or(b)
-            .min(b);
+        let next = crate::next_hour(tz, at).min(b);
         add(local.hour() as usize, at.duration_until(next).as_secs());
         at = next;
     }

@@ -157,3 +157,20 @@ fn the_csv_has_a_row_per_day_with_the_unmeasured_left_blank() {
     assert!(oct2.contains("\"09:00 New term, week 1\""), "{oct2}");
     assert!(oct2.contains(",0,0,,false,"), "unmeasured minutes are blank: {oct2}");
 }
+
+#[test]
+fn a_silence_on_the_days_the_clocks_change_keeps_its_hours() {
+    let mut ledger = set_up();
+    // 2026-11-01: the clocks go back at 02:00, so the Day has 25 hours.
+    ledger.check_in("phone", at("2026-11-01T14:00-08:00"));
+    ledger.check_in("phone", at("2026-11-01T16:00-08:00"));
+    // 2026-03-08 is long past the log, so spring forward is 2027-03-14.
+    ledger.check_in("tablet", at("2027-03-14T13:00-07:00"));
+    ledger.check_in("tablet", at("2027-03-14T15:00-07:00"));
+    let back = ledger.history(140, at("2027-03-14T20:00-07:00"));
+    let day = |d: &str| back.iter().find(|x| x.day.to_string() == d).unwrap();
+    let fall = &day("2026-11-01").silent["phone"];
+    assert_eq!((fall[13], fall[14], fall[15], fall[16]), (0, 60, 60, 0));
+    let spring = &day("2027-03-14").silent["tablet"];
+    assert_eq!((spring[12], spring[13], spring[14], spring[15]), (0, 60, 60, 0));
+}

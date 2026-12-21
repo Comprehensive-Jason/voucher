@@ -479,3 +479,40 @@ fn a_ledger_saved_before_allowed_sites_loads_every_site_as_blocked() {
     assert!(allowed(&mut ledger, NEXT_MORNING, "music.youtube.com"));
     assert!(allowed(&mut ledger, NEXT_MORNING, "accounts.youtube.com"));
 }
+
+#[test]
+fn switching_on_a_list_that_allows_sites_inside_it_is_immediate() {
+    let mut ledger = fresh();
+    let youtube = |on| Change::BlocklistOn {
+        id: "youtube".into(),
+        on,
+    };
+    ledger.request(youtube(false), at(NOON));
+    assert!(!blocks(&mut ledger, NEXT_MORNING, "youtube.com"));
+
+    // Its Allowed sites (music.youtube.com) open nothing that was blocked.
+    assert_eq!(ledger.request(youtube(true), at(NEXT_MORNING)), Effect::Now);
+    assert!(blocks(&mut ledger, NEXT_MORNING, "youtube.com"));
+    assert!(!blocks(&mut ledger, NEXT_MORNING, "music.youtube.com"));
+}
+
+#[test]
+fn firefox_on_windows_joins_the_other_browsers_once() {
+    assert!(blocks(&mut fresh(), NOON, "win:firefox.exe"));
+
+    let mut saved: serde_json::Value = serde_json::from_str(&fresh().save()).unwrap();
+    saved.as_object_mut().unwrap().remove("windows_firefox");
+    let apps = saved["settings"]["blocklists"]["browsers"]["apps"].as_array_mut().unwrap();
+    apps.retain(|a| a["package"] != "win:firefox.exe");
+
+    let key = || SigningKey::from_bytes(&[7; 32]);
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    assert!(blocks(&mut ledger, NOON, "win:firefox.exe"));
+
+    // Once: taking it off later isn't undone by the next load.
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    let apps = saved["settings"]["blocklists"]["browsers"]["apps"].as_array_mut().unwrap();
+    apps.retain(|a| a["package"] != "win:firefox.exe");
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    assert!(!blocks(&mut ledger, NOON, "win:firefox.exe"));
+}

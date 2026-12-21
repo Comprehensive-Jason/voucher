@@ -695,3 +695,16 @@ fn deleting_a_group_clears_its_waiting_changes() {
     assert_eq!(pending.len(), 1);
     assert!(matches!(&pending[0].0, Change::Source { id, .. } if id == "reading"));
 }
+
+#[test]
+fn a_report_for_yesterday_after_the_day_turned_counts_on_yesterday() {
+    let mut ledger = fresh();
+    let yesterday = "2026-10-07".parse().unwrap();
+    let now = at("2026-10-08T06:10-07:00");
+
+    ledger.report_from("phone", "obsidian", yesterday, 30, None, now);
+
+    let history = ledger.history(2, now);
+    assert_eq!((history[0].earned, history[0].by_source.get("obsidian")), (1, Some(&1)));
+    assert_eq!((history[1].earned, history[1].by_source.get("obsidian")), (0, None));
+}
