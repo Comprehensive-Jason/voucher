@@ -2,8 +2,9 @@ package io.github.comprehensivejason.voucher
 
 /**
  * Pure window-list logic for [VoucherAccessibilityService]: finds any visible
- * blocked app across split-screen halves and floating windows, without
- * counting Voucher itself or the launcher.
+ * blocked app across split-screen halves, floating windows, and
+ * picture-in-picture, and decides what covering it takes, without counting
+ * Voucher itself or the launcher.
  */
 object Windows {
     /** One interactive window on screen, distilled from AccessibilityWindowInfo. */
@@ -11,14 +12,16 @@ object Windows {
         val pkg: String?,
         val isApplication: Boolean,
         val isActive: Boolean = false,
+        val isPip: Boolean = false,
     )
 
     /**
      * The blocked app to cover among visible [windows], or null if none is
-     * showing. Prefers an active blocked window when more than one is open.
-     * Voucher itself ([ownPackage]) and the launcher ([homePackage]) never
-     * count. Falls back to [activePackage] only when [windows] reports no
-     * application window with a package name.
+     * showing. Keeps to [stay] (the app last covered) while it is still
+     * visible, so a second blocked app doesn't take over mid-cover; otherwise
+     * prefers an active blocked window. Voucher itself ([ownPackage]) and the
+     * launcher ([homePackage]) never count. Falls back to [activePackage] only
+     * when [windows] reports no application window with a package name.
      */
     fun blockedPackage(
         windows: List<Entry>,
@@ -26,6 +29,7 @@ object Windows {
         ownPackage: String,
         homePackage: String? = null,
         activePackage: String? = null,
+        stay: String? = null,
     ): String? {
         if (blocked.isEmpty()) return null
         val apps = windows.filter { it.isApplication && it.pkg != null }
@@ -33,7 +37,7 @@ object Windows {
             return activePackage?.takeIf { isBlockedApp(it, blocked, ownPackage, homePackage) }
         }
         val visibleBlocked = apps.filter { isBlockedApp(it.pkg!!, blocked, ownPackage, homePackage) }
-        return (visibleBlocked.firstOrNull { it.isActive } ?: visibleBlocked.firstOrNull())?.pkg
+        return (visibleBlocked.firstOrNull { it.pkg == stay } ?: visibleBlocked.firstOrNull { it.isActive } ?: visibleBlocked.firstOrNull())?.pkg
     }
 
     /** Whether [pkg] is a blocked app, never counting Voucher itself or the launcher. */
@@ -59,6 +63,100 @@ object Windows {
         val apps = windows.filter { it.isApplication && it.pkg != null }
         if (apps.isEmpty()) return activePackage == ownPackage
         if (apps.any { it.pkg == pkg }) return false
-        return activePackage == ownPackage || apps.any { it.isActive && it.pkg == ownPackage }
+        return voucherActive(windows, activePackage, ownPackage)
+    }
+
+    private fun voucherActive(windows: List<Entry>, activePackage: String?, ownPackage: String) =
+        activePackage == ownPackage || windows.any { it.isApplication && it.isActive && it.pkg == ownPackage }
+
+    /** How a blocked app gets covered. */
+    enum class Way {
+        /** Voucher's blocked screen opens over it, fullscreen. */
+        COVER,
+        /** Voucher sits in split screen or a window of its own: hop through a fullscreen task first. */
+        HOP,
+        /** It plays in picture-in-picture, which nothing covers: open the app itself so it fills the screen, then cover it. */
+        EXPAND,
+    }
+
+    /** What to do for one look at the windows: nothing, or cover [pkg] the [way] given, counting an attempt if [count]. */
+    data class Action(val pkg: String, val way: Way, val count: Boolean)
+
+    /**
+     * What blocking has done lately, carried from one look at the windows to
+     * the next so each blocked opening is covered once and counted once,
+     * however many window events it makes.
+     */
+    data class Memory(
+        /** The app last covered, and when it was last counted. */
+        val last: String? = null,
+        val countedAt: Long = Long.MIN_VALUE / 2,
+        /** Whether that app has stayed in sight since it was counted: one opening, however long covering it takes. */
+        val inSight: Boolean = false,
+        /** Until when a cover just asked for is still on its way, unless Voucher shows up first. */
+        val pendingUntil: Long = Long.MIN_VALUE / 2,
+        /** Hops tried for the app showing now, since a blocked app was last out of sight. */
+        val hops: Int = 0,
+        /** Apps already expanded out of their current picture-in-picture. */
+        val expanded: Set<String> = emptySet(),
+    )
+
+    /** How long a cover may take to bring Voucher in front before another is asked for. */
+    const val SETTLE_MS = 2_000L
+    /** A repeat of the same app this soon after it was counted isn't a new opening. */
+    const val COUNT_AGAIN_MS = 1_500L
+    /** Hops tried before waiting for the windows to change: some never give Voucher the whole screen (DeX, desktop windows). */
+    const val MAX_HOPS = 2
+
+    /**
+     * Decides, for one look at the [windows] at [now], whether to cover a
+     * blocked app and how, and what to remember. [hint] is an app that just
+     * opened, used when the window list doesn't show it yet;
+     * [voucherInMultiWindow] whether Voucher's own screen is in split screen
+     * or a window of its own.
+     */
+    fun decide(
+        memory: Memory,
+        now: Long,
+        windows: List<Entry>,
+        blocked: Set<String>,
+        ownPackage: String,
+        homePackage: String?,
+        activePackage: String?,
+        voucherInMultiWindow: Boolean,
+        hint: String? = null,
+    ): Pair<Action?, Memory> {
+        val pip = windows.filter { it.isApplication && it.isPip }.mapNotNull { it.pkg }.toSet()
+        // Out of picture-in-picture, an app may be expanded again next time it goes in.
+        var next = memory.copy(expanded = memory.expanded intersect pip)
+        // A cover on its way: wait for Voucher to show up, or for the time to run out.
+        if (now < next.pendingUntil) {
+            if (!voucherActive(windows, activePackage, ownPackage)) return null to next
+            next = next.copy(pendingUntil = Long.MIN_VALUE / 2)
+        }
+        val pkg = blockedPackage(windows, blocked, ownPackage, homePackage, activePackage, stay = next.last)
+            ?: hint?.takeIf { isBlockedApp(it, blocked, ownPackage, homePackage) && windows.none { w -> w.isApplication && w.pkg == it } }
+            ?: return null to next.copy(hops = 0, inSight = false)
+        if (pkg != next.last) next = next.copy(inSight = false)
+        val inPip = pkg in pip
+        // Voucher in front and whole covers everything but picture-in-picture,
+        // even while the app's closing window is still listed.
+        val voucherWhole = voucherActive(windows, activePackage, ownPackage) && !voucherInMultiWindow
+        if ((voucherWhole && !inPip) || alreadyCovered(windows, activePackage, ownPackage, pkg)) return null to next.copy(inSight = false)
+        val way = when {
+            inPip && pkg in next.expanded -> return null to next
+            inPip -> Way.EXPAND
+            voucherInMultiWindow && next.hops >= MAX_HOPS -> return null to next
+            voucherInMultiWindow -> Way.HOP
+            else -> Way.COVER
+        }
+        val count = pkg != next.last || (!next.inSight && now - next.countedAt >= COUNT_AGAIN_MS)
+        next = if (count) next.copy(last = pkg, countedAt = now, inSight = true) else next.copy(inSight = true)
+        next = when (way) {
+            Way.EXPAND -> next.copy(expanded = next.expanded + pkg)
+            Way.HOP -> next.copy(hops = next.hops + 1, pendingUntil = now + SETTLE_MS)
+            Way.COVER -> next.copy(pendingUntil = now + SETTLE_MS)
+        }
+        return Action(pkg, way, count) to next
     }
 }

@@ -121,4 +121,165 @@ class WindowsTest {
         assertTrue(Windows.alreadyCovered(emptyList(), voucher, voucher, clock))
         assertFalse(Windows.alreadyCovered(emptyList(), clock, voucher, clock))
     }
+
+    // Sequences through decide: one look at the windows after another.
+
+    private val instagram = "com.instagram.android"
+    private val blocked = setOf(clock, youtube, instagram)
+
+    private fun pip(pkg: String) = Windows.Entry(pkg = pkg, isApplication = true, isPip = true)
+
+    /** Runs looks at [steps] (time, windows, Voucher split), returning every action taken and the memory after. */
+    private fun run(
+        steps: List<Triple<Long, List<Windows.Entry>, Boolean>>,
+        start: Windows.Memory = Windows.Memory(),
+        hint: String? = null,
+    ): Pair<List<Windows.Action>, Windows.Memory> {
+        var memory = start
+        val actions = mutableListOf<Windows.Action>()
+        for ((now, windows, split) in steps) {
+            val active = windows.firstOrNull { it.isActive }?.pkg
+            val (action, next) = Windows.decide(memory, now, windows, blocked, voucher, launcher, active, split, hint)
+            memory = next
+            if (action != null) actions += action
+        }
+        return actions to memory
+    }
+
+    @Test
+    fun manyEventsForOneOpeningCoverOnceAndCountOnce() {
+        val showing = listOf(app(clock, active = true))
+        val (actions, _) = run((0L until 10L).map { Triple(it * 50, showing, false) })
+        assertEquals(listOf(Windows.Action(clock, Windows.Way.COVER, count = true)), actions)
+    }
+
+    @Test
+    fun theClosingWindowStillListedUnderVoucherIsNotCoveredAgain() {
+        val (actions, _) = run(
+            listOf(
+                Triple(0L, listOf(app(clock, active = true)), false),
+                // Voucher opens over it; the clock's window lingers for the animation.
+                Triple(100L, listOf(app(clock), app(voucher, active = true)), false),
+                Triple(400L, listOf(app(clock), app(voucher, active = true)), false),
+                Triple(3_000L, listOf(app(clock), app(voucher, active = true)), false),
+            ),
+        )
+        assertEquals(1, actions.size)
+    }
+
+    @Test
+    fun comingBackFromTheBlockedScreenIsCoveredAgainButNotCounted() {
+        val (actions, _) = run(
+            listOf(
+                Triple(0L, listOf(app(clock, active = true)), false),
+                Triple(200L, listOf(app(voucher, active = true)), false),
+                Triple(900L, listOf(app(clock, active = true)), false),
+            ),
+        )
+        assertEquals(listOf(true, false), actions.map { it.count })
+        assertTrue(actions.all { it.way == Windows.Way.COVER })
+    }
+
+    @Test
+    fun aLaterOpeningCountsAgain() {
+        val (actions, _) = run(
+            listOf(
+                Triple(0L, listOf(app(clock, active = true)), false),
+                Triple(200L, listOf(app(voucher, active = true)), false),
+                Triple(10_000L, listOf(app(clock, active = true)), false),
+            ),
+        )
+        assertEquals(listOf(true, true), actions.map { it.count })
+    }
+
+    @Test
+    fun aCoverThatNeverShowsIsAskedForAgainAfterItSettles() {
+        val showing = listOf(app(clock, active = true))
+        val (actions, _) = run(listOf(Triple(0L, showing, false), Triple(1_000L, showing, false), Triple(2_500L, showing, false)))
+        assertEquals(2, actions.size)
+    }
+
+    @Test
+    fun pictureInPictureIsExpandedOncePerSession() {
+        val floating = listOf(app(voucher, active = true), pip(youtube))
+        val (actions, memory) = run((0L until 20L).map { Triple(it * 300, floating, false) })
+        assertEquals(listOf(Windows.Action(youtube, Windows.Way.EXPAND, count = true)), actions)
+        assertEquals(setOf(youtube), memory.expanded)
+    }
+
+    @Test
+    fun anExpandedAppIsCoveredWhenItFillsTheScreen() {
+        val (actions, _) = run(
+            listOf(
+                Triple(0L, listOf(app(launcher, active = true), pip(youtube)), false),
+                Triple(300L, listOf(app(youtube, active = true)), false),
+            ),
+        )
+        assertEquals(listOf(Windows.Way.EXPAND, Windows.Way.COVER), actions.map { it.way })
+        assertEquals(listOf(true, false), actions.map { it.count })
+    }
+
+    @Test
+    fun aNewPictureInPictureSessionIsExpandedAgain() {
+        val (actions, _) = run(
+            listOf(
+                Triple(0L, listOf(app(launcher, active = true), pip(youtube)), false),
+                Triple(300L, listOf(app(launcher, active = true)), false),
+                Triple(20_000L, listOf(app(launcher, active = true), pip(youtube)), false),
+            ),
+        )
+        assertEquals(listOf(Windows.Way.EXPAND, Windows.Way.EXPAND), actions.map { it.way })
+    }
+
+    @Test
+    fun hopsStopAfterTwoWhenTheSplitNeverEnds() {
+        // Voucher stays in its half (DeX, desktop windows): the hop never wins the whole screen.
+        val split = listOf(app(clock), app(voucher, active = true))
+        val (actions, _) = run((0L until 30L).map { Triple(it * 700, split, true) })
+        assertEquals(listOf(Windows.Way.HOP, Windows.Way.HOP), actions.map { it.way })
+        assertEquals(1, actions.count { it.count })
+    }
+
+    @Test
+    fun hopsStartOverOnceNoBlockedAppShows() {
+        val split = listOf(app(clock), app(voucher, active = true))
+        val (actions, _) = run(
+            (0L until 6L).map { Triple(it * 700, split, true) } +
+                Triple(10_000L, listOf(app(voucher, active = true)), false) +
+                Triple(20_000L, split, true),
+        )
+        assertEquals(3, actions.size)
+    }
+
+    @Test
+    fun theAppBeingCoveredStaysChosenWhileItShows() {
+        // Two blocked apps side by side; the one being covered stays the one named.
+        val (actions, _) = run(
+            listOf(
+                Triple(0L, listOf(app(instagram), app(clock, active = true)), false),
+                Triple(2_500L, listOf(app(instagram, active = true), app(clock)), false),
+            ),
+        )
+        assertEquals(listOf(clock, clock), actions.map { it.pkg })
+        assertEquals(listOf(true, false), actions.map { it.count })
+    }
+
+    @Test
+    fun twoBlockedAppsNeitherActivePicksTheFirstListed() {
+        val windows = listOf(app(instagram), app(clock), app(settings, active = true))
+        assertEquals(instagram, Windows.blockedPackage(windows, blocked, voucher, launcher, settings))
+    }
+
+    @Test
+    fun anAppThatJustOpenedButIsNotListedYetIsCovered() {
+        val (actions, _) = run(listOf(Triple(0L, listOf(app(launcher, active = true)), false)), hint = clock)
+        assertEquals(listOf(Windows.Action(clock, Windows.Way.COVER, count = true)), actions)
+    }
+
+    @Test
+    fun voucherActiveWithAnotherActivePackageReportedIsStillCovered() {
+        // alreadyCovered's second branch: the active package reported is not Voucher's, but Voucher's window is active.
+        val windows = listOf(app(voucher, active = true), app(settings))
+        assertTrue(Windows.alreadyCovered(windows, settings, voucher, clock))
+    }
 }

@@ -58,6 +58,7 @@
             android:launchMode="singleTask"
             android:excludeFromRecents="true"
             android:noHistory="true"
+            android:resizeableActivity="false"
             android:exported="false"
             android:theme="@style/Theme.voucher_app" />
 
