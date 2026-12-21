@@ -118,7 +118,8 @@
 
 <TrendCard title="Source streaks" date={{ day: selection.day ?? today, today, oldest: dates[0], onpick: (d) => selection.set("sourcestreaks-step", { day: d === today ? null : d, picked: false }) }}>
   <div class="frame" class:fit>
-  <ScrollCue target={scroller} rows=".name" pinned={14} />
+  <!-- Over the names, so the upper pill sits in the empty corner beside the dates, not on them. -->
+  <ScrollCue target={scroller} rows=".name" pinned={14} x="52px" />
   <div class="grid" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
       <span class="band"></span>
