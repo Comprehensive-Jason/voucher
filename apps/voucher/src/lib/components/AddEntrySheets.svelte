@@ -6,7 +6,9 @@
   // search or the list, and keeps one height while the search narrows. Taps
   // only mark apps; nothing is added until the Add button, so a stray tap
   // while scrolling adds nothing. The app list reloads on Refresh and whenever
-  // Voucher's window is focused again, keeping what's already marked.
+  // Voucher's window is focused again, keeping what's already marked. A
+  // search stays up after a tap, so several matches can be marked, and is
+  // cleared the next time the search box is tapped, ready for the next app.
   import { gameEntries, launchableApps, onWindows } from "$lib/device";
   import Sheet from "$core/components/Sheet.svelte";
   import AppIcon from "./AppIcon.svelte";
@@ -38,6 +40,15 @@
   let picked = $state<App[]>([]);
   let site = $state("");
   let loading = $state(false);
+  /** An app was marked since the search was typed, so the next tap on the
+   *  search box starts a new search. */
+  let used = false;
+  /** On tapping the search box: clears a search already used to mark an app. */
+  function fresh() {
+    if (!used) return;
+    used = false;
+    filter = "";
+  }
   let ask = 0;
   /** Reloads the app list; only the latest request's answer is kept. */
   function reload() {
@@ -62,7 +73,7 @@
   }
   $effect(() => {
     if (mode !== "app") return;
-    filter = ""; picked = [];
+    filter = ""; picked = []; used = false;
     reload();
     window.addEventListener("focus", reload);
     return () => window.removeEventListener("focus", reload);
@@ -70,7 +81,10 @@
   const all = $derived<App[]>(games ? [...gameEntries, ...apps] : apps);
   const shown = $derived(all.filter((a) => (a.label + a.package).toLowerCase().includes(filter.trim().toLowerCase())));
   const isPicked = (p: string) => picked.some((a) => a.package === p);
-  const toggle = (a: App) => (picked = isPicked(a.package) ? picked.filter((x) => x.package !== a.package) : [...picked, a]);
+  const toggle = (a: App) => {
+    used = true;
+    picked = isPicked(a.package) ? picked.filter((x) => x.package !== a.package) : [...picked, a];
+  };
   const confirm = () => { if (picked.length) onapps(picked.map(({ package: p, label }) => ({ package: p, label }))); };
   const domain = $derived(domainOf(site));
   const owner = $derived(taken[`site:${domain}`]);
@@ -90,7 +104,7 @@
       </button>
     </div>
     <div class="find">
-      <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
+      <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} onfocus={fresh} onpointerdown={fresh} oninput={() => (used = false)} />
       <RefreshButton busy={loading} label={onWindows ? "Refresh running apps" : "Refresh apps"} onclick={reload} />
       {#if onWindows}<PickProgramButton onpick={pickedFile} />{/if}
     </div>
