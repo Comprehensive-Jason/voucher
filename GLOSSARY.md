@@ -11,7 +11,7 @@ The single authority that credits Vouchers, keeps the Bank, and signs Unlocks. T
 _Avoid_: server, backend, verifier service
 
 **Coach code**:
-A second, narrower access code (`access.coach.code`) for an AI assistant or other helper: it reads everything, sets goals, and moves the Daily goal, and the Ledger refuses it anything else.
+A second, narrower access code (`access.coach.code`) for an AI assistant or other helper: it reads everything, sets goals, adds and removes hand-written Markers, and moves the Daily goal, and the Ledger refuses it anything else.
 _Avoid_: API key, read-only code
 
 **Enforcer**:

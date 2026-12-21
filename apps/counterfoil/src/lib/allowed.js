@@ -7,7 +7,8 @@
 // else before it's sent, and the dev server's Ledger proxy refuses it too
 // (packages/core/ledgerProxy.js, which reads the body to check), so it never
 // reaches the Ledger either way. The Ledger's coach code allows the same
-// and refuses the rest itself. Plain JavaScript, so the Vite config can
+// writes and refuses other writes itself (it allows every read, including
+// some this list doesn't). Plain JavaScript, so the Vite config can
 // import it as it is.
 const READS = ["/key", "/status", "/history", "/day", "/markers", "/calendars", "/insights", "/goals"];
 const WRITES = ["/marker", "/marker/remove", "/goal", "/goal/remove"];

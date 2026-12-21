@@ -272,7 +272,7 @@ fn load_coach_code(data_dir: &Path, access_code: Option<&str>) -> Option<String>
                 fs::write(&file, format!("{code}\n")).expect("write access.coach.code");
                 restrict_to_owner(&file);
                 eprintln!(
-                    "created coach code {code} in {}: it reads, and sets goals and the Daily goal, nothing else",
+                    "created coach code {code} in {}: it reads, and sets goals, Markers, and the Daily goal, nothing else",
                     file.display()
                 );
                 code
@@ -321,8 +321,9 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
     };
     let url = request.url().to_string();
     let (path, query) = url.split_once('?').unwrap_or((&url, ""));
-    // The coach code: refused here unless it's a read or a goal; a `/change`
-    // is checked once its body is read, below.
+    // The coach code: refused here unless it's a read, a goal, or a
+    // hand-written Marker; a `/change` is checked once its body is read,
+    // below.
     let method = request.method().as_str().to_string();
     if access == Access::Coach
         && path != "/change"
@@ -1222,7 +1223,7 @@ impl GoalRefused {
 /// What the coach code gets for anything outside its scope.
 fn coach_refused() -> Response<std::io::Cursor<Vec<u8>>> {
     Response::from_string(json(&Message {
-        message: "the coach code may only read, set goals, and change the Daily goal",
+        message: "the coach code may only read, set goals and Markers, and change the Daily goal",
     }))
     .with_status_code(403)
     .with_header(Header::from_bytes("Content-Type", "application/json").unwrap())

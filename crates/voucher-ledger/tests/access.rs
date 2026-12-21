@@ -58,7 +58,7 @@ mod coach {
     }
 
     #[test]
-    fn the_coach_reads_sets_goals_and_changes_only_the_daily_goal() {
+    fn the_coach_reads_sets_goals_writes_markers_and_changes_only_the_daily_goal() {
         for path in [
             "/status",
             "/history",
@@ -72,6 +72,10 @@ mod coach {
         }
         assert!(coach_allows("POST", "/goal", false));
         assert!(coach_allows("POST", "/goal/remove", false));
+        // Hand-written Markers, so Counterfoil can run on the coach code.
+        // The Ledger never removes a rule Marker, whoever asks.
+        assert!(coach_allows("POST", "/marker", false));
+        assert!(coach_allows("POST", "/marker/remove", false));
         assert!(coach_allows("POST", "/change", true));
         assert!(!coach_allows("POST", "/change", false));
         for path in [
@@ -82,8 +86,6 @@ mod coach {
             "/sleep",
             "/calendar",
             "/calendars",
-            "/marker",
-            "/marker/remove",
             "/verdict",
             "/reason",
             "/cancel",
@@ -225,7 +227,6 @@ mod over_http {
         );
         assert_eq!(call(p, "POST", "/redeem", COACH, ""), 403);
         assert_eq!(call(p, "POST", "/check-in?device=coach", COACH, ""), 403);
-        assert_eq!(call(p, "POST", "/marker", COACH, r#"{"text":"x"}"#), 403);
         assert_eq!(call(p, "POST", "/experiment", COACH, "{}"), 403);
         assert_eq!(call(p, "POST", "/insights/dismiss", COACH, "{}"), 403);
         assert_eq!(call(p, "POST", "/grace/end", COACH, ""), 403);
@@ -235,7 +236,52 @@ mod over_http {
             call(p, "POST", "/change", CODE, r#"{"UnlockMinutes":30}"#),
             200
         );
-        assert_eq!(call(p, "POST", "/marker", CODE, r#"{"text":"x"}"#), 200);
+        assert_eq!(call(p, "POST", "/marker", CODE, r#"{"text":"y"}"#), 200);
+        // Once setup is finished, a tightening applies at once and leaves a
+        // rule Marker.
+        assert_eq!(
+            call(p, "POST", "/setup", CODE, r#"{"changes":[],"finish":true}"#),
+            200
+        );
+        assert_eq!(
+            call(p, "POST", "/change", CODE, r#"{"UnlockMinutes":5}"#),
+            200
+        );
+
+        // Hand-written Markers: the coach adds and removes them, but never a
+        // rule Marker.
+        assert_eq!(call(p, "POST", "/marker", COACH, r#"{"text":"x"}"#), 200);
+        let markers: Vec<serde_json::Value> =
+            serde_json::from_str(&answer(p, "GET", "/markers", COACH, "").1).unwrap();
+        let at_of = |found: &dyn Fn(&serde_json::Value) -> bool| {
+            let m = markers.iter().find(|m| found(m)).unwrap();
+            m["at"].as_str().unwrap().replace('+', "%2B")
+        };
+        let rule = at_of(&|m| m["rule"] == true);
+        let mine = at_of(&|m| m["text"] == "x");
+        let remove = |at: &str| call(p, "POST", &format!("/marker/remove?at={at}"), COACH, "");
+        assert_eq!(remove(&rule), 404);
+        assert_eq!(remove(&mine), 200);
+        let left = answer(p, "GET", "/markers", COACH, "").1;
+        assert!(left.contains(r#""rule":true"#), "{left}");
+        assert!(!left.contains(r#""text":"x""#), "{left}");
+
+        // A Marker asking to be a rule one, at a rule Marker's moment, is
+        // still hand-written, and removing it leaves the rule Marker as it was.
+        let rule_marker = |body: &str| {
+            let all: Vec<serde_json::Value> = serde_json::from_str(body).unwrap();
+            all.into_iter().find(|m| m["rule"] == true).unwrap()
+        };
+        let before = rule_marker(&left);
+        let forged = format!(r#"{{"text":"forged","at":{},"rule":true}}"#, before["at"]);
+        let (status, made) = answer(p, "POST", "/marker", COACH, &forged);
+        assert_eq!(status, 200);
+        assert!(made.contains(r#""rule":false"#), "{made}");
+        assert_eq!(remove(&rule), 200);
+        assert_eq!(remove(&rule), 404);
+        let after = answer(p, "GET", "/markers", COACH, "").1;
+        assert_eq!(rule_marker(&after), before);
+        assert!(!after.contains("forged"), "{after}");
         // Any other code is turned away before scope matters.
         assert_eq!(
             call(p, "GET", "/status", "VCHR-ZZZZ-ZZZZ-ZZZZ-ZZZZ", ""),
