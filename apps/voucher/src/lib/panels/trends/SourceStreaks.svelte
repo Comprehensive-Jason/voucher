@@ -6,7 +6,10 @@
   // sideways, back as far as the log keeps them, with the month's name where
   // one starts and each Monday's date ("09-14") along the top; it opens at
   // today. The names, the runs, and the dates stay put while the squares
-  // scroll under them, sideways and (in a short tablet slot) up and down.
+  // scroll under them, sideways and (in a short slot on the tablet or PC) up
+  // and down, with Earned's pills counting the rows out of view. The wheel
+  // moves the Days, except over the names or the runs, where it moves the
+  // rows.
   // It follows the shared Day (that Day's column
   // is outlined and scrolled into view), and tapping a cell shares its Day.
   // A Day with a Marker carries Activity's corner tick on each of its cells
@@ -16,6 +19,7 @@
   import { untrack } from "svelte";
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
+  import ScrollCue from "$core/components/ScrollCue.svelte";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
   import { compareSources, styleOf } from "$core/sources";
   import { MONTHS } from "$core/trends";
@@ -113,6 +117,8 @@
 </script>
 
 <TrendCard title="Source streaks" date={{ day: selection.day ?? today, today, oldest: dates[0], onpick: (d) => selection.set("sourcestreaks-step", { day: d === today ? null : d, picked: false }) }}>
+  <div class="frame" class:fit>
+  <ScrollCue target={scroller} rows=".name" pinned={14} />
   <div class="grid" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
       <span class="band"></span>
@@ -120,13 +126,14 @@
       {#each dates as day, i (day)}<span class="date" class:month={day.endsWith("-01")} class:on={day === chosen} style="grid-column: {i + 2}">{#if label(day)}<b>{label(day)}</b>{/if}</span>{/each}
       <span class="corner end" bind:offsetWidth={runsW}></span>
       {#each rows as r (r.id)}
-        <span class="name" class:best={longest > 0 && r.run === longest}>{r.name}</span>
+        <span class="name" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.name}</span>
         {#each r.hit as on, i (dates[i])}
           <button class="cell pressdim" class:on={dates[i] === chosen} class:marked={marksOn.has(dates[i])} style={on ? `background: ${r.color}` : ""} title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
         {/each}
-        <span class="run" class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>
+        <span class="run" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>
       {/each}
     </div>
+  </div>
   </div>
   {#if marks.length}<Legend items={markerKeys(marks, "corner")} />{/if}
 </TrendCard>
@@ -134,7 +141,10 @@
 <style>
   /* One scroller, sideways, and up and down too when the rows fill a tablet
      slot; the names, the runs, and the dates are pinned to its edges. */
-  .grid { overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
+  .frame { position: relative; display: flex; flex-direction: column; }
+  .frame.fit { flex: 1; min-height: 0; }
+  /* Positioned, so the pills measure the rows from its top. */
+  .grid { position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
   .grid::-webkit-scrollbar { display: none; }
   .grid.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   /* A row is a square tall, or a line of names tall when Activity's squares
