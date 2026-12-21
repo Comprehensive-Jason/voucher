@@ -49,6 +49,19 @@
             </intent-filter>
         </activity>
 
+        <!-- Separate-task fullscreen hop used when Voucher itself sits in split
+             screen alongside a blocked app, so MainActivity returns fullscreen
+             without being destroyed or pressing Home. -->
+        <activity
+            android:name=".SplitExitActivity"
+            android:taskAffinity="io.github.comprehensivejason.voucher.split_exit"
+            android:launchMode="singleTask"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:resizeableActivity="false"
+            android:exported="false"
+            android:theme="@style/Theme.voucher_app" />
+
         <!-- Health Connect shows this when asking for, or explaining, Voucher's health permissions. -->
         <activity android:name=".HealthRationaleActivity" android:exported="true">
             <intent-filter>
