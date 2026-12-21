@@ -113,13 +113,19 @@ object Enforcer {
             // not yet sent when it ended (offline overnight, a workout synced late) still count.
             val yesterday = LocalDate.parse(day).minusDays(1).toString()
             val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
+            // Yesterday's totals count by the rules it ended with, where the phone saw them.
+            if (status != null) Store.setDayRules(ctx, day, status)
+            val before = Store.dayRules(ctx, yesterday) ?: status
+            val beforeSettings = before?.optJSONObject("settings")
+            val beforeZone = runCatching { ZoneId.of(beforeSettings?.optString("time_zone")) }.getOrElse { zone }
+            val beforeEnd = time(beforeSettings?.optString("curfew_end"), "06:00")
             // Yesterday's totals settle within minutes, so they are sent on a slower beat.
             val settling = TrustedClock.nowMillis(ctx) - dayStart < SETTLING_MS &&
                 (everything || settledAt?.let { now - it >= SETTLE_MS } ?: true)
             if (connection != null && status != null && fresh && (due || focusing(ctx, status))) {
                 UsageLog.shared(ctx, sharedFrom(day, zone, end)) {
                     reportFocus(ctx, connection, status, zone, end, day)
-                    if (due && settling) reportFocus(ctx, connection, status, zone, end, yesterday, until = dayStart)
+                    if (due && settling && before != null) reportFocus(ctx, connection, before, beforeZone, beforeEnd, yesterday, until = dayStart)
                     if (due) reportUsage(ctx, connection, status, zone, end, day)
                     if (due) reportApps(ctx, connection, zone, end, day)
                 }
@@ -130,7 +136,7 @@ object Enforcer {
             }
             if (connection != null && status != null && fresh && due) {
                 reportHealth(ctx, connection, status, zone, end, day)
-                if (settling) reportHealth(ctx, connection, status, zone, end, yesterday, until = dayStart)
+                if (settling && before != null) reportHealth(ctx, connection, before, beforeZone, beforeEnd, yesterday, until = dayStart)
                 reportSleep(ctx, connection, day)
                 Calendars.report(ctx, connection, status, zone, end, day)
                 // Silences between check-ins show in the Log as Gaps, so a device whose

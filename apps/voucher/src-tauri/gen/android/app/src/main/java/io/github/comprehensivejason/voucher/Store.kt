@@ -74,6 +74,22 @@ object Store {
     fun setReported(ctx: Context, source: String, day: String, minutes: Int) =
         prefs(ctx).edit().putInt("reported_${source}_$day", minutes).apply()
 
+    /** The Ledger's settings and blocked lists as last seen on `day`, so the
+     *  totals sent after it ends count by its rules, not the next Day's. */
+    fun dayRules(ctx: Context, day: String): JSONObject? =
+        prefs(ctx).getString("rules_$day", null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    /** Keeps `status`'s rules for `day`, and only that Day's and the one before. */
+    fun setDayRules(ctx: Context, day: String, status: JSONObject) {
+        val rules = JSONObject().put("settings", status.optJSONObject("settings"))
+            .put("blocked", status.optJSONObject("blocked")).toString()
+        val p = prefs(ctx)
+        val keep = setOf("rules_$day", "rules_${java.time.LocalDate.parse(day).minusDays(1)}")
+        val stale = p.all.keys.filter { it.startsWith("rules_") && it !in keep }
+        if (p.getString("rules_$day", null) == rules && stale.isEmpty()) return
+        p.edit().apply { stale.forEach(::remove) }.putString("rules_$day", rules).apply()
+    }
+
     /** Lasting yes/no markers, such as a Day whose usage was sent for the last time. */
     fun flag(ctx: Context, key: String): Boolean = prefs(ctx).getBoolean("flag_$key", false)
     fun setFlag(ctx: Context, key: String) = prefs(ctx).edit().putBoolean("flag_$key", true).apply()
