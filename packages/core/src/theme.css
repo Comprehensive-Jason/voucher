@@ -172,8 +172,8 @@ button { font: inherit; color: inherit; }
 .tile { container: card / inline-size; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); padding: 16px 18px; display: flex; flex-direction: column; gap: 12px; }
 /* Stat boxes: a card's headline numbers, at its top, one look everywhere. */
 .stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-.stats > div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 10px; background: var(--raised); min-width: 0; }
-.stats b { font: 700 18px/1.1 var(--mono); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats > div { display: flex; flex-direction: column; gap: 2px; }
+.stats b { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stats .gold b { color: var(--goal); }
 .stats span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* A tappable row in a divided list (Insights, Goals): it reaches into the
@@ -206,6 +206,9 @@ button { font: inherit; color: inherit; }
 .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 /* Every bar slides to a new value ($core/motion.ts sets the timing). */
 .bar > i { display: block; height: 100%; border-radius: 3px; transition: width var(--t-move) var(--ease-out); }
+/* A stat can stand alone or sit above a label in a row of boxes. */
+.stats > div, .statbox { padding: 8px 10px; border-radius: 10px; background: var(--raised); min-width: 0; }
+.stats b, .statbox { font: 700 18px/1.1 var(--mono); }
 
 /* Press feedback, one for every tappable thing (buttons, links, tabs): held
    down it shrinks a little, and on release it springs back on the quick

@@ -64,8 +64,8 @@
     <div class="table" class:fit role="table" aria-label="Curfew answers on goal Days and missed Days, last 8 weeks">
       <span class="cap corner">Last 8 weeks</span><span class="q">"Did today go the way you wanted?"</span>
       <span class="blank"></span>{#each ["yes", "mostly", "no"] as v}<span class="cap h"><i class="key {v}"></i>{LABEL[v as Verdict]}</span>{/each}
-      <span class="cap row gold">Goal met</span>{#each ["yes", "mostly", "no"] as v}<b class="n {v}">{count(true, v as Verdict)}</b>{/each}
-      <span class="cap row">Goal missed</span>{#each ["yes", "mostly", "no"] as v}<b class="n {v}">{count(false, v as Verdict)}</b>{/each}
+      <span class="cap row gold">Goal met</span>{#each ["yes", "mostly", "no"] as v}<b class="statbox {v}">{count(true, v as Verdict)}</b>{/each}
+      <span class="cap row">Goal missed</span>{#each ["yes", "mostly", "no"] as v}<b class="statbox {v}">{count(false, v as Verdict)}</b>{/each}
     </div>
     <div class="days">
       <div class="strip" aria-label="Each Day's answer, last four weeks">
@@ -86,7 +86,7 @@
   .table { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 6px 8px; align-items: center; }
   /* It keeps its rows' height: in a short slot the line under the card gives way instead (TrendCard). */
   .table.fit { flex: 1; align-content: center; row-gap: 4px; }
-  .table.fit .n { padding-block: 4px; }
+  .table.fit .statbox { padding-block: 4px; }
   /* The question stands clear of the table it heads: 8 px, and more in a card with height to spare (a share of it, so a short card stays at 8). */
   .table.fit { grid-template-rows: minmax(min-content, 20%); }
   .h { text-align: center; white-space: nowrap; color: var(--muted); }
@@ -111,8 +111,8 @@
   .row { color: var(--muted); }
   .row.gold { color: var(--goal); }
   /* Each count in a box with the shared stat boxes' look (theme.css .stats). */
-  .n { text-align: center; padding: 8px 10px; border-radius: 10px; background: var(--raised); font: 700 18px/1.1 var(--mono); min-width: 0; }
-  .n.yes { color: var(--voucher); } .n.mostly { color: var(--mostly-ink); } .n.no { color: var(--worse-text); }
+  .statbox { text-align: center; }
+  .statbox.yes { color: var(--voucher); } .statbox.mostly { color: var(--mostly-ink); } .statbox.no { color: var(--worse-text); }
   .strip { display: grid; grid-template-columns: repeat(28, minmax(0, 1fr)); gap: 3px; }
   .strip i { position: relative; aspect-ratio: 1; border-radius: 3px; background: var(--well); box-sizing: border-box; }
   /* A Day with a Marker: Activity's corner, in the Marker colour. */
