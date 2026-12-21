@@ -21,8 +21,6 @@
 
   let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
   let table = $state<HTMLDivElement>();
-  /** The pinned Before and After line's height, so a row under it counts as above. */
-  let headH = $state(0);
   const fit = fitsSlot();
   $effect(() => { notes.load(); });
 
@@ -99,9 +97,10 @@
     {:else}
       <div class="frame" class:fit>
       <!-- Over the names, so the upper pill sits in the heading's empty corner, clear of Before however wide the numbers. -->
-      <ScrollCue target={table} rows=".name" pinned={headH + 6} x="22%" />
+      <ScrollCue target={table} rows=".name" x="22%" />
+      <!-- The Before and After line sits outside the scroller, so a fling past the last row stretches only the rows. -->
+      <div class="head"><span></span><span class="cap h">Before</span><span class="cap h">After</span><span></span></div>
       <div class="table" class:fit bind:this={table}>
-        <span class="head"></span><span class="head cap h" bind:offsetHeight={headH}>Before</span><span class="head cap h">After</span><span class="head"></span>
         {#each rows as r (r.name)}
           {@const up = r.b! > r.a!}
           {@const same = alike(r, r.a!, r.b!)}
@@ -128,19 +127,19 @@
   .what.left { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
   .what.right { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
   .what.left.right { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
-  .frame { position: relative; display: flex; flex-direction: column; }
-  .table { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; gap: 6px 14px; align-items: center; font-size: 13.5px; }
+  /* The heading and the rows share one set of columns (subgrid), so Before
+     and After line up over their numbers while only the rows scroll. */
+  .frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; grid-template-rows: auto auto; column-gap: 14px; row-gap: 6px; align-content: start; }
+  .head, .table { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; font-size: 13.5px; }
+  .table { position: relative; row-gap: 6px; }
   /* In a tablet slot (a third to two thirds high) the table takes the spare
      height and scrolls, rather than being cut off at the card's edge. Its
      heading and two rows always show, leaving the verdict under it room
      at a third's height; in a shorter slot the summary gives way first
      (TrendCard). */
-  .frame.fit { flex: 1 1 0; min-height: 66px; margin-bottom: 4px; }
-  .table.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
-  /* Its Before and After line stays put while the rows scroll under it, and covers the gaps
-     around it, so the upper pill sits on it (ScrollCue). The margin under the frame is room,
-     with the gap, for the lower pill. */
-  .head { position: sticky; top: 0; z-index: 1; align-self: stretch; background: var(--surface); box-shadow: 7px 0 var(--surface), -7px 0 var(--surface), 0 6px var(--surface), 7px 6px var(--surface), -7px 6px var(--surface); }
+  .frame.fit { flex: 1 1 0; min-height: 66px; margin-bottom: 4px; grid-template-rows: auto minmax(0, 1fr); }
+  .table.fit { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
+  /* The margin under the frame is room, with the gap, for the lower pill (ScrollCue). */
   .table.fit::-webkit-scrollbar { display: none; }
   .h { text-align: right; color: var(--muted); }
   .name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
