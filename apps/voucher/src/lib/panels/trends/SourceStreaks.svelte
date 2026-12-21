@@ -236,4 +236,6 @@
   .cell.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: min(8px, var(--cell)) solid var(--marker); border-left: min(8px, var(--cell)) solid transparent; border-top-right-radius: 3px; }
   /* The shared Day, outlined as Activity outlines it. */
   .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+  /* Keyboard focus shows over it, as on Activity. */
+  .cell:focus-visible { outline-color: var(--voucher); }
 </style>
