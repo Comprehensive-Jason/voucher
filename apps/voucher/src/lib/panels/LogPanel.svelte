@@ -207,11 +207,12 @@
   .row { display: grid; grid-template-columns: 44px 12px minmax(0, 1fr) 32px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--well); }
   .time { font-size: 12px; color: var(--muted); }
   .dot { display: flex; align-items: center; justify-content: center; }
-  .title { min-width: 0; font-size: 13.5px; line-height: 1.3; overflow-wrap: anywhere; }
+  /* 13px, half a size under the other lists, so a phone fits its longest lines on one. */
+  .title { min-width: 0; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }
   .title.goal { color: var(--goal); }
   /* Keeps a Marker's row as tall as the others. */
   .drop { margin: -8px 0; }
-  .value { font-size: 13.5px; font-weight: 500; text-align: right; }
+  .value { font-size: 13px; font-weight: 500; text-align: right; }
   .value.lost { color: var(--muted); }
   .error { color: var(--goal); }
   /* On the tablet only the rows scroll (and bounce at either end); the
