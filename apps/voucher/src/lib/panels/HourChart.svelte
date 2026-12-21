@@ -1045,7 +1045,9 @@
   .n.blank { height: 11px; }
   /* Over a month's last bar, "4h31" would run past the card's edge. */
   .n.last { align-self: flex-end; }
-  .periodaxis { display: grid; justify-content: stretch; }
+  /* .axis.periodaxis, two classes deep like .axis.hours, so the grid (one
+     column a Day, as the bars) outranks the plain .axis row further down. */
+  .axis.periodaxis { display: grid; justify-content: stretch; }
   .periodaxis span { text-align: center; white-space: nowrap; }
   .periodaxis span.today { color: var(--ink); font-weight: 700; }
   /* One Day per screen width, snapping, with no scrollbar: the arrows and
