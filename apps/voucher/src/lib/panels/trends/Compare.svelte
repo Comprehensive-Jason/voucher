@@ -138,7 +138,7 @@
      at a third's height; in a shorter slot the summary gives way first
      (TrendCard). */
   .frame.fit { flex: 1 1 0; min-height: 66px; margin-bottom: 4px; grid-template-rows: auto minmax(0, 1fr); }
-  .table.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
+  .table.fit { min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
   /* The margin under the frame is room, with the gap, for the lower pill (ScrollCue). */
   .table.fit::-webkit-scrollbar { display: none; }
   .h { text-align: right; color: var(--muted); }

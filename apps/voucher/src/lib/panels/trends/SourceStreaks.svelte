@@ -137,6 +137,18 @@
     const day = chosen;
     untrack(() => { if (selection.from !== "sourcestreaks") reveal(day, true); });
   });
+  /** The dates sit outside the scroller, so the wheel over them is passed on
+   *  to it: the Days move, as they do under the wheel over the squares. */
+  function wheelDays(node: HTMLElement) {
+    const pass = (e: WheelEvent) => {
+      if (!scroller) return;
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) { scroller.scrollBy({ left: e.deltaX }); e.preventDefault(); return; }
+      const copy = new WheelEvent("wheel", { deltaX: e.deltaX, deltaY: e.deltaY, deltaMode: e.deltaMode, ctrlKey: e.ctrlKey, shiftKey: e.shiftKey, cancelable: true });
+      if (!scroller.dispatchEvent(copy)) e.preventDefault();
+    };
+    node.addEventListener("wheel", pass, { passive: false });
+    return { destroy: () => node.removeEventListener("wheel", pass) };
+  }
   const pick = (day: string) => selection.set("sourcestreaks", { day: day === today ? null : day, picked: true });
 </script>
 
@@ -145,9 +157,9 @@
   <!-- Over the names, so the upper pill sits in the empty corner beside the dates, not on them. -->
   <ScrollCue target={scroller} rows=".name" x="52px" />
   <!-- Between the pinned columns, sliding as the Days do. -->
-  <div class="dates" aria-hidden="true" style="--cell: {CELL}px; --gap: {GAP}px">
+  <div class="dates" aria-hidden="true" use:wheelDays style="--cell: {CELL}px; --gap: {GAP}px">
     <div class="clip" style="left: {namesW}px; right: {runsW}px">
-      <div class="track" bind:this={track} style="--range: {range}px">
+      <div class="track" bind:this={track} style:--range="{range}px">
         {#each dates as day, i (day)}{#if label(day)}<b class:month={day.endsWith("-01")} class:on={day === chosen} style="left: calc({i} * (var(--cell) + var(--gap)))">{label(day)}</b>{/if}{/each}
       </div>
     </div>
