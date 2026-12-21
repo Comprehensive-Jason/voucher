@@ -9,11 +9,12 @@
   // (each change in its outcome's usual Day-to-Day spread), largest first.
   //
   // One-third slot (and the phone): group boxes in two columns that each keep
-  // their own height, scrolling, with a fade while more is below. Two-thirds
+  // their own height, scrolling, with ScrollCue's counts. Two-thirds
   // and Full: one row a finding on one scale of ratios, fitted to the
   // findings ($core/panels/trends/goodDayAxes.ts); a hollow dot for
   // without, always at ×1, and a filled one for with.
   import TrendCard from "$core/components/TrendCard.svelte";
+  import ScrollCue from "$core/components/ScrollCue.svelte";
   import Bars from "$core/insights/Bars.svelte";
   import Pill from "$core/insights/Pill.svelte";
   import { fitsSlot } from "$core/fit.svelte";
@@ -109,21 +110,7 @@
   /** Pixels across the track, pinned inside it. */
   const px = (frac: number) => Math.max(0, Math.min(1, frac)) * trackW;
 
-  // The fade at the bottom shows only while more is below.
   let scroller = $state<HTMLElement>();
-  let more = $state(false);
-  $effect(() => {
-    // Reading the groups re-checks when they change.
-    if (!scroller || !groups.length) return;
-    const el = scroller;
-    const check = () => (more = el.scrollHeight - el.scrollTop - el.clientHeight > 2);
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    for (const child of el.children) ro.observe(child);
-    el.addEventListener("scroll", check, { passive: true });
-    check();
-    return () => { ro.disconnect(); el.removeEventListener("scroll", check); };
-  });
 </script>
 
 <!-- Confidence, like a signal icon (a shown finding is at least Low), and
@@ -199,7 +186,9 @@
         <p class="empty">Nothing stands out yet: no activity goes with a change in anything else that is both big enough and steady enough to show.</p>
       {/if}
     {:else if !tall}
-      <div class="scroller" class:fit class:scrolly={fit} class:more bind:this={scroller}>
+      <div class="frame" class:fit>
+      <ScrollCue target={scroller} rows=".box" />
+      <div class="scroller" class:fit class:scrolly={fit} bind:this={scroller}>
         <div class="boxes" class:two={twoCols}>
           {#each groups as g (g.outcome.id)}
             <section class="box">
@@ -216,11 +205,14 @@
         </div>
         <p class="aside">Not proof of a cause.</p>
       </div>
+      </div>
     {:else}
       <div class="edge">{@render axis(scale.axis)}</div>
       <div class="mid">
         <div class="grid" aria-hidden="true" bind:clientWidth={trackW}>{#each scale.grid as at, i (i)}<i class:zero={Math.abs(at - scale.zero) < 1e-6} class:end={at > 0.99} style="left: {at * 100}%"></i>{/each}</div>
-        <div class="rows scrolly" class:more bind:this={scroller}>
+        <!-- The axis sits right under the rows and has its ticks over the line above, so both counts share one pill inside the rows' foot. -->
+        <ScrollCue target={scroller} rows=".row" foot low />
+        <div class="rows scrolly" bind:this={scroller}>
           {#each groups as g (g.outcome.id)}
             <h3 class="ghead"><span><i style="background: {g.outcome.color}"></i><b>{g.outcome.name}</b><span class="unit">{g.outcome.note}</span></span></h3>
             {#each g.findings as f (key(f))}
@@ -299,8 +291,10 @@
   .arrow.worse path { stroke: var(--worse); stroke-width: 2.4; }
 
   /* One-third: boxes in two columns that each keep their own height. */
-  .scroller.fit { flex: 1; min-height: 0; }
-  .scroller.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent); }
+  /* Positioned, so ScrollCue's pills hang from its edges and measure the boxes from the scroller's top. */
+  .frame { position: relative; display: flex; flex-direction: column; min-height: 0; }
+  .frame.fit, .scroller.fit { flex: 1; min-height: 0; }
+  .scroller { position: relative; }
   .boxes { display: flex; flex-direction: column; gap: 8px; }
   .boxes.two { display: block; columns: 2; column-gap: 8px; }
   .boxes.two .box { break-inside: avoid; margin-bottom: 8px; }
@@ -333,8 +327,6 @@
   /* ×1, no change, where every hollow dot sits. */
   .grid i.zero { background: var(--faint); }
   .rows { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  /* Only the rows fade; the gridlines behind stay solid. */
-  .rows.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
   .ghead { flex: none; padding: 8px 0 2px; border-top: 1px solid var(--well); font-size: 14px; }
   .ghead:first-child { border-top-color: transparent; padding-top: 4px; }
   /* A card-colored backing, so gridlines don't run through the letters. */

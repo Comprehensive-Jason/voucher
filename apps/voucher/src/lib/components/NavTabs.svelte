@@ -10,6 +10,7 @@
   // pill fades at an edge with more beyond it, and the page in view is kept
   // in view.
   import { phonePages } from "$core/phonepages.svelte";
+  import { edgeFade } from "$core/edgefade";
   // "log" is still accepted from the layout, though the Log is now a card among Trends' pages.
   let { active }: { active: "today" | "trends" | "log" | "rules" } = $props();
   const tabs = [
@@ -20,26 +21,8 @@
   const paging = $derived(active === "trends" && !phonePages.arranging);
   const n = $derived(phonePages.count);
 
+  // The numbers scroll sideways, fading an edge with more beyond it (theme.css .hscroll).
   let scroller = $state<HTMLDivElement>();
-  /** More numbers out of view before the first one shown, and after the last. */
-  let before = $state(false);
-  let after = $state(false);
-  function measure() {
-    if (!scroller) return;
-    before = scroller.scrollLeft > 1;
-    after = scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1;
-  }
-  $effect(() => {
-    const el = scroller;
-    if (!el) return;
-    measure();
-    el.addEventListener("scroll", measure, { passive: true });
-    const resized = new ResizeObserver(measure);
-    resized.observe(el);
-    // The numbers too: the pill stays put while their count changes.
-    if (el.firstElementChild) resized.observe(el.firstElementChild);
-    return () => { el.removeEventListener("scroll", measure); resized.disconnect(); };
-  });
   // Keep the page in view in view, with a number's room to spare each side so
   // there's always a hint of what's next.
   // Measured a frame later, once the numbers have their final widths.
@@ -72,7 +55,7 @@
       {#if t.id === "trends"}
         <!-- Always here, so it can grow out of the Trends icon as Trends opens and shrink back into it as Trends closes. -->
         <div class="pages" role="tablist" aria-label="Pages of charts" inert={!paging}>
-          <div class="scroller noscrollbar" class:before class:after bind:this={scroller} style="--n: {n}">
+          <div class="scroller hscroll" bind:this={scroller} use:edgeFade style="--n: {n}">
           <div class="track">
             <!-- One highlight behind the numbers, stretching over both pages while a swipe sits across two. -->
             <span class="thumb" class:right={phonePages.right} style="left: {(phonePages.a / n) * 100}%; right: {((n - 1 - phonePages.b) / n) * 100}%"></span>
@@ -110,10 +93,7 @@
   /* The numbers share the pill evenly while they fit, and are 40 px each
      when they don't, so they scroll. The numbers fade at an edge with more
      past it; the pill's own edge stays sharp. */
-  .scroller { container-type: inline-size; overflow-x: auto; overscroll-behavior-x: contain; border-radius: 999px; --fade: 28px; }
-  .scroller.before { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
-  .scroller.after { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
-  .scroller.before.after { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+  .scroller { container-type: inline-size; border-radius: 999px; }
   /* The numbers share the track evenly, so the highlight's edges sit at whole fractions of it. */
   .track { position: relative; display: flex; width: max-content; min-width: 100%; }
   .thumb { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--line); transition: left var(--t-move) var(--ease-out), right var(--t-move) var(--ease-out) var(--t-trail); }
