@@ -19,16 +19,17 @@ class WatchRequests : WearableListenerService() {
             // the first ask's answer, so one drag never spends two Vouchers.
             val id = String(data).takeIf { it.isNotEmpty() }
             id?.let { answers[it] }?.let { return@call it.toByteArray() }
-            // Refused here only when the phone already knows it can't; else the Ledger decides.
-            val d = Surfaces.last
+            // The Ledger decides: what the phone last heard may be from before Curfew ended or a Voucher was earned.
             val app = applicationContext
-            val torn = if (d != null && (d.curfew || d.bank == 0)) null else Enforcer.redeem(app)
+            val torn = Enforcer.redeem(app)
             // The watch gets its answer as soon as the Ledger gives one; the
             // pass that applies the tear runs next, on its own thread, so
             // the watch's next ask isn't kept waiting behind it either.
             if (torn != null) ticks.execute { runCatching { Enforcer.tick(app) } }
             val answer = if (torn == true) Glance.TORN else "no"
-            if (id != null) answers[id] = answer
+            // No answer isn't kept: the watch's next ask tries the Ledger again,
+            // with the same tear id, so it still can't spend twice.
+            if (id != null && torn != null) answers[id] = answer
             answer.toByteArray()
         }
         Glance.REASON -> Tasks.call(work) {

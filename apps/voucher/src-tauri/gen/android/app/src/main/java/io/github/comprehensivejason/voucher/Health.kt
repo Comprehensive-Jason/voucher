@@ -66,19 +66,21 @@ object Health {
 
     data class Workout(val zoneMinutes: Int, val title: String?)
 
-    /** Zone minutes since `from`, and the name of the latest workout, or null without access. */
-    fun since(ctx: Context, from: Instant, maxHeartRate: Int): Workout? {
+    /** Zone minutes from `from` to `until`, and the name of the latest workout, or null without access. */
+    fun since(ctx: Context, from: Instant, maxHeartRate: Int, until: Instant): Workout? {
         val client = client(ctx) ?: return null
         if (!has(ctx, setOf(HEART))) return null
         return runCatching {
             runBlocking {
-                val range = TimeRangeFilter.between(from, Instant.now())
+                val range = TimeRangeFilter.between(from, until)
                 // A long workout Day is more records than one page holds.
                 val beats = mutableListOf<HeartRateRecord.Sample>()
                 var page: String? = null
                 do {
                     val reply = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = page))
-                    reply.records.forEach { beats.addAll(it.samples) }
+                    // A record that runs past either end brings all its samples; only those inside count,
+                    // so a workout across Curfew's end isn't counted on both Days.
+                    reply.records.forEach { r -> r.samples.filterTo(beats) { !it.time.isBefore(from) && it.time.isBefore(until) } }
                     page = reply.pageToken
                 } while (page != null)
                 val perMinute = beats.groupBy { it.time.epochSecond / 60 }.mapValues { (_, s) -> s.map { it.beatsPerMinute }.average() }
@@ -96,13 +98,13 @@ object Health {
         }.getOrNull()
     }
 
-    /** Steps since `from`, from every app writing to Health Connect, or null without access. */
-    fun stepsSince(ctx: Context, from: Instant): Long? {
+    /** Steps from `from` to `until`, from every app writing to Health Connect, or null without access. */
+    fun stepsSince(ctx: Context, from: Instant, until: Instant): Long? {
         val client = client(ctx) ?: return null
         if (!has(ctx, setOf(STEPS))) return null
         return runCatching {
             runBlocking {
-                client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(from, Instant.now())))[StepsRecord.COUNT_TOTAL]
+                client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(from, until)))[StepsRecord.COUNT_TOTAL]
             }
         }.getOrNull()
     }

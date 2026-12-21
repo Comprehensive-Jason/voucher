@@ -152,6 +152,22 @@ object Store {
     fun setEnforcedSites(ctx: Context, sites: Set<String>, allowed: Set<String> = emptySet()) =
         prefs(ctx).edit().putStringSet("enforced_sites", sites).putStringSet("allowed_sites", allowed).apply()
 
+    /**
+     * Forgets every value kept for a Day before `oldest` (reported totals,
+     * attempts, sent markers, and the like), so the file holding them stops
+     * growing a little every Day.
+     */
+    fun forgetDaysBefore(ctx: Context, oldest: java.time.LocalDate) {
+        val p = prefs(ctx)
+        val old = p.all.keys.filter { key ->
+            // The last date in the key is its Day; a source id could hold one too.
+            DATE.findAll(key).lastOrNull()?.value?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }?.isBefore(oldest) == true
+        }
+        if (old.isEmpty()) return
+        p.edit().apply { old.forEach(::remove) }.apply()
+    }
+    private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
+
     /** One-shot markers, such as which moment notifications were already sent. */
     fun once(ctx: Context, key: String): Boolean {
         val p = prefs(ctx)

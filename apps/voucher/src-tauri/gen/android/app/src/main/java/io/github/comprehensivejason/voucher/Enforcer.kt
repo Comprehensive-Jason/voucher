@@ -63,10 +63,19 @@ object Enforcer {
 
     /** How often a pass reports everything, and checks in (the Ledger calls 10 minutes of silence a Gap). */
     private const val REPORT_MS = 2 * 60_000L
+    /** How many Days back what a Day reported is kept on the phone. */
+    private const val KEPT_DAYS = 14L
+    /** The Day whose older values were last forgotten. */
+    private var forgotten: String? = null
+    /** How long into a Day yesterday's totals are still sent. */
+    private const val SETTLING_MS = 12 * 60 * 60_000L
     /** How many Days back [reportApps] sends: Android keeps about ten, less today and the one its log starts in. */
     private const val APP_DAYS = 8L
     /** When one last did, by [SystemClock.elapsedRealtime]; null for not yet. */
     private var reportedAt: Long? = null
+    /** When yesterday's totals were last sent, on the same clock as `reportedAt`. */
+    private var settledAt: Long? = null
+    private const val SETTLE_MS = 15 * 60_000L
     /** Milliseconds from the last pass until a Focused time source has another whole minute; null if none is growing. */
     @Volatile var untilMinute: Long? = null
         private set
@@ -100,20 +109,34 @@ object Enforcer {
             val now = SystemClock.elapsedRealtime()
             val due = everything || reportedAt?.let { now - it >= REPORT_MS } ?: true
             untilMinute = null
+            // For the first hours of a Day, yesterday's last totals are sent too: minutes
+            // not yet sent when it ended (offline overnight, a workout synced late) still count.
+            val yesterday = LocalDate.parse(day).minusDays(1).toString()
+            val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
+            // Yesterday's totals settle within minutes, so they are sent on a slower beat.
+            val settling = TrustedClock.nowMillis(ctx) - dayStart < SETTLING_MS &&
+                (everything || settledAt?.let { now - it >= SETTLE_MS } ?: true)
             if (connection != null && status != null && fresh && (due || focusing(ctx, status))) {
                 UsageLog.shared(ctx, sharedFrom(day, zone, end)) {
                     reportFocus(ctx, connection, status, zone, end, day)
+                    if (due && settling) reportFocus(ctx, connection, status, zone, end, yesterday, until = dayStart)
                     if (due) reportUsage(ctx, connection, status, zone, end, day)
                     if (due) reportApps(ctx, connection, zone, end, day)
                 }
             }
+            if (day != forgotten) {
+                Store.forgetDaysBefore(ctx, LocalDate.parse(day).minusDays(KEPT_DAYS))
+                forgotten = day
+            }
             if (connection != null && status != null && fresh && due) {
                 reportHealth(ctx, connection, status, zone, end, day)
+                if (settling) reportHealth(ctx, connection, status, zone, end, yesterday, until = dayStart)
                 reportSleep(ctx, connection, day)
                 Calendars.report(ctx, connection, status, zone, end, day)
                 // Silences between check-ins show in the Log as Gaps, so a device whose
                 // blocking was switched off stops checking in.
                 if (decision.released || Permissions.blocking(ctx)) runCatching { LedgerClient.post(connection, "/check-in?device=${android.net.Uri.encode(Store.deviceId(ctx))}") }
+                if (settling) settledAt = now
                 reportedAt = now
             }
             Moments.check(ctx, decision)
@@ -297,14 +320,15 @@ object Enforcer {
         runCatching { dpm.clearDeviceOwnerApp(ctx.packageName) }
     }
 
-    /** Sends Workout zone minutes and Steps so far this Day, when they have grown. */
-    private fun reportHealth(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
+    /** Sends Workout zone minutes and Steps so far on `day` (until `until`, for a Day already over), when they have grown. */
+    private fun reportHealth(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String, until: Long? = null) {
         val sources = status.optJSONObject("settings")?.optJSONObject("sources") ?: return
         val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
+        val to = until?.let { Instant.ofEpochMilli(it) } ?: Instant.now()
         val workout = sources.optJSONObject("workout")
         if (workout != null && workout.optBoolean("on")) {
             val maxHeartRate = workout.optInt("max_heart_rate").takeIf { it > 0 } ?: DEFAULT_MAX_HEART_RATE
-            Health.since(ctx, java.time.Instant.ofEpochMilli(dayStart), maxHeartRate)?.let { w ->
+            Health.since(ctx, java.time.Instant.ofEpochMilli(dayStart), maxHeartRate, to)?.let { w ->
                 if (w.zoneMinutes > Store.reported(ctx, "workout", day)) {
                     val body = JSONObject().put("source", "workout").put("day", day).put("minutes", w.zoneMinutes)
                         .put("device", Store.deviceId(ctx))
@@ -316,7 +340,7 @@ object Enforcer {
         // Steps walked this Day, as a running total like zone minutes.
         val steps = sources.optJSONObject("steps")
         if (steps != null && steps.optBoolean("on")) {
-            Health.stepsSince(ctx, java.time.Instant.ofEpochMilli(dayStart))?.toInt()?.let { n ->
+            Health.stepsSince(ctx, java.time.Instant.ofEpochMilli(dayStart), to)?.toInt()?.let { n ->
                 if (n > Store.reported(ctx, "steps", day)) {
                     val body = JSONObject().put("source", "steps").put("day", day).put("minutes", n)
                         .put("device", Store.deviceId(ctx))
@@ -332,19 +356,20 @@ object Enforcer {
             (ctx.getSystemService(PowerManager::class.java).isInteractive || ctx.getSystemService(AudioManager::class.java).isMusicActive)
 
     /**
-     * Sends each Focused time source's minutes so far this Day (its apps', its
-     * sites', and listening to it, together), when they have grown.
+     * Sends each Focused time source's minutes so far on `day` (its apps', its
+     * sites', and listening to it, together; until `until`, for a Day already
+     * over), when they have grown.
      */
-    private fun reportFocus(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
+    private fun reportFocus(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String, until: Long? = null) {
         val focus = focusPackages(status)
         if (focus.isEmpty()) return
         val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
-        val spans = focusSpans(ctx, status, focus, dayStart, System.currentTimeMillis(), bedtime(day, zone, status)) ?: return
+        val spans = focusSpans(ctx, status, focus, dayStart, until ?: System.currentTimeMillis(), bedtime(day, zone, status)) ?: return
         for (id in focus.values.toSet()) {
             val windows = spans[id] ?: emptyList()
             val millis = windows.sumOf { it.to - it.from }
             // Still counting when the log was read: note when its next minute is up.
-            if (windows.lastOrNull()?.let { UsageLog.now() - it.to < 1_000 } == true) untilMinute = minOf(untilMinute ?: 60_000L, 60_000 - millis % 60_000)
+            if (until == null && windows.lastOrNull()?.let { UsageLog.now() - it.to < 1_000 } == true) untilMinute = minOf(untilMinute ?: 60_000L, 60_000 - millis % 60_000)
             val total = (millis / 60_000).toInt()
             if (total <= Store.reported(ctx, id, day)) continue
             val body = JSONObject().put("source", id).put("day", day).put("minutes", total)
@@ -826,16 +851,17 @@ object Enforcer {
         return (if (local.toLocalTime() < end) local.toLocalDate().minusDays(1) else local.toLocalDate()).toString()
     }
 
-    /** Asks the Ledger to Redeem `count` Vouchers, then applies the result at once. */
-    fun tear(ctx: Context, count: Int = 1): Boolean {
-        val torn = redeem(ctx, count) ?: return false
+    /** Asks the Ledger to Redeem `count` Vouchers, then applies the result at once:
+     *  as [redeem] answers. */
+    fun tear(ctx: Context, count: Int = 1): Boolean? {
+        val torn = redeem(ctx, count) ?: return null
         tick(ctx)
         return torn
     }
 
     /** Asks the Ledger to Redeem `count` Vouchers without applying the result,
-     *  for a caller that answers first and runs tick() after: whether it
-     *  did, or null with no Ledger to ask. */
+     *  for a caller that answers first and runs tick() after: true if it did,
+     *  false if it said no (no Vouchers, or Curfew), or null with no answer. */
     @Synchronized
     fun redeem(ctx: Context, count: Int = 1): Boolean? {
         val c = Store.connection(ctx) ?: return null
@@ -846,7 +872,11 @@ object Enforcer {
             ?: Tear(java.util.UUID.randomUUID().toString(), count, now)
         val code = runCatching { LedgerClient.post(c, "/redeem?count=$count&id=${tear.id}") }.getOrNull()
         unanswered = if (code == null || code >= 500) tear else null
-        return code == 200
+        return when {
+            code == 200 -> true
+            code != null && code in 400..499 -> false
+            else -> null
+        }
     }
 
     private class Tear(val id: String, val count: Int, val since: Long)

@@ -13,9 +13,10 @@ class TearTileService : TileService() {
         tile.label = "Voucher"
         when {
             d == null || d.status == null -> { tile.subtitle = "Not connected"; tile.state = Tile.STATE_UNAVAILABLE }
-            d.curfew -> { tile.subtitle = "Curfew"; tile.state = Tile.STATE_UNAVAILABLE }
+            // Still tappable: Curfew may have ended since the phone last heard.
+            d.curfew -> { tile.subtitle = "Curfew"; tile.state = Tile.STATE_INACTIVE }
             d.unlockEndsAt != null -> {
-                val left = ((d.unlockEndsAt - System.currentTimeMillis() / 1000) / 60).coerceAtLeast(0)
+                val left = ((d.unlockEndsAt - TrustedClock.nowSeconds(this)) / 60).coerceAtLeast(0)
                 tile.subtitle = if (d.bank > 0) "+1 · $left min left" else "$left min left"
                 tile.state = if (d.bank > 0) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             }
@@ -26,10 +27,14 @@ class TearTileService : TileService() {
     }
 
     override fun onClick() {
-        val d = Surfaces.last ?: return
-        if (d.curfew || d.bank == 0) return
+        // The Ledger decides: what the phone last heard may be from before Curfew ended or a Voucher was earned.
         Thread {
-            if (Enforcer.tear(this)) Questions.askReason(this) else Surfaces.tearFailed(this)
+            // A plain no shows on the tile the tear redrew; only a missing answer is news.
+            when (Enforcer.tear(this)) {
+                true -> Questions.askReason(this)
+                false -> {}
+                null -> Surfaces.tearFailed(this)
+            }
             onStartListening()
         }.start()
     }
