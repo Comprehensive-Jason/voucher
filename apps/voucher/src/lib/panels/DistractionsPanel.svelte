@@ -63,9 +63,9 @@
       <RulesCard row>
         <button class="dot pressdim" style="background: {list.color}" aria-label="{list.name} color" onclick={(e) => { coloring = id; colorDot = e.currentTarget; }}></button>
         <a class="open" href="/rules/distractions/edit?id={id}" aria-label="Edit {list.name} blocklist">
-          <span class="text">
-            <span class="title"><span class="name">{list.name}</span><Tag premade={list.premade} /></span>
-            <span class="sub" class:warn={waitingOff(id)}>{waitingOff(id) ? `Off at ${hhmm(status.settings.morning_boundary)}` : summary(list)}</span>
+          <span class="rowtext">
+            <span class="title"><span class="rowname">{list.name}</span><Tag premade={list.premade} /></span>
+            <span class="rowsub" class:warn={waitingOff(id)}>{waitingOff(id) ? `Off at ${hhmm(status.settings.morning_boundary)}` : summary(list)}</span>
           </span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
         </a>
@@ -92,11 +92,7 @@
   /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
   button.dot::before { content: ""; position: absolute; inset: -8px; }
   .dot:focus-visible { outline-offset: 3px; }
-  .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .title { display: flex; align-items: center; gap: 8px; }
-  .name { font-size: 15px; font-weight: 700; }
-  .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub.warn { color: var(--goal); }
   /* The shared .btn, as a link. */
   .footnote { font-size: 12px; color: var(--muted); line-height: 1.4; }
   .error { margin: 0; color: var(--danger-text); }

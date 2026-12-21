@@ -158,9 +158,9 @@
         <div class="line">
           <button class="dot pressdim" style="background: {style.color}" aria-label="{style.name} color" onclick={(e) => { coloring = id; colorDot = e.currentTarget; }}></button>
           <a class="open" href="/rules/sources/group?id={encodeURIComponent(id)}" aria-label="Edit {style.name}">
-            <span class="label">
-              <span class="name" class:off={!s.on}>{style.name}</span>
-              <span class="sub" class:warn={!!problem}>{problem ?? (s.on ? members(s) : `Off · ${members(s)}`)}</span>
+            <span class="rowtext">
+              <span class="rowname" class:off={!s.on}>{style.name}</span>
+              <span class="rowsub" class:warn={!!problem}>{problem ?? (s.on ? members(s) : `Off · ${members(s)}`)}</span>
             </span>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
           </a>
@@ -201,9 +201,9 @@
       <RulesCard tone="coming" row>
         <button class="dot pressdim" style="background: {g.source.color ?? defaultColorOf(g.id)}" aria-label="{g.source.name} color" onclick={(e) => { coloring = g.id; colorDot = e.currentTarget; }}></button>
         <a class="open" href="/rules/sources/group?id={encodeURIComponent(g.id)}" aria-label="Edit {g.source.name}">
-          <span class="label">
-            <span class="name">{g.source.name}</span>
-            <span class="sub warn">Starts at {hhmm(status.settings.morning_boundary)}, {until(g.at)} · {members(g.source)}</span>
+          <span class="rowtext">
+            <span class="rowname">{g.source.name}</span>
+            <span class="rowsub warn">Starts at {hhmm(status.settings.morning_boundary)}, {until(g.at)} · {members(g.source)}</span>
           </span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
         </a>
@@ -217,9 +217,9 @@
     <RulesCard>
       <div class="line">
         <svg class="calicon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
-        <span class="label">
-          <span class="name">Calendars</span>
-          <span class="sub">{calendarLine}</span>
+        <span class="rowtext">
+          <span class="rowname">Calendars</span>
+          <span class="rowsub">{calendarLine}</span>
         </span>
       </div>
       <button class="btn small calbtn" onclick={() => (choosingCalendars = true)}>Choose calendars</button>
@@ -256,11 +256,7 @@
   /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
   button.dot::before { content: ""; position: absolute; inset: -8px; }
   .dot:focus-visible { outline-offset: 3px; }
-  .label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .name { font-size: 15px; font-weight: 700; }
-  .name.off { color: var(--muted); }
-  .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub.warn { color: var(--goal); }
+  .rowname.off { color: var(--muted); }
   .rate { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 12px; align-items: center; }
   .rtext { font-size: 13px; font-weight: 700; white-space: nowrap; }
   .rtext.preview { color: var(--muted); }

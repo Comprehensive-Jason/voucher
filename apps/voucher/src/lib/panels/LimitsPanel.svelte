@@ -135,7 +135,7 @@
       <div class="ends"><span>Wider: now</span><span>Narrower: at {hhmm(s.morning_boundary)}</span></div>
       {@const earns = s.earn_in_curfew ?? true}
       <div class="earn">
-        <span class="ptitle"><b>Work in Curfew earns</b><small class:warn={!!earnOnAt}>{earnOnAt ? `On at ${hhmm(s.morning_boundary)}, ${until(earnOnAt)}` : `Off: now. On: at ${hhmm(s.morning_boundary)}`}</small></span>
+        <span class="rowtext ptitle"><b>Work in Curfew earns</b><small class="rowsub" class:warn={!!earnOnAt}>{earnOnAt ? `On at ${hhmm(s.morning_boundary)}, ${until(earnOnAt)}` : `Off: now. On: at ${hhmm(s.morning_boundary)}`}</small></span>
         <Switch on={earns} label="Work in Curfew earns {earns ? 'on' : 'off'}" onchange={(on) => change({ EarnInCurfew: on })} />
       </div>
     </RulesCard>
@@ -146,10 +146,10 @@
       <RulesCard href="/rules/protection" row tone={missing ? "plain" : "good"}>
         {#if missing}
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M12.5 6.5l-2 4.5h3l-2 5" /></svg>
-          <span class="ptitle"><b>{missing.title}</b><small>Each part, and releasing this device</small></span>
+          <span class="rowtext ptitle"><b>{missing.title}</b><small class="rowsub">Each part, and releasing this device</small></span>
         {:else}
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="var(--voucher)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M9 12l2 2 4-4" /></svg>
-          <span class="ptitle"><b>Protection on</b><small>{onWindows ? "Voucher guard" : "Every part this phone needs"}</small></span>
+          <span class="rowtext ptitle"><b>Protection on</b><small class="rowsub">{onWindows ? "Voucher guard" : "Every part this phone needs"}</small></span>
         {/if}
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
       </RulesCard>
@@ -170,10 +170,7 @@
   .hours { display: flex; justify-content: space-between; font-size: var(--axis-size); color: var(--faint); }
   /* Whether work in Curfew earns: a switch row under Curfew's slider, set off by a rule. */
   .earn { display: flex; align-items: center; gap: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
-  .ptitle { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .ptitle b { font-size: 14px; }
-  .ptitle small { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .ptitle small.warn { color: var(--goal); }
   .note { font-size: 12px; color: var(--muted); text-align: center; }
   .error { margin: 0; color: var(--danger-text); }
 </style>
