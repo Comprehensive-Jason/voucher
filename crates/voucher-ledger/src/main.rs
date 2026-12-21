@@ -16,7 +16,7 @@ use std::{
     collections::BTreeMap,
     env, fs,
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -35,6 +35,15 @@ use voucher_ledger::{
     faults::{Fault, Faults},
     todoist,
 };
+
+static AGENT: LazyLock<ureq::Agent> = LazyLock::new(|| agent(Duration::from_secs(60)));
+
+fn agent(timeout: Duration) -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_global(Some(timeout))
+        .build()
+        .into()
+}
 
 struct Config {
     /// Required on every request but `GET /key`, when set.
@@ -178,11 +187,7 @@ fn refresh_lists_forever(path: &Path, ledger: &Mutex<Ledger>) {
     loop {
         let mut failed = false;
         let fetch = |url: &str| -> Result<String, Box<dyn std::error::Error>> {
-            let request = ureq::get(url)
-                .config()
-                .timeout_global(Some(Duration::from_secs(60)))
-                .build();
-            Ok(request.call()?.body_mut().read_to_string()?)
+            Ok(AGENT.get(url).call()?.body_mut().read_to_string()?)
         };
         match fetch("https://api.invidious.io/instances.json?sort_by=type,users")
             .and_then(|json| Ok(voucher_ledger::instances::invidious(&json)?))
@@ -1644,7 +1649,8 @@ fn read_token(file: &Path) -> Result<String, Box<dyn std::error::Error>> {
 }
 
 fn clickup_get(token: &str, path: &str) -> Result<serde_json::Value, Box<dyn std::error::Error>> {
-    let body = ureq::get(format!("https://api.clickup.com/api/v2/{path}"))
+    let body = AGENT
+        .get(format!("https://api.clickup.com/api/v2/{path}"))
         .header("Authorization", token)
         .call()?
         .body_mut()
@@ -1681,7 +1687,8 @@ fn poll_todoist(
     let mut completions = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
-        let mut request = ureq::get("https://api.todoist.com/api/v1/activities")
+        let mut request = AGENT
+            .get("https://api.todoist.com/api/v1/activities")
             .header("Authorization", format!("Bearer {token}"))
             .query("object_type", "item")
             .query("event_type", "completed")
@@ -1729,7 +1736,8 @@ fn poll_todoist(
 /// The minutes one Todoist task was planned for (see `todoist::minutes`). A
 /// task deleted since it was done counts 0.
 fn todoist_minutes(token: &str, id: &str) -> Result<u32, Box<dyn std::error::Error>> {
-    let response = ureq::get(format!("https://api.todoist.com/api/v1/tasks/{id}"))
+    let response = AGENT
+        .get(format!("https://api.todoist.com/api/v1/tasks/{id}"))
         .header("Authorization", format!("Bearer {token}"))
         .call();
     match response {
@@ -1763,7 +1771,8 @@ fn todoist_blocks(
     let mut blocks = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
-        let mut request = ureq::get("https://api.todoist.com/api/v1/tasks/filter")
+        let mut request = AGENT
+            .get("https://api.todoist.com/api/v1/tasks/filter")
             .header("Authorization", format!("Bearer {token}"))
             .query("query", "today | tomorrow")
             .query("limit", "200");
@@ -1851,13 +1860,14 @@ fn clickup_tasks(
 ) -> Result<Vec<String>, Box<dyn std::error::Error>> {
     let mut pages = Vec::new();
     for page in 0.. {
-        let mut request = ureq::get(format!(
-            "https://api.clickup.com/api/v2/team/{team_id}/task"
-        ))
-        .header("Authorization", token)
-        .query("subtasks", "true")
-        .query("assignees[]", user_id.to_string())
-        .query("page", page.to_string());
+        let mut request = AGENT
+            .get(format!(
+                "https://api.clickup.com/api/v2/team/{team_id}/task"
+            ))
+            .header("Authorization", token)
+            .query("subtasks", "true")
+            .query("assignees[]", user_id.to_string())
+            .query("page", page.to_string());
         for (key, value) in filters {
             request = request.query(*key, *value);
         }
@@ -1872,4 +1882,30 @@ fn clickup_tasks(
         }
     }
     Ok(pages)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_silent_service_times_out() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        let server = thread::spawn(move || {
+            let (_client, _) = listener.accept().unwrap();
+            // Close the connection even if the timeout regresses.
+            let _ = wait.recv_timeout(Duration::from_secs(5));
+        });
+        let result = agent(Duration::from_millis(200))
+            .get(url)
+            .config()
+            .proxy(None)
+            .build()
+            .call();
+        drop(done);
+        assert!(matches!(result, Err(ureq::Error::Timeout(_))), "{result:?}");
+        server.join().unwrap();
+    }
 }

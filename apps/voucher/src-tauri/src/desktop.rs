@@ -12,7 +12,7 @@
 //! - the `device` commands the interface also asks of the phone.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     sync::{LazyLock, Mutex},
     thread,
@@ -629,10 +629,48 @@ fn report_focus(app: &AppHandle) -> Option<()> {
     let day = status["today"]["day"].as_str()?.to_string();
     let today: jiff::civil::Date = day.parse().ok()?;
     sites::remember_day_start(&status);
-    // A smaller total than one already sent changes nothing: the Ledger
-    // keeps each device's highest.
-    let seconds_by_app = sites::seconds_by_program(today);
     let device = device_id();
+    report_focus_on(&connection, settings, today, &device);
+    // The Day that ended, once: its last minutes may not have been sent
+    // before it turned, or this PC was away from the Ledger then. Counted by
+    // the sources it ended with, not today's.
+    if let Ok(yesterday) = today.yesterday() {
+        let ended_with = {
+            let mut seen = SETTINGS_SEEN.lock().unwrap();
+            seen.retain(|d, _| *d >= yesterday);
+            seen.insert(today, settings.clone());
+            seen.get(&yesterday).cloned()
+        };
+        // Sent again each pass until the tally has moved on: a few minutes of
+        // samples can still be confirmed into yesterday after it ends.
+        let settled = sites::moved_past(yesterday);
+        if *YESTERDAY_SENT.lock().unwrap() != Some(yesterday)
+            && report_focus_on(&connection, ended_with.as_ref().unwrap_or(settings), yesterday, &device)
+            && settled
+        {
+            *YESTERDAY_SENT.lock().unwrap() = Some(yesterday);
+        }
+    }
+    let _ = report_stretches(&connection, &status, today, &device);
+    let _ = report_apps(&connection, today, &device);
+    Some(())
+}
+
+/// The Ledger's settings as last seen on each of the last two Days.
+static SETTINGS_SEEN: Mutex<BTreeMap<jiff::civil::Date, Value>> = Mutex::new(BTreeMap::new());
+/// The Day whose final Focused minutes were last sent after it ended.
+static YESTERDAY_SENT: Mutex<Option<jiff::civil::Date>> = Mutex::new(None);
+
+/// Sends `day`'s Focused minutes for each focus source in `settings`, and
+/// whether every send reached the Ledger. A smaller total than one already
+/// sent changes nothing: the Ledger keeps each device's highest.
+fn report_focus_on(
+    connection: &crate::connection::Connection,
+    settings: &Value,
+    day: jiff::civil::Date,
+    device: &str,
+) -> bool {
+    let seconds_by_app = sites::seconds_by_program(day);
     let focus = || {
         settings["sources"]
             .as_object()
@@ -650,6 +688,7 @@ fn report_focus(app: &AppHandle) -> Option<()> {
     };
     // A site earns only for the source holding its longest matching domain.
     let all_domains: Vec<String> = focus().flat_map(|(_, source)| site_members(source)).collect();
+    let mut all_sent = true;
     for (id, source) in focus() {
         let programs: Vec<String> = source["packages"]
             .as_array()
@@ -663,16 +702,14 @@ fn report_focus(app: &AppHandle) -> Option<()> {
         }
         // A browser that is itself a member counts whole; its sites aren't added again.
         let seconds: f64 = seconds_by_app.iter().filter(|(app, _)| programs.contains(app)).map(|(_, s)| s).sum::<f64>()
-            + sites::seconds_on(today, &domains, &all_domains, &programs);
+            + sites::seconds_on(day, &domains, &all_domains, &programs);
         let minutes = (seconds / 60.0).floor() as u32;
         if minutes > 0 {
-            let body = json!({ "source": id, "day": day, "minutes": minutes, "device": device });
-            let _ = ledger_request(&connection, "POST", "/report", Some(body));
+            let body = json!({ "source": id, "day": day.to_string(), "minutes": minutes, "device": device });
+            all_sent &= ledger_request(connection, "POST", "/report", Some(body)).is_some();
         }
     }
-    let _ = report_stretches(&connection, &status, today, &device);
-    let _ = report_apps(&connection, today, &device);
-    Some(())
+    all_sent
 }
 
 /// Cached program labels and game flags, by tally entry; misses aren't kept.

@@ -28,6 +28,53 @@ class ListeningTest {
     }
 
     @Test
+    fun laterServiceWinsOnlyTheOverlap() {
+        val running = mapOf("reader" to listOf(w(0, 30)), "player" to listOf(w(20, 40)))
+        assertEquals(mapOf("reader" to listOf(w(0, 20)), "player" to listOf(w(20, 40))), Listening.exclusive(running))
+    }
+
+    @Test
+    fun earlierServiceResumesAfterANestedWindow() {
+        val running = mapOf("a" to listOf(w(0, 60)), "b" to listOf(w(10, 20)))
+        assertEquals(mapOf("a" to listOf(w(0, 10), w(20, 60)), "b" to listOf(w(10, 20))), Listening.exclusive(running))
+    }
+
+    @Test
+    fun threeSourcesSkipAServiceThatEndedDuringTheOverlap() {
+        val running = mapOf("a" to listOf(w(0, 60)), "b" to listOf(w(10, 30)), "c" to listOf(w(20, 40)))
+        assertEquals(mapOf("a" to listOf(w(0, 10), w(40, 60)), "b" to listOf(w(10, 20)), "c" to listOf(w(20, 40))),
+            Listening.exclusive(running))
+    }
+
+    @Test
+    fun separateWindowsStayTheSame() {
+        val running = mapOf("a" to listOf(w(0, 10), w(25, 30)), "b" to listOf(w(10, 20)))
+        assertEquals(running, Listening.exclusive(running))
+    }
+
+    @Test
+    fun equalStartsGoToTheLowestIdRegardlessOfInputOrder() {
+        val a = "a" to listOf(w(0, 10))
+        val b = "b" to listOf(w(0, 20))
+        val expected = mapOf(a, "b" to listOf(w(10, 20)))
+        assertEquals(expected, Listening.exclusive(mapOf(a, b)))
+        assertEquals(expected, Listening.exclusive(mapOf(b, a)))
+    }
+
+    @Test
+    fun startsBeforeTheReportStillDecideWhoEarns() {
+        val running = mapOf("a" to listOf(w(0, 60)), "b" to listOf(w(10, 30)))
+        assertEquals(mapOf("a" to listOf(w(30, 60)), "b" to listOf(w(20, 30))), Listening.exclusive(running, 20 * min))
+    }
+
+    @Test
+    fun anotherAppInTheSameSourceCanTakeBackTheOverlap() {
+        val running = mapOf("a" to listOf(w(0, 60), w(20, 40)), "b" to listOf(w(10, 50)))
+        assertEquals(mapOf("a" to listOf(w(0, 10), w(20, 40), w(50, 60)), "b" to listOf(w(10, 20), w(40, 50))),
+            Listening.exclusive(running))
+    }
+
+    @Test
     fun countsOnlyWhileTheServiceRunsAndSoundPlays() {
         // Read-aloud running 0 to 60, sound from 10 (a paused start) to 50.
         assertEquals(listOf(w(10, 50)), Listening.spans(listOf(w(0, 60)), listOf(w(10, 50)), emptyList(), Long.MAX_VALUE))

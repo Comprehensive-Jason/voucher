@@ -73,6 +73,36 @@ object Listening {
     }
 
     /**
+     * Only the most recently started service earns. Push equal starts in
+     * reverse id order so the lowest source id wins. Keep the real starts
+     * until we know who was playing at the reporting boundary `from`.
+     */
+    fun exclusive(services: Map<String, List<Window>>, from: Long = Long.MIN_VALUE): Map<String, List<Window>> {
+        data class Service(val id: String, val window: Window)
+        val starts = services.flatMap { (id, windows) -> windows.map { Service(id, it) } }
+            .sortedWith(compareBy<Service> { it.window.from }.thenByDescending { it.id })
+        val active = ArrayDeque<Service>()
+        val out = services.keys.associateWith { mutableListOf<Window>() }
+        var at = from
+        for ((i, service) in starts.withIndex()) {
+            active.addLast(service)
+            at = maxOf(at, service.window.from)
+            val next = starts.getOrNull(i + 1)?.window?.from ?: Long.MAX_VALUE
+            // When a service ends, the previous one can earn again.
+            while (at < next && active.isNotEmpty()) {
+                val (id, window) = active.last()
+                val end = minOf(next, window.to)
+                if (end > at) {
+                    out.getValue(id).add(Window(at, end))
+                    at = end
+                }
+                if (window.to <= next) active.removeLast()
+            }
+        }
+        return out.mapValues { union(it.value) }
+    }
+
+    /**
      * The time listening counts for one source: while its apps ran a
      * foreground service (`services`) and sound played (`sound`), before
      * `until` (Curfew), and outside `busy`, when something else was in front.

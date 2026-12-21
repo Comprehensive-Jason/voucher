@@ -82,6 +82,11 @@ pub struct Tally {
     /// across Days; absent from files saved before 0.1.4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     day_start: Option<DayStart>,
+    /// The Day that ended last, its programs and sites only, so its final
+    /// minutes can still be sent after the Day turns. Absent from files
+    /// saved before 0.1.36.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    ended: Option<Box<Tally>>,
 }
 
 /// Where the Ledger's Day begins: its IANA time zone and Curfew's end, as its
@@ -180,7 +185,16 @@ impl Presence {
 
 impl Tally {
     const fn new() -> Self {
-        Tally { day: None, programs: BTreeMap::new(), watched: BTreeMap::new(), hosts: BTreeMap::new(), spans: Vec::new(), touched: Vec::new(), day_start: None }
+        Tally {
+            day: None,
+            programs: BTreeMap::new(),
+            watched: BTreeMap::new(),
+            hosts: BTreeMap::new(),
+            spans: Vec::new(),
+            touched: Vec::new(),
+            day_start: None,
+            ended: None,
+        }
     }
 
     /// Whether to keep something from `day`. A new Day drops the old one's.
@@ -190,10 +204,15 @@ impl Tally {
             Some(kept) if day < kept => return false,
             Some(kept) if day == kept => {}
             _ => {
+                let ended = Tally {
+                    day: self.day,
+                    programs: std::mem::take(&mut self.programs),
+                    hosts: std::mem::take(&mut self.hosts),
+                    ..Tally::new()
+                };
+                self.ended = ended.day.is_some().then(|| Box::new(ended));
                 self.day = Some(day);
-                self.programs.clear();
                 self.watched.clear();
-                self.hosts.clear();
                 self.spans.clear();
                 self.touched.clear();
             }
@@ -272,6 +291,14 @@ impl Tally {
         }
         out.touched = self.touched.clone();
         out
+    }
+
+    /// The tally holding `day`: this one, or the Day that ended last.
+    fn holding(&self, day: Date) -> Option<&Tally> {
+        if self.day == Some(day) {
+            return Some(self);
+        }
+        self.ended.as_deref().filter(|ended| ended.day == Some(day))
     }
 
     /// Seconds on `day` in each program, by lowercased file name.
@@ -421,9 +448,11 @@ pub fn day_and_hour(at: Timestamp, zone: &TimeZone, start: Time) -> (Date, usize
 }
 
 /// Seconds on `day` that one source's `mine` domains earn, given every
-/// focus source's domains (`all`), outside the `except` browsers.
+/// focus source's domains (`all`), outside the `except` browsers. `day` may
+/// be the Day that ended last.
 pub fn seconds_on(day: Date, mine: &[String], all: &[String], except: &[String]) -> f64 {
-    TALLY.lock().unwrap().seconds_on(day, mine, all, except)
+    let tally = TALLY.lock().unwrap();
+    tally.holding(day).map_or(0.0, |t| t.seconds_on(day, mine, all, except))
 }
 
 /// `day`'s [`Tally::distraction`].
@@ -431,9 +460,17 @@ pub fn distraction(day: Date, programs: &[String], blocked: &[String], allowed: 
     TALLY.lock().unwrap().distraction(day, programs, blocked, allowed)
 }
 
-/// Seconds on `day` in each program, by lowercased file name.
+/// Whether the tally has started a Day after `day`, so nothing more can be
+/// added to it.
+pub fn moved_past(day: Date) -> bool {
+    TALLY.lock().unwrap().day.is_some_and(|kept| kept > day)
+}
+
+/// Seconds on `day` in each program, by lowercased file name. `day` may be
+/// the Day that ended last.
 pub fn seconds_by_program(day: Date) -> Vec<(String, f64)> {
-    TALLY.lock().unwrap().seconds_by_program(day)
+    let tally = TALLY.lock().unwrap();
+    tally.holding(day).map(|t| t.seconds_by_program(day)).unwrap_or_default()
 }
 
 /// `day`'s [`Tally::hours_by_program`] and [`Tally::timeline`], read at once:
@@ -1229,6 +1266,35 @@ mod tests {
         assert_eq!(tally.day, Some(day("2026-10-10")));
         assert_eq!(tally.hosts.keys().collect::<Vec<_>>(), vec!["github.com"]);
         assert_eq!(tally.seconds_by_program(day("2026-10-10")), vec![("brave.exe".to_string(), 5.0)]);
+    }
+
+    #[test]
+    fn the_day_that_ended_keeps_its_totals_for_one_last_report() {
+        let mut tally = Tally::new();
+        tally.record(day("2026-10-09"), 22, 100, "obsidian.exe", None, 60.0);
+        tally.record(day("2026-10-09"), 22, 160, "brave.exe", Some("readwise.io"), 30.0);
+        tally.record(day("2026-10-10"), 7, 200, "obsidian.exe", None, 5.0);
+        let ended = tally.holding(day("2026-10-09")).expect("the Day that ended");
+        assert_eq!(
+            ended.seconds_by_program(day("2026-10-09")),
+            vec![("brave.exe".to_string(), 30.0), ("obsidian.exe".to_string(), 60.0)]
+        );
+        let readwise = vec!["readwise.io".to_string()];
+        assert_eq!(ended.seconds_on(day("2026-10-09"), &readwise, &readwise, &[]), 30.0);
+        // Only its totals: spans and the rest stay with the Day in progress.
+        assert!(ended.spans.is_empty() && ended.ended.is_none());
+        assert!(tally.holding(day("2026-10-08")).is_none());
+
+        // Saved and loaded, as across a restart overnight.
+        let mut again = parse(&serde_json::to_string(&tally).unwrap()).unwrap();
+        assert_eq!(again.holding(day("2026-10-09")).unwrap().seconds_by_program(day("2026-10-09")).len(), 2);
+        // A file from before it was kept loads without one.
+        assert!(parse(r#"{"day":"2026-10-10","hosts":{}}"#).unwrap().ended.is_none());
+
+        // The next Day turning replaces it.
+        again.record(day("2026-10-11"), 7, 300, "steam.exe", None, 5.0);
+        assert!(again.holding(day("2026-10-09")).is_none());
+        assert_eq!(again.holding(day("2026-10-10")).unwrap().seconds_by_program(day("2026-10-10")), vec![("obsidian.exe".to_string(), 5.0)]);
     }
 
     #[test]
