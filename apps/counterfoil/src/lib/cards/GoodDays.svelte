@@ -17,6 +17,7 @@
   import ScrollCue from "$core/components/ScrollCue.svelte";
   import Bars from "$core/insights/Bars.svelte";
   import Pill from "$core/insights/Pill.svelte";
+  import Meters from "$core/insights/Meters.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import { MIN_N, type Tested } from "$core/correlate";
   import { correlateOff } from "$core/correlateOff";
@@ -75,6 +76,11 @@
   }));
   /** Those still short of MIN_N Days on a side. */
   const short = $derived(progress.filter((p) => Math.min(p.withN, p.withoutN) < MIN_N));
+  /** How far each of those is from MIN_N each way, for the shared meters. */
+  const shortMeters = $derived(short.map((p) => {
+    const n = Math.min(p.withN, p.withoutN);
+    return { name: p.name, color: p.color, n, of: MIN_N, label: `${n} of ${MIN_N} Days ${p.withoutN < p.withN ? "without" : "with"}` };
+  }));
 
   const noun = (f: Tested) => (f.per === "stretch" ? "stretches" : "Days");
 
@@ -157,20 +163,6 @@
   </div>
 {/snippet}
 
-<!-- How far each activity still short of Days is from MIN_N each way. -->
-{#snippet meters()}
-  <div class="meters" class:fit class:scrolly={fit}>
-    {#each short as p (p.id)}
-      {@const without = p.withoutN < p.withN}
-      {@const n = Math.min(p.withN, p.withoutN)}
-      <div class="meter">
-        <span class="who"><i style="background: {p.color}"></i><span>{p.name}</span></span>
-        <span class="bar"><i style="width: {(n / MIN_N) * 100}%; background: {p.color}"></i></span>
-        <span class="count">{n} of {MIN_N} Days {without ? "without" : "with"}</span>
-      </div>
-    {/each}
-  </div>
-{/snippet}
 
 <TrendCard title="What goes with a good Day">
   <div class="body" class:fit bind:clientHeight={bodyH} bind:clientWidth={bodyW}>
@@ -180,7 +172,7 @@
       {#if short.length || !progress.length}
         <p class="empty">Needs more Days. Each activity needs {MIN_N} Days with it and {MIN_N} without before this can compare them.</p>
         {#if short.length}
-          {@render meters()}
+          <Meters meters={shortMeters} {fit} />
         {/if}
       {:else}
         <p class="empty">Nothing stands out yet: no activity goes with a change in anything else that is both big enough and steady enough to show.</p>
@@ -256,7 +248,7 @@
       {/if}
       {#if roomy && short.length}
         <p class="gather">Still gathering Days</p>
-        {@render meters()}
+        <Meters meters={shortMeters} {fit} />
       {/if}
     {/if}
   </div>
@@ -380,9 +372,4 @@
 
   /* Needs more Days: how far each source is from 8 Days each way. */
   .gather { flex: none; margin: 4px 0 0; font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-  .meters { display: flex; flex-direction: column; gap: 8px; }
-  .meters.fit { flex: 1; min-height: 0; }
-  .meter { display: grid; grid-template-columns: minmax(0, 120px) minmax(40px, 1fr) auto; align-items: center; gap: 10px; }
-  .meter .who { color: var(--ink); font-size: 13px; }
-  .count { font: 500 11px var(--mono); color: var(--muted); white-space: nowrap; }
 </style>

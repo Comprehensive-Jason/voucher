@@ -23,6 +23,7 @@
   import TrendCard from "../components/TrendCard.svelte";
   import AboutText from "../components/AboutText.svelte";
   import ScrollCue from "../components/ScrollCue.svelte";
+  import Meters from "./Meters.svelte";
   import Marker from "../components/Marker.svelte";
   import { fitsSlot } from "../fit.svelte";
   import { correlateOff } from "../correlateOff";
@@ -193,11 +194,7 @@
   {#if early && wait}
     <div class="early" class:fit class:scrolly={fit}>
       <div class="firstday"><b>{wait.left}</b><span>{firstFindings(wait.left)} {onDay(wait.on)}</span></div>
-      <div class="meters">
-        {#each wait.meters as m (m.name)}
-          <div class="meter"><span class="who"><i style="background: {m.color}"></i>{m.name}</span><span class="bar"><i style="width: {(m.n / m.of) * 100}%"></i></span><span class="count">{m.label}</span></div>
-        {/each}
-      </div>
+      <Meters meters={wait.meters} />
       <p class="foot">{emptyFoot}</p>
     </div>
   {:else if !list.length && !runningNow.length}
@@ -254,11 +251,4 @@
   .firstday { display: flex; align-items: baseline; gap: 10px; }
   .firstday b { font: 700 30px/1 var(--mono); color: var(--ink); }
   .firstday span { font-size: 14px; color: var(--ink-soft); line-height: 1.35; }
-  .meters { display: flex; flex-direction: column; gap: 9px; }
-  .meter { display: grid; grid-template-columns: minmax(0, 150px) minmax(40px, 1fr) auto; gap: 10px; align-items: center; font-size: 12.5px; }
-  .who { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--ink-soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .who i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-  .meter .bar i { background: var(--muted); }
-  .count { font: 500 11px var(--mono); color: var(--muted); white-space: nowrap; }
-  @container card (max-width: 420px) { .meter { grid-template-columns: minmax(0, 110px) minmax(30px, 1fr) auto; } }
 </style>
