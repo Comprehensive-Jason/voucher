@@ -6,8 +6,9 @@
   // sideways, back as far as the log keeps them, with the month's name where
   // one starts and each Monday's date ("09-14") along the top; it opens at
   // today. The names, the runs, and the dates stay put while the squares
-  // scroll under them, sideways and (in a short slot on the tablet or PC) up
-  // and down, with Earned's pills counting the rows out of view. The wheel
+  // scroll under them, sideways and (in a short slot) up and down; the dates
+  // sit outside the scroller and follow it sideways, so a fling past the last
+  // row stretches only the rows, with Earned's pills counting the rows out of view. The wheel
   // moves the Days, except over the names or the runs, where it moves the
   // rows.
   // It follows the shared Day (that Day's column
@@ -99,6 +100,29 @@
   let scroller = $state<HTMLDivElement>();
   /** How wide the pinned columns are, so a Day centers between them. */
   let namesW = $state(0), runsW = $state(0);
+  /** How far the Days scroll sideways, so the dates over them move as far. */
+  let range = $state(0);
+  let track = $state<HTMLDivElement>();
+  $effect(() => {
+    const el = scroller;
+    if (!el) return;
+    const measure = () => {
+      range = Math.max(0, el.scrollWidth - el.clientWidth);
+      // Every row's name, and every row's run, is as wide as its column.
+      namesW = (el.querySelector(".name") as HTMLElement | null)?.offsetWidth ?? 0;
+      runsW = (el.querySelector(".run") as HTMLElement | null)?.offsetWidth ?? 0;
+    };
+    measure();
+    const resized = new ResizeObserver(measure);
+    resized.observe(el);
+    for (const inner of el.children) resized.observe(inner);
+    // Where the browser can't tie the dates to the scroll in CSS, they follow it here.
+    if (CSS.supports("animation-timeline: scroll()")) return () => resized.disconnect();
+    const follow = () => { if (track) track.style.translate = `${-el.scrollLeft}px 0`; };
+    follow();
+    el.addEventListener("scroll", follow, { passive: true });
+    return () => { resized.disconnect(); el.removeEventListener("scroll", follow); };
+  });
   /** Scrolls a Day's column to the middle (or the end, for today). */
   function reveal(day: string, smooth: boolean) {
     if (!scroller) return;
@@ -119,13 +143,17 @@
 <TrendCard title="Source streaks" date={{ day: selection.day ?? today, today, oldest: dates[0], onpick: (d) => selection.set("sourcestreaks-step", { day: d === today ? null : d, picked: false }) }}>
   <div class="frame" class:fit>
   <!-- Over the names, so the upper pill sits in the empty corner beside the dates, not on them. -->
-  <ScrollCue target={scroller} rows=".name" pinned={14} x="52px" />
+  <ScrollCue target={scroller} rows=".name" x="52px" />
+  <!-- Between the pinned columns, sliding as the Days do. -->
+  <div class="dates" aria-hidden="true" style="--cell: {CELL}px; --gap: {GAP}px">
+    <div class="clip" style="left: {namesW}px; right: {runsW}px">
+      <div class="track" bind:this={track} style="--range: {range}px">
+        {#each dates as day, i (day)}{#if label(day)}<b class:month={day.endsWith("-01")} class:on={day === chosen} style="left: calc({i} * (var(--cell) + var(--gap)))">{label(day)}</b>{/if}{/each}
+      </div>
+    </div>
+  </div>
   <div class="grid" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
-      <span class="band"></span>
-      <span class="corner" bind:offsetWidth={namesW}></span>
-      {#each dates as day, i (day)}<span class="date" class:month={day.endsWith("-01")} class:on={day === chosen} style="grid-column: {i + 2}">{#if label(day)}<b>{label(day)}</b>{/if}</span>{/each}
-      <span class="corner end" bind:offsetWidth={runsW}></span>
       {#each rows as r (r.id)}
         <span class="name" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.name}</span>
         {#each r.hit as on, i (dates[i])}
@@ -144,7 +172,7 @@
      slot (tablet or PC); the names, the runs, and the dates are pinned to its
      edges. */
   /* Room under it, with the gap, for the lower pill hanging over its edge (ScrollCue). */
-  .frame { position: relative; display: flex; flex-direction: column; margin-bottom: 6px; }
+  .frame { position: relative; display: flex; flex-direction: column; margin-bottom: 6px; timeline-scope: --days; }
   .frame.fit { flex: 1; min-height: 0; }
   /* Positioned, so the pills measure the rows from its top. */
   .grid { position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -156,34 +184,40 @@
      Room below for the last row's outline. */
   .table {
     --names: calc(108px - var(--gap));
-    display: grid; grid-template-rows: 14px; grid-auto-rows: var(--row); gap: var(--gap);
+    display: grid; grid-auto-rows: var(--row); gap: var(--gap);
     width: max-content; min-width: 100%; padding: 4px 0;
   }
   /* Pinned, on the card's colour so the squares pass under them; each
      reaches over the gap beside it but leaves 4px of it, room for the
      shared Day's outline, as the strip's own padding did. */
-  .name, .run, .corner, .band { position: sticky; background: var(--surface); }
-  /* The names, runs, and corners cover the gap under them too, so no
-     square shows between two names; the band leaves it for the outline. */
-  .name, .run, .corner { margin-bottom: calc(-1 * var(--gap)); }
-  .name, .corner { left: 0; margin-right: calc(4px - var(--gap)); padding-right: 8px; }
-  .run, .corner.end { left: auto; right: 0; margin-right: 0; margin-left: calc(4px - var(--gap)); padding: 0 0 0 8px; min-width: 42px; }
-  .name, .run { z-index: 1; }
-  /* The dates' row: a band behind the whole row, the dates over it (a date
-     runs past its own column), and its two ends over those. */
-  .band { grid-area: 1 / 1 / 2 / -1; top: 0; z-index: 2; }
-  .date { grid-row: 1; position: sticky; top: 0; z-index: 2; }
-  .corner { grid-area: 1 / 1; top: 0; z-index: 3; }
-  .corner.end { grid-column: -2; }
+  .name, .run { position: sticky; z-index: 1; background: var(--surface); }
+  /* The names and runs cover the gap under them too, so no square shows between two names. */
+  .name, .run { margin-bottom: calc(-1 * var(--gap)); }
+  .name { left: 0; margin-right: calc(4px - var(--gap)); padding-right: 8px; }
+  .run { right: 0; margin-left: calc(4px - var(--gap)); padding: 0 0 0 8px; min-width: 42px; }
+  /* The dates' line, outside the scroller: a window between the pinned
+     columns, and in it the dates, each over its Day's column (a date runs
+     past its own column). The window starts 4px short of the first column,
+     as the names leave 4px of the gap. */
+  .dates { position: relative; flex: none; height: 14px; margin-top: 4px; }
+  .clip { position: absolute; top: 0; bottom: 0; overflow: hidden; }
+  .track { position: absolute; inset: 0 auto 0 4px; }
+  .track b { position: absolute; bottom: 1px; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); white-space: nowrap; }
+  .track b.month { color: var(--muted); font-weight: 700; }
+  .track b.on { color: var(--ink); }
+  /* The dates move as far as the Days have scrolled, in step with the
+     scroll itself rather than a frame behind it. */
+  .grid { scroll-timeline: --days x; }
+  @supports (animation-timeline: scroll()) {
+    /* ui-lint-allow motion: tied to the scroll, not to time, so it must move exactly as far as the Days do. */
+    .track { animation: slide-days auto linear both; animation-timeline: --days; }
+  }
+  @keyframes slide-days { to { translate: calc(-1 * var(--range)) 0; } }
   .name { font-size: 13px; line-height: var(--row); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .run { font: 500 12px/var(--row) var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
   /* The longest run going: name and run in ink. */
   .name.best { color: var(--ink); font-weight: 600; }
   .run.best { color: var(--ink); font-weight: 700; }
-  .date { height: 14px; }
-  .date b { position: absolute; left: 0; bottom: 1px; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); white-space: nowrap; }
-  .date.month b { color: var(--muted); font-weight: 700; }
-  .date.on b { color: var(--ink); }
   .cell { position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--heat-0); cursor: pointer; }
   /* A Day with a Marker: Activity's corner, in the Marker colour. */
   .cell.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: min(8px, var(--cell)) solid var(--marker); border-left: min(8px, var(--cell)) solid transparent; border-top-right-radius: 3px; }
