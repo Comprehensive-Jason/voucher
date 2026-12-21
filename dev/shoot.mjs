@@ -12,7 +12,7 @@
 // so this needs no test Ledger. It also warns when a page scrolls sideways.
 // First run: `npx playwright install chromium-headless-shell`.
 import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -35,7 +35,7 @@ export const DEVICES = {
 };
 
 // Only when run, not when readme-images.mjs imports DEVICES.
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, ...v] = a.replace(/^--/, "").split("="); return [k, v.join("=")]; }));
   const url = (args.url ?? process.env.SHOOT_URL ?? "http://localhost:1420").replace(/\/$/, "");
   const out = path.resolve(args.out ?? path.join(import.meta.dirname, "shots"));
