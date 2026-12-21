@@ -677,3 +677,21 @@ fn sources_saved_before_groups_load_as_groups() {
         Change::Source { id, .. } if id == "tasks"
     ));
 }
+
+#[test]
+fn deleting_a_group_clears_its_waiting_changes() {
+    let mut ledger = fresh();
+    let now = at("2026-10-07T10:00-07:00");
+    let mut anki = ledger.settings(now).sources["anki"].packages.clone();
+    anki.push("app.b".into());
+    let reading = ledger.settings(now).sources["reading"].every;
+    // Anki and Reading each wait to earn faster; Anki also waits to count B.
+    ledger.request(Change::Source { id: "anki".into(), on: true, every: 5 }, now);
+    ledger.request(Change::SourceApps { id: "anki".into(), packages: anki, labels: BTreeMap::new() }, now);
+    ledger.request(Change::Source { id: "reading".into(), on: true, every: reading - 1 }, now);
+
+    ledger.request(Change::DeleteSource("anki".into()), now);
+    let pending = ledger.pending(now).to_vec();
+    assert_eq!(pending.len(), 1);
+    assert!(matches!(&pending[0].0, Change::Source { id, .. } if id == "reading"));
+}

@@ -2009,6 +2009,12 @@ impl Ledger {
     /// for the next Morning boundary, however urgently they are wanted.
     pub fn request(&mut self, mut change: Change, now: Timestamp) -> Effect {
         self.settle(now);
+        if let Change::DeleteSource(id) = &change {
+            // A deleted source's waiting changes have nothing left to change.
+            self.state
+                .pending
+                .retain(|(queued, _)| source_changed(queued) != Some(id.as_str()));
+        }
         if self.grace_until(now).is_some() {
             self.state
                 .pending
@@ -2699,6 +2705,20 @@ fn upgrade_colors(settings: &mut Settings) {
 /// "#rrggbb", the only colour form the apps take.
 fn is_hex_color(color: &str) -> bool {
     color.len() == 7 && color.starts_with('#') && color[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// The source a change is about, if it is about one.
+fn source_changed(change: &Change) -> Option<&str> {
+    match change {
+        Change::Source { id, .. }
+        | Change::AddSource { id, .. }
+        | Change::RenameSource { id, .. }
+        | Change::SourceApps { id, .. }
+        | Change::SourceColor { id, .. }
+        | Change::DeleteSource(id) => Some(id),
+        Change::MaxHeartRate(_) => Some("workout"),
+        _ => None,
+    }
 }
 
 /// Names the one thing a keyed change sets, such as one app in one blocklist.
