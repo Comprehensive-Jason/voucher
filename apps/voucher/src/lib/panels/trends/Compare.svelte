@@ -47,8 +47,6 @@
   /** How often other same-length stretches differ in Vouchers a Day by as much. */
   const luckNow = $derived(at === null ? null : luck(days, at, measureOf("earned")!));
   const label = (m: { at: string }) => shortDate(dayOfMoment(m.at), today);
-  /** Whether the table and its summary show (not an empty state). */
-  const compared = $derived(choices.length > 0 && after.length >= 5);
 
   // The name's line: more of it out of view to the left, or to the right,
   // fades that edge (as the tab bar's page numbers do).
@@ -130,7 +128,8 @@
      heading and two rows always show, leaving the verdict under it room
      at a third's height. */
   .frame.fit { flex: 1 1 0; min-height: 66px; margin-bottom: 4px; grid-template-rows: auto minmax(0, 1fr); }
-  .table.fit { min-height: 0; align-content: start; }
+  /* Room after the last row for the lower pill, so at the end it covers none of it. */
+  .table.fit { min-height: 0; align-content: start; padding-bottom: 12px; }
   /* The margin under the frame is room, with the gap, for the lower pill (ScrollCue). */
   .h { text-align: right; color: var(--muted); }
   .name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
