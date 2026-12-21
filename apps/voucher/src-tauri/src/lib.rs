@@ -110,7 +110,8 @@ async fn tear(app: tauri::AppHandle, count: u32) -> Result<Option<Today>, String
                 .run_mobile_plugin("redeem", serde_json::json!({ "count": count }))
                 .map_err(|e| e.to_string())?;
             match reply.get("value").and_then(serde_json::Value::as_bool) {
-                Some(true) => Ok(client(&app)?.today(None).ok()),
+                // It went through: a failed read after it mustn't say otherwise.
+                Some(true) => Ok(client(&app).ok().and_then(|c| c.today(None).ok())),
                 Some(false) => Err("Refused by the Ledger".to_string()),
                 None => Err("Can't reach the Ledger".to_string()),
             }

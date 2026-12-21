@@ -241,6 +241,26 @@ fn shrinking_curfew_by_seconds_still_waits() {
         ledger.request(later, at("2026-10-06T21:00-07:00")),
         Effect::At(at("2026-10-07T06:00-07:00"))
     );
+
+    let mut ledger = stocked();
+    let sooner = Change::Curfew {
+        start: time(22, 0, 0, 0),
+        end: time(5, 59, 30, 0),
+    };
+    assert_eq!(
+        ledger.request(sooner, at("2026-10-06T21:00-07:00")),
+        Effect::At(at("2026-10-07T06:00-07:00"))
+    );
+
+    let mut ledger = stocked();
+    let earlier = Change::Curfew {
+        start: time(21, 59, 30, 0),
+        end: time(6, 0, 30, 0),
+    };
+    assert_eq!(
+        ledger.request(earlier, at("2026-10-06T21:00-07:00")),
+        Effect::Now
+    );
 }
 
 #[test]

@@ -66,7 +66,7 @@ export function server(c: Connection): McpServer {
 
   mcp.registerTool("list_days", {
     title: "Days in a range",
-    description: "Each Day's totals from the Ledger, oldest first. A Day runs from Curfew's end to the next (06:00 to 06:00 by default); today is still going. Fields: vouchers (earned), daily_goal and daily_goal_met, vouchers_by_source (by source id), vouchers_spent, unlocks, unlocked_min, distraction_min and distraction_by_app_min (null when no device reported), focus_min, longest_stretch_min, blocked_opens and walked_away (opens of a blocked app that ended without an Unlock), sleep (the night before: asleep_min, bedtime, wake, source), calendar (events, busy_min), curfew_answer (yes, mostly, or no to \"Did today go the way you wanted?\"), planned (time blocks: blocks, min, done, distraction_min). null means unknown, not zero. At most 1100 Days back from today.",
+    description: "Each Day's totals from the Ledger, oldest first. A Day runs from Curfew's end to the next (06:00 to 06:00 by default); today is still going. Fields: vouchers (earned), daily_goal and daily_goal_met, vouchers_by_source (by source id), vouchers_spent, unlocks, unlocked_min, distraction_min and distraction_by_app_min (null when no device reported), focus_min, longest_stretch_min, blocked_opens and walked_away (opens of a blocked app that ended without an Unlock), sleep (the night before: asleep_min, bedtime, wake, source), calendar (events, busy_min), curfew_answer (yes, mostly, or no to \"Did today go the way you wanted?\"), planned (time blocks: blocks, min, done, distraction_min). null means unknown, not zero. At most " + HISTORY_DAYS_MAX + " Days back from today.",
     inputSchema: { from: date.describe("First Day, YYYY-MM-DD"), to: date.optional().describe("Last Day, YYYY-MM-DD; today when left out") },
     annotations: read,
   }, ({ from, to }) => run(async () => {
@@ -75,7 +75,10 @@ export function server(c: Connection): McpServer {
     if (from > last) throw new Error("from is after to.");
     const n = daysBack(from, today);
     if (n > HISTORY_DAYS_MAX) throw new Error(`The Ledger answers at most ${HISTORY_DAYS_MAX} Days back from today.`);
-    const days = (await history(c, n)).filter((d) => d.day >= from && d.day <= last);
+    const fetched = await history(c, n);
+    // An older Ledger answers fewer Days than asked: say so rather than return none.
+    if (fetched.length < n && fetched.length > 0 && fetched[0].day > from) throw new Error(`The Ledger answers only ${fetched.length} Days back from today, from ${fetched[0].day}.`);
+    const days = fetched.filter((d) => d.day >= from && d.day <= last);
     return { today, days: days.map((d) => compactDay(d, s.settings.time_zone, s.log_first_day)) };
   }));
 
