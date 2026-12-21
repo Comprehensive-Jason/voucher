@@ -9,7 +9,7 @@
   // again under the same id, which replaces the waiting one (it still starts
   // at 06:00), and Delete cancels it.
   import { shownByNotice } from "$core/health.svelte";
-  import { actionFailed } from "$core/toast.svelte";
+  import { actionFailed, flash } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
@@ -80,14 +80,13 @@
     try {
       const first = !status;
       status = await ledger<Status>("GET", "/status");
-      if (id) name = status.settings.sources[id]?.name ?? "";
+      if (id && status.settings.sources[id]) name = status.settings.sources[id].name;
       // A waiting new group fills the draft once; later loads leave edits alone.
       if (first && waitingNew) {
         const s = waitingNew.source;
         name = s.name;
         draftEvery = s.every;
-        // As the Sources card draws it, so Save keeps the color it had.
-        draftColor = s.color ?? defaultColorOf(id!);
+        draftColor = s.color ?? null;
         draft = s.packages.map((p) => ({ package: p, label: s.labels?.[p] ?? memberName(p) }));
       }
       error = null;
@@ -116,7 +115,8 @@
     const used = new Set(Object.keys(status?.settings.sources ?? {}).map((s) => styleOf(s).color.toLowerCase()));
     return SPARE.find((c) => !used.has(c.toLowerCase())) ?? SPARE[0];
   });
-  const color = $derived(group ? styleOf(id!).color : draftColor ?? spare);
+  // A waiting group with no color of its own is drawn in its default, as on the Sources card.
+  const color = $derived(group ? styleOf(id!).color : draftColor ?? (waitingNew ? defaultColorOf(id!) : spare));
   function pickColor(c: string | null) {
     coloring = false;
     if (group) send({ SourceColor: { id, color: c } });
@@ -174,12 +174,29 @@
   const newId = $derived(name.trim() ? name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "source" : "");
   async function save() {
     if (!status || !newId || !draft.length) return;
+    // Sent after it started (06:00 passed) or after it was deleted elsewhere,
+    // the Ledger would take it as another new source: one ignored, or one
+    // brought back. So look again first; the page then shows what's there.
+    if (waitingNew) {
+      try {
+        const now = await ledger<Status>("GET", "/status");
+        const stillWaiting = now.pending.some(([c]) => (c as any).AddSource?.id === id);
+        if (!stillWaiting) {
+          status = now;
+          flash(now.settings.sources[id!] ? `${now.settings.sources[id!].name} has started, so these changes weren't saved. Edit it here.`
+            : "It was deleted, so these changes weren't saved.");
+          if (!now.settings.sources[id!]) back();
+          return;
+        }
+      } catch (e) { actionFailed(e, "Couldn't save: the Ledger didn't answer."); return; }
+    }
     const ids = new Set([...Object.keys(status.settings.sources),
       ...status.pending.flatMap(([c]) => (c as any).AddSource ? [(c as any).AddSource.id as string] : [])]);
     // A waiting group keeps its id, so the Ledger replaces it rather than adding a second.
     let key = waitingNew ? id! : newId, n = 2;
     if (!waitingNew) while (ids.has(key)) key = `${newId}-${n++}`;
-    const source: Source = { ...waitingNew?.source, name: name.trim(), kind: "focus", on: true, every: draftEvery, color,
+    // A waiting group keeps no color of its own (null) unless one was picked.
+    const source: Source = { ...waitingNew?.source, name: name.trim(), kind: "focus", on: true, every: draftEvery, color: waitingNew ? draftColor ?? undefined : color,
       packages: draft.map((a) => a.package), labels: Object.fromEntries(draft.map((a) => [a.package, a.label])) };
     try {
       await ledger("POST", "/change", { AddSource: { id: key, source } });
@@ -192,7 +209,7 @@
     try {
       await ledger("POST", `/cancel?index=${waitingNew.index}`, waitingNew.change);
       back();
-    } catch (e) { actionFailed(e, "Couldn't delete it: the Ledger said no."); load(); }
+    } catch (e) { confirming = false; actionFailed(e, "Couldn't delete it: the Ledger said no."); load(); }
   }
 
   const back = () => goto("/rules/sources");
