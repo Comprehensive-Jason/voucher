@@ -195,7 +195,7 @@ export const ABOUT = defineAbout<PanelId>()({
   compare: {
     for: "Whether a change worked.",
     read: [
-      "The card compares the 14 Days before a Marker with 14 Days after, skipping the Marker's Day and the next 2 while things settle. Step through the Markers with the arrows at the top. The Marker's name sits above the table; slide a long one sideways to read the rest.",
+      "The card compares the 14 Days before a Marker with 14 Days after, skipping the Marker's Day and the next 2 while things settle. Step through the Markers with the arrows at the top. The Marker's name sits at the top left of the table; slide a long one sideways to read the rest.",
       "Each row's arrow points the way its number moved. It's {green:green} when that's good and {crimson:red} when it's bad. For calendar events neither way is better, so their arrow is {ink:white}.",
       "\"=\" means the change was small: under 2 points for rows shown in %, under 20 minutes for sleep, or under 15% for the rest.",
       "With enough history, the line under the table shows how often Vouchers a Day swung at least this much elsewhere in your history. At 10% or less it says \"Likely real\"; otherwise it says \"Could be chance\".",
