@@ -64,7 +64,7 @@ const distracted = (d: DayTotal) => (measured(d) ? Object.values(d.used ?? {}).r
  *  the share of answered Days that went well. */
 const wentWell = (d: DayTotal) => (d.verdict ? (d.verdict === "no" ? 0 : 100) : NaN);
 /** Sources that are time in an app: a session there is itself a focus stretch. Tasks, Workout, and Steps aren't. */
-const makesStretches = (id: string) => !["tasks", "workout", "steps"].includes(id);
+const makesStretches = (id: string) => !id.startsWith("~") && !["tasks", "workout", "steps"].includes(id);
 /** The value that `share` of `values` are at or above. */
 const topShare = (values: number[], share: number) => [...values].sort((a, b) => a - b)[values.length - Math.ceil(values.length * share)];
 
