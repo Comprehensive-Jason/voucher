@@ -11,11 +11,13 @@
   import { compareSources, styleOf } from "$core/sources";
   import { zoomFade } from "$core/motion";
   import { inCurfew } from "$core/curfew.svelte";
+  import ScrollCue from "$core/components/ScrollCue.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import type { DayTotal } from "$core/types";
 
   let { history }: { history: DayTotal[] } = $props();
   const fit = fitsSlot();
+  let scroller = $state<HTMLDivElement>();
   type Span = "28" | "84" | "182" | "all";
   let span = $state<Span>("84");
   let widened = $state(true);
@@ -66,7 +68,10 @@
   {:else}
     {#key span}
     <div class="grid" class:fit in:zoomFade={{ out: widened }}>
-      <div class="rows">
+      <div class="frame">
+      <!-- Over the names, so the lower pill hangs over the hours' empty first column, not the hours. -->
+      <ScrollCue target={scroller} x="42px" />
+      <div class="rows" bind:this={scroller}>
         {#each rows as r (r.id)}
           {@const top = Math.max(...r.cells)}
           <div class="row" title="{r.name}: busiest around {hh(r.peak)}">
@@ -75,6 +80,7 @@
             <div class="ridge">{#each r.cells as n, c}<span class="hour" class:night={inCurfew(hourOf(c))} class:peak={c === r.peak}><i style="height: {(n / top) * 100}%; background: {r.color}"></i>{#if c === r.peak}<b class:start={c < 2} class:end={c > COLS - 3}>{hh(c)}</b>{/if}</span>{/each}</div>
           </div>
         {/each}
+      </div>
       </div>
       <!-- The name column (84px) and its 8px gap, less HourAxis's own 2px gap,
            so each hour sits over its ridge column. -->
@@ -88,8 +94,10 @@
   .grid { display: flex; flex-direction: column; gap: 4px; }
   .grid.fit { flex: 1; min-height: 0; }
   .row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: end; gap: 8px; }
-  .rows { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
-  .grid.fit .rows { flex: 1; min-height: 0; }
+  .frame { position: relative; display: flex; flex-direction: column; min-height: 0; }
+  .rows { position: relative; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
+  .rows::-webkit-scrollbar { display: none; }
+  .grid.fit .frame, .grid.fit .rows { flex: 1; min-height: 0; }
   /* In a tablet slot the rows share the height left, so the peaks' times don't push the last row out of view;
      past a few sources they keep a floor and scroll. */
   .grid.fit .row { flex: 1 1 0; min-height: 34px; }

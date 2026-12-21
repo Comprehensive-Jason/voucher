@@ -5,8 +5,10 @@
   import { clock, shortDate } from "$core/time";
   import { goalRuns, mondayOf } from "$core/trends";
   import { styleOf } from "$core/sources";
+  import ScrollCue from "$core/components/ScrollCue.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   const fit = fitsSlot();
+  let list = $state<HTMLDivElement>();
   import type { DayTotal } from "$core/types";
 
   let { history, timeZone }: { history: DayTotal[]; timeZone: string } = $props();
@@ -35,7 +37,10 @@
 </script>
 
 <TrendCard title="Personal records">
-  <div class="list" class:fit>
+  <div class="frame" class:fit>
+  <!-- Its rows, so one that grows (a longer source name) recounts. -->
+  <ScrollCue target={list} rows=".rec" />
+  <div class="list" class:fit bind:this={list}>
     {#each records as r (r.name)}
       <div class="rec">
         <span class="name">{r.name}{#if r.day === today}<em>New</em>{/if}</span>
@@ -46,12 +51,16 @@
       <p class="empty">Records show once there's a little history.</p>
     {/each}
   </div>
+  </div>
 </TrendCard>
 
 <style>
-  /* In a tablet slot the list takes the spare height and scrolls. */
+  /* In a tablet slot the list takes the spare height and scrolls, under pills for what's out of view. */
+  .frame { position: relative; display: flex; flex-direction: column; }
+  .frame.fit { flex: 1; min-height: 0; }
   .list.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
-  .list { display: flex; flex-direction: column; }
+  .list.fit::-webkit-scrollbar { display: none; }
+  .list { position: relative; display: flex; flex-direction: column; }
   .rec { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 12px; padding: 4px 0; border-top: 1px solid var(--divider); }
   .rec:first-child { border-top: 0; }
   .name { font-size: 13.5px; display: flex; align-items: center; gap: 8px; }
