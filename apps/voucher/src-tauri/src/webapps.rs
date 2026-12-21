@@ -163,9 +163,9 @@ mod tests {
 
     #[test]
     fn a_web_app_shortcut_becomes_a_member_named_after_the_shortcut() {
-        let path = PathBuf::from(r"C:\Users\me\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Brave Apps\Readwise Reader.lnk");
+        let path = PathBuf::from("C:/Users/me/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Brave Apps/Readwise Reader.lnk");
         let shortcut = Shortcut {
-            target: PathBuf::from(r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave_proxy.exe"),
+            target: PathBuf::from("C:/Program Files/BraveSoftware/Brave-Browser/Application/brave_proxy.exe"),
             args: format!("--profile-directory=Default --app-id={ID}"),
             icon: None,
         };

@@ -1,11 +1,11 @@
 //! Program icons for Windows app lists (Sources, Distractions, and the app
-//! picker): each program's own icon, read from its .exe and handed to the
+//! picker): each program's own icon, read from its executable and handed to the
 //! interface as a PNG data URL. For Store apps without an icon in the
 //! .exe, the package manifest names the app's logo.
 //!
 //! A program is known only by its file name (`win:obsidian.exe`), so its
-//! .exe is looked for among the programs running now, then in Windows' App
-//! Paths list, where installers register their programs. An installed web
+//! file is looked for among the programs running now, then for .exe files
+//! in Windows' App Paths list, where installers register them. An installed web
 //! app (`pwa:<id>`) takes the icon its Start Menu shortcut names. Every icon
 //! found is also kept on disk, so a program keeps its icon after it closes.
 
@@ -34,15 +34,18 @@ pub fn icon(pkg: &str, cache: Option<&Path>) -> Option<String> {
         None if pkg.contains('\\') => (pkg.rsplit('\\').next()?.to_lowercase(), Some(PathBuf::from(pkg))),
         None => return None,
     };
-    if !name.ends_with(".exe") || name.contains(['/', '\\']) {
+    if matches!(name.as_str(), "" | "." | "..") || name.contains(['/', '\\', ':', '\0']) {
         return None;
     }
-    let kept = cache.map(|dir| dir.join(format!("{}.png", name.trim_end_matches(".exe"))));
-    let png = path
-        .filter(|p| p.is_file())
-        .or_else(|| running_path(&name))
-        .or_else(|| app_path(&name))
-        .and_then(|p| extract(&p).or_else(|| package_logo(&p)));
+    let (program, kept) = match name.strip_suffix(".exe") {
+        Some(stem) => (
+            path.filter(|p| p.is_file()).or_else(|| running_path(&name)).or_else(|| app_path(&name)),
+            cache.map(|dir| dir.join(format!("{stem}.png"))),
+        ),
+        // Keep soffice.bin separate from both soffice.exe and soffice.bin.exe.
+        None => (running_path(&name), cache.map(|dir| dir.join("owners").join(format!("{name}.png")))),
+    };
+    let png = program.and_then(|p| extract(&p).or_else(|| package_logo(&p)));
     kept_or_found(png, kept.as_deref())
 }
 
@@ -375,6 +378,22 @@ mod tests {
         std::fs::write(dir.join("nowhere-to-be-found.png"), [1, 2, 3]).unwrap();
         assert_eq!(icon("win:Nowhere-To-Be-Found.exe", Some(&dir)).as_deref(), Some("data:image/png;base64,AQID"));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_window_owner_keeps_its_own_icon_apart_from_executables_with_similar_names() {
+        let dir = std::env::temp_dir().join(format!("voucher-owner-icons-{}", std::process::id()));
+        fs::create_dir_all(dir.join("owners")).unwrap();
+        fs::write(dir.join("missing.png"), [1]).unwrap();
+        fs::write(dir.join("missing.bin.png"), [2]).unwrap();
+        fs::write(dir.join("owners/missing.bin.png"), [3]).unwrap();
+        let cached = |pkg| icon(pkg, Some(&dir));
+        assert_eq!(cached("win:Missing.bin").as_deref(), Some("data:image/png;base64,Aw=="));
+        assert_eq!(cached("win:missing.exe").as_deref(), Some("data:image/png;base64,AQ=="));
+        assert_eq!(cached("win:missing.bin.exe").as_deref(), Some("data:image/png;base64,Ag=="));
+        assert_eq!(cached("win:../missing.bin"), None);
+        assert_eq!(cached(r"win:..\missing.bin"), None);
+        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
