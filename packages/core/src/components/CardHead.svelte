@@ -3,8 +3,9 @@
   // the card's tab (headstrip.ts): the Today button (once the card has moved
   // off today), the date switcher, and the card's switches. A card with no
   // room for all of it side by side shows the date, and tapping that drops
-  // the switches and the Today button just below. The card's name is on the
-  // tab; `title` is for screen readers.
+  // the switches just below. The Today button stays beside the date while
+  // there's room for the two, and drops below with the switches once there
+  // isn't. The card's name is on the tab; `title` is for screen readers.
   import type { Snippet } from "svelte";
   import DateNav from "./DateNav.svelte";
   import TodayButton from "./TodayButton.svelte";
@@ -21,6 +22,8 @@
   const GAPS = 12;
   /** No room for the switches beside the date: they drop below it. */
   let compact = $state(false);
+  /** Room for the Today button beside the date, even with the switches dropped below. */
+  let beside = $state(true);
   /** Room for the Today button's word. */
   let worded = $state(false);
   /** The date switcher's least width: what most dates need, or the room there is, so its arrows stay put as you step. */
@@ -41,10 +44,13 @@
       if (sw) sw.style.transition = "none";
       el.classList.remove("compact");
       const need = (sw?.lastElementChild as HTMLElement | null | undefined)?.offsetWidth ?? 0;
-      const room = strip.clientWidth - tab.offsetWidth - need - GAPS;
-      compact = date && !!sw && room < DATE.short + TODAY.arrow;
+      const free = strip.clientWidth - tab.offsetWidth - GAPS;
+      compact = date && !!sw && free - need < DATE.short + TODAY.arrow;
+      // Dropped below, the switches leave their room to the date and the Today button.
+      const room = compact ? free : free - need;
+      beside = !compact || room >= DATE.short + TODAY.arrow;
       worded = room >= (date ? DATE.long : 0) + TODAY.word;
-      steady = Math.max(0, Math.min(DATE.steady, compact ? room + need : room - (worded ? TODAY.word : TODAY.arrow)));
+      steady = Math.max(0, Math.min(DATE.steady, beside ? room - (worded ? TODAY.word : TODAY.arrow) : room));
       el.classList.toggle("compact", compact);
       if (sw) { void sw.offsetWidth; sw.style.transition = ""; }
       if (!compact) open = false;
@@ -60,6 +66,11 @@
     if (open && switches?.contains(document.activeElement)) head?.querySelector<HTMLElement>(".pick")?.focus();
     open = false;
   }
+  /** Today beside the date, with the switches open below: they close as a tap on one would, and focus goes to the date, as the button goes. */
+  function back(go: () => void) {
+    if (open) { open = false; head?.querySelector<HTMLElement>(".pick")?.focus(); }
+    go();
+  }
   /** A tap, or a Tab, to something outside. */
   const away = (to: EventTarget | null) => { if (open && to && !head?.contains(to as Node)) open = false; };
 </script>
@@ -68,13 +79,13 @@
 
 {#if nav || tools}
   <div class="cardhead" class:compact aria-label={title} style="--steady: {steady}px" bind:this={head} onfocusout={(e) => away(e.relatedTarget)} use:toStrip>
-    {#if today && !compact}<TodayButton show={today.show} onclick={today.onclick} short={!worded} />{/if}
+    {#if today && beside}<TodayButton show={today.show} onclick={() => back(today.onclick)} short={!worded} />{/if}
     {#if nav}<DateNav {...nav} {open} onpick={compact ? () => (open = !open) : undefined} />{/if}
     {#if tools}
       <!-- Dropped below, a tap on any of them has done its job, so they go. -->
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div class="switches" class:open inert={compact && !open} bind:this={switches} onclick={close}>
-        {#if today && compact}<TodayButton show={today.show} onclick={today.onclick} />{/if}
+        {#if today && !beside}<TodayButton show={today.show} onclick={today.onclick} />{/if}
         {@render tools()}
       </div>
     {/if}
