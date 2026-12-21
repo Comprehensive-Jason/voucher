@@ -85,7 +85,7 @@ export const ABOUT = defineAbout<PanelId>()({
   trend: {
     for: "Whether I'm earning more and spending less than before.",
     read: [
-      "{green:Green} is Vouchers earned a Day, {salmon:salmon} is Vouchers torn on Unlocks, and the {ink:dotted white line} is what you kept, earned minus torn. Each is a 7-day average.",
+      "{green:Green} is Vouchers earned a Day, {salmon:salmon} is Vouchers torn on Unlocks, and the {ink:dotted white line} is the net, earned minus torn. Below zero, you spent Vouchers saved in the Bank. Each is a 7-day average.",
       "The bold numbers at the right are the latest averages for earned and torn. Faint numbers at the left, where they fit, show where they started.",
       "The {gold:dashed gold line} is today's Daily goal, with its number at the left. {marker:Thin lines} with flags mark Markers, so a bend can be matched to what changed.",
       "The switch picks 12 weeks or 6 months. Today joins once it's over.",
