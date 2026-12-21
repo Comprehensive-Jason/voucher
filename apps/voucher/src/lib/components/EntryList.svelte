@@ -45,9 +45,9 @@
         {@const note = icons ? entryNote(r.key, r.note) : r.note}
         <div class="row" class:first={i === 0}>
           {#if icons}<AppIcon pkg={r.key} label={r.name} size={30} />{/if}
-          <span class="text">
+          <span class="rowtext">
             <span class="name">{r.name}</span>
-            {#if r.waiting}<span class="sub warn">{r.waiting}</span>{:else if note}<span class="sub">{note}</span>{/if}
+            {#if r.waiting}<span class="rowsub warn">{r.waiting}</span>{:else if note}<span class="rowsub">{note}</span>{/if}
           </span>
           {#if r.added && onremove}
             {#if arming === r.key}
@@ -73,8 +73,5 @@
   .card { border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 0 14px; }
   .row { display: flex; align-items: center; gap: 10px; min-height: 52px; border-top: 1px solid var(--well); }
   .row.first { border-top: 0; }
-  .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .name { font-size: 14px; font-weight: 500; }
-  .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub.warn { color: var(--goal); }
 </style>

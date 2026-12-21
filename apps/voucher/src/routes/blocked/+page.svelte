@@ -155,7 +155,7 @@
         <div class="cap">Opened while locked today</div>
         {#each usage.attempts.slice(0, 4) as a, i}
           <div class="row">
-            <div class="name">{a.label}</div>
+            <div class="name ellip">{a.label}</div>
             <div class="bar"><i style="width: {(a.count / most) * 100}%; background: {blocklistColorOf(a.label, blocklists)}"></i></div>
             <div class="mono n">{a.count}</div>
           </div>
@@ -171,7 +171,7 @@
             <div class="cap">Fastest ways to earn one</div>
             {#each fastest as f (f.name)}
               <div class="row earn">
-                <div class="name">{f.name}</div>
+                <div class="name ellip">{f.name}</div>
                 <div class="bar"><i style="width: {f.fraction * 100}%; background: {f.color}"></i></div>
                 <div class="mono left">{f.left}</div>
               </div>
@@ -206,7 +206,7 @@
   .card { border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
   .row { display: grid; grid-template-columns: 84px 1fr 28px; gap: 10px; align-items: center; }
   .row.earn { grid-template-columns: 84px 1fr auto; }
-  .name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-size: 14px; font-weight: 500; }
   .n { font-size: 13px; text-align: right; }
   .left { font-size: 12px; text-align: right; color: var(--muted); }
   .stack { display: flex; flex-direction: column; gap: 10px; }

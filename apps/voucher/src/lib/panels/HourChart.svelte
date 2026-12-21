@@ -920,7 +920,7 @@
   <!-- The key shares its line with the total, so its words are short. -->
   <div class="keyline">
     <Legend items={[...(keyColors.length ? [{ kind: "split" as const, colors: keyColors, label: "Blocked" }] : []), { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
-    {#if appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
+    {#if appRows.length}<span class="mono sum ellip" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
   </div>
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
@@ -929,10 +929,10 @@
       {#each appRows as row (row.pkg)}
         {@const block = row.at.id === FREE && row.at.open.length > 0}
         <button class="app pressdim" aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}{block ? ", open to block" : ""}" onclick={() => openSheet(row.pkg)}>
-          <Marker kind="source" color={row.at.color} /><span class="name">{row.label}</span>
+          <Marker kind="source" color={row.at.color} /><span class="ellip">{row.label}</span>
           <span class="share"><i style="width: {(row.m / appRows[0].m) * 100}%; background: {row.at.color}"></i></span>
           <b class="mono">{spent(row.m)}</b>
-          {#if block}<span class="block">Block</span>{:else}<span class="tag">{row.at.browser ? "Sites" : row.at.tag} ›</span>{/if}
+          {#if block}<span class="block">Block</span>{:else}<span class="tag ellip">{row.at.browser ? "Sites" : row.at.tag} ›</span>{/if}
         </button>
       {:else}
         <div class="row none empty">{appTime.tooOld ? "Update the Ledger to see every app here" : !appTime.answered(appDays) ? "" : appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
@@ -949,53 +949,53 @@
     <ScrollCue target={listEl} foot={measureless} />
     <div class="list" class:scrolly={tall} aria-live="polite" bind:this={listEl}>
     {#each shownBreakdown.rows as row (row.name)}
-      <div class="row" class:zero={!row.n}><span class="mk"><Marker kind="source" color={row.color} /></span><span class="name">{row.name}</span><b class="mono">{row.n ? (minutes ? `${row.n} min` : row.n) : "–"}</b></div>
+      <div class="row" class:zero={!row.n}><span class="mk"><Marker kind="source" color={row.color} /></span><span class="ellip">{row.name}</span><b class="mono">{row.n ? (minutes ? `${row.n} min` : row.n) : "–"}</b></div>
     {/each}
     {#if minutes}
       <!-- Unlocks: the minutes they allowed (the salmon outline on the bars) and the Vouchers torn (the triangles under them). -->
       {@const u = shownBreakdown.unlocked}
       {@const r = shownBreakdown.redeemed}
       {@const o = shownBreakdown.opens}
-      <div class="row" class:zero={!u && !r}><span class="mk"><Marker kind="redeemed" /></span><span class="name">Unlocked</span><b class="mono">{[u ? `${u} min` : "", r ? `${r} torn` : ""].filter(Boolean).join(" · ") || "–"}</b></div>
+      <div class="row" class:zero={!u && !r}><span class="mk"><Marker kind="redeemed" /></span><span class="ellip">Unlocked</span><b class="mono">{[u ? `${u} min` : "", r ? `${r} torn` : ""].filter(Boolean).join(" · ") || "–"}</b></div>
       <!-- Blocked opens that ended without an Unlock: a green arrow turning back. -->
       {#if o.opens}
         <div class="row" title="Opened a blocked app {o.opens} {o.opens === 1 ? 'time' : 'times'} while nothing was unlocked, and left {o.walked} of them without unlocking">
           <span class="mk"><svg class="walkmark" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M10.4 10V6.6a2.6 2.6 0 0 0-2.6-2.6H2.2M4.6 1.4 2 4l2.6 2.6" fill="none" stroke="var(--voucher)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
-          <span class="name">Walked away</span><b class="mono">{o.walked} of {o.opens}</b>
+          <span class="ellip">Walked away</span><b class="mono">{o.walked} of {o.opens}</b>
         </div>
       {/if}
     {/if}
     <!-- The gold star under a bar: the hour the Daily goal was met, or a Day that met it. -->
-    {#if !minutes}<div class="row goalrow" class:zero={!shownBreakdown.goalMet}><span class="mk"><Marker kind="goal" /></span><span class="name">Daily goal</span><b class="mono">{shownBreakdown.goal}</b></div>{/if}
+    {#if !minutes}<div class="row goalrow" class:zero={!shownBreakdown.goalMet}><span class="mk"><Marker kind="goal" /></span><span class="ellip">Daily goal</span><b class="mono">{shownBreakdown.goal}</b></div>{/if}
     {#if minutes && zoom === "day" && Array.from({ length: 24 }, (_, h) => silentAt(summaryOf(days[shown]), h)).some((m) => m >= 15)}
-      <div class="row"><span class="mk"><i class="silentmark"></i></span><span class="name">Not watched</span><b class="mono">{Array.from({ length: 24 }, (_, h) => silentAt(summaryOf(days[shown]), h)).reduce((a, b) => a + b, 0)} min</b></div>
+      <div class="row"><span class="mk"><i class="silentmark"></i></span><span class="ellip">Not watched</span><b class="mono">{Array.from({ length: 24 }, (_, h) => silentAt(summaryOf(days[shown]), h)).reduce((a, b) => a + b, 0)} min</b></div>
     {/if}
     <!-- The Day view's nights asleep and calendar events, keyed as they're drawn. -->
     {#if zoom === "day"}
       {#each nightsOf(days[shown]) as n (n.sleep.wake)}
-        <div class="row"><span class="mk"><i class="sleepmark"></i></span><span class="name">{sleptText(n.sleep)}</span><b class="mono">{hoursAndMinutes(n.sleep.asleep)}</b></div>
+        <div class="row"><span class="mk"><i class="sleepmark"></i></span><span class="ellip">{sleptText(n.sleep)}</span><b class="mono">{hoursAndMinutes(n.sleep.asleep)}</b></div>
       {/each}
       {#if askHealth && !nightsOf(days[shown]).length}
-        <div class="row zero"><span class="mk"></span><span class="name">Track sleep with Health Connect</span><button class="connect" onclick={() => requestHealth()}>Connect</button></div>
+        <div class="row zero"><span class="mk"></span><span class="ellip">Track sleep with Health Connect</span><button class="connect" onclick={() => requestHealth()}>Connect</button></div>
       {/if}
       {@const cal = current?.calendar}
       {#if cal?.events}
         {@const busy = pick === null ? cal.busy_minutes : cal.busy_hours[hourOfColumn(pick)] ?? 0}
-        <div class="row" class:zero={!busy}><span class="mk"><i class="eventmark"></i></span><span class="name">{cal.events} {cal.events === 1 ? "event" : "events"}</span><b class="mono">{busy ? `${pick === null ? hoursAndMinutes(busy) : `${busy} min`} busy` : "–"}</b></div>
+        <div class="row" class:zero={!busy}><span class="mk"><i class="eventmark"></i></span><span class="ellip">{cal.events} {cal.events === 1 ? "event" : "events"}</span><b class="mono">{busy ? `${pick === null ? hoursAndMinutes(busy) : `${busy} min`} busy` : "–"}</b></div>
       {/if}
     {/if}
     {#if notes.on(days[shown] ?? "").length && zoom === "day"}
       {#each notes.on(days[shown]) as m (m.at)}
-        <div class="row"><span class="mk"><Marker kind={m.rule ? "rule" : "note"} /></span><span class="name">{m.text}</span><b class="mono">{clockOf(m.at)}</b></div>
+        <div class="row"><span class="mk"><Marker kind={m.rule ? "rule" : "note"} /></span><span class="ellip">{m.text}</span><b class="mono">{clockOf(m.at)}</b></div>
       {/each}
     {/if}
     <!-- Week and Month: the Markers on the page (or the picked Day), each with its Day's date and time. -->
     {#each periodMarks.rows as m (m.at)}
-      <div class="row" title={m.text}><span class="mk"><Marker kind={m.rule ? "rule" : "note"} /></span><span class="name">{m.text}</span><b class="mono">{shortDate(dayOfMoment(m.at), today.day)} {clockOf(m.at)}</b></div>
+      <div class="row" title={m.text}><span class="mk"><Marker kind={m.rule ? "rule" : "note"} /></span><span class="ellip">{m.text}</span><b class="mono">{shortDate(dayOfMoment(m.at), today.day)} {clockOf(m.at)}</b></div>
     {/each}
     {#if periodMarks.more.length}
       <div class="row zero" title={periodMarks.more.map((m) => `${shortDate(dayOfMoment(m.at), today.day)} ${clockOf(m.at)} ${m.text}`).join("\n")}>
-        <span class="mk"></span><span class="name">+{periodMarks.more.length} more {periodMarks.more.length === 1 ? "Marker" : "Markers"}</span><b class="mono"></b>
+        <span class="mk"></span><span class="ellip">+{periodMarks.more.length} more {periodMarks.more.length === 1 ? "Marker" : "Markers"}</span><b class="mono"></b>
       </div>
     {/if}
     {#if minutes && !shownBreakdown.rows.length}
@@ -1017,18 +1017,17 @@
 <style>
   .keyline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .keyline > :global(.legend) { flex: none; }
-  .sum { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .sum { min-width: 0; margin-left: auto; font-size: 12px; color: var(--muted); }
   .sum b { color: var(--ink); }
   /* An app: its color, name, time, and where it stands, over a thin line for
      its share of the longest one's time, which leaves a long name its room
      and stops short of Block. */
   .app { position: relative; display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 64px; align-items: center; column-gap: 10px; min-height: 40px; padding: 0; border: 0; background: none; color: var(--ink-soft); font: inherit; text-align: left; cursor: pointer; }
   .app:focus-visible { outline-offset: -2px; border-radius: 6px; }
-  .app .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app b { text-align: right; font-weight: 500; color: var(--ink); white-space: nowrap; }
   .share { position: absolute; left: 22px; right: 74px; bottom: 3px; height: 3px; border-radius: 3px; background: var(--line); }
   .share i { display: block; height: 100%; min-width: 3px; border-radius: 3px; }
-  .tag { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-size: 12px; color: var(--muted); }
+  .tag { text-align: right; font-size: 12px; color: var(--muted); }
   .block { display: grid; place-items: center; height: 30px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 700; }
   /* Clipped to its own box while it zooms in: Android's WebView kept the
      scroller's clip at the unscaled size, so a few pixels of the page before
@@ -1154,7 +1153,6 @@
   .list { position: relative; display: flex; flex-direction: column; }
   .row { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 30px; border-top: 1px solid var(--well); }
   .row.head { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; border-top: 0; font-size: 11px; color: var(--muted); }
-  .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
   .row.zero { color: var(--muted); } .row.zero b { color: var(--muted); }
   .row .connect { border: 0; padding: 0; background: none; color: var(--voucher); font: inherit; font-weight: 600; }

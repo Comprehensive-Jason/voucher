@@ -77,7 +77,7 @@
           {@const up = r.b! > r.a!}
           {@const same = alike(r, r.a!, r.b!)}
           {@const good = same || r.better === "neither" ? null : (up === (r.better === "up"))}
-          <span class="name">{r.name}</span>
+          <span class="name ellip">{r.name}</span>
           <b class="mono">{show(r.a!, r)}</b>
           <b class="mono">{show(r.b!, r)}</b>
           <span class="arrow" class:good={good === true} class:bad={good === false} class:neutral={!same && good === null}>{same ? "=" : up ? "▲" : "▼"}</span>
@@ -111,7 +111,7 @@
   .table.fit { min-height: 0; align-content: start; padding-bottom: 12px; }
   /* The margin under the frame is room, with the gap, for the lower pill (ScrollCue). */
   .h { text-align: right; color: var(--muted); }
-  .name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { color: var(--ink); }
   .table b { text-align: right; }
   .arrow { text-align: center; font-size: 11px; color: var(--muted); }
   .arrow.good { color: var(--voucher); }

@@ -85,9 +85,9 @@
     {#if choice.calendars.length}
       {#each byAccount(choice.calendars) as [account, list] (account)}
         <div class="group">
-          <span class="cap account">{account}</span>
+          <span class="cap account ellip">{account}</span>
           {#each list as c (key(c))}
-            <div class="row still"><span class="color" style="background: {c.color ?? 'var(--muted)'}"></span><span class="name">{c.name}</span></div>
+            <div class="row still"><span class="color" style="background: {c.color ?? 'var(--muted)'}"></span><span class="name ellip">{c.name}</span></div>
           {/each}
         </div>
       {/each}
@@ -103,12 +103,12 @@
     {#if !listed.length}<p class="empty box">This device has no calendars</p>{/if}
     {#each listed as [account, list] (account)}
       <div class="group" role="group" aria-label={account}>
-        <span class="cap account">{account}</span>
+        <span class="cap account ellip">{account}</span>
         {#each list as c (key(c))}
           {@const on = picked.has(key(c))}
           <button class="row pressdim" role="checkbox" aria-checked={on} onclick={() => toggle(c)}>
             <span class="color" style="background: {c.color ?? 'var(--muted)'}"></span>
-            <span class="name">{c.name}</span>
+            <span class="name ellip">{c.name}</span>
             <span class="box" class:on>
               {#if on}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
             </span>
@@ -124,7 +124,7 @@
   <div class="reporter">
     <span class="label">
       <span class="cap">Reported by</span>
-      <span class="mono who">{reporter ? `${reporter}${reporter === me ? " (this device)" : ""}` : "No device yet"}</span>
+      <span class="mono who ellip">{reporter ? `${reporter}${reporter === me ? " (this device)" : ""}` : "No device yet"}</span>
     </span>
     {#if here?.granted && reporter && reporter !== me && !missing.length}
       <button class="btn small" disabled={saving} onclick={() => save(choice.calendars)}>Report from this device</button>
@@ -143,17 +143,17 @@
 
 <style>
   .group { display: flex; flex-direction: column; }
-  .account { padding: 4px 0 6px; text-transform: none; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .account { padding: 4px 0 6px; text-transform: none; letter-spacing: .02em; }
   .row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 2px; border: 0; border-top: 1px solid var(--well); background: none; color: var(--ink); font: 500 15px var(--font); text-align: left; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
   .row.still { cursor: default; min-height: 40px; }
   .row:focus-visible { outline-offset: -2px; }
   .color { width: 14px; height: 14px; border-radius: 4px; flex: none; }
-  .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { flex: 1; min-width: 0; }
   .box { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; color: var(--voucher-on); transition: background-color var(--t-quick), border-color var(--t-quick); }
   .box.on { background: var(--voucher); border-color: var(--voucher); }
   .reporter { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--raised); }
   .reporter .label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-  .who { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .who { font-size: 13px; }
   .note { margin: -4px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
   .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .done { align-self: center; min-width: 120px; }

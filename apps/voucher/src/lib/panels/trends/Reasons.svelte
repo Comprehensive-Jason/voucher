@@ -45,15 +45,15 @@
   {:else}
     <div class="table" class:fit class:scrolly={fit} role="table" aria-label="Reasons for Unlocks by part of the Day, last 4 weeks">
       <!-- The span, and how many of its Unlocks had a reason, over the rows. -->
-      <div class="mono cover"><span>Last 4 weeks</span>{#if unlocks}<span>Reason given for <b>{Math.min(all.length, unlocks)}</b> of <b>{unlocks}</b> {unlocks === 1 ? "Unlock" : "Unlocks"}</span>{/if}</div>
+      <div class="mono cover"><span class="ellip">Last 4 weeks</span>{#if unlocks}<span class="ellip">Reason given for <b>{Math.min(all.length, unlocks)}</b> of <b>{unlocks}</b> {unlocks === 1 ? "Unlock" : "Unlocks"}</span>{/if}</div>
       <div class="line head" role="row">
         <span role="columnheader" class="span"></span>
         {#each PARTS as p}<span class="mono part" role="columnheader" title="{p.name}, {String(p.from % 24).padStart(2, '0')}:00 to {String(p.to % 24).padStart(2, '0')}:00"><span class="long">{p.name}</span><span class="short">{p.short}</span></span>{/each}
       </div>
       {#each rows as x (x.r)}
         <div class="line reason" class:top={x.n === most} role="row">
-          <span class="name" role="rowheader">{name(x.r)}</span>
-          <span class="track"><i style="width: {(x.n / most) * 100}%"></i></span>
+          <span class="name ellip" role="rowheader">{name(x.r)}</span>
+          <span class="bar"><i style="width: {(x.n / most) * 100}%"></i></span>
           <b class="mono count">{x.n}</b>
           {#each x.cells as c, i}
             <span class="mono cell" class:strong={c / busiest > 0.6} role="cell" title="{name(x.r)}, {PARTS[i].name}: {c}"
@@ -74,21 +74,20 @@
   .line { display: contents; }
   .head > span { font-size: var(--axis-size); color: var(--faint); white-space: nowrap; align-self: end; padding-bottom: 1px; }
   .head .span { grid-column: span 3; }
-  .cover { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; font-size: var(--axis-size); color: var(--faint); white-space: nowrap; }
-  .cover span { overflow: hidden; text-overflow: ellipsis; }
+  .cover { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; font-size: var(--axis-size); color: var(--faint); }
   .cover b { color: var(--ink); font-weight: 700; }
   .head .part { text-align: center; overflow: hidden; }
   .head .short { display: none; }
   .reason > * { align-self: center; }
-  .name { font-size: 13.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .track { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
-  .track i { display: block; height: 100%; border-radius: 5px; background: var(--spend); transition: width var(--t-move) var(--ease-out); }
+  .name { font-size: 13.5px; color: var(--ink); }
+  .bar { height: 10px; border-radius: 5px; }
+  .bar i { border-radius: inherit; background: var(--spend); }
   .count { text-align: right; font-size: 12px; color: var(--muted); }
   .cell { height: 22px; border-radius: 5px; background: var(--raised); display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--ink); }
   /* Dark figures on the strongest salmon, where light ones would wash out. */
   .cell.strong { color: var(--surface); }
   /* The most common reason (or reasons, on a tie) stands out; the rest step back. */
-  .reason:not(.top) .track i { opacity: .4; }
+  .reason:not(.top) .bar i { opacity: .4; }
   .reason:not(.top) .name { color: var(--muted); }
   .reason.top .count { color: var(--ink); }
   /* A phone-wide card: narrower names and cells, and the parts of the Day shortened. */

@@ -83,7 +83,7 @@
       <button class:on aria-pressed={on} title={on ? "Tap again to take it back" : undefined} onclick={() => toggle(c)}>{#if on}{@render check()}{/if}{c}</button>
     {/each}
     {#each others as text (text)}
-      <button class="on other" aria-pressed="true" title="{text}: tap again to take it back" onclick={() => undo(text)}>{@render check()}<span>{text}</span></button>
+      <button class="on" aria-pressed="true" title="{text}: tap again to take it back" onclick={() => undo(text)}>{@render check()}<span class="ellip">{text}</span></button>
     {/each}
     {#if !writing}
       <button onclick={() => (writing = true)}>Other…</button>
@@ -101,12 +101,10 @@
 
 <style>
   .markerchips { display: flex; flex-direction: column; gap: 8px; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
   /* The "Why now?" chips' shape (ReasonChips); added ones fill with the Markers' cream. */
-  .chips button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--chip-line, var(--line)); background: var(--chip-bg, var(--raised)); color: var(--chip-ink, var(--ink)); font: 600 13px var(--font); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), border-color var(--t-base), var(--press); }
+  .chips button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; transition: background-color var(--t-base), color var(--t-base), border-color var(--t-base), var(--press); }
   .chips button.on { background: var(--marker); border-color: var(--marker); color: var(--marker-on); cursor: default; }
   .chips button svg { flex: none; }
-  .other span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .write { display: flex; gap: 8px; }
   .write input { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--chip-line, var(--line)); background: var(--chip-bg, var(--raised)); color: var(--ink); font: 500 14px var(--font); }
   .write input:focus { outline: none; border-color: var(--marker); }

@@ -169,9 +169,9 @@
   <div class="grid noscrollbar" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
       {#each rows as r (r.id)}
-        <span class="name" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.name}</span>
+        <span class="name ellip" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.name}</span>
         {#each r.hit as on, i (dates[i])}
-          <button class="cell pressdim" class:on={dates[i] === chosen} class:marked={marksOn.has(dates[i])} style={on ? `background: ${r.color}` : ""} title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
+          <button class="cell pressdim" class:day-picked={dates[i] === chosen} class:marker-corner={marksOn.has(dates[i])} style={on ? `background: ${r.color}` : ""} title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
         {/each}
         <span class="run" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>
       {/each}
@@ -226,16 +226,12 @@
     .track { animation: slide-days auto linear both; animation-timeline: --days; }
   }
   @keyframes slide-days { to { translate: calc(-1 * var(--range)) 0; } }
-  .name { font-size: 13.5px; line-height: var(--row); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { font-size: 13.5px; line-height: var(--row); color: var(--muted); }
   .run { font: 500 12px/var(--row) var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
   /* The longest run going: name and run in ink. */
   .name.best { color: var(--ink); font-weight: 600; }
   .run.best { color: var(--ink); font-weight: 700; }
-  .cell { position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--well); cursor: pointer; }
-  /* A Day with a Marker: Activity's corner, in the Marker colour. */
-  .cell.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: min(8px, var(--cell)) solid var(--marker); border-left: min(8px, var(--cell)) solid transparent; border-top-right-radius: 3px; }
-  /* The shared Day, outlined as Activity outlines it. */
-  .cell.on { outline: 2px solid var(--ink); outline-offset: 1px; }
+  .cell { --corner-size: min(8px, var(--cell)); position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--well); cursor: pointer; }
   /* Keyboard focus shows over it, as on Activity. */
   .cell:focus-visible { outline-color: var(--voucher); }
 </style>

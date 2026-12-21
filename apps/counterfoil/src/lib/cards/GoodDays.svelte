@@ -9,13 +9,15 @@
   // (each change in its outcome's usual Day-to-Day spread), largest first.
   //
   // One-third slot (and the phone): group boxes in two columns that each keep
-  // their own height, scrolling, with a fade while more is below. Two-thirds
+  // their own height, scrolling, with ScrollCue's counts. Two-thirds
   // and Full: one row a finding on one scale of ratios, fitted to the
   // findings ($core/panels/trends/goodDayAxes.ts); a hollow dot for
   // without, always at ×1, and a filled one for with.
   import TrendCard from "$core/components/TrendCard.svelte";
+  import ScrollCue from "$core/components/ScrollCue.svelte";
   import Bars from "$core/insights/Bars.svelte";
   import Pill from "$core/insights/Pill.svelte";
+  import Meters from "$core/insights/Meters.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import { MIN_N, type Tested } from "$core/correlate";
   import { correlateOff } from "$core/correlateOff";
@@ -74,6 +76,11 @@
   }));
   /** Those still short of MIN_N Days on a side. */
   const short = $derived(progress.filter((p) => Math.min(p.withN, p.withoutN) < MIN_N));
+  /** How far each of those is from MIN_N each way, for the shared meters. */
+  const shortMeters = $derived(short.map((p) => {
+    const n = Math.min(p.withN, p.withoutN);
+    return { name: p.name, color: p.color, n, of: MIN_N, label: `${n} of ${MIN_N} Days ${p.withoutN < p.withN ? "without" : "with"}` };
+  }));
 
   const noun = (f: Tested) => (f.per === "stretch" ? "stretches" : "Days");
 
@@ -109,21 +116,7 @@
   /** Pixels across the track, pinned inside it. */
   const px = (frac: number) => Math.max(0, Math.min(1, frac)) * trackW;
 
-  // The fade at the bottom shows only while more is below.
   let scroller = $state<HTMLElement>();
-  let more = $state(false);
-  $effect(() => {
-    // Reading the groups re-checks when they change.
-    if (!scroller || !groups.length) return;
-    const el = scroller;
-    const check = () => (more = el.scrollHeight - el.scrollTop - el.clientHeight > 2);
-    const ro = new ResizeObserver(check);
-    ro.observe(el);
-    for (const child of el.children) ro.observe(child);
-    el.addEventListener("scroll", check, { passive: true });
-    check();
-    return () => { ro.disconnect(); el.removeEventListener("scroll", check); };
-  });
 </script>
 
 <!-- Confidence, like a signal icon (a shown finding is at least Low), and
@@ -146,7 +139,7 @@
 
 {#snippet who(f: Tested)}
   {@const d = doerOf.get(f.driver)!}
-  <span class="who"><i style="background: {d.color}"></i><span>{driverWords(f, d)}</span></span>
+  <span class="who"><i style="background: {d.color}"></i><span class="ellip">{driverWords(f, d)}</span></span>
 {/snippet}
 
 <!-- The key's two-colored marks: crimson for worse, green for better, a thin slash where they meet. -->
@@ -165,25 +158,11 @@
 <!-- The axis's row of ticks: its name in the label column, a factor on each gridline. -->
 {#snippet axis(a: Axis)}
   <div class="axis">
-    <span class="name">{a.name}</span>
+    <span class="name ellip">{a.name}</span>
     <span class="ticks">{#each a.ticks as t, i (i)}{#if t.text}<span style="left: {t.at * 100}%" class:first={t.at < 0.02} class:last={t.at > 0.98}>{t.text}</span>{/if}{/each}</span>
   </div>
 {/snippet}
 
-<!-- How far each activity still short of Days is from MIN_N each way. -->
-{#snippet meters()}
-  <div class="meters" class:fit class:scrolly={fit}>
-    {#each short as p (p.id)}
-      {@const without = p.withoutN < p.withN}
-      {@const n = Math.min(p.withN, p.withoutN)}
-      <div class="meter">
-        <span class="who"><i style="background: {p.color}"></i><span>{p.name}</span></span>
-        <span class="bar"><i style="width: {(n / MIN_N) * 100}%; background: {p.color}"></i></span>
-        <span class="count">{n} of {MIN_N} Days {without ? "without" : "with"}</span>
-      </div>
-    {/each}
-  </div>
-{/snippet}
 
 <TrendCard title="What goes with a good Day">
   <div class="body" class:fit bind:clientHeight={bodyH} bind:clientWidth={bodyW}>
@@ -193,17 +172,19 @@
       {#if short.length || !progress.length}
         <p class="empty">Needs more Days. Each activity needs {MIN_N} Days with it and {MIN_N} without before this can compare them.</p>
         {#if short.length}
-          {@render meters()}
+          <Meters meters={shortMeters} {fit} />
         {/if}
       {:else}
         <p class="empty">Nothing stands out yet: no activity goes with a change in anything else that is both big enough and steady enough to show.</p>
       {/if}
     {:else if !tall}
-      <div class="scroller" class:fit class:scrolly={fit} class:more bind:this={scroller}>
+      <div class="frame" class:fit>
+      <ScrollCue target={scroller} rows=".box" />
+      <div class="scroller" class:fit class:scrolly={fit} bind:this={scroller}>
         <div class="boxes" class:two={twoCols}>
           {#each groups as g (g.outcome.id)}
             <section class="box">
-              <h3><i style="background: {g.outcome.color}"></i><b>{g.outcome.name}</b><span class="unit">{g.outcome.unit === "vouchers" ? "Vouchers a Day" : g.outcome.note}</span></h3>
+              <h3><i style="background: {g.outcome.color}"></i><b class="ellip">{g.outcome.name}</b><span class="unit">{g.outcome.unit === "vouchers" ? "Vouchers a Day" : g.outcome.note}</span></h3>
               {#each g.findings as f (key(f))}
                 {@const good = better(f, g.outcome)}
                 <div class="finding">
@@ -216,13 +197,16 @@
         </div>
         <p class="aside">Not proof of a cause.</p>
       </div>
+      </div>
     {:else}
       <div class="edge">{@render axis(scale.axis)}</div>
       <div class="mid">
         <div class="grid" aria-hidden="true" bind:clientWidth={trackW}>{#each scale.grid as at, i (i)}<i class:zero={Math.abs(at - scale.zero) < 1e-6} class:end={at > 0.99} style="left: {at * 100}%"></i>{/each}</div>
-        <div class="rows scrolly" class:more bind:this={scroller}>
+        <!-- The axis sits right under the rows and has its ticks over the line above, so both counts share one pill inside the rows' foot. -->
+        <ScrollCue target={scroller} rows=".row" foot low />
+        <div class="rows scrolly" bind:this={scroller}>
           {#each groups as g (g.outcome.id)}
-            <h3 class="ghead"><span><i style="background: {g.outcome.color}"></i><b>{g.outcome.name}</b><span class="unit">{g.outcome.note}</span></span></h3>
+            <h3 class="ghead"><span><i style="background: {g.outcome.color}"></i><b class="ellip">{g.outcome.name}</b><span class="unit">{g.outcome.note}</span></span></h3>
             {#each g.findings as f (key(f))}
               {@const u = g.outcome.unit}
               {@const [fa, fb] = scale.at(f)}
@@ -260,11 +244,11 @@
       </div>
       {#if quiet.length}
         {@const vouchersOnly = quiet.every((m) => m.unit === "vouchers")}
-        <p class="quiet" class:wrap={roomy}>Nothing stands out yet for {#each quiet as m, i (m.id)}{i ? (i === quiet.length - 1 ? (quiet.length > 2 ? ", or " : " or ") : ", ") : ""}<b><i style="background: {m.color}"></i>{m.name}</b>{/each}{vouchersOnly ? " Vouchers" : ""}</p>
+        <p class="quiet ellip" class:wrap={roomy}>Nothing stands out yet for {#each quiet as m, i (m.id)}{i ? (i === quiet.length - 1 ? (quiet.length > 2 ? ", or " : " or ") : ", ") : ""}<b><i style="background: {m.color}"></i>{m.name}</b>{/each}{vouchersOnly ? " Vouchers" : ""}</p>
       {/if}
       {#if roomy && short.length}
         <p class="gather">Still gathering Days</p>
-        {@render meters()}
+        <Meters meters={shortMeters} {fit} />
       {/if}
     {/if}
   </div>
@@ -282,7 +266,6 @@
   /* A driver: its dot and "Anki Days" or "Day after Workout". */
   .who { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; color: var(--muted); }
   .who i { flex: none; width: 7px; height: 7px; border-radius: 50%; }
-  .who span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .end { display: inline-flex; align-items: center; justify-self: end; gap: 6px; }
 
@@ -299,15 +282,18 @@
   .arrow.worse path { stroke: var(--worse); stroke-width: 2.4; }
 
   /* One-third: boxes in two columns that each keep their own height. */
-  .scroller.fit { flex: 1; min-height: 0; }
-  .scroller.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 30px), transparent); }
+  /* Positioned, so ScrollCue's pills hang from its edges and measure the boxes from the scroller's top. */
+  .frame { position: relative; display: flex; flex-direction: column; min-height: 0; }
+  .frame.fit, .scroller.fit { flex: 1; min-height: 0; }
+  /* When it scrolls: room under it for ScrollCue's lower pill, clear of the line over the foot. */
+  .frame.fit { margin-bottom: 6px; }
+  .scroller { position: relative; }
   .boxes { display: flex; flex-direction: column; gap: 8px; }
   .boxes.two { display: block; columns: 2; column-gap: 8px; }
   .boxes.two .box { break-inside: avoid; margin-bottom: 8px; }
   .box { display: flex; flex-direction: column; gap: 7px; padding: 7px 10px 8px; border-radius: 10px; background: var(--raised); }
   h3 { margin: 0; display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 13px; font-weight: 700; color: var(--ink); }
   h3 i { flex: none; align-self: center; width: 10.5px; height: 10.5px; border-radius: 50%; }
-  h3 b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .unit { flex: none; font: 500 9px var(--mono); color: var(--muted); white-space: nowrap; }
   .finding { display: flex; flex-direction: column; gap: 3px; }
   .line1, .line2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -317,7 +303,7 @@
   /* Two-thirds: labels, the scale, then the pill and bars. */
   .axis, .row { display: grid; grid-template-columns: var(--label-col) minmax(0, 1fr) var(--end-col); column-gap: var(--col-gap); }
   .axis { align-items: center; height: 14px; }
-  .axis .name { font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .axis .name { font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
   .ticks { position: relative; height: 12px; }
   .ticks span { position: absolute; top: 0; transform: translateX(-50%); font: 500 var(--axis-size)/12px var(--mono); color: var(--faint); white-space: nowrap; }
   .ticks .first { transform: none; }
@@ -333,8 +319,6 @@
   /* ×1, no change, where every hollow dot sits. */
   .grid i.zero { background: var(--faint); }
   .rows { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; }
-  /* Only the rows fade; the gridlines behind stay solid. */
-  .rows.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
   .ghead { flex: none; padding: 8px 0 2px; border-top: 1px solid var(--well); font-size: 14px; }
   .ghead:first-child { border-top-color: transparent; padding-top: 4px; }
   /* A card-colored backing, so gridlines don't run through the letters. */
@@ -369,7 +353,7 @@
   .both .head { stroke-width: 1.6; }
   .both .slash { stroke: var(--ink); stroke-width: 1.2; }
 
-  .quiet { flex: none; margin: 0; padding: 7px 12px; border: 1.5px dashed var(--line); border-radius: 10px; font-size: 12.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .quiet { flex: none; margin: 0; padding: 7px 12px; border: 1.5px dashed var(--line); border-radius: 10px; font-size: 12.5px; color: var(--muted); }
   .quiet.wrap { white-space: normal; }
   .quiet b { color: var(--ink); }
   .quiet b i { display: inline-block; width: 7px; height: 7px; margin: 0 5px 1px 2px; border-radius: 50%; vertical-align: middle; }
@@ -388,9 +372,4 @@
 
   /* Needs more Days: how far each source is from 8 Days each way. */
   .gather { flex: none; margin: 4px 0 0; font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
-  .meters { display: flex; flex-direction: column; gap: 8px; }
-  .meters.fit { flex: 1; min-height: 0; }
-  .meter { display: grid; grid-template-columns: minmax(0, 120px) minmax(40px, 1fr) auto; align-items: center; gap: 10px; }
-  .meter .who { color: var(--ink); font-size: 13px; }
-  .count { font: 500 11px var(--mono); color: var(--muted); white-space: nowrap; }
 </style>

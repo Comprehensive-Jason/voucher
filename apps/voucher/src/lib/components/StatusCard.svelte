@@ -42,20 +42,20 @@
     <!-- Too long for one line beside the label on a phone, so how many were
          torn sits up here and when it locks sits beside the timer. -->
     <div class="row"><span class="cap" style="color: var(--spend)">Unlocked</span>
-      <span class="mono small">{data.unlockVouchers ? `${data.unlockVouchers} ${data.unlockVouchers === 1 ? "Voucher" : "Vouchers"} torn` : ""}</span></div>
-    <div class="row timed"><span class="mono timer">{mmss}</span><span class="mono small">{data.unlockEndsAt ? `locks ${hm(data.unlockEndsAt)}` : ""}</span></div>
+      <span class="mono small ellip">{data.unlockVouchers ? `${data.unlockVouchers} ${data.unlockVouchers === 1 ? "Voucher" : "Vouchers"} torn` : ""}</span></div>
+    <div class="row timed"><span class="mono timer">{mmss}</span><span class="mono small ellip">{data.unlockEndsAt ? `locks ${hm(data.unlockEndsAt)}` : ""}</span></div>
     <div class="bar"><i style="width: {runFraction * 100}%; background: var(--spend)"></i></div>
   {:else if mode === "curfew"}
-    <div class="row"><span class="cap" style="color: var(--night-ink)">Curfew</span><span class="mono small">{data.curfewStart} to {data.curfewEnd}</span></div>
+    <div class="row"><span class="cap" style="color: var(--night-ink)">Curfew</span><span class="mono small ellip">{data.curfewStart} to {data.curfewEnd}</span></div>
     <div class="line big">Sleep well. Open again at {data.curfewEnd}.</div>
     <div class="bar"><i style="width: {curfewFraction * 100}%; background: var(--night)"></i></div>
   {:else if mode === "full"}
     <div class="row"><span class="cap" style="color: var(--goal)">Bank full</span>
-      <span class="mono small">{lastLost ? `${lost.length} lost at ${lastLost}` : `Curfew at ${data.curfewStart}`}</span></div>
+      <span class="mono small ellip">{lastLost ? `${lost.length} lost at ${lastLost}` : `Curfew at ${data.curfewStart}`}</span></div>
     <div class="line">What you earn now is lost. Take a break: tear one off.</div>
     <div class="bar"><i style="width: 100%; background: var(--goal)"></i></div>
   {:else if mode === "empty"}
-    <div class="row"><span class="cap" style="color: var(--ink)">Bank empty</span><span class="mono small">Curfew at {data.curfewStart}</span></div>
+    <div class="row"><span class="cap" style="color: var(--ink)">Bank empty</span><span class="mono small ellip">Curfew at {data.curfewStart}</span></div>
     {#if closest}
       <div class="line">Closest Voucher: {closest.remaining} more {closest.unit} in {closest.name}.</div>
       <div class="bar"><i style="width: {closest.fraction * 100}%; background: {closest.color}"></i></div>
@@ -64,7 +64,7 @@
       <div class="bar"><i style="width: 0%"></i></div>
     {/if}
   {:else}
-    <div class="row"><span class="cap">Locked</span><span class="mono small">Curfew at {data.curfewStart}</span></div>
+    <div class="row"><span class="cap">Locked</span><span class="mono small ellip">Curfew at {data.curfewStart}</span></div>
     <div class="line">Unlock Distractions for {data.unlockMinutes} minutes.</div>
     <div class="bar"><i style="width: 0%"></i></div>
   {/if}
@@ -80,7 +80,7 @@
   .row.timed { align-items: baseline; }
   .row > .cap { flex: none; }
   /* Never wraps into the label: at worst it ends in an ellipsis. */
-  .small { font-size: 12px; color: var(--muted); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .small { font-size: 12px; color: var(--muted); min-width: 0; }
   .timer { font-size: 38px; font-weight: 700; line-height: 1; }
   .line { font-size: 15px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .line.big { font-size: 20px; font-weight: 700; }

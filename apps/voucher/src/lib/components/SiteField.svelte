@@ -25,7 +25,7 @@
   <span class="cap">{label}</span>
   <span class="add">
     <input class="mono" {placeholder} aria-label={label} autocapitalize="off" autocomplete="off" spellcheck="false" bind:value={site} />
-    <button class="btn primary" disabled={!valid}>{refusal ?? `${verb} ${valid ? domain : ""}`}</button>
+    <button class="btn primary ellip" disabled={!valid}>{refusal ?? `${verb} ${valid ? domain : ""}`}</button>
   </span>
 </form>
 
@@ -35,5 +35,5 @@
   input { flex: 1; min-width: 0; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 0 14px; font: 500 14px var(--mono); }
   input:focus { outline: none; border-color: var(--voucher); }
   /* A long domain is cut off rather than squeezing the field. */
-  .btn { max-width: 50%; display: block; line-height: 42px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .btn { max-width: 50%; display: block; line-height: 42px; }
 </style>

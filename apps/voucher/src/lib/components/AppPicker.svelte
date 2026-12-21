@@ -87,7 +87,7 @@
         <AppIcon pkg={a.package} label={a.label} size={30} />
         <span class="text" title={`${a.label}\n${owner ? `In ${owner}` : a.note ?? a.package}`}>
           <span class="name">{a.label}</span>
-          <span class="sub" class:plain={!!owner || !!a.note}>{owner ? `In ${owner}` : a.note ?? a.package}</span>
+          <span class="sub ellip" class:plain={!!owner || !!a.note}>{owner ? `In ${owner}` : a.note ?? a.package}</span>
         </span>
         {#if member}
           <span class="state on"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg></span>
@@ -117,7 +117,7 @@
   .row.taken { opacity: .45; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .name { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-  .sub { font: 500 11.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font: 500 11.5px var(--mono); color: var(--muted); }
   .sub.plain { font: 500 12px var(--font); }
   .state { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; }
   .state.on { border-color: var(--voucher); background: var(--voucher); color: var(--voucher-on); }

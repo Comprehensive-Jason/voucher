@@ -178,7 +178,7 @@
               <span class="thirds" aria-label="{arrangement.size(id)} of 3">
                 {#each [0, 1, 2] as n (n)}<i class:on={n < arrangement.size(id)}></i>{/each}
               </span>
-              <button class="name" aria-expanded={!!open[id]} onclick={() => (open = { ...open, [id]: !open[id] })}>{PANELS[id].name}</button>
+              <button class="name ellip" aria-expanded={!!open[id]} onclick={() => (open = { ...open, [id]: !open[id] })}>{PANELS[id].name}</button>
               <button class="btn small ghost" aria-label="Hide {PANELS[id].name}" onclick={() => arrangement.hide(id)}>Hide</button>
             </div>
             {#if open[id] && about[id]}
@@ -235,7 +235,7 @@
   .thirds { flex: none; display: flex; flex-direction: column; gap: 2px; width: 10px; }
   .thirds i { height: 5px; border-radius: 1.5px; background: var(--line); }
   .thirds i.on { background: var(--muted); }
-  .name { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: 700 15px var(--font); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: var(--press); }
+  .name { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: 700 15px var(--font); text-align: left; cursor: pointer; transition: var(--press); }
   .about { display: flex; flex-direction: column; gap: 5px; padding-left: 38px; }
   .about p { margin: 0; }
   /* The open tab's fill covers the line under it (CardTab), as on the card. */

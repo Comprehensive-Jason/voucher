@@ -42,7 +42,7 @@
     {:else if it.kind === "split"}
       <span><i class="split" style="width: {Math.max(16, (it.colors?.length ?? 0) * 5)}px">{#each it.colors ?? [] as c}<b style="background: {c}"></b>{/each}</i>{it.label}</span>
     {:else}
-      <span><i class="{it.kind}" style="--c: {it.color ?? 'var(--muted)'}"></i>{it.label}</span>
+      <span><i class="{it.kind}" class:marker-corner={it.kind === "corner"} style="--c: {it.color ?? 'var(--muted)'}"></i>{it.label}</span>
     {/if}
   {/each}
 </div>
@@ -64,7 +64,7 @@
   .outline { width: 10px; height: 10px; border-radius: 3px; border: 1.5px dashed var(--c); box-sizing: border-box; }
   /* A grid square with the corner tick a Marker's Day carries (Activity). */
   .corner { width: 10px; height: 10px; border-radius: 3px; background: var(--well); position: relative; overflow: hidden; }
-  .corner::after { content: ""; position: absolute; top: 0; right: 0; border-top: 6px solid var(--c); border-left: 6px solid transparent; }
+  .corner::after { border-top-color: var(--c); border-top-right-radius: 0; }
   .frame { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--c); box-sizing: border-box; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
   .flagkey { flex: none; }
