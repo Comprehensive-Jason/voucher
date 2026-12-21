@@ -5,6 +5,8 @@
   // counts are greyed with that source's name. The list reloads on Refresh
   // and whenever Voucher's window is focused again, so a program opened
   // meanwhile shows up; on Windows a program can also be added from its file.
+  // A search stays up after a tap, so several matches can be added, and is
+  // cleared the next time the search box is tapped, ready for the next app.
   import { onMount } from "svelte";
   import { samePackage } from "$core/blocklists";
   import { gameEntries, launchableApps, onWindows } from "$lib/device";
@@ -26,6 +28,19 @@
   let apps = $state<App[]>([]);
   let filter = $state("");
   let loading = $state(false);
+  /** An app was added since the search was typed, so the next tap on the
+   *  search box starts a new search. */
+  let used = false;
+  function add(app: App) {
+    used = true;
+    onadd(app);
+  }
+  /** On tapping the search box: clears a search already used to add an app. */
+  function fresh() {
+    if (!used) return;
+    used = false;
+    filter = "";
+  }
   let ask = 0;
   /** Reloads the list; only the latest request's answer is kept. */
   function reload() {
@@ -50,7 +65,7 @@
     const owner = taken[app.package];
     if (hasMember(app.package)) flash(`${app.label} is already in the list`);
     else if (owner) flash(`${app.label} is in ${owner} already`);
-    else onadd(app);
+    else add(app);
   }
   const shown = $derived(all.filter((a) => (a.label + a.package).toLowerCase().includes(filter.trim().toLowerCase())));
 </script>
@@ -58,7 +73,7 @@
 <div class="picker">
   <span class="cap">Add apps · {onWindows ? `${apps.length - webApps} running${webApps ? `, ${webApps} web` : ""}` : `${apps.length} installed`}</span>
   <div class="find">
-    <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} />
+    <input class="search" type="search" placeholder="Search apps" autocapitalize="off" autocomplete="off" bind:value={filter} onfocus={fresh} onpointerdown={fresh} oninput={() => (used = false)} />
     <RefreshButton busy={loading} label={onWindows ? "Refresh running apps" : "Refresh apps"} onclick={reload} />
     {#if onWindows}<PickProgramButton onpick={picked} />{/if}
   </div>
@@ -66,7 +81,7 @@
     {#each shown as a (a.package)}
       {@const member = hasMember(a.package)}
       {@const owner = member ? undefined : taken[a.package]}
-      <button class="row pressdim" class:taken={!!owner} disabled={member || !!owner} aria-label={member ? `${a.label}, added` : owner ? `${a.label}, in ${owner}` : `Add ${a.label}`} onclick={() => onadd(a)}>
+      <button class="row pressdim" class:taken={!!owner} disabled={member || !!owner} aria-label={member ? `${a.label}, added` : owner ? `${a.label}, in ${owner}` : `Add ${a.label}`} onclick={() => add(a)}>
         <AppIcon pkg={a.package} label={a.label} size={30} />
         <span class="text">
           <span class="name">{a.label}</span>
