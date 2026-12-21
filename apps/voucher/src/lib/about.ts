@@ -65,10 +65,11 @@ export const ABOUT = defineAbout<PanelId>()({
       all: {
         for: "Where all the time on my phone, tablet, and PC went, app by app, blocked or not.",
         read: [
-          "Day shows one Day hour by hour, 06:00 to 06:00. Week and Month show a bar per Day. The list ranks the apps over what's in view, each with a bar measured against the top one.",
+          "Day shows one Day hour by hour, 06:00 to 06:00, with {night:Curfew's hours} shaded and, on today, a {ink:thin white line} at the time now. Week and Month show a bar per Day. The list ranks the apps over what's in view, each with a bar measured against the top one.",
           "Every app on your phone, tablet, and PC counts together. When two are in use at once, only the one you touched last counts.",
           "Apps show in {sources:blocklist colors} when blocked, {green:green} when they're Focused time apps, and {gray:gray} otherwise.",
-          "Tap a bar for its total. Tap an app for its Days, and to add it to a blocklist.",
+          "A {marker:flag} over a bar marks a Marker.",
+          "Tap a bar for its total and to list just that hour or Day. Tap an app for its Days and to add it to a blocklist.",
           "Websites count as their browser, marked Sites, whose sites you block instead.",
         ],
       },

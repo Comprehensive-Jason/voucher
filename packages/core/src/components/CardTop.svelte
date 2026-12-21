@@ -18,7 +18,7 @@
   // whenever it's in the strip, not in markup.
   $effect(() => {
     const el = top, off = still, tabs = !!panel.tabs;
-    if (!el) return;
+    if (!el || !off) return;
     const apply = () => { for (const child of el.children) (child as HTMLElement).inert = off && !(tabs && child.classList.contains("tab")); };
     apply();
     const watch = new MutationObserver(apply);

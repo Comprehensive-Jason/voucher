@@ -75,7 +75,7 @@ export function runs(text: string): Run[] {
 type Unknown<S extends string> = S extends `${string}{${infer K}:${string}}${infer Rest}` ? (K extends Hue ? never : K) | Unknown<Rest> : never;
 type Checked<S> = S extends string ? ([Unknown<S>] extends [never] ? S : `Unknown hue "${Unknown<S>}"`) : S;
 type CheckOne<A> = { for: A extends { for: infer F } ? Checked<F> : never; read: A extends { read: infer R extends readonly string[] } ? { [I in keyof R]: Checked<R[I]> } : never };
-type CheckAll<T> = { [P in keyof T]: CheckOne<T[P]> & (T[P] extends { views: infer V } ? { views: { [K in keyof V]: CheckOne<V[K]> } } : unknown) };
+type CheckAll<T> = { [P in keyof T]: CheckOne<T[P]> & (T[P] extends { views?: infer V } ? { views?: V extends object ? { [K in keyof V]: CheckOne<V[K]> } : V } : unknown) };
 /** An app's explanations, one per panel id, with their color markup checked:
  *  `defineAbout<PanelId>()({ ... })`. A missing panel or an unknown hue fails
  *  type-check; in dev, a stray brace is reported in the console too. */
