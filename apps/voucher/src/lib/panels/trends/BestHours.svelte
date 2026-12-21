@@ -102,7 +102,7 @@
   .grid.fit .row { flex: 1 1 0; min-height: 34px; }
   .grid.fit .ridge { height: auto; align-self: stretch; }
   /* Centred on the ridge, below the peak's time. */
-  .name { margin-top: 11px; font-size: 12.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+  .name { margin-top: 11px; font-size: 13.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
   /* The top 11px holds the peak's time, over the ridge rather than on it. */
   .ridge { height: 26px; margin-top: 11px; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; align-items: end; border-bottom: 1px solid var(--line); }
   .ridge .hour { position: relative; height: 100%; display: flex; align-items: flex-end; }

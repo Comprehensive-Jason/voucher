@@ -342,7 +342,7 @@
   .ghead .unit { font-size: 10px; }
   .row { flex: none; min-height: 44px; align-items: stretch; }
   .left { display: flex; flex-direction: column; justify-content: center; gap: 3px; min-width: 0; }
-  .left .who { font-size: 13px; color: var(--ink); }
+  .left .who { font-size: 13.5px; color: var(--ink); }
   .track { position: relative; }
   .track > span { position: absolute; }
   .dot { top: calc(50% + 6px); width: 11px; height: 11px; border-radius: 50%; transform: translate(-50%, -50%); }

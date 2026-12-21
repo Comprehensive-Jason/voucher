@@ -189,6 +189,14 @@ button { font: inherit; color: inherit; }
 .noscrollbar, .scrolly { scrollbar-width: none; }
 .noscrollbar::-webkit-scrollbar, .scrolly::-webkit-scrollbar { display: none; }
 .scrolly { overflow-y: auto; overscroll-behavior-y: contain; }
+/* One line that scrolls sideways when it's too long to fit, with no
+   scrollbar; the edgeFade action (edgefade.ts) fades whichever edge has
+   more out of view. */
+.hscroll { white-space: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; --fade: 28px; }
+.hscroll::-webkit-scrollbar { display: none; }
+.hscroll.fadeleft { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
+.hscroll.faderight { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
+.hscroll.fadeleft.faderight { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
 .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 /* Every bar slides to a new value ($core/motion.ts sets the timing). */
 .bar > i { display: block; height: 100%; border-radius: 3px; transition: width var(--t-move) var(--ease-out); }

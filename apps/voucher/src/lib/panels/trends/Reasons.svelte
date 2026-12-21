@@ -80,7 +80,7 @@
   .head .part { text-align: center; overflow: hidden; }
   .head .short { display: none; }
   .reason > * { align-self: center; }
-  .name { font-size: 13px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-size: 13.5px; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .track { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
   .track i { display: block; height: 100%; border-radius: 5px; background: var(--spend); transition: width var(--t-move) var(--ease-out); }
   .count { text-align: right; font-size: 12px; color: var(--muted); }

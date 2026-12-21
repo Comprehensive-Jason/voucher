@@ -18,6 +18,7 @@
   import { finishedDays } from "$core/insights";
   import { shortDate } from "$core/time";
   import { wheelScroll } from "$core/wheel";
+  import { edgeFade } from "$core/edgefade";
   import { MEASURES, SETTLE, measureOf, luck, same as alike, show, sides } from "$core/beforeAfter";
 
   let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
@@ -48,31 +49,12 @@
   const luckNow = $derived(at === null ? null : luck(days, at, measureOf("earned")!));
   const label = (m: { at: string }) => shortDate(dayOfMoment(m.at), today);
 
-  // The name's line: more of it out of view to the left, or to the right,
-  // fades that edge (as the tab bar's page numbers do).
+  // The name's line scrolls sideways, fading an edge with more beyond it
+  // (theme.css .hscroll). Each Marker's name starts from its beginning.
   let what = $state<HTMLElement>();
-  let moreLeft = $state(false);
-  let moreRight = $state(false);
-  function measure() {
-    if (!what) return;
-    moreLeft = what.scrollLeft > 1;
-    moreRight = what.scrollLeft + what.clientWidth < what.scrollWidth - 1;
-  }
-  $effect(() => {
-    const el = what;
-    if (!el) return;
-    measure();
-    el.addEventListener("scroll", measure, { passive: true });
-    const resized = new ResizeObserver(measure);
-    resized.observe(el);
-    // The font arriving widens the name without resizing its line.
-    document.fonts?.ready.then(measure);
-    return () => { el.removeEventListener("scroll", measure); resized.disconnect(); };
-  });
-  // Each Marker's name starts from its beginning.
   $effect(() => {
     marker;
-    if (what) { what.scrollLeft = 0; measure(); }
+    if (what) what.scrollLeft = 0;
   });
 </script>
 
@@ -80,7 +62,7 @@
   {#if !choices.length}
     <p class="empty">Add a Marker with Today's Add Marker button (a new term, a dose change), or change a rule, and this compares the two weeks either side of it.</p>
   {:else}
-{#snippet name()}<p class="what noscrollbar" class:left={moreLeft} class:right={moreRight} bind:this={what} use:wheelScroll>{marker?.text}</p>{/snippet}
+{#snippet name()}<p class="what hscroll" bind:this={what} use:wheelScroll use:edgeFade={marker?.text}>{marker?.text}</p>{/snippet}
     {#if after.length < 5}
       {@render name()}
       <p class="empty">Too soon after this Marker: the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
@@ -112,10 +94,7 @@
   /* One line however long; a long name slides sideways under a finger, or
      the mouse wheel. Padding makes the line a bigger target for the finger,
      and the margin takes it back out of the layout. */
-  .what { flex: none; margin-block: -8px; padding-block: 8px; font: 600 14px/1.3 var(--font); color: var(--ink); white-space: nowrap; overflow-x: auto; overscroll-behavior-x: contain; --fade: 28px; }
-  .what.left { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
-  .what.right { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
-  .what.left.right { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+  .what { flex: none; margin-block: -8px; padding-block: 8px; font: 600 14px/1.3 var(--font); color: var(--ink); }
   /* The heading and the rows share one set of columns (subgrid), so Before
      and After line up over their numbers while only the rows scroll. */
   .frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; grid-template-rows: auto auto; column-gap: 14px; row-gap: 4px; align-content: start; }
