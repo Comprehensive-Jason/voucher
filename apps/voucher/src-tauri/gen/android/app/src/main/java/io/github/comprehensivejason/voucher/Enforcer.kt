@@ -211,6 +211,7 @@ object Enforcer {
         // Device Owner is no longer used (ADR 0012); a device set up with it is let go once.
         if (isOwner(ctx)) leaveDeviceOwner(ctx)
         if (decision.released) letGo(ctx) else block(ctx, decision)
+        VoucherAccessibilityService.recheck()
         Surfaces.refresh(ctx, decision)
         return Applied(decision, connection, fresh != null)
     }
@@ -297,7 +298,6 @@ object Enforcer {
         Store.setBlockedApps(ctx, if (block) blockedPackages(ctx, d.status) else emptySet())
         if (block) Store.setEnforcedSites(ctx, rules.sites.toSet(), rules.allowed.toSet()) else Store.setEnforcedSites(ctx, emptySet())
         Store.setGuarded(ctx, d.status?.optBoolean("setup_complete") == true)
-        VoucherAccessibilityService.recheck()
     }
 
     /** This device was released: block nothing, stop guarding, and stop being a device admin, so Voucher can be uninstalled. */
