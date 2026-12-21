@@ -58,7 +58,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "There are two kinds of findings. Most compare Days with something to Days without it, such as \"Anki Days\", \"Day after Workout\", or \"Night after Anki\". \"Focus stretch length\" compares single stretches instead. Findings are grouped by what changed.",
       "What you did or had: Vouchers from a source, a {night:good night} (asleep at least as long as on half your nights), a busy Day (among your busiest third for calendar time), or late Distraction (15 minutes or more after 22:00).",
-      "What changed: Vouchers from each source, \"Gave in\" (how often opening a blocked app or site ended in an Unlock), the Day's longest focus stretch, {gray:Distraction} minutes, and {sleep:time asleep}.",
+      "What changed: Vouchers from each source, \"Gave in\" (how often opening a blocked app or site ended in an Unlock), the Day's longest focus stretch, {gray:Distraction} minutes, {green:Days that went well} (how often your Curfew answer was Yes or Mostly), and {sleep:time asleep}.",
       "\"Focus stretch length\" compares stretches with at least 10 minutes of {salmon:Unlock time} in the hour before to stretches with less. It does the same for Distraction.",
       "The pill is the change, {green:green} when better and {crimson:red} when worse. The split bar counts the Days or stretches without (hollow) and with (filled).",
       "The bars say how sure it is that the difference isn't luck: 1 bar Low, 2 Medium, and 3 High. Anything less sure is hidden. Even among 3-bar findings, up to 1 in 20 may be luck.",
