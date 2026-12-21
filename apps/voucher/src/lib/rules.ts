@@ -41,9 +41,13 @@ export function describe([change]: Pending, s: Settings): string {
       return `${sourceName(v.id)} counts ${count(apps, "app")}${sites ? ` and ${count(sites, "site")}` : ""}`;
     }
     case "MaxHeartRate": return `Maximum heart rate ${v}`;
-    case "BlocklistOn": return `${s.blocklists[v.id]?.name ?? v.id} blocklist off`;
-    case "BlockApp": return `${v.app.label} off in ${s.blocklists[v.list]?.name ?? v.list}`;
-    case "BlockSite": return `${siteName(v.site.site)} off in ${s.blocklists[v.list]?.name ?? v.list}`;
+    // Switching a list on, or adding an Allowed site, can wait too: an Allowed site opens something.
+    case "BlocklistOn": return `${s.blocklists[v.id]?.name ?? v.id} blocklist ${v.on ? "on" : "off"}`;
+    case "BlockApp": return `${v.app.label} ${v.app.on ? "blocked" : "off"} in ${s.blocklists[v.list]?.name ?? v.list}`;
+    case "BlockSite": {
+      const how = v.site.allowed ? (v.site.on ? "allowed" : "no longer allowed") : (v.site.on ? "blocked" : "off");
+      return `${siteName(v.site.site)} ${how} in ${s.blocklists[v.list]?.name ?? v.list}`;
+    }
     // An app by its name on the list, a maintained site list by its own ("Invidious instances"), never an id.
     case "RemoveApp": return `Remove ${s.blocklists[v.list]?.apps.find((a) => a.package === v.package)?.label ?? v.package.replace(/^win:/, "")} from ${s.blocklists[v.list]?.name ?? v.list}`;
     case "RemoveSite": return `Remove ${siteName(v.site)} from ${s.blocklists[v.list]?.name ?? v.list}`;

@@ -63,18 +63,23 @@ export const onSite = (host: string, site: string) => host === site || host.ends
  *  its sites covering the host wins, so a switched-on Allowed site
  *  (music.youtube.com) stays apart from a blocked one (youtube.com). A
  *  blocked site switched off still names its past minutes. */
-export function listBlocks(list: Blocklist, host: string): boolean {
-  const covering = list.sites.filter((s) => (s.on || !s.allowed) && !s.site.startsWith("list:") && onSite(host, s.site));
+export function listBlocks(list: Blocklist, host: string, live = false): boolean {
+  // `live`: only what blocks now, its sites switched on.
+  const covering = list.sites.filter((s) => (s.on || (!live && !s.allowed)) && !s.site.startsWith("list:") && onSite(host, s.site));
   const best = covering.reduce<BlockedSite | null>((a, s) => (!a || s.site.length > a.site.length || (s.site.length === a.site.length && !s.allowed) ? s : a), null);
   return !!best && !best.allowed;
 }
 
 /** The id of the blocklist naming a Distraction: an app by its name, or a
- *  site by its domain (Distraction time names sites by domain). */
+ *  site by its domain (Distraction time names sites by domain). A list
+ *  or site is switched on wins over one where it's switched off, which
+ *  still names its past minutes. */
 export function blocklistOf(name: string, blocklists: Record<string, Blocklist>): string | undefined {
   const key = name.toLowerCase();
-  return Object.entries(blocklists).find(([, l]) => l.apps.some((a) => a.label.toLowerCase() === key))?.[0]
-    ?? (isDomain(key) ? Object.entries(blocklists).find(([, l]) => listBlocks(l, key))?.[0] : undefined);
+  const lists = Object.entries(blocklists);
+  const naming = (on: boolean) => lists.find(([, l]) => l.apps.some((a) => a.label.toLowerCase() === key && (!on || (a.on && l.on))))?.[0];
+  if (!isDomain(key)) return naming(true) ?? naming(false);
+  return naming(true) ?? lists.find(([, l]) => l.on && listBlocks(l, key, true))?.[0] ?? naming(false) ?? lists.find(([, l]) => listBlocks(l, key))?.[0];
 }
 
 /** The colour of the blocklist an app or site is on, or grey when it's on

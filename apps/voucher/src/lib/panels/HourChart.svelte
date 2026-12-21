@@ -38,7 +38,7 @@
   import { ledger } from "$core/api";
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
   import { blocklistOf } from "$core/blocklists";
-  import { clock, dayLabel, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate, periodShort } from "$core/time";
+  import { clock, dayLabel, HISTORY_DAYS_MAX, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate, periodShort } from "$core/time";
   import CardHead from "$core/components/CardHead.svelte";
   import Marker from "$core/components/Marker.svelte";
   import type { Blocklist, DaySummary, DayTotal, DeviceUsage, Entry, Source } from "$core/types";
@@ -519,7 +519,7 @@
     const span = firstDay && firstDay < today.day ? Math.round((Date.parse(`${today.day}T12:00:00Z`) - Date.parse(`${firstDay}T12:00:00Z`)) / 86_400_000) + 1 : 1;
     // An answer for a Day that's since been asked for again (the fetch
     // before 06:00, landing after the new Day's) is dropped.
-    ledger<DayTotal[]>("GET", `/history?days=${Math.min(1100, span)}`).then((list) => {
+    ledger<DayTotal[]>("GET", `/history?days=${Math.min(HISTORY_DAYS_MAX, span)}`).then((list) => {
       if (fetched !== day) return;
       const next: Record<string, DayTotal> = {};
       for (const t of list) next[t.day] = t;

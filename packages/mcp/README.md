@@ -13,7 +13,7 @@ It can't: change any rule but the Daily goal, Redeem or Unlock, answer the Curfe
 
 | Tool | What it answers or does |
 |---|---|
-| `list_days` | Each Day's totals from `from` to `to` (default today), oldest first: `vouchers`, `daily_goal`, `daily_goal_met`, `vouchers_by_source`, `vouchers_spent`, `unlocks`, `unlocked_min`, `distraction_min`, `distraction_by_app_min`, `focus_min`, `longest_stretch_min`, `blocked_opens`, `walked_away`, `sleep` (`asleep_min`, `bedtime`, `wake`, `source`), `calendar` (`events`, `busy_min`), `curfew_answer`, and `planned` (`blocks`, `min`, `done`, `distraction_min`). `null` means unknown, not zero. Up to 400 Days back. |
+| `list_days` | Each Day's totals from `from` to `to` (default today), oldest first: `vouchers`, `daily_goal`, `daily_goal_met`, `vouchers_by_source`, `vouchers_spent`, `unlocks`, `unlocked_min`, `distraction_min`, `distraction_by_app_min`, `focus_min`, `longest_stretch_min`, `blocked_opens`, `walked_away`, `sleep` (`asleep_min`, `bedtime`, `wake`, `source`), `calendar` (`events`, `busy_min`), `curfew_answer`, and `planned` (`blocks`, `min`, `done`, `distraction_min`). `null` means unknown, not zero. Up to 1100 Days back. |
 | `get_day` | One Day's totals plus its log (Vouchers with source and task title, Unlocks, Gaps), Markers, Unlock reasons, streak, and when the goal was met. |
 | `list_goals` | Every goal, the Daily goal first: measure, direction, target, period, what it asks in words, streak, hit rate over the last 4 and 12 weeks, the current Day or week, and the last 12 periods. |
 | `get_insights` | Insights' findings, ranked, as Counterfoil shows them, goal findings included. `confidence` is Low, Medium, or High. |

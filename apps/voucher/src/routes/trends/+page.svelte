@@ -181,7 +181,7 @@
       const s = await ledger<Status>("GET", "/status");
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
       const u = await deviceUsage();
-      setCurfew(s.settings.curfew_start, s.settings.curfew_end);
+      setCurfew(s.settings.curfew_start, s.settings.curfew_end, s.settings.time_zone);
       // An answer that hasn't changed keeps what's drawn, so the cards don't redraw for nothing.
       if (!sameAnswer(s, status)) status = s;
       if (!sameAnswer(h, history)) history = kept.history = h;

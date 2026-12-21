@@ -27,8 +27,8 @@ use jiff::{Timestamp, civil::time, tz::TimeZone};
 use serde::Serialize;
 use tiny_http::{Header, Method, Request, Response, Server};
 use voucher_ledger::{
-    Change, DEFAULT_DAILY_GOAL, DaySummary, GoalRefusal, Ledger, NewGoal, Scheduled, Settings,
-    SourceKind,
+    Change, DEFAULT_DAILY_GOAL, DaySummary, GoalRefusal, HISTORY_DAYS_MAX, Ledger, NewGoal,
+    Scheduled, Settings, SourceKind,
     access::Access,
     apps::{AppReport, AppTime},
     clickup, default_blocklists, default_sources,
@@ -472,7 +472,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         },
         // The last `?days=` Days' totals (default 84, twelve weeks), oldest first.
         (Method::Get, "/history") => match number(query, "days").unwrap_or(Some(84)) {
-            Some(days) => (200, json(&ledger.history(days.min(400), now))),
+            Some(days) => (200, json(&ledger.history(days.min(HISTORY_DAYS_MAX), now))),
             None => (
                 400,
                 json(&Message {

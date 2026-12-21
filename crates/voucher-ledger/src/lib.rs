@@ -556,6 +556,10 @@ fn upgrade_sources(sources: &mut BTreeMap<String, Source>) {
 
 pub const DEFAULT_DAILY_GOAL: u32 = 16;
 
+/// The most Days `/history` answers: about three years, the same as the
+/// history grid asks for (`historyDays` in packages/core/src/time.ts).
+pub const HISTORY_DAYS_MAX: u32 = 1100;
+
 /// What one task was worth before Tasks scored planned minutes (2026-12-05),
 /// and the planned minutes a Voucher takes on a new Ledger: half an hour, as
 /// for the Focus sources.
@@ -3150,11 +3154,13 @@ fn days_before(day: Date, days: i64) -> Date {
         .expect("not the year -9999")
 }
 
-/// Minutes since noon. Curfew is a night window that crosses midnight, so
+/// Seconds since noon. Curfew is a night window that crosses midnight, so
 /// measuring from noon puts its start before its end and makes "earlier" and
-/// "later" compare naturally (22:00 is 600, 06:00 is 1080). Assumes a Curfew
+/// "later" compare naturally (22:00 is 36000, 06:00 is 64800). Seconds count
+/// too, so moving an end by a few seconds still waits. Assumes a Curfew
 /// never spans noon.
 fn from_noon(time: Time) -> i32 {
-    let minutes = i32::from(time.hour()) * 60 + i32::from(time.minute());
-    (minutes - 12 * 60).rem_euclid(24 * 60)
+    let seconds = (i32::from(time.hour()) * 60 + i32::from(time.minute())) * 60
+        + i32::from(time.second());
+    (seconds - 12 * 3600).rem_euclid(24 * 3600)
 }

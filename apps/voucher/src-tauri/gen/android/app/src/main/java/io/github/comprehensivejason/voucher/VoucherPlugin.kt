@@ -31,6 +31,9 @@ class HomeArgs { var closed: Boolean = false }
 @InvokeArg
 class ShareArgs { var title: String = ""; var text: String = "" }
 
+@InvokeArg
+class CountArgs { var count: Int = 1 }
+
 /**
  * What the interface asks of the phone itself. Reached from Rust's `device`
  * command; everything slow runs off the main thread.
@@ -50,6 +53,15 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
                 invoke.reject(e.toString())
             }
         }.start()
+    }
+
+    /** The app's own tear: true if the Ledger Redeemed, false if it said no,
+     *  null with no answer. Through Enforcer.redeem, which keeps the id of a
+     *  tear whose answer never came for every way of tearing. */
+    @Command
+    fun redeem(invoke: Invoke) {
+        val count = invoke.parseArgs(CountArgs::class.java).count
+        background(invoke) { Enforcer.redeem(activity, count) }
     }
 
     @Command

@@ -381,10 +381,12 @@ fn watch_blocks() {
                 screens::show_blocked(format!("label={}&path={}", encode(&label), encode(&member)));
                 continue;
             }
-            let site = foreground_title().and_then(|title| site_in_title(&title, &blocked, &allowed));
+            // Only a browser's title: a note or file named "youtube.com" isn't the site.
+            let browser = foreground_window().filter(|&window| sites::program_of_window(window).is_some_and(|p| sites::BROWSERS.contains(&p.as_str())));
+            let site = browser.and_then(window_title).and_then(|title| site_in_title(&title, &blocked, &allowed));
             if site.is_some() && site != seen_site {
                 let s = site.clone().unwrap();
-                *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true, "window": foreground_window() }));
+                *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": s, "site": true, "window": browser }));
                 screens::show_blocked(format!("label={}&site=1", encode(&s)));
             }
             seen_site = site;

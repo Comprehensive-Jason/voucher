@@ -5,6 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Blocklist, CalendarChoice, CalendarDay, CalendarId, DayTotal, Sleep, Status } from "./types";
 import { sampleLedger } from "./sample";
 import { rememberSources } from "./colors.svelte";
+import { setCurfew } from "./curfew.svelte";
 import { current } from "./palette";
 
 /** Fired after any change to the Ledger's settings, for panels to reload. */
@@ -117,10 +118,12 @@ export async function ledger<T>(method: "GET" | "POST", path: string, body?: unk
   if (method === "POST" && ["/change", "/cancel", "/setup", "/experiment"].some((p) => path.startsWith(p)) && typeof window !== "undefined") {
     window.dispatchEvent(new Event(RULES_CHANGED));
   }
-  // Any fresh look at the settings also refreshes how sources are named and drawn.
+  // Any fresh look at the settings also refreshes how sources are named and
+  // drawn, and the Curfew and time zone Markers fall into Days by.
   if (path === "/status") {
-    const sources = (reply as { settings?: { sources?: Record<string, { name?: string; color?: string }> } }).settings?.sources;
-    if (sources) rememberSources(sources);
+    const settings = (reply as { settings?: { sources?: Record<string, { name?: string; color?: string }>; curfew_start?: string; curfew_end?: string; time_zone?: string } }).settings;
+    if (settings?.sources) rememberSources(settings.sources);
+    setCurfew(settings?.curfew_start, settings?.curfew_end, settings?.time_zone);
   }
   return reply;
 }

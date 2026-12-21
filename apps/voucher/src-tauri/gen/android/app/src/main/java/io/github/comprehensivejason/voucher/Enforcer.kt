@@ -832,9 +832,10 @@ object Enforcer {
     private fun blocklistOf(ctx: Context, status: JSONObject, pkg: String): String? {
         val lists = status.optJSONObject("settings")?.optJSONObject("blocklists") ?: return null
         val on = lists.keys().asSequence().filter { lists.optJSONObject(it)?.optBoolean("on") == true }.toList()
+        // An app switched off on a list isn't blocked by it, as for sites below.
         fun names(id: String, entry: String): Boolean {
             val apps = lists.optJSONObject(id)?.optJSONArray("apps") ?: return false
-            return (0 until apps.length()).any { apps.optJSONObject(it)?.optString("package") == entry }
+            return (0 until apps.length()).any { apps.optJSONObject(it)?.let { a -> a.optString("package") == entry && a.optBoolean("on", true) } == true }
         }
         on.firstOrNull { names(it, pkg) }?.let { return it }
         val game = runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).category == ApplicationInfo.CATEGORY_GAME }.getOrDefault(false)
