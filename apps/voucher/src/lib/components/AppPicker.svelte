@@ -7,6 +7,7 @@
   // meanwhile shows up; on Windows a program can also be added from its file.
   // A search stays up after a tap, so several matches can be added, and is
   // cleared the next time the search box is tapped, ready for the next app.
+  // A row cut off in a slim pane shows its whole name and package on hover.
   import { onMount } from "svelte";
   import { samePackage } from "$core/blocklists";
   import { gameEntries, launchableApps, onWindows } from "$lib/device";
@@ -83,7 +84,7 @@
       {@const owner = member ? undefined : taken[a.package]}
       <button class="row pressdim" class:taken={!!owner} disabled={member || !!owner} aria-label={member ? `${a.label}, added` : owner ? `${a.label}, in ${owner}` : `Add ${a.label}`} onclick={() => add(a)}>
         <AppIcon pkg={a.package} label={a.label} size={30} />
-        <span class="text">
+        <span class="text" title={`${a.label}\n${owner ? `In ${owner}` : a.note ?? a.package}`}>
           <span class="name">{a.label}</span>
           <span class="sub" class:plain={!!owner || !!a.note}>{owner ? `In ${owner}` : a.note ?? a.package}</span>
         </span>
