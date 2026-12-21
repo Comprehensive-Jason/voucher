@@ -589,6 +589,14 @@ pub fn program_of_window(_window: isize) -> Option<String> {
     None
 }
 
+#[cfg(windows)]
+pub(crate) use sampler::visible_programs;
+
+#[cfg(not(windows))]
+pub(crate) fn visible_programs() -> Vec<String> {
+    Vec::new()
+}
+
 /// What a browser window's address bar shows.
 pub struct Shown {
     pub host: String,
@@ -668,6 +676,12 @@ mod sampler {
 
     pub fn program_of_window(window: isize) -> Option<String> {
         name_of(pid_of(HWND(window as _))?)
+    }
+
+    /// Each visible window's program, named just as it would be in front.
+    pub(crate) fn visible_programs() -> Vec<String> {
+        let mut frames = HashMap::new();
+        visible_windows().into_iter().filter_map(|window| program_of(window, &mut frames)).collect()
     }
 
     pub fn run(file: Option<&Path>) {
@@ -980,7 +994,7 @@ mod sampler {
         pub fn showing(&mut self) -> Vec<(isize, Shown)> {
             self.barless.retain(|_, found| found.elapsed() < LOOK_AGAIN);
             let mut tabs = Vec::new();
-            for window in chromium_windows() {
+            for window in visible_windows().into_iter().filter(is_chromium) {
                 let key = window.0 as isize;
                 if self.barless.contains_key(&key) {
                     continue;
@@ -999,14 +1013,17 @@ mod sampler {
         }
     }
 
-    /// Every visible window of a Chromium browser or a program built on
-    /// Chromium: they share a window class.
-    fn chromium_windows() -> Vec<HWND> {
+    /// Chromium browsers and programs built on Chromium share a window class.
+    fn is_chromium(window: &HWND) -> bool {
+        let mut class = [0u16; 32];
+        let len = unsafe { GetClassNameW(*window, &mut class) } as usize;
+        String::from_utf16_lossy(&class[..len]) == "Chrome_WidgetWin_1"
+    }
+
+    fn visible_windows() -> Vec<HWND> {
         unsafe extern "system" fn each(window: HWND, found: LPARAM) -> BOOL {
             let found = unsafe { &mut *(found.0 as *mut Vec<HWND>) };
-            let mut class = [0u16; 32];
-            let len = unsafe { GetClassNameW(window, &mut class) } as usize;
-            if unsafe { IsWindowVisible(window) }.as_bool() && String::from_utf16_lossy(&class[..len]) == "Chrome_WidgetWin_1" {
+            if unsafe { IsWindowVisible(window) }.as_bool() {
                 found.push(window);
             }
             BOOL(1)

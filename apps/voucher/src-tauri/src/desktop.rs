@@ -893,7 +893,10 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         // Calendars are chosen and read on Android; the sheet shows the choice here.
         "calendars" | "requestCalendar" => Value::Null,
         "pickProgram" => {
+            #[cfg(windows)]
             let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
+            #[cfg(not(windows))]
+            let owner = None;
             let start = std::env::var_os("ProgramData").map(|d| PathBuf::from(d).join(r"Microsoft\Windows\Start Menu\Programs"));
             match shell::pick_program(owner, start.as_deref()) {
                 Some(path) => {
@@ -1018,26 +1021,71 @@ fn web_app_entry(app: &webapps::WebApp) -> Value {
 fn running_programs() -> Value {
     let mut system = sysinfo::System::new();
     system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-    let mut names: Vec<String> = system
+    let processes = system
         .processes()
         .values()
-        .filter_map(|p| p.exe()?.file_name()?.to_str().map(String::from))
-        .filter(|n| n.to_lowercase().ends_with(".exe"))
-        .collect();
+        .filter_map(|p| p.exe()?.file_name()?.to_str().map(String::from));
+    let mut entries = program_entries(processes, sites::visible_programs());
+    entries.extend(webapps::installed(true).iter().map(web_app_entry));
+    Value::Array(entries)
+}
+
+/// Keep background executables, but also offer any program that can earn
+/// time in front, even when its window belongs to a file like soffice.bin.
+fn program_entries(processes: impl IntoIterator<Item = String>, owners: impl IntoIterator<Item = String>) -> Vec<Value> {
+    fn exe_stem(name: &str) -> Option<&str> {
+        let (stem, extension) = name.rsplit_once('.')?;
+        extension.eq_ignore_ascii_case("exe").then_some(stem)
+    }
+
+    let mut names: Vec<_> = processes.into_iter().filter(|n| exe_stem(n).is_some()).chain(owners).collect();
     names.sort_by_key(|n| n.to_lowercase());
     names.dedup_by_key(|n| n.to_lowercase());
-    Value::Array(
-        names
-            .into_iter()
-            .map(|n| json!({ "package": format!("win:{n}"), "label": n.trim_end_matches(".exe") }))
-            .chain(webapps::installed(true).iter().map(web_app_entry))
-            .collect(),
-    )
+    names
+        .into_iter()
+        .map(|n| json!({ "package": format!("win:{n}"), "label": exe_stem(&n).unwrap_or(&n) }))
+        .collect()
 }
 
 #[cfg(test)]
 mod tests {
     use super::{on_another_ledger, out_of_touch, site_in_title};
+
+    #[test]
+    fn the_picker_lists_both_the_launcher_and_the_program_that_owns_the_window() {
+        let entries = super::program_entries(
+            ["soffice.exe", "background.bin"].map(String::from),
+            ["soffice.bin"].map(String::from),
+        );
+        assert_eq!(entries, vec![
+            serde_json::json!({ "package": "win:soffice.bin", "label": "soffice.bin" }),
+            serde_json::json!({ "package": "win:soffice.exe", "label": "soffice" }),
+        ]);
+    }
+
+    #[test]
+    fn the_picker_lists_a_program_once_across_processes_and_windows_regardless_of_case() {
+        let entries = super::program_entries(
+            ["Writer.EXE"].map(String::from),
+            ["writer.exe", "editor.bin", "EDITOR.BIN"].map(String::from),
+        );
+        assert_eq!(entries, vec![
+            serde_json::json!({ "package": "win:editor.bin", "label": "editor.bin" }),
+            serde_json::json!({ "package": "win:Writer.EXE", "label": "Writer" }),
+        ]);
+    }
+
+    #[test]
+    fn the_picker_includes_the_store_app_the_tracker_found_inside_its_frame() {
+        let entries = super::program_entries(
+            ["ApplicationFrameHost.exe"].map(String::from),
+            ["calculatorapp.exe"].map(String::from),
+        );
+        assert_eq!(entries, vec![
+            serde_json::json!({ "package": "win:ApplicationFrameHost.exe", "label": "ApplicationFrameHost" }),
+            serde_json::json!({ "package": "win:calculatorapp.exe", "label": "calculatorapp" }),
+        ]);
+    }
 
     #[test]
     fn a_blocked_page_is_found_by_its_host_in_the_title() {
