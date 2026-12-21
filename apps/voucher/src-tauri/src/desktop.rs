@@ -641,11 +641,14 @@ fn report_focus(app: &AppHandle) -> Option<()> {
             seen.insert(today, settings.clone());
             seen.get(&yesterday).cloned()
         };
-        let mut sent = YESTERDAY_SENT.lock().unwrap();
-        if *sent != Some(yesterday)
+        // Sent again each pass until the tally has moved on: a few minutes of
+        // samples can still be confirmed into yesterday after it ends.
+        let settled = sites::moved_past(yesterday);
+        if *YESTERDAY_SENT.lock().unwrap() != Some(yesterday)
             && report_focus_on(&connection, ended_with.as_ref().unwrap_or(settings), yesterday, &device)
+            && settled
         {
-            *sent = Some(yesterday);
+            *YESTERDAY_SENT.lock().unwrap() = Some(yesterday);
         }
     }
     let _ = report_stretches(&connection, &status, today, &device);

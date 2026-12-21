@@ -460,6 +460,12 @@ pub fn distraction(day: Date, programs: &[String], blocked: &[String], allowed: 
     TALLY.lock().unwrap().distraction(day, programs, blocked, allowed)
 }
 
+/// Whether the tally has started a Day after `day`, so nothing more can be
+/// added to it.
+pub fn moved_past(day: Date) -> bool {
+    TALLY.lock().unwrap().day.is_some_and(|kept| kept > day)
+}
+
 /// Seconds on `day` in each program, by lowercased file name. `day` may be
 /// the Day that ended last.
 pub fn seconds_by_program(day: Date) -> Vec<(String, f64)> {

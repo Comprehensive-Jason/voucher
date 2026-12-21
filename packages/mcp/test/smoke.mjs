@@ -73,7 +73,12 @@ await check("list_sources and list_blocklists (names only)", async () => {
   for (const l of b.blocklists) assert.deepEqual(Object.keys(l).sort(), ["id", "name", "on"]);
 });
 await check("list_markers and list_experiments", async () => {
-  assert.ok(Array.isArray((await call("list_markers")).markers));
+  const all = (await call("list_markers")).markers;
+  assert.ok(Array.isArray(all));
+  // A range keeps only Markers whose Day is inside it, on the Ledger's clock.
+  const ranged = (await call("list_markers", { from: today, to: today })).markers;
+  assert.ok(ranged.every((m) => all.some((a) => a.at === m.at)));
+  assert.equal((await call("list_markers", { from: "2999-01-01" })).markers.length, 0);
   assert.ok(Array.isArray((await call("list_experiments")).experiments));
 });
 await check("get_insights", async () => {

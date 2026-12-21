@@ -114,7 +114,8 @@ object Enforcer {
             val yesterday = LocalDate.parse(day).minusDays(1).toString()
             val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
             // Yesterday's totals count by the rules it ended with, where the phone saw them.
-            if (status != null) Store.setDayRules(ctx, day, status)
+            // Only a fresh answer, filed under the Day the Ledger judged it for.
+            if (status != null && fresh) Store.setDayRules(ctx, status.optJSONObject("today")?.optString("day")?.ifEmpty { null } ?: day, status)
             val before = Store.dayRules(ctx, yesterday) ?: status
             val beforeSettings = before?.optJSONObject("settings")
             val beforeZone = runCatching { ZoneId.of(beforeSettings?.optString("time_zone")) }.getOrElse { zone }
@@ -123,10 +124,10 @@ object Enforcer {
             val settling = TrustedClock.nowMillis(ctx) - dayStart < SETTLING_MS &&
                 (everything || settledAt?.let { now - it >= SETTLE_MS } ?: true)
             if (connection != null && status != null && fresh && (due || focusing(ctx, status))) {
-                UsageLog.shared(ctx, sharedFrom(day, zone, end)) {
+                UsageLog.shared(ctx, minOf(sharedFrom(day, zone, end), sharedFrom(day, beforeZone, beforeEnd))) {
                     reportFocus(ctx, connection, status, zone, end, day)
                     if (due && settling && before != null) reportFocus(ctx, connection, before, beforeZone, beforeEnd, yesterday, until = dayStart)
-                    if (due) reportUsage(ctx, connection, status, zone, end, day)
+                    if (due) reportUsage(ctx, connection, status, zone, end, day, before ?: status, beforeZone, beforeEnd)
                     if (due) reportApps(ctx, connection, zone, end, day)
                 }
             }
@@ -610,15 +611,22 @@ object Enforcer {
      * Apps are named by their label, as "In Distractions today" shows them, and
      * blocked sites by their domain.
      */
-    private fun reportUsage(ctx: Context, c: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
-        val packages = blockedPackages(ctx, status)
-        val focus = focusPackages(status)
+    private fun reportUsage(
+        ctx: Context, c: Connection, today: JSONObject, todayZone: ZoneId, todayEnd: LocalTime, day: String,
+        before: JSONObject, beforeZone: ZoneId, beforeEnd: LocalTime,
+    ) {
         val yesterday = LocalDate.parse(day).minusDays(1).toString()
+        val dayStart = LocalDate.parse(day).atTime(todayEnd).atZone(todayZone).toInstant().toEpochMilli()
         for (d in listOf(yesterday, day)) {
             if (d == yesterday && Store.flag(ctx, "usage_final_$d")) continue
-            // Each Day runs from Curfew's end to the next; yesterday's report stops where it did.
+            // Yesterday by the rules it ended with, up to where today began.
+            val status = if (d == yesterday) before else today
+            val zone = if (d == yesterday) beforeZone else todayZone
+            val end = if (d == yesterday) beforeEnd else todayEnd
+            val packages = blockedPackages(ctx, status)
+            val focus = focusPackages(status)
             val from = LocalDate.parse(d).atTime(end).atZone(zone).toInstant().toEpochMilli()
-            val to = LocalDate.parse(d).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
+            val to = if (d == yesterday) dayStart else LocalDate.parse(d).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
             val hours = if (packages.isEmpty()) emptyMap() else hoursOf(blockedAppSpans(ctx, status, packages, from, to) ?: return, zone)
             val pm = ctx.packageManager
             val apps = JSONObject()
