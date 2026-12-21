@@ -7,7 +7,8 @@
   // meanwhile shows up; on Windows a program can also be added from its file.
   // A search stays up after a tap, so several matches can be added, and is
   // cleared the next time the search box is tapped, ready for the next app.
-  // A row cut off in a slim pane shows its whole name and package on hover.
+  // Long names wrap, so they can be told apart on a tablet; a package cut
+  // off in a slim pane shows whole on hover.
   import { onMount } from "svelte";
   import { samePackage } from "$core/blocklists";
   import { gameEntries, launchableApps, onWindows } from "$lib/device";
@@ -107,14 +108,15 @@
   .search:focus { outline: none; border-color: var(--voucher); }
   /* Two columns once there's room, scrolling inside the pane. Rows are kept
      narrow (small icon and add button) so two fit in a slim pane; long
-     names are cut off rather than widening it. */
+     names wrap, mid-word if they must (program names have no spaces),
+     rather than widening it, and packages are cut off. */
   .list { min-height: 0; flex: 1; overflow-y: auto; overflow-x: hidden; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; column-gap: 14px; }
   @container (min-width: 340px) { .list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
-  .row { min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 0; border: 0; border-top: 1px solid var(--divider); background: none; color: var(--ink); text-align: left; cursor: pointer; }
+  .row { min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 50px; padding: 6px 0; border: 0; border-top: 1px solid var(--divider); background: none; color: var(--ink); text-align: left; cursor: pointer; }
   .row:disabled { cursor: default; }
   .row.taken { opacity: .45; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
   .sub { font: 500 11.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .sub.plain { font: 500 12px var(--font); }
   .state { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; }
