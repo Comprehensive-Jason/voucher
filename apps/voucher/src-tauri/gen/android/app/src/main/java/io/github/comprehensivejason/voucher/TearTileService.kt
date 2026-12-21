@@ -26,8 +26,7 @@ class TearTileService : TileService() {
     }
 
     override fun onClick() {
-        val d = Surfaces.last ?: return
-        if (d.curfew || d.bank == 0) return
+        // The Ledger decides: what the phone last heard may be from before Curfew ended or a Voucher was earned.
         Thread {
             if (Enforcer.tear(this)) Questions.askReason(this) else Surfaces.tearFailed(this)
             onStartListening()

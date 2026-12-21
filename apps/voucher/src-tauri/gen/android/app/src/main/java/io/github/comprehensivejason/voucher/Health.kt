@@ -66,13 +66,13 @@ object Health {
 
     data class Workout(val zoneMinutes: Int, val title: String?)
 
-    /** Zone minutes since `from`, and the name of the latest workout, or null without access. */
-    fun since(ctx: Context, from: Instant, maxHeartRate: Int): Workout? {
+    /** Zone minutes from `from` to `until`, and the name of the latest workout, or null without access. */
+    fun since(ctx: Context, from: Instant, maxHeartRate: Int, until: Instant = Instant.now()): Workout? {
         val client = client(ctx) ?: return null
         if (!has(ctx, setOf(HEART))) return null
         return runCatching {
             runBlocking {
-                val range = TimeRangeFilter.between(from, Instant.now())
+                val range = TimeRangeFilter.between(from, until)
                 // A long workout Day is more records than one page holds.
                 val beats = mutableListOf<HeartRateRecord.Sample>()
                 var page: String? = null
@@ -96,13 +96,13 @@ object Health {
         }.getOrNull()
     }
 
-    /** Steps since `from`, from every app writing to Health Connect, or null without access. */
-    fun stepsSince(ctx: Context, from: Instant): Long? {
+    /** Steps from `from` to `until`, from every app writing to Health Connect, or null without access. */
+    fun stepsSince(ctx: Context, from: Instant, until: Instant = Instant.now()): Long? {
         val client = client(ctx) ?: return null
         if (!has(ctx, setOf(STEPS))) return null
         return runCatching {
             runBlocking {
-                client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(from, Instant.now())))[StepsRecord.COUNT_TOTAL]
+                client.aggregate(AggregateRequest(setOf(StepsRecord.COUNT_TOTAL), TimeRangeFilter.between(from, until)))[StepsRecord.COUNT_TOTAL]
             }
         }.getOrNull()
     }

@@ -270,15 +270,24 @@ class VoucherAccessibilityService : AccessibilityService() {
         // A preview covers the tab, whose address bar still shows the page under it.
         preview(root, pkg)?.let { (origin, close) ->
             val host = Sites.host(origin.text?.toString())
-            val blocked = host?.let { Sites.match(it, Store.enforcedSites(this)) }
+            val blocked = host?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
             if (blocked != null) {
                 log(pkg, null)
                 leaveSite(pkg, blocked, close)
             } else log(pkg, host)
             return
         }
-        // No bar, as in full-screen video: the page, and so the host, is unchanged.
-        val bar = addressBar(root, pkg) ?: return
+        // No bar, as in full-screen video: the page, and so the host, is
+        // unchanged. One that became blocked while it played (an Unlock
+        // ended) is left all the same.
+        val bar = addressBar(root, pkg) ?: run {
+            val blocked = shown[pkg]?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
+            if (blocked != null) {
+                log(pkg, null)
+                leaveSite(pkg, blocked)
+            }
+            return
+        }
         // While it is being typed in, the bar shows the typing, not the page.
         if (bar.isFocused) return
         val host = if (bar.isShowingHintText) null else Sites.host(bar.text?.toString())

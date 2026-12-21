@@ -39,7 +39,8 @@ class EnforcerService : Service() {
             // Next pass in 30 s, or just after the Unlock ends or a Focused minute is up if that is sooner.
             val untilEnd = d?.unlockEndsAt?.let { it * 1000 - System.currentTimeMillis() + 1000 }
             val untilMinute = Enforcer.untilMinute?.let { it + 500 }
-            handler.postDelayed(this, listOfNotNull(30_000L, untilEnd?.takeIf { it > 0 }, untilMinute).min())
+            // An Unlock that ended while the pass ran is acted on at once, not 30 s later.
+            handler.postDelayed(this, listOfNotNull(30_000L, untilEnd?.coerceAtLeast(0), untilMinute).min())
             synchronized(following) { following.notifyAll() }
         }
     }
