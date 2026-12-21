@@ -1,6 +1,7 @@
 //! Program icons for Windows app lists (Sources, Distractions, and the app
 //! picker): each program's own icon, read from its .exe and handed to the
-//! interface as a PNG data URL.
+//! interface as a PNG data URL. For Store apps without an icon in the
+//! .exe, the package manifest names the app's logo.
 //!
 //! A program is known only by its file name (`win:obsidian.exe`), so its
 //! .exe is looked for among the programs running now, then in Windows' App
@@ -10,7 +11,8 @@
 
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    fs,
+    path::{Component, Path, PathBuf},
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -40,8 +42,95 @@ pub fn icon(pkg: &str, cache: Option<&Path>) -> Option<String> {
         .filter(|p| p.is_file())
         .or_else(|| running_path(&name))
         .or_else(|| app_path(&name))
-        .and_then(|p| extract(&p));
+        .and_then(|p| extract(&p).or_else(|| package_logo(&p)));
     kept_or_found(png, kept.as_deref())
+}
+
+/// A Store app's list icon. The manifest names a base PNG, but the package
+/// often ships only versions for particular sizes and backgrounds.
+fn package_logo(exe: &Path) -> Option<Vec<u8>> {
+    let root = exe.parent()?.ancestors().take(8).find(|dir| dir.join("AppxManifest.xml").is_file())?;
+    let manifest = fs::read_to_string(root.join("AppxManifest.xml")).ok()?;
+    let relative = exe.strip_prefix(root).ok()?.to_str()?.replace('\\', "/").to_lowercase();
+    let logo = manifest_logo(&manifest, &relative)?;
+    if !logo.components().all(|part| matches!(part, Component::Normal(_))) {
+        return None;
+    }
+    let stem = logo.file_stem()?.to_str()?.to_lowercase();
+    let (_, path) = fs::read_dir(root.join(logo.parent()?)).ok()?
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_str()?.to_lowercase();
+            // Qualifiers follow one dot, so `Logo.Badge.png` is another asset.
+            let qualifiers = match name.strip_suffix(".png")?.strip_prefix(&stem)? {
+                "" => "",
+                rest => rest.strip_prefix('.')?,
+            };
+            if qualifiers.contains('.') || qualifiers.contains("contrast-") {
+                return None;
+            }
+            let info = entry.metadata().ok()?;
+            if !info.is_file() || info.len() > 1024 * 1024 {
+                return None;
+            }
+            Some((logo_rank(qualifiers), entry.path()))
+        })
+        .min()?;
+    fs::read(path).ok()
+}
+
+/// Extensions can name other executables. Only the opening tag names this app.
+fn manifest_logo(manifest: &str, relative: &str) -> Option<PathBuf> {
+    for app in manifest.split("<Application").skip(1).filter(|s| s.starts_with(char::is_whitespace)) {
+        let Some((tag, body)) = app.split_once('>') else { continue };
+        // A self-closing entry has no logo, and its body would be the next app's.
+        if tag.trim_end().ends_with('/') {
+            continue;
+        }
+        let Some(exe) = attribute(tag, "Executable") else { continue };
+        if exe.replace('\\', "/").to_lowercase() != relative {
+            continue;
+        }
+        // An entry without a logo may be followed by one that has it.
+        if let Some(logo) = body.split_once("</Application>").and_then(|(inner, _)| attribute(inner, "Square44x44Logo")) {
+            return Some(PathBuf::from(logo.replace('\\', "/")));
+        }
+    }
+    None
+}
+
+/// A double-quoted manifest attribute, including spaces in a file name.
+fn attribute(text: &str, name: &str) -> Option<String> {
+    text.match_indices(name).find_map(|(start, _)| {
+        if !text[..start].ends_with(char::is_whitespace) {
+            return None;
+        }
+        let value = text[start + name.len()..].trim_start().strip_prefix('=')?.trim_start().strip_prefix('"')?;
+        Some(value.split_once('"')?.0.replace("&amp;", "&"))
+    })
+}
+
+/// Prefer icons drawn without an accent plate, then ones made for no
+/// particular language or theme, then the smallest that won't need
+/// enlarging, or the largest available if all are too small.
+fn logo_rank(qualifiers: &str) -> (u8, usize, bool, u32) {
+    let form = if qualifiers.contains("altform-unplated") {
+        0
+    } else if qualifiers.contains("altform-lightunplated") {
+        1
+    } else {
+        2
+    };
+    let parts = || qualifiers.split('_').filter(|part| !part.is_empty());
+    let other = parts().filter(|part| !["targetsize-", "scale-", "altform-"].iter().any(|kind| part.starts_with(kind))).count();
+    let size = parts().find_map(|part| {
+        if let Some(px) = part.strip_prefix("targetsize-") {
+            return px.parse::<u32>().ok();
+        }
+        let scale = part.strip_prefix("scale-")?.parse::<u32>().ok()?;
+        Some(44u32.checked_mul(scale)? / 100)
+    }).unwrap_or(44);
+    (form, other, size < SIZE, size.abs_diff(SIZE))
 }
 
 /// An installed web app's icon, from the file its shortcut names.
@@ -69,14 +158,18 @@ fn kept_or_found(found: Option<Vec<u8>>, kept: Option<&Path>) -> Option<String> 
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
 }
 
-/// Running programs' paths by lowercased file name, listed again at most
-/// every 30 seconds, since a list asks for many icons at once.
+/// Running programs' paths by lowercased file name, shared across a list of icons.
 static RUNNING: Mutex<Option<(Instant, HashMap<String, PathBuf>)>> = Mutex::new(None);
 
 /// Full path of a running program by its lowercased file name.
 pub fn running_path(name: &str) -> Option<PathBuf> {
     let mut running = RUNNING.lock().unwrap();
-    if running.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(30)) {
+    // Reuse paths for 30 seconds, but check sooner on a miss because
+    // the program may have just started.
+    if running.as_ref().is_none_or(|(at, paths)| {
+        let age = at.elapsed();
+        age > Duration::from_secs(30) || (age > Duration::from_secs(2) && !paths.contains_key(name))
+    }) {
         let mut system = sysinfo::System::new();
         system.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
         let paths = system
@@ -230,6 +323,49 @@ mod tests {
         assert_eq!(icon("win:notes.txt", None), None);
         assert_eq!(icon("win:..\\evil.exe", None), None);
         assert_eq!(icon("pwa:..\\evil", None), None);
+    }
+
+    #[test]
+    fn store_logo_belongs_to_the_application_that_names_the_program() {
+        let dir = std::env::temp_dir().join(format!("voucher-package-{}", std::process::id()));
+        let assets = dir.join("Assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        std::fs::write(
+            dir.join("AppxManifest.xml"),
+            r#"<Package><Applications>
+                <Application Id="Headless" Executable="Bin\Second.exe"/>
+                <Application Id="First" Executable="First.exe">
+                    <uap:VisualElements Square44x44Logo="Assets\First.png"/>
+                    <Extensions><Extension Executable="Helper.exe"/></Extensions>
+                </Application>
+                <Application Id="Second" Executable="Bin\Second.exe">
+                    <uap3:VisualElements Square44x44Logo="Assets\Second.png"/>
+                </Application>
+            </Applications></Package>"#,
+        ).unwrap();
+        std::fs::write(assets.join("First.png"), [1]).unwrap();
+        std::fs::write(assets.join("Second.targetsize-64.png"), [2]).unwrap();
+        std::fs::write(assets.join("SECOND.targetsize-64_altform-unplated.PNG"), [3]).unwrap();
+        std::fs::write(assets.join("Second.targetsize-256_altform-unplated.png"), [4]).unwrap();
+        std::fs::write(assets.join("First.targetsize-64_contrast-black.png"), [5]).unwrap();
+        assert_eq!(package_logo(&dir.join("bin/second.exe")), Some(vec![3]));
+        assert_eq!(package_logo(&dir.join("First.exe")), Some(vec![1]));
+        assert_eq!(package_logo(&dir.join("Helper.exe")), None);
+        assert_eq!(package_logo(&dir.join("Second.exe")), None);
+
+        std::fs::write(assets.join("First.scale-200.png"), [6]).unwrap();
+        std::fs::write(assets.join("First.targetsize-96.png"), [7]).unwrap();
+        std::fs::write(assets.join("First.targetsize-64.png"), vec![0; 1024 * 1024 + 1]).unwrap();
+        assert_eq!(package_logo(&dir.join("First.exe")), Some(vec![6]));
+        std::fs::write(assets.join("First.targetsize-48_altform-lightunplated.png"), [8]).unwrap();
+        std::fs::write(assets.join("First.targetsize-32_altform-lightunplated.png"), [9]).unwrap();
+        assert_eq!(package_logo(&dir.join("First.exe")), Some(vec![8]));
+        // Another asset named like the logo, and a version for one language, lose.
+        std::fs::write(assets.join("First.Badge.targetsize-64_altform-unplated.png"), [10]).unwrap();
+        std::fs::write(assets.join("First.lang-ar_targetsize-64_altform-unplated.png"), [11]).unwrap();
+        std::fs::write(assets.join("First.targetsize-64_altform-unplated.png"), [12]).unwrap();
+        assert_eq!(package_logo(&dir.join("First.exe")), Some(vec![12]));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
