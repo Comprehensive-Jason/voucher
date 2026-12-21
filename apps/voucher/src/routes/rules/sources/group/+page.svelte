@@ -5,8 +5,11 @@
   // group, its Sites, and the installed apps sit side by side, so adding one
   // is a single tap. Taking an app or site out, renaming, or deleting applies
   // now; a new group, or a new app or site in one, waits for 06:00.
+  // A new group still waiting for 06:00 opens as a draft: Save sends it
+  // again under the same id, which replaces the waiting one (it still starts
+  // at 06:00), and Delete cancels it.
   import { shownByNotice } from "$core/health.svelte";
-  import { actionFailed } from "$core/toast.svelte";
+  import { actionFailed, flash } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
@@ -42,6 +45,16 @@
   let draft = $state<{ package: string; label: string }[]>([]);
 
   const group = $derived<Source | null>(id ? status?.settings.sources[id] ?? null : null);
+  /** This id's new group, if it's still waiting for the morning, and where it waits. */
+  const waitingNew = $derived.by(() => {
+    if (!id || group) return null;
+    const index = (status?.pending ?? []).findIndex(([c]) => (c as any).AddSource?.id === id);
+    if (index < 0) return null;
+    const [change, at] = status!.pending[index];
+    return { index, change, source: (change as any).AddSource.source as Source, at };
+  });
+  /** Edited here and sent on Save: a new group, or one still waiting to start. */
+  const drafting = $derived(!id || !!waitingNew);
   const morning = $derived(status ? hhmm(status.settings.morning_boundary) : "06:00");
   /** The members this group will have once its waiting changes apply. */
   const queued = $derived.by(() => {
@@ -51,7 +64,7 @@
   const members = $derived(group ? [...new Set([...group.packages, ...(queued?.packages ?? [])])] : []);
   const labelOf = (p: string) => group?.labels?.[p] ?? queued?.labels[p] ?? draft.find((a) => a.package === p)?.label ?? memberName(p);
   /** What the group counts, or will once Saved: apps and sites, listed apart. */
-  const listed = $derived(id ? members : draft.map((a) => a.package));
+  const listed = $derived(group ? members : draft.map((a) => a.package));
   const appMembers = $derived(listed.filter((p) => !isSite(p)));
   const siteMembers = $derived(listed.filter(isSite));
   /** Apps and sites other groups count, which can't join this one. */
@@ -65,8 +78,17 @@
 
   async function load() {
     try {
+      const first = !status;
       status = await ledger<Status>("GET", "/status");
-      if (id) name = status.settings.sources[id]?.name ?? "";
+      if (id && status.settings.sources[id]) name = status.settings.sources[id].name;
+      // A waiting new group fills the draft once; later loads leave edits alone.
+      if (first && waitingNew) {
+        const s = waitingNew.source;
+        name = s.name;
+        draftEvery = s.every;
+        draftColor = s.color ?? null;
+        draft = s.packages.map((p) => ({ package: p, label: s.labels?.[p] ?? memberName(p) }));
+      }
       error = null;
     } catch (e) { error = String(e); }
   }
@@ -93,10 +115,11 @@
     const used = new Set(Object.keys(status?.settings.sources ?? {}).map((s) => styleOf(s).color.toLowerCase()));
     return SPARE.find((c) => !used.has(c.toLowerCase())) ?? SPARE[0];
   });
-  const color = $derived(id ? styleOf(id).color : draftColor ?? spare);
+  // A waiting group with no color of its own is drawn in its default, as on the Sources card.
+  const color = $derived(group ? styleOf(id!).color : draftColor ?? (waitingNew ? defaultColorOf(id!) : spare));
   function pickColor(c: string | null) {
     coloring = false;
-    if (id) send({ SourceColor: { id, color: c } });
+    if (group) send({ SourceColor: { id, color: c } });
     else draftColor = c;
   }
   const kind = $derived(group?.kind ?? "focus");
@@ -107,8 +130,8 @@
     return hit && (hit[0] as any).Source.on ? { every: (hit[0] as any).Source.every as number, at: hit[1] } : null;
   });
   function setRate(v: number) {
-    if (!id) draftEvery = v;
-    else if (group) {
+    if (!group) draftEvery = v;
+    else {
       // A switch-on still waiting stays asked for: the rate goes with it.
       const waiting = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
       return send({ Source: { id, on: waiting ? (waiting[0] as any).Source.on : group.on, every: v } });
@@ -116,10 +139,10 @@
   }
 
   /** Sites and the app picker sit beside the group on a wide screen; sources that aren't apps have neither. */
-  const split = $derived(wide.on && (!id || group?.kind === "focus"));
+  const split = $derived(wide.on && (drafting || group?.kind === "focus"));
   function addApps(list: { package: string; label: string }[]) {
     adding = null;
-    if (!id) { draft = [...draft, ...list.filter((a) => !draft.some((x) => x.package === a.package))]; return; }
+    if (!group) { draft = [...draft, ...list.filter((a) => !draft.some((x) => x.package === a.package))]; return; }
     const fresh = list.filter((a) => !members.includes(a.package));
     if (fresh.length) setMembers([...members, ...fresh.map((a) => a.package)], Object.fromEntries(fresh.map((a) => [a.package, a.label])));
   }
@@ -130,9 +153,9 @@
   const rowsOf = (list: string[]) => list.map((p) => ({ key: p, name: labelOf(p), on: true, added: true,
     // The list adds "Windows" or "Mobile"; an Android app also shows its package.
     note: isSite(p) || platformOf(p) === "Windows" ? null : p,
-    waiting: !id || group?.packages.includes(p) ? null : `Counts from ${morning}, ${until(queued!.at)}` }));
+    waiting: !group || group.packages.includes(p) ? null : `Counts from ${morning}, ${until(queued!.at)}` }));
   async function remove(key: string) {
-    if (!id) { draft = draft.filter((a) => a.package !== key); return; }
+    if (!group) { draft = draft.filter((a) => a.package !== key); return; }
     const left = members.filter((p) => p !== key);
     // Sent with an app still waiting to join, taking one out would wait too.
     // So it goes first on its own, applying now, and the waiting ones are
@@ -151,16 +174,42 @@
   const newId = $derived(name.trim() ? name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "source" : "");
   async function save() {
     if (!status || !newId || !draft.length) return;
+    // Sent after it started (06:00 passed) or after it was deleted elsewhere,
+    // the Ledger would take it as another new source: one ignored, or one
+    // brought back. So look again first; the page then shows what's there.
+    if (waitingNew) {
+      try {
+        const now = await ledger<Status>("GET", "/status");
+        const stillWaiting = now.pending.some(([c]) => (c as any).AddSource?.id === id);
+        if (!stillWaiting) {
+          status = now;
+          flash(now.settings.sources[id!] ? `${now.settings.sources[id!].name} has started, so these changes weren't saved. Edit it here.`
+            : "It was deleted, so these changes weren't saved.");
+          if (!now.settings.sources[id!]) back();
+          return;
+        }
+      } catch (e) { actionFailed(e, "Couldn't save: the Ledger didn't answer."); return; }
+    }
     const ids = new Set([...Object.keys(status.settings.sources),
       ...status.pending.flatMap(([c]) => (c as any).AddSource ? [(c as any).AddSource.id as string] : [])]);
-    let key = newId, n = 2;
-    while (ids.has(key)) key = `${newId}-${n++}`;
-    const source: Source = { name: name.trim(), kind: "focus", on: true, every: draftEvery, color,
+    // A waiting group keeps its id, so the Ledger replaces it rather than adding a second.
+    let key = waitingNew ? id! : newId, n = 2;
+    if (!waitingNew) while (ids.has(key)) key = `${newId}-${n++}`;
+    // A waiting group keeps no color of its own (null) unless one was picked.
+    const source: Source = { ...waitingNew?.source, name: name.trim(), kind: "focus", on: true, every: draftEvery, color: waitingNew ? draftColor ?? undefined : color,
       packages: draft.map((a) => a.package), labels: Object.fromEntries(draft.map((a) => [a.package, a.label])) };
     try {
       await ledger("POST", "/change", { AddSource: { id: key, source } });
       goto("/rules/sources");
     } catch (e) { actionFailed(e, "The Ledger turned this source down."); }
+  }
+  /** Drops a new group that hasn't started; only that waiting change, or none if the queue moved. */
+  async function cancelWaiting() {
+    if (!waitingNew) return;
+    try {
+      await ledger("POST", `/cancel?index=${waitingNew.index}`, waitingNew.change);
+      back();
+    } catch (e) { confirming = false; actionFailed(e, "Couldn't delete it: the Ledger said no."); load(); }
   }
 
   const back = () => goto("/rules/sources");
@@ -171,7 +220,7 @@
   <PageHeader title={id ? "Edit source" : "New source"} back={back} backLabel="Back to Sources" />
   {#if error && !shownByNotice(error)}<p class="error">{error}</p>{/if}
 
-  {#if !id || group}
+  {#if !id || group || waitingNew}
     <div class="panes">
       <div class="pane">
         <label class="field">
@@ -180,6 +229,8 @@
             {#if !id}
               <!-- svelte-ignore a11y_autofocus -->
               <input placeholder="For example: Chinese" bind:value={name} autofocus />
+            {:else if waitingNew}
+              <input bind:value={name} />
             {:else}
               <input bind:value={name} onblur={rename} onkeydown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()} />
             {/if}
@@ -197,12 +248,25 @@
           {#if waitingRate}<div class="waiting">{rateText(kind, waitingRate.every)} at {morning}, {until(waitingRate.at)}</div>{/if}
         </div>
 
-        {#if !id}
+        {#if drafting}
           <EntryList title="Apps" icons empty={split ? "Tap apps on the right to add them" : "No apps yet"} switches={false}
             onadd={split ? undefined : () => (adding = "app")} rows={rowsOf(appMembers)} onremove={remove} />
           {#if !split}{@render sites()}{/if}
-          <div class="footnote">Time in these apps and sites adds up. A new source counts from {morning}.</div>
-          <button class="btn primary wide save" disabled={!newId || !draft.length} onclick={save}>Save source</button>
+          {#if waitingNew}
+            <div class="footnote">Not counting yet. It starts at {morning}, {until(waitingNew.at)}, with what you save here.</div>
+            <div class="actions">
+              <button class="btn primary wide" disabled={!newId || !draft.length} onclick={save}>Save changes</button>
+              {#if confirming}
+                <button class="btn wide danger" onclick={cancelWaiting}>Delete {waitingNew.source.name} now</button>
+                <div class="footnote">It never starts. Adding it back later waits for {morning}.</div>
+              {:else}
+                <button class="btn wide danger" onclick={() => (confirming = true)}>Delete source</button>
+              {/if}
+            </div>
+          {:else}
+            <div class="footnote">Time in these apps and sites adds up. A new source counts from {morning}.</div>
+            <button class="btn primary wide save" disabled={!newId || !draft.length} onclick={save}>Save source</button>
+          {/if}
         {:else if group}
           {#if group.kind === "focus"}
             <EntryList title="Apps" icons empty={siteMembers.length ? "No apps" : "No apps or sites: this source counts nothing"} switches={false}
