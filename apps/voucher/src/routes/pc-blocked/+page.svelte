@@ -12,6 +12,7 @@
   const label = $derived(named ?? "This program");
   const path = $derived(page.url.searchParams.get("path") ?? "");
   const site = $derived(page.url.searchParams.get("site") === "1");
+  const away = $derived(site ? "close this tab and keep going" : "keep going");
   const live = new Live();
   onMount(() => live.start());
 
@@ -35,8 +36,8 @@
     <p>{live.mode === "curfew"
       ? `It's Curfew. ${label} and everything else open again at ${d.curfewEnd}.`
       : d.bank === 0
-        ? `The Bank is empty. Earn a Voucher to open it, or close ${site ? "this tab" : "it"} and keep going.`
-        : `Tear a Voucher to open every Distraction for ${d.unlockMinutes} minutes, or close ${site ? "this tab" : "it"} and keep going.`}</p>
+        ? `The Bank is empty. Earn a Voucher to open it, or ${away}.`
+        : `Tear a Voucher to open every Distraction for ${d.unlockMinutes} minutes, or ${away}.`}</p>
     <div class="bankline"><span>{d.bank} of {d.bankLimit} in the Bank</span><span>{live.mode === "curfew" ? `Curfew until ${d.curfewEnd}` : `Curfew at ${d.curfewStart}`}</span></div>
     <div class="voucher"><VoucherStack mode={live.mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} curfewEnd={d.curfewEnd} ontear={onTear} /></div>
     <!-- The browser keeps its blocked page after a tear; Voucher reloads it
@@ -45,7 +46,9 @@
     {#if site && live.mode !== "curfew" && d.bank > 0}<p class="hint">After the tear, the page opens by itself in a few seconds. In Firefox, restart it instead.</p>{/if}
   {/if}
   {#if live.error}<p class="error">{live.error}</p>{/if}
-  <button class="btn wide" onclick={() => device("goHome", { closed: true, closeTab: site })}>{site ? "Close this tab" : named ? `Close ${named}` : "Close"}</button>
+  <!-- The guard has already closed a program or web app; only a site's tab
+       is still open behind this window. -->
+  <button class="btn wide" onclick={() => device("goHome", { closed: true, closeTab: site })}>{site ? "Close this tab" : "Keep going"}</button>
 </main>
 
 <style>
