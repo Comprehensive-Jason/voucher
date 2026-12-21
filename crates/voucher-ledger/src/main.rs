@@ -112,6 +112,14 @@ fn first_run_settings() -> Settings {
 }
 
 fn main() {
+    // A panic anywhere ends the Ledger, so its service restarts it: a request
+    // thread that died holding the lock would otherwise leave every later
+    // request failing on a poisoned lock while the process stays up.
+    let report = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        report(info);
+        std::process::abort();
+    }));
     let mut config = Config::from_env();
     fs::create_dir_all(&config.data_dir).expect("create the data directory");
     config.access_code = load_or_create_access_code(&config.data_dir);
@@ -132,6 +140,11 @@ fn main() {
         (Arc::clone(&config), Arc::clone(&ledger), state_path.clone());
     thread::spawn(move || poll_forever(&poll_config, &poll_ledger, &poll_state_path));
     let lists_path = config.data_dir.join("lists.json");
+    if let Ok(saved) = fs::read_to_string(&lists_path)
+        && let Ok(lists) = serde_json::from_str(&saved)
+    {
+        *LISTS.lock().unwrap() = lists;
+    }
     thread::spawn(move || refresh_lists_forever(&lists_path));
     let (held_ledger, held_state_path) = (Arc::clone(&ledger), state_path.clone());
     thread::spawn(move || answer_held_forever(&held_ledger, &held_state_path));
@@ -153,19 +166,18 @@ fn main() {
 /// Domains of each maintained list (`list:invidious`), refreshed daily.
 static LISTS: Mutex<BTreeMap<String, Vec<String>>> = Mutex::new(BTreeMap::new());
 
-/// Keeps the maintained lists fresh, and kept in `path`: a Ledger that
-/// starts without internet blocks the last lists it had, not none, and
-/// tries again in ten minutes instead of a day.
+/// Keeps the maintained lists fresh, and kept in `path` (loaded at start):
+/// a Ledger that starts without internet blocks the last lists it had, not
+/// none, and tries again in ten minutes instead of a day.
 fn refresh_lists_forever(path: &Path) {
-    if let Ok(saved) = fs::read_to_string(path)
-        && let Ok(lists) = serde_json::from_str(&saved)
-    {
-        *LISTS.lock().unwrap() = lists;
-    }
     loop {
         let mut failed = false;
         let fetch = |url: &str| -> Result<String, Box<dyn std::error::Error>> {
-            Ok(ureq::get(url).call()?.body_mut().read_to_string()?)
+            let request = ureq::get(url)
+                .config()
+                .timeout_global(Some(Duration::from_secs(60)))
+                .build();
+            Ok(request.call()?.body_mut().read_to_string()?)
         };
         match fetch("https://api.invidious.io/instances.json?sort_by=type,users")
             .and_then(|json| Ok(voucher_ledger::instances::invidious(&json)?))
@@ -185,12 +197,15 @@ fn refresh_lists_forever(path: &Path) {
         match fetch(
             "https://raw.githubusercontent.com/TeamPiped/documentation/main/content/docs/public-instances/index.md",
         ) {
-            Ok(markdown) => {
-                LISTS
-                    .lock()
-                    .unwrap()
-                    .insert("piped".into(), voucher_ledger::instances::piped(&markdown));
-            }
+            Ok(markdown) => match voucher_ledger::instances::piped(&markdown) {
+                domains if !domains.is_empty() => {
+                    LISTS.lock().unwrap().insert("piped".into(), domains);
+                }
+                _ => {
+                    eprintln!("piped list came back empty; keeping the last one");
+                    failed = true;
+                }
+            },
             Err(error) => {
                 eprintln!("piped list: {error}");
                 failed = true;
@@ -327,7 +342,6 @@ fn load_coach_code(data_dir: &Path, access_code: Option<&str>) -> Option<String>
 }
 
 fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, config: &Config) {
-    let now = Timestamp::now();
     let header = request
         .headers()
         .iter()
@@ -376,8 +390,14 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
     }
     // Read before the lock: a device that stops halfway through sending
     // holds up only its own request, never everyone else's.
-    let body = read_body(&mut request);
+    let body = if *request.method() == Method::Get {
+        None
+    } else {
+        read_body(&mut request)
+    };
     let mut ledger = ledger.lock().unwrap();
+    // Taken under the lock, so requests act in the order they're applied.
+    let now = Timestamp::now();
     // `GET /status?revision=<the last one seen>&wait=<seconds>`: no answer
     // until the Ledger moves on from that revision, or the wait is up.
     if method == "GET"
@@ -1289,7 +1309,6 @@ struct CalendarReport {
     events: Vec<(Timestamp, Timestamp)>,
 }
 
-/// A request's body as JSON, or None if it isn't `T`.
 /// A request's body, or None if it couldn't be read whole. Bodies past
 /// 32 MiB are cut short, so they don't parse.
 fn read_body(request: &mut Request) -> Option<String> {
@@ -1299,6 +1318,7 @@ fn read_body(request: &mut Request) -> Option<String> {
     Some(body)
 }
 
+/// A request's body as JSON, or None if it isn't `T`.
 fn read_json<T: serde::de::DeserializeOwned>(body: &Option<String>) -> Option<T> {
     serde_json::from_str(body.as_deref()?).ok()
 }

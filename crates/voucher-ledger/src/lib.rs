@@ -1309,18 +1309,18 @@ impl Ledger {
             else {
                 continue;
             };
-            if !counts
-                || self
-                    .state
-                    .counted
-                    .contains(&(completion.task.clone(), completion.at))
-                || !self.state.earned.insert((completion.task.clone(), day))
-            {
+            if !counts {
                 continue;
             }
-            self.state
+            // Remembered even when its Day has already earned, so one paid
+            // before `counted` existed can't pay again on another Day.
+            let new = self
+                .state
                 .counted
                 .insert((completion.task.clone(), completion.at));
+            if !new || !self.state.earned.insert((completion.task.clone(), day)) {
+                continue;
+            }
             // Done during Curfew with earning off there: it is marked as
             // counted, so it never pays later either.
             if self.curfew_unpaid(completion.at) {
@@ -2108,9 +2108,7 @@ impl Ledger {
                 .retain(|(queued, _)| source_changed(queued) != Some(id.as_str()));
         }
         if self.grace_until(now).is_some() {
-            self.state
-                .pending
-                .retain(|(queued, _)| !same_setting(queued, &change));
+            self.drop_pending(&change, now, |queued| same_setting(queued, &change));
             self.apply(change, now);
             return Effect::Now;
         }
@@ -2118,9 +2116,9 @@ impl Ledger {
             // A Day's goal is fixed once it starts, so raising or lowering it
             // waits for the next Day. The newest request replaces older ones.
             let effective_at = self.next_local(now, self.state.settings.curfew_end);
-            self.state
-                .pending
-                .retain(|(queued, _)| !matches!(queued, Change::DailyGoal(_)));
+            self.drop_pending(&change, now, |queued| {
+                matches!(queued, Change::DailyGoal(_))
+            });
             self.state.pending.push((change, effective_at));
             return Effect::At(effective_at);
         }
@@ -2137,18 +2135,32 @@ impl Ledger {
             // goes last, as the newest, so an earlier request from another
             // group keeps its claim to an app; a Review that hasn't seen the
             // move is caught by cancel_pending_of.
-            self.state
-                .pending
-                .retain(|(queued, _)| !same_setting(queued, &change));
+            self.drop_pending(&change, now, |queued| same_setting(queued, &change));
             self.state.pending.push((change, effective_at));
             Effect::At(effective_at)
         } else {
             // Whatever is queued for this setting would undo this decision.
-            self.state
-                .pending
-                .retain(|(queued, _)| !same_setting(queued, &change));
+            self.drop_pending(&change, now, |queued| same_setting(queued, &change));
             self.apply(change, now);
             Effect::Now
+        }
+    }
+
+    /// Drops the waiting changes `replaced` picks, which `change` takes the
+    /// place of, and ends any Experiment waiting for one that differs from
+    /// it: that one can never start now.
+    fn drop_pending(
+        &mut self,
+        change: &Change,
+        now: Timestamp,
+        replaced: impl Fn(&Change) -> bool,
+    ) {
+        let (dropped, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.state.pending)
+            .into_iter()
+            .partition(|(queued, _)| replaced(queued));
+        self.state.pending = kept;
+        for (queued, _) in dropped.iter().filter(|(queued, _)| queued != change) {
+            self.end_waiting_experiment(queued, now);
         }
     }
 
@@ -2248,10 +2260,14 @@ impl Ledger {
                 // that stays listed; one taken away only closes things. One
                 // inside nothing blocked before (a list switched on with its
                 // Allowed sites) opens nothing.
+                // A maintained list's domains aren't known here, so it may
+                // cover any of them.
                 let opens = |allowed: &String| {
                     !before.allowed_sites.contains(allowed)
                         && before.sites.iter().any(|site| {
-                            allowed == site || allowed.ends_with(&format!(".{site}"))
+                            site.starts_with("list:")
+                                || allowed == site
+                                || allowed.ends_with(&format!(".{site}"))
                         })
                 };
                 !(before.apps.iter().all(|a| after.apps.contains(a))

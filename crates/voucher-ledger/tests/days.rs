@@ -325,9 +325,11 @@ fn moving_curfews_end_never_pays_a_task_twice() {
 fn a_state_saved_before_paid_completions_loads_and_keeps_them() {
     let saved = include_str!("fixtures/state-before-planned.json");
     let mut ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
-    let now = at("2026-10-10T23:30-07:00");
-    let task = [done("todoist:new", "2026-10-10T06:30-07:00")];
+    let now = at("2026-10-11T23:30-07:00");
+    let task = [done("todoist:new", "2026-10-11T06:30-07:00")];
+    let bank = ledger.bank();
     ledger.record(&task, now);
+    assert!(ledger.bank() > bank, "the first poll pays");
     let bank = ledger.bank();
 
     // What was paid survives a save, so a later Curfew end can't pay it again.

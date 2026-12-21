@@ -516,3 +516,15 @@ fn firefox_on_windows_joins_the_other_browsers_once() {
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     assert!(!blocks(&mut ledger, NOON, "win:firefox.exe"));
 }
+
+#[test]
+fn allowing_a_site_inside_a_maintained_list_waits_for_morning() {
+    let mut ledger = fresh();
+    // The premade YouTube list blocks the Invidious instances, whose
+    // domains the Ledger only learns from their list.
+    let allow = Change::BlockSite {
+        list: "youtube".into(),
+        site: site("www.yewtu.be", true, true),
+    };
+    assert!(matches!(ledger.request(allow, at(NOON)), Effect::At(_)));
+}

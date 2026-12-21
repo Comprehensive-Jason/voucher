@@ -434,3 +434,16 @@ fn cancelling_the_change_one_waits_for_ends_it() {
             .is_ok_and(|next| next.id != e.id)
     );
 }
+
+#[test]
+fn replacing_the_change_one_waits_for_ends_it() {
+    let mut ledger = set_up();
+    let now = at("2026-10-12T15:00-07:00");
+    ledger
+        .start_experiment(Change::DailyGoal(18), "a Daily goal of 18", "went_well", "", now)
+        .unwrap();
+
+    ledger.request(Change::DailyGoal(20), at("2026-10-12T16:00-07:00"));
+
+    assert_eq!(ledger.experiments()[0].status, ExperimentStatus::Ended);
+}
