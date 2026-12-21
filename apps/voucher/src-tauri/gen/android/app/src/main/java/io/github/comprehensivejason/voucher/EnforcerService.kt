@@ -37,7 +37,8 @@ class EnforcerService : Service() {
                 .onFailure { Log.w("VoucherEnforcer", "pass failed", it) }.getOrNull()
             handler.removeCallbacks(this)
             // Next pass in 30 s, or just after the Unlock ends or a Focused minute is up if that is sooner.
-            val untilEnd = d?.unlockEndsAt?.let { it * 1000 - System.currentTimeMillis() + 1000 }
+            // On the clock the pass judges the Unlock by, so a phone clock running ahead can't spin it.
+            val untilEnd = d?.unlockEndsAt?.let { it * 1000 - TrustedClock.nowMillis(this@EnforcerService) + 1000 }
             val untilMinute = Enforcer.untilMinute?.let { it + 500 }
             // An Unlock that ended while the pass ran is acted on at once, not 30 s later.
             handler.postDelayed(this, listOfNotNull(30_000L, untilEnd?.coerceAtLeast(0), untilMinute).min())

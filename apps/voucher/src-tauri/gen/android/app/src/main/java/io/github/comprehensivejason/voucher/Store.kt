@@ -160,7 +160,8 @@ object Store {
     fun forgetDaysBefore(ctx: Context, oldest: java.time.LocalDate) {
         val p = prefs(ctx)
         val old = p.all.keys.filter { key ->
-            DATE.find(key)?.value?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }?.isBefore(oldest) == true
+            // The last date in the key is its Day; a source id could hold one too.
+            DATE.findAll(key).lastOrNull()?.value?.let { runCatching { java.time.LocalDate.parse(it) }.getOrNull() }?.isBefore(oldest) == true
         }
         if (old.isEmpty()) return
         p.edit().apply { old.forEach(::remove) }.apply()

@@ -73,6 +73,9 @@ object Enforcer {
     private const val APP_DAYS = 8L
     /** When one last did, by [SystemClock.elapsedRealtime]; null for not yet. */
     private var reportedAt: Long? = null
+    /** When yesterday's totals were last sent, on the same clock as `reportedAt`. */
+    private var settledAt: Long? = null
+    private const val SETTLE_MS = 15 * 60_000L
     /** Milliseconds from the last pass until a Focused time source has another whole minute; null if none is growing. */
     @Volatile var untilMinute: Long? = null
         private set
@@ -110,7 +113,9 @@ object Enforcer {
             // not yet sent when it ended (offline overnight, a workout synced late) still count.
             val yesterday = LocalDate.parse(day).minusDays(1).toString()
             val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
-            val settling = System.currentTimeMillis() - dayStart < SETTLING_MS
+            // Yesterday's totals settle within minutes, so they are sent on a slower beat.
+            val settling = TrustedClock.nowMillis(ctx) - dayStart < SETTLING_MS &&
+                (everything || settledAt?.let { now - it >= SETTLE_MS } ?: true)
             if (connection != null && status != null && fresh && (due || focusing(ctx, status))) {
                 UsageLog.shared(ctx, sharedFrom(day, zone, end)) {
                     reportFocus(ctx, connection, status, zone, end, day)
@@ -131,6 +136,7 @@ object Enforcer {
                 // Silences between check-ins show in the Log as Gaps, so a device whose
                 // blocking was switched off stops checking in.
                 if (decision.released || Permissions.blocking(ctx)) runCatching { LedgerClient.post(connection, "/check-in?device=${android.net.Uri.encode(Store.deviceId(ctx))}") }
+                if (settling) settledAt = now
                 reportedAt = now
             }
             Moments.check(ctx, decision)
