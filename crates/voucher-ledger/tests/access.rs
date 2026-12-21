@@ -265,6 +265,23 @@ mod over_http {
         let left = answer(p, "GET", "/markers", COACH, "").1;
         assert!(left.contains(r#""rule":true"#), "{left}");
         assert!(!left.contains(r#""text":"x""#), "{left}");
+
+        // A Marker asking to be a rule one, at a rule Marker's moment, is
+        // still hand-written, and removing it leaves the rule Marker as it was.
+        let rule_marker = |body: &str| {
+            let all: Vec<serde_json::Value> = serde_json::from_str(body).unwrap();
+            all.into_iter().find(|m| m["rule"] == true).unwrap()
+        };
+        let before = rule_marker(&left);
+        let forged = format!(r#"{{"text":"forged","at":{},"rule":true}}"#, before["at"]);
+        let (status, made) = answer(p, "POST", "/marker", COACH, &forged);
+        assert_eq!(status, 200);
+        assert!(made.contains(r#""rule":false"#), "{made}");
+        assert_eq!(remove(&rule), 200);
+        assert_eq!(remove(&rule), 404);
+        let after = answer(p, "GET", "/markers", COACH, "").1;
+        assert_eq!(rule_marker(&after), before);
+        assert!(!after.contains("forged"), "{after}");
         // Any other code is turned away before scope matters.
         assert_eq!(
             call(p, "GET", "/status", "VCHR-ZZZZ-ZZZZ-ZZZZ-ZZZZ", ""),

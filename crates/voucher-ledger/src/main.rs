@@ -1223,7 +1223,7 @@ impl GoalRefused {
 /// What the coach code gets for anything outside its scope.
 fn coach_refused() -> Response<std::io::Cursor<Vec<u8>>> {
     Response::from_string(json(&Message {
-        message: "the coach code may only read, set goals, and change the Daily goal",
+        message: "the coach code may only read, set goals and Markers, and change the Daily goal",
     }))
     .with_status_code(403)
     .with_header(Header::from_bytes("Content-Type", "application/json").unwrap())
