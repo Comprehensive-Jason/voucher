@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use ed25519_dalek::SigningKey;
 use jiff::{Timestamp, civil::time, tz::TimeZone};
 use voucher_ledger::{
@@ -522,6 +524,42 @@ fn allowing_a_site_inside_a_maintained_list_waits_for_morning() {
     let mut ledger = fresh();
     // The premade YouTube list blocks the Invidious instances, whose
     // domains the Ledger only learns from their list.
+    let allow = Change::BlockSite {
+        list: "youtube".into(),
+        site: site("www.yewtu.be", true, true),
+    };
+    assert!(matches!(ledger.request(allow, at(NOON)), Effect::At(_)));
+}
+
+#[test]
+fn a_new_list_allowing_a_site_outside_the_maintained_lists_is_immediate() {
+    let news = Blocklist {
+        name: "News".into(),
+        color: "#7d8cff".into(),
+        premade: false,
+        on: true,
+        apps: vec![],
+        sites: vec![
+            site("news.example", true, false),
+            site("local.news.example", true, true),
+        ],
+    };
+    let new = || Change::NewBlocklist {
+        id: "news".into(),
+        list: news.clone(),
+    };
+    // Before the maintained lists are fetched, any site might be one of theirs.
+    assert!(matches!(fresh().request(new(), at(NOON)), Effect::At(_)));
+
+    let mut ledger = fresh();
+    ledger.set_lists(BTreeMap::from([
+        ("invidious".to_string(), vec!["yewtu.be".to_string()]),
+        ("piped".to_string(), vec!["piped.video".to_string()]),
+    ]));
+    assert_eq!(ledger.request(new(), at(NOON)), Effect::Now);
+    assert!(blocks(&mut ledger, NOON, "news.example"));
+
+    // One inside a maintained list still waits for morning.
     let allow = Change::BlockSite {
         list: "youtube".into(),
         site: site("www.yewtu.be", true, true),

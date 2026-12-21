@@ -16,7 +16,7 @@ pub mod todoist;
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
 };
 
 use ed25519_dalek::SigningKey;
@@ -433,6 +433,23 @@ fn windows_firefox() -> BlockedApp {
 
 /// Puts Firefox for Windows on the premade Other browsers list (2026-12-21),
 /// on. Run once, on load: taking it off later stays off.
+/// Fills `counted` (2026-12-21) from the log's payments, so a task paid
+/// before it existed can't pay again when Curfew's end moves it to another
+/// Day before the next poll. Runs on each load until something is counted.
+fn upgrade_counted(state: &mut State) {
+    if !state.counted.is_empty() {
+        return;
+    }
+    state.counted = state
+        .log
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Earned { at, task, .. } => Some((task.clone(), *at)),
+            _ => None,
+        })
+        .collect();
+}
+
 fn upgrade_windows_firefox(state: &mut State) {
     if state.windows_firefox {
         return;
@@ -1012,6 +1029,9 @@ pub struct Ledger {
     /// Never saved with the state: it lives in its own locked-down file.
     key: SigningKey,
     state: State,
+    /// Domains of each maintained list (`list:invidious`) as last fetched,
+    /// so a Loosening can be told from a Tightening. Never saved here.
+    lists: BTreeMap<String, Vec<String>>,
 }
 
 /// Everything the Ledger remembers, saved to disk after every change.
@@ -1034,7 +1054,7 @@ struct State {
     /// end moves a Completion to another Day, where `earned` alone would
     /// pay it again.
     #[serde(default)]
-    counted: HashSet<(String, Timestamp)>,
+    counted: BTreeSet<(String, Timestamp)>,
     /// The last few Redemptions, by the id the device sent, so a device
     /// that never got the reply can ask again without spending twice.
     #[serde(default)]
@@ -1145,7 +1165,7 @@ impl Ledger {
                 unlock: None,
                 pending: Vec::new(),
                 earned: HashSet::new(),
-                counted: HashSet::new(),
+                counted: BTreeSet::new(),
                 redeemed: Vec::new(),
                 days: BTreeMap::new(),
                 log: Vec::new(),
@@ -1168,7 +1188,14 @@ impl Ledger {
                 launcher_games: true,
                 windows_firefox: true,
             },
+            lists: BTreeMap::new(),
         }
+    }
+
+    /// Takes the maintained lists' domains as last fetched, so allowing a
+    /// site outside every list is known not to open anything.
+    pub fn set_lists(&mut self, lists: BTreeMap<String, Vec<String>>) {
+        self.lists = lists;
     }
 
     /// The Ledger's state as JSON, for saving to disk.
@@ -1206,7 +1233,12 @@ impl Ledger {
         upgrade_tasks_to_minutes(&mut state);
         upgrade_launcher_games(&mut state);
         upgrade_windows_firefox(&mut state);
-        Ok(Ledger { key, state })
+        upgrade_counted(&mut state);
+        Ok(Ledger {
+            key,
+            state,
+            lists: BTreeMap::new(),
+        })
     }
 
     /// The public half of the signing key, base64url, for Enforcers to check Unlocks with.
@@ -2260,15 +2292,21 @@ impl Ledger {
                 // that stays listed; one taken away only closes things. One
                 // inside nothing blocked before (a list switched on with its
                 // Allowed sites) opens nothing.
-                // A maintained list's domains aren't known here, so it may
-                // cover any of them.
+                let covers = |site: &str, allowed: &str| {
+                    allowed == site || allowed.ends_with(&format!(".{site}"))
+                };
                 let opens = |allowed: &String| {
                     !before.allowed_sites.contains(allowed)
-                        && before.sites.iter().any(|site| {
-                            site.starts_with("list:")
-                                || allowed == site
-                                || allowed.ends_with(&format!(".{site}"))
-                        })
+                        && before
+                            .sites
+                            .iter()
+                            .any(|site| match site.strip_prefix("list:") {
+                                // A maintained list not fetched yet may cover anything.
+                                Some(name) => self.lists.get(name).is_none_or(|domains| {
+                                    domains.iter().any(|d| covers(d, allowed))
+                                }),
+                                None => covers(site, allowed),
+                            })
                 };
                 !(before.apps.iter().all(|a| after.apps.contains(a))
                     && before.sites.iter().all(|s| after.sites.contains(s))

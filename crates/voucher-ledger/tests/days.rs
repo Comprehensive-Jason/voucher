@@ -344,3 +344,32 @@ fn a_state_saved_before_paid_completions_loads_and_keeps_them() {
     again.record(&task, now);
     assert_eq!(again.bank(), bank);
 }
+
+#[test]
+fn a_task_paid_before_the_upgrade_never_pays_again_on_another_day() {
+    // A state from before `counted`: one task paid at 06:30 on 2026-10-11.
+    let mut saved: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/state-before-planned.json")).unwrap();
+    let task = "todoist:test-1791701860158421647";
+    saved["started_at"] = "2026-10-10T00:00:00Z".into();
+    assert_eq!(saved["log"][2]["task"], task);
+    saved["log"][2]["at"] = "2026-10-11T13:30:00Z".into();
+    saved["earned"][0][1] = "2026-10-11".into();
+    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let bank = ledger.bank();
+
+    // A later Curfew end applies before the first poll, and 06:30 moves to
+    // the Day before.
+    ledger.request(
+        Change::Curfew {
+            start: time(22, 0, 0, 0),
+            end: time(7, 0, 0, 0),
+        },
+        at("2026-10-11T09:00-07:00"),
+    );
+    ledger.record(
+        &[done(task, "2026-10-11T06:30-07:00")],
+        at("2026-10-11T09:05-07:00"),
+    );
+    assert_eq!(ledger.bank(), bank);
+}

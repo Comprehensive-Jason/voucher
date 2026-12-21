@@ -16,7 +16,7 @@ pub fn invidious(json: &str) -> Result<Vec<String>, serde_json::Error> {
 
 /// API hosts from Piped's public instance table (its documentation's
 /// Markdown). Blocking a Piped site's API host also stops its pages loading.
-/// The official front ends are always included.
+/// The official front ends are added to any list found.
 pub fn piped(markdown: &str) -> Vec<String> {
     let mut domains: Vec<String> = markdown
         .lines()
@@ -24,6 +24,11 @@ pub fn piped(markdown: &str) -> Vec<String> {
         .filter_map(|cell| cell.trim().strip_prefix("https://"))
         .map(|host| host.trim_end_matches('/').to_string())
         .collect();
+    // A page with no instance table (moved, or an error page) is no list at
+    // all, so the last one is kept rather than replaced by the two below.
+    if domains.is_empty() {
+        return domains;
+    }
     domains.extend(["piped.video", "piped.kavin.rocks"].map(String::from));
     domains.sort();
     domains.dedup();

@@ -145,7 +145,12 @@ fn main() {
     {
         *LISTS.lock().unwrap() = lists;
     }
-    thread::spawn(move || refresh_lists_forever(&lists_path));
+    ledger
+        .lock()
+        .unwrap()
+        .set_lists(LISTS.lock().unwrap().clone());
+    let lists_ledger = Arc::clone(&ledger);
+    thread::spawn(move || refresh_lists_forever(&lists_path, &lists_ledger));
     let (held_ledger, held_state_path) = (Arc::clone(&ledger), state_path.clone());
     thread::spawn(move || answer_held_forever(&held_ledger, &held_state_path));
 
@@ -169,7 +174,7 @@ static LISTS: Mutex<BTreeMap<String, Vec<String>>> = Mutex::new(BTreeMap::new())
 /// Keeps the maintained lists fresh, and kept in `path` (loaded at start):
 /// a Ledger that starts without internet blocks the last lists it had, not
 /// none, and tries again in ten minutes instead of a day.
-fn refresh_lists_forever(path: &Path) {
+fn refresh_lists_forever(path: &Path, ledger: &Mutex<Ledger>) {
     loop {
         let mut failed = false;
         let fetch = |url: &str| -> Result<String, Box<dyn std::error::Error>> {
@@ -211,9 +216,11 @@ fn refresh_lists_forever(path: &Path) {
                 failed = true;
             }
         }
-        if let Err(error) = replace(path, &json(&*LISTS.lock().unwrap())) {
+        let lists = LISTS.lock().unwrap().clone();
+        if let Err(error) = replace(path, &json(&lists)) {
             eprintln!("{}: {error}", path.display());
         }
+        ledger.lock().unwrap().set_lists(lists);
         let minutes = if failed { 10 } else { 24 * 60 };
         thread::sleep(Duration::from_secs(minutes * 60));
     }
@@ -1566,6 +1573,8 @@ fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
             }
         }
         let mut ledger = ledger.lock().unwrap();
+        // The polls took a while, and the Day may have turned meanwhile.
+        let now = Timestamp::now();
         let mut changed = false;
         // Completions first, so a block whose task was just done is marked
         // done before its task drops out of the planned ones.
