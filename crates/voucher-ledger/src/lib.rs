@@ -2007,7 +2007,7 @@ impl Ledger {
 
     /// Requests a settings change. Tightenings apply now; Loosenings wait
     /// for the next Morning boundary, however urgently they are wanted.
-    pub fn request(&mut self, change: Change, now: Timestamp) -> Effect {
+    pub fn request(&mut self, mut change: Change, now: Timestamp) -> Effect {
         self.settle(now);
         if self.grace_until(now).is_some() {
             self.state
@@ -2028,6 +2028,12 @@ impl Ledger {
         }
         if self.loosens(&change) {
             let effective_at = self.next_local(now, self.state.settings.morning_boundary);
+            // A new source edited before it starts keeps its place, so new
+            // sources start in the order they were made.
+            if let Some(index) = self.keep_place_of_new_source(&mut change) {
+                self.state.pending[index] = (change, effective_at);
+                return Effect::At(effective_at);
+            }
             // The newest request replaces one still waiting for the same
             // setting, so cancelling it leaves nothing older to apply. It
             // goes last, as the newest, so an earlier request from another
@@ -2046,6 +2052,38 @@ impl Ledger {
             self.apply(change, now);
             Effect::Now
         }
+    }
+
+    /// Where a new source still waiting waits, when `change` edits it. Apps
+    /// the edit adds that another waiting change already asked for are left
+    /// out of it: kept in its earlier place, it would otherwise take them
+    /// from the change that asked first.
+    fn keep_place_of_new_source(&self, change: &mut Change) -> Option<usize> {
+        let Change::AddSource { id, source } = change else {
+            return None;
+        };
+        let index = self.state.pending.iter().position(
+            |(queued, _)| matches!(queued, Change::AddSource { id: queued, .. } if queued == id),
+        )?;
+        let Change::AddSource { source: before, .. } = &self.state.pending[index].0 else {
+            return None;
+        };
+        let asked_for = |package: &String| {
+            self.state.pending.iter().any(|(queued, _)| match queued {
+                Change::AddSource { id: other, source } => other != id && source.packages.contains(package),
+                Change::SourceApps { id: other, packages, .. } => other != id && packages.contains(package),
+                _ => false,
+            })
+        };
+        let kept: Vec<String> = source
+            .packages
+            .iter()
+            .filter(|p| before.packages.contains(p) || !asked_for(p))
+            .cloned()
+            .collect();
+        source.labels.retain(|package, _| kept.contains(package));
+        source.packages = kept;
+        Some(index)
     }
 
     /// Whether a change would increase access compared with current settings.

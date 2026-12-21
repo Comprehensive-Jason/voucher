@@ -383,8 +383,10 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     if (c.RenameSource) { settings.sources[c.RenameSource.id].name = c.RenameSource.name; return "Now"; }
     if (c.DeleteSource) { delete settings.sources[c.DeleteSource]; return "Now"; }
     // A newer change replaces one still waiting for the same setting, and
-    // goes last, as on the Ledger.
+    // goes last, as on the Ledger; a new source edited before it starts keeps its place.
     const key = settingOf(body as Record<string, unknown>);
+    const place = (body as { AddSource?: unknown }).AddSource ? pending.findIndex(([c]) => settingOf(c) === key) : -1;
+    if (place >= 0) { pending = pending.with(place, [body as Record<string, unknown>, nextMorning()]); return { At: nextMorning() }; }
     pending = pending.filter(([c]) => settingOf(c) !== key);
     const group = c.SourceApps && settings.sources[c.SourceApps.id];
     if (group && c.SourceApps!.packages.every((p) => group.packages.includes(p))) {

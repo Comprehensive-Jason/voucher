@@ -67,11 +67,18 @@
   const listed = $derived(group ? members : draft.map((a) => a.package));
   const appMembers = $derived(listed.filter((p) => !isSite(p)));
   const siteMembers = $derived(listed.filter(isSite));
-  /** Apps and sites other groups count, which can't join this one. */
+  /** Apps and sites other groups count, or have asked for from the morning,
+   *  which can't join this one: the Ledger gives each to whoever asked first. */
   const taken = $derived.by(() => {
     const out: Record<string, string> = {};
     for (const [other, s] of Object.entries(status?.settings.sources ?? {})) {
       if (other !== id) for (const p of s.packages) out[p] = s.name || styleOf(other).name;
+    }
+    for (const [c] of status?.pending ?? []) {
+      const added = (c as any).AddSource as { id: string; source: Source } | undefined;
+      const apps = (c as any).SourceApps as { id: string; packages: string[] } | undefined;
+      if (added && added.id !== id) for (const p of added.source.packages) out[p] ??= added.source.name || added.id;
+      if (apps && apps.id !== id) for (const p of apps.packages) out[p] ??= styleOf(apps.id).name;
     }
     return out;
   });

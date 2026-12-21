@@ -548,6 +548,41 @@ fn a_replaced_waiting_group_change_doesnt_jump_an_earlier_claim() {
 }
 
 #[test]
+fn an_edited_new_source_keeps_its_place_in_the_queue() {
+    let mut ledger = fresh();
+    let add = |id: &str, source: Source| Change::AddSource { id: id.into(), source };
+    let first = ledger.request(add("chinese", group("Chinese", &["com.pleco.chinesesystem"])), at("2026-10-07T10:00-07:00"));
+    ledger.request(add("drawing", group("Drawing", &["com.ibis.paint"])), at("2026-10-07T10:01-07:00"));
+    let mut recolored = group("Chinese", &["com.pleco.chinesesystem"]);
+    recolored.color = Some("#ae94d2".into());
+    let second = ledger.request(add("chinese", recolored.clone()), at("2026-10-07T21:00-07:00"));
+
+    // Still first, still starting the same morning, now in its new color.
+    assert_eq!(first, second);
+    let pending = ledger.pending(at("2026-10-07T21:00-07:00")).to_vec();
+    assert_eq!(pending.len(), 2);
+    assert_eq!(pending[0].0, add("chinese", recolored.clone()));
+    assert!(matches!(&pending[1].0, Change::AddSource { id, .. } if id == "drawing"));
+    assert_eq!(ledger.settings(at("2026-10-08T06:00-07:00")).sources["chinese"], recolored);
+}
+
+#[test]
+fn an_edited_new_source_keeps_its_apps_but_not_ones_another_waiting_change_asked_for_first() {
+    let mut ledger = fresh();
+    let add = |id: &str, packages: &[&str]| Change::AddSource { id: id.into(), source: group(id, packages) };
+    // Chinese asks for Pleco; Language asks for Pleco too, and Duolingo.
+    ledger.request(add("chinese", &["com.pleco.chinesesystem"]), at("2026-10-07T10:00-07:00"));
+    ledger.request(add("language", &["com.pleco.chinesesystem", "com.duolingo"]), at("2026-10-07T10:01-07:00"));
+    // Chinese, edited in its earlier place, asks for Duolingo as well.
+    ledger.request(add("chinese", &["com.pleco.chinesesystem", "com.duolingo"]), at("2026-10-07T10:02-07:00"));
+
+    let settings = ledger.settings(at("2026-10-08T06:00-07:00"));
+    // Pleco was Chinese's first, so it stays; Duolingo was Language's first.
+    assert_eq!(settings.sources["chinese"].packages, ["com.pleco.chinesesystem"]);
+    assert_eq!(settings.sources["language"].packages, ["com.duolingo"]);
+}
+
+#[test]
 fn renaming_or_deleting_a_group_applies_now() {
     let mut ledger = fresh();
     let now = at("2026-10-07T10:00-07:00");
