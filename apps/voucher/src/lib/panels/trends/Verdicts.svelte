@@ -69,7 +69,7 @@
     </div>
     <div class="days">
       <div class="strip" aria-label="Each Day's answer, last four weeks">
-        {#each strip as d (d.day)}<i class={d.verdict ?? "none"} class:met={d.goal_met} class:marked={marksOn.has(d.day)} title="{shortDate(d.day, today)}: {d.verdict ? LABEL[d.verdict] : 'no answer'}{d.goal_met ? ', goal met' : ''}{markLines(d.day)}"></i>{/each}
+        {#each strip as d (d.day)}<i class={d.verdict ?? "none"} class:day-met={d.goal_met} class:marker-corner={marksOn.has(d.day)} title="{shortDate(d.day, today)}: {d.verdict ? LABEL[d.verdict] : 'no answer'}{d.goal_met ? ', goal met' : ''}{markLines(d.day)}"></i>{/each}
       </div>
       <div class="ends"><span>{strip[0] ? shortDate(strip[0].day, today) : ""}</span><span>Today</span></div>
     </div>
@@ -115,8 +115,5 @@
   .statbox.yes { color: var(--voucher); } .statbox.mostly { color: var(--mostly-ink); } .statbox.no { color: var(--worse-text); }
   .strip { display: grid; grid-template-columns: repeat(28, minmax(0, 1fr)); gap: 3px; }
   .strip i { position: relative; aspect-ratio: 1; border-radius: 3px; background: var(--well); box-sizing: border-box; }
-  /* A Day with a Marker: Activity's corner, in the Marker colour. */
-  .strip i.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: 6px solid var(--marker); border-left: 6px solid transparent; border-top-right-radius: 3px; }
   i.yes { background: var(--heat-3); } i.mostly { background: var(--mostly-mark); } i.no { background: var(--worse); }
-  .strip i.met { outline: 1.5px solid var(--goal); outline-offset: -1.5px; }
 </style>

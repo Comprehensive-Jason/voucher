@@ -209,6 +209,12 @@ button { font: inherit; color: inherit; }
 /* A stat can stand alone or sit above a label in a row of boxes. */
 .stats > div, .statbox { padding: 8px 10px; border-radius: 10px; background: var(--raised); min-width: 0; }
 .stats b, .statbox { font: 700 18px/1.1 var(--mono); }
+/* A Day with a Marker has a corner tick, no wider than its cell. */
+button.marker-corner { --corner-size: min(8px, var(--cell)); }
+.marker-corner::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: var(--corner-size, 6px) solid var(--marker); border-left: var(--corner-size, 6px) solid transparent; border-top-right-radius: 3px; }
+/* The picked Day has an outer ring. Goal Days have a gold frame inside. */
+button.day-picked { outline: 2px solid var(--ink); outline-offset: 1px; }
+.day-met { outline: 1.5px solid var(--goal); outline-offset: -1.5px; }
 
 /* Press feedback, one for every tappable thing (buttons, links, tabs): held
    down it shrinks a little, and on release it springs back on the quick

@@ -156,7 +156,7 @@
             <span class="month">{week.month}</span>
             {#each week.days as c (c.day)}
               {#if c.blank}<div class="h blank"></div>
-              {:else}<button class="h h{c.level} pressdim" class:sel={c.day === selected} class:marked={marked.has(c.day)} title={tip(c.day)} aria-label="Show {c.day} by hour" onclick={() => onpick?.(c.day)}></button>{/if}
+              {:else}<button class="h h{c.level} pressdim" class:day-picked={c.day === selected} class:marker-corner={marked.has(c.day)} title={tip(c.day)} aria-label="Show {c.day} by hour" onclick={() => onpick?.(c.day)}></button>{/if}
             {/each}
           {/each}
         </div>
@@ -167,7 +167,7 @@
               <span class="month">{week.month}</span>
               {#each week.days as c (c.day)}
                 {#if c.blank}<div class="h blank"></div>
-                {:else}<button class="h h{c.level} pressdim" class:sel={c.day === selected} class:marked={marked.has(c.day)} title={tip(c.day)} aria-label="Show {c.day} by hour" onclick={() => onpick?.(c.day)}></button>{/if}
+                {:else}<button class="h h{c.level} pressdim" class:day-picked={c.day === selected} class:marker-corner={marked.has(c.day)} title={tip(c.day)} aria-label="Show {c.day} by hour" onclick={() => onpick?.(c.day)}></button>{/if}
               {/each}
             {/each}
           </div>
@@ -210,17 +210,12 @@
   }
   /* Year: 53 narrow columns in the same rows. */
   .yheat { grid-auto-columns: var(--ycell); column-gap: 2px; width: auto; }
-  .yheat .h { aspect-ratio: auto; height: 100%; border-radius: 2px; }
-  .yheat .h.sel { outline-width: 1.5px; }
+  .yheat .h { --corner-size: 4px; aspect-ratio: auto; height: 100%; border-radius: 2px; }
+  .yheat .h.day-picked { outline-width: 1.5px; }
   /* Month names fade out early while zooming (--zoom-t runs 0 to 1), so they never show stretched. */
   .month { scroll-snap-align: start; align-items: flex-end; overflow: visible; opacity: clamp(0, (var(--zoom-t, 1) - .75) * 4, 1); }
   .h { aspect-ratio: 1; border-radius: 4px; background: var(--well); padding: 0; border: 0; display: block; width: 100%; }
   button.h { cursor: pointer; position: relative; }
-  /* A Day with a Marker: a corner in the Marker colour. */
-  .h.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: min(8px, var(--cell)) solid var(--marker); border-left: min(8px, var(--cell)) solid transparent; border-top-right-radius: 3px; }
-  .yheat .h.marked::after { border-top-width: 4px; border-left-width: 4px; }
-  /* The Day the hour chart is showing. */
-  .h.sel { outline: 2px solid var(--ink); outline-offset: 1px; }
   /* Over the picked Day's ink outline too. */
   button.h:focus-visible { outline-color: var(--voucher); outline-offset: 1px; }
   .h1 { background: var(--heat-1); } .h2 { background: var(--heat-2); } .h3 { background: var(--heat-3); }
