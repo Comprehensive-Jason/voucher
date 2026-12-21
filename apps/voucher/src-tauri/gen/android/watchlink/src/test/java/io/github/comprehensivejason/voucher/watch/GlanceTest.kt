@@ -150,11 +150,11 @@ class GlanceTest {
         assertTrue(g.curfewAt(at(6, 22)))
         assertTrue(g.curfewAt(at(7, 5, 59)))
         assertFalse(g.curfewAt(at(7, 6)))
-        // The ring: all of it at the start, a quarter with two of eight hours to go, none outside.
-        assertEquals(0f, g.curfewLeft(at(6, 21, 59)), 0f)
-        assertEquals(1f, g.curfewLeft(at(6, 22)), 0f)
-        assertEquals(0.25f, g.curfewLeft(at(7, 4)), 0f)
-        assertEquals(0f, g.curfewLeft(at(7, 6)), 0f)
+        // The ring: empty at the start, three quarters with six of eight hours gone, none outside.
+        assertEquals(0f, g.curfewDone(at(6, 21, 59)), 0f)
+        assertEquals(0f, g.curfewDone(at(6, 22)), 0f)
+        assertEquals(0.75f, g.curfewDone(at(7, 4)), 0f)
+        assertEquals(0f, g.curfewDone(at(7, 6)), 0f)
     }
 
     @Test
@@ -164,7 +164,7 @@ class GlanceTest {
         val g = Glance.fromJson(old)
         assertNull(g.curfewStartsAt)
         assertTrue(g.curfewAt(at(6, 15)))
-        assertEquals(0f, g.curfewLeft(at(6, 15)), 0f)
+        assertEquals(0f, g.curfewDone(at(6, 15)), 0f)
     }
 
     @Test

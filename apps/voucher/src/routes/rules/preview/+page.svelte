@@ -87,15 +87,16 @@
       stack: ["color-mix(in oklab, var(--goal) 70%, var(--ground))", "color-mix(in oklab, var(--goal) 42%, var(--ground))"] };
     return { fill: "var(--voucher)", ink: "var(--voucher-on)", stack: ["var(--voucher-deep)", "var(--voucher-deeper)"], edge: "var(--voucher)", track: "var(--voucher-line)" };
   });
-  /** How much of the ring to draw: the Bank, or in Curfew what's left of it (half, when Curfew is only being tried). */
+  /** How much of the ring to draw: the Bank, or in Curfew how much of it has passed (half, when Curfew is only being tried). */
   const edgeShare = $derived.by(() => {
     const d = data;
     if (!d) return 0;
     if (!d.curfewActive) return Math.min(1, d.bank / (d.bankLimit || 24));
     if (!live.data?.curfewActive) return 0.5;
     const minutes = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
-    const now = new Date(), until = (from: number) => (minutes(d.curfewEnd) - from + 1440) % 1440;
-    return Math.min(1, until(now.getHours() * 60 + now.getMinutes()) / (until(minutes(d.curfewStart)) || 1440));
+    const start = minutes(d.curfewStart), since = (to: number) => (to - start + 1440) % 1440;
+    const now = new Date();
+    return Math.min(1, since(now.getHours() * 60 + now.getMinutes()) / (since(minutes(d.curfewEnd)) || 1440));
   });
   // Ticket.kt's Voucher, 330 across on a 454 screen: k is its size against Today's 116 px tall one.
   const T = { x: 62, y: 126, w: 330, h: 132, seam: 161, lift: 13.2, inset: 17, k: 132 / 116 };
@@ -130,7 +131,7 @@
       <figure>
         <div class="watch" class:night={data.curfewActive}>
           <svg viewBox="0 0 454 454" role="img" aria-label="Watch Tile">
-            <!-- The Bank, or what's left of Curfew, around the edge. Nothing drawn for none: a round cap on an empty arc is a dot. -->
+            <!-- The Bank, or how much of Curfew has passed, around the edge. Nothing drawn for none: a round cap on an empty arc is a dot. -->
             <circle cx="227" cy="227" r="219" fill="none" stroke={look.track} stroke-width="8" />
             {#if edgeShare > 0}<circle cx="227" cy="227" r="219" fill="none" stroke={look.edge} stroke-width="8" stroke-linecap="round" stroke-dasharray={around(219, edgeShare)} transform="rotate(-90 227 227)" />{/if}
             <!-- The Voucher: notches and dashes are cut out, through the ones behind too. -->
@@ -169,7 +170,7 @@
             {/each}
           </svg>
         </div>
-        <figcaption>Watch Tile: {data.curfewActive ? "what's left of Curfew" : "the Bank"}, then today's goal{closest.length ? `, ${closest.map((s) => s.name).join(", ")}` : ""}</figcaption>
+        <figcaption>Watch Tile: {data.curfewActive ? "how far into Curfew" : "the Bank"}, then today's goal{closest.length ? `, ${closest.map((s) => s.name).join(", ")}` : ""}</figcaption>
       </figure>
     </div>
   {:else}

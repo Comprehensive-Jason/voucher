@@ -48,10 +48,10 @@ data class Glance(
     fun curfewAt(now: Long): Boolean =
         if (curfewStartsAt != null && curfewEndsAt != null) now in curfewStartsAt until curfewEndsAt else curfew
 
-    /** How much of the running Curfew is left at [now], 1 at its start down to 0; 0 outside it, or when its times aren't known. */
-    fun curfewLeft(now: Long): Float =
+    /** How much of the running Curfew has passed at [now], 0 at its start up toward 1; 0 outside it, or when its times aren't known. */
+    fun curfewDone(now: Long): Float =
         if (curfewStartsAt != null && curfewEndsAt != null && now in curfewStartsAt until curfewEndsAt)
-            (curfewEndsAt - now).toFloat() / (curfewEndsAt - curfewStartsAt)
+            (now - curfewStartsAt).toFloat() / (curfewEndsAt - curfewStartsAt)
         else 0f
 
     /** One source and how far along it is to its next Voucher. */
