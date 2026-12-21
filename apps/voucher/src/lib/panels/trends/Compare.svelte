@@ -98,7 +98,8 @@
       <p class="empty">Too soon after this Marker: the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
     {:else}
       <div class="frame" class:fit>
-      <ScrollCue target={table} rows=".name" pinned={headH + 6} />
+      <!-- Over the names, so the upper pill sits in the heading's empty corner, clear of Before however wide the numbers. -->
+      <ScrollCue target={table} rows=".name" pinned={headH + 6} x="22%" />
       <div class="table" class:fit bind:this={table}>
         <span class="head"></span><span class="head cap h" bind:offsetHeight={headH}>Before</span><span class="head cap h">After</span><span class="head"></span>
         {#each rows as r (r.name)}

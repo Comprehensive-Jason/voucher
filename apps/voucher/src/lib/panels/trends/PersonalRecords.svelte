@@ -38,7 +38,8 @@
 
 <TrendCard title="Personal records">
   <div class="frame" class:fit>
-  <ScrollCue target={list} />
+  <!-- Its rows, so one that grows (a longer source name) recounts. -->
+  <ScrollCue target={list} rows=".rec" />
   <div class="list" class:fit bind:this={list}>
     {#each records as r (r.name)}
       <div class="rec">
