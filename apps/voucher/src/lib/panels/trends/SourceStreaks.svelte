@@ -142,7 +142,8 @@
   /* One scroller, sideways, and up and down too when the rows fill a short
      slot (tablet or PC); the names, the runs, and the dates are pinned to its
      edges. */
-  .frame { position: relative; display: flex; flex-direction: column; }
+  /* Room under it, with the gap, for the lower pill hanging over its edge (ScrollCue). */
+  .frame { position: relative; display: flex; flex-direction: column; margin-bottom: 6px; }
   .frame.fit { flex: 1; min-height: 0; }
   /* Positioned, so the pills measure the rows from its top. */
   .grid { position: relative; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; }

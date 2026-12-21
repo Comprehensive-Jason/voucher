@@ -525,7 +525,8 @@
   @keyframes toolsin { from { opacity: 0; } }
   /* The explanation takes the middle and scrolls on its own (vertical
      swipes only), with no scrollbar; ScrollCue says what's above or below. */
-  .aboutframe { position: relative; flex: 1; min-height: 0; display: flex; }
+  /* Room around it for its pills hanging over its edges (ScrollCue), clear of the tab above and the buttons below. */
+  .aboutframe { position: relative; flex: 1; min-height: 0; display: flex; margin: 2px 0 6px; }
   .about { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; touch-action: pan-y; display: flex; flex-direction: column; gap: 5px; }
   .about::-webkit-scrollbar { display: none; }
   .about p { margin: 0; }
