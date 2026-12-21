@@ -10,6 +10,7 @@
   // names often are); the lines under the table say what was compared and
   // how likely luck is.
   import TrendCard from "$core/components/TrendCard.svelte";
+  import ScrollCue from "$core/components/ScrollCue.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import { dayOfMoment, notes } from "$core/notes.svelte";
   import type { DayTotal } from "$core/types";
@@ -19,6 +20,9 @@
   import { MEASURES, SETTLE, measureOf, luck, same as alike, show, sides } from "$core/beforeAfter";
 
   let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
+  let table = $state<HTMLDivElement>();
+  /** The pinned Before and After line's height, so a row under it counts as above. */
+  let headH = $state(0);
   const fit = fitsSlot();
   $effect(() => { notes.load(); });
 
@@ -93,8 +97,10 @@
     {#if after.length < 5}
       <p class="empty">Too soon after this Marker: the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
     {:else}
-      <div class="table" class:fit>
-        <span></span><span class="cap h">Before</span><span class="cap h">After</span><span></span>
+      <div class="frame" class:fit>
+      <ScrollCue target={table} rows=".name" pinned={headH + 6} />
+      <div class="table" class:fit bind:this={table}>
+        <span class="head"></span><span class="head cap h" bind:offsetHeight={headH}>Before</span><span class="head cap h">After</span><span class="head"></span>
         {#each rows as r (r.name)}
           {@const up = r.b! > r.a!}
           {@const same = alike(r, r.a!, r.b!)}
@@ -104,6 +110,7 @@
           <b class="mono">{show(r.b!, r)}</b>
           <span class="arrow" class:good={good === true} class:bad={good === false} class:neutral={!same && good === null}>{same ? "=" : up ? "▲" : "▼"}</span>
         {/each}
+      </div>
       </div>
       <!-- The card's conclusion: under the table, not in the summary line, so a short slot keeps it. -->
       {#if luckNow}<p class="foot verdict" class:unusual={luckNow.share <= 10}>{#if luckNow.share <= 10}<b>Likely real</b>: a swing this big shows up in only {luckNow.share}% of other stretches.{:else}<b>Could be chance</b>: swings this big show up in {luckNow.share}% of other stretches.{/if}</p>{/if}
@@ -120,13 +127,19 @@
   .what.left { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
   .what.right { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
   .what.left.right { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
-  .table { display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; gap: 6px 14px; align-items: center; font-size: 13.5px; }
+  .frame { position: relative; display: flex; flex-direction: column; }
+  .table { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; gap: 6px 14px; align-items: center; font-size: 13.5px; }
   /* In a tablet slot (a third to two thirds high) the table takes the spare
      height and scrolls, rather than being cut off at the card's edge. Its
      heading and two rows always show, leaving the verdict under it room
      at a third's height; in a shorter slot the summary gives way first
      (TrendCard). */
-  .table.fit { flex: 1 1 0; min-height: 66px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
+  .frame.fit { flex: 1 1 0; min-height: 66px; margin-bottom: 4px; }
+  .table.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; align-content: start; }
+  /* Its Before and After line stays put while the rows scroll under it, and covers the gaps
+     around it, so the upper pill sits on it (ScrollCue). The margin under the frame is room,
+     with the gap, for the lower pill. */
+  .head { position: sticky; top: 0; z-index: 1; align-self: stretch; background: var(--surface); box-shadow: 7px 0 var(--surface), -7px 0 var(--surface), 0 6px var(--surface), 7px 6px var(--surface), -7px 6px var(--surface); }
   .table.fit::-webkit-scrollbar { display: none; }
   .h { text-align: right; color: var(--muted); }
   .name { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -141,7 +154,7 @@
   /* The summary under the verdict reads on as the same block, with no second rule. */
   .verdict + :global(.foot) { border-top: 0; padding-top: 0; margin-top: -8px; }
   /* The summary shows only where a third row of the table fits too. */
-  .table.fit:has(~ .verdict + :global(.foot:not([hidden]))) { min-height: 92px; }
+  .frame.fit:has(~ .verdict + :global(.foot:not([hidden]))) { min-height: 92px; }
   /* Beats the foot's own bold colour. */
   .verdict.unusual b { color: var(--voucher); }
 </style>
