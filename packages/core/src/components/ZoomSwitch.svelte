@@ -15,7 +15,7 @@
 
 <div class="zoom" class:large={size === "large"} role="group" aria-label={label}>
   {#each options as o (o.id)}
-    <button class:on={value === o.id} aria-pressed={value === o.id} onclick={() => onchange(o.id)}>{o.label}</button>
+    <button class:ellip={size === "large"} class:on={value === o.id} aria-pressed={value === o.id} onclick={() => onchange(o.id)}>{o.label}</button>
   {/each}
 </div>
 
@@ -26,5 +26,5 @@
   button:focus-visible { outline-offset: 1px; }
   /* Equal widths, except that a label too long for its share (Rules' Distractions on a narrow phone) takes its own width from the others. */
   .large { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(min-content, 1fr); gap: 2px; padding: 3px; border-radius: 14px; }
-  .large button { height: 38px; padding: 0 4px; border-radius: 11px; font-size: 13px; overflow: hidden; text-overflow: ellipsis; }
+  .large button { height: 38px; padding: 0 4px; border-radius: 11px; font-size: 13px; }
 </style>

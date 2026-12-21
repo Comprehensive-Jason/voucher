@@ -173,9 +173,9 @@ button { font: inherit; color: inherit; }
 /* Stat boxes: a card's headline numbers, at its top, one look everywhere. */
 .stats { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
 .stats > div { display: flex; flex-direction: column; gap: 2px; }
-.stats b { color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats b { color: var(--ink); }
 .stats .gold b { color: var(--goal); }
-.stats span { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats span { font-size: 11px; color: var(--muted); }
 /* A tappable row in a divided list (Insights, Goals): it reaches into the
    card's padding so its focus ring and press have room, has a hairline
    under it (none under the last), and brightens when held (.pressdim). */
@@ -220,6 +220,7 @@ button.day-picked { outline: 2px solid var(--ink); outline-offset: 1px; }
 .chips > button { height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--chip-line, var(--line)); background: var(--chip-bg, var(--raised)); color: var(--chip-ink, var(--ink)); font: 600 13px var(--font); cursor: pointer; transition: background-color var(--t-base), color var(--t-base), opacity var(--t-base), var(--press); }
 .chips > button.on { background: var(--ink); color: var(--ground); }
 .chips > button:disabled:not(.on) { opacity: .35; }
+.ellip, .stats b, .stats span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Press feedback, one for every tappable thing (buttons, links, tabs): held
    down it shrinks a little, and on release it springs back on the quick

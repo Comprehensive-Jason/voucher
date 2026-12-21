@@ -34,7 +34,7 @@
   });
 </script>
 
-{#snippet name()}{#if parts}<span class="label dated" aria-label={label}><span>{parts[0]}&nbsp;</span><span>{parts[1]}</span></span>{:else}<span class="label" bind:this={whole}>{label}</span>{#if short}<span class="label" aria-label={label} hidden bind:this={brief}>{short}</span>{/if}{/if}{/snippet}
+{#snippet name()}{#if parts}<span class="label dated ellip" aria-label={label}><span>{parts[0]}&nbsp;</span><span>{parts[1]}</span></span>{:else}<span class="label ellip" bind:this={whole}>{label}</span>{#if short}<span class="label ellip" aria-label={label} hidden bind:this={brief}>{short}</span>{/if}{/if}{/snippet}
 
 <div class="datenav" bind:this={nav}>
   <button class="nav pressdim" aria-label="Earlier" disabled={!back} onclick={onback}>
@@ -61,7 +61,7 @@
   .pick svg.open { transform: rotate(180deg); }
   .nav:focus-visible, .pick:focus-visible { outline-offset: -2px; }
   /* The Today pill's type, so the pair reads as one set. */
-  .label { flex: 1 1 auto; text-align: center; font: 700 12px var(--font); color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 4px; }
+  .label { flex: 1 1 auto; text-align: center; font: 700 12px var(--font); color: var(--ink); padding: 0 4px; }
   /* The date wraps to a second line when it must, and the one line there's height for shows the last. */
   .dated { display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-end; height: 1.25em; line-height: 1.25; }
 </style>

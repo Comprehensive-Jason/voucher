@@ -99,8 +99,8 @@
   <Sheet {onclose} from="top" label="add-app-title">
     <div class="head">
       <h2 id="add-app-title">Add apps</h2>
-      <button class="btn ghost" onclick={onclose}>Close</button>
-      <button class="btn primary" disabled={!picked.length} onclick={confirm}>
+      <button class="btn ghost ellip" onclick={onclose}>Close</button>
+      <button class="btn primary ellip" disabled={!picked.length} onclick={confirm}>
         {picked.length === 1 ? `Add ${picked[0].label}` : picked.length ? `Add ${picked.length}` : "Add"}
       </button>
     </div>
@@ -118,8 +118,8 @@
           aria-label={member ? `${a.label}, added` : owner ? `${a.label}, in ${owner}` : a.label} onclick={() => toggle(a)}>
           <AppIcon pkg={a.package} label={a.label} size={36} />
           <span class="text">
-            <span class="name">{a.label}</span>
-            <span class="sub" class:plain={!!owner || !!a.note || member}>{member ? "Already added" : owner ? `In ${owner}` : a.note ?? a.package}</span>
+            <span class="name ellip">{a.label}</span>
+            <span class="sub ellip" class:plain={!!owner || !!a.note || member}>{member ? "Already added" : owner ? `In ${owner}` : a.note ?? a.package}</span>
           </span>
           <span class="state" class:on>
             {#if on}<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
@@ -145,7 +145,7 @@
   .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   /* The heading keeps its one line; a long "Add <app>" shortens instead. */
   .head h2 { flex: 1 0 auto; white-space: nowrap; }
-  .head .btn { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .head .btn { flex: none; }
   .head .btn.primary { flex: 0 1 auto; min-width: 0; display: block; line-height: 42px; }
   .body { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
   input { height: 44px; border-radius: 12px; border: 1px solid var(--line); background: var(--ground); color: var(--ink); padding: 0 14px; font: 500 15px var(--font); }
@@ -160,8 +160,8 @@
   .row:disabled { cursor: default; opacity: .55; }
   .row.taken { opacity: .45; }
   .text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .name { font-size: 15px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .sub { font: 500 11.5px var(--mono); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .name { font-size: 15px; font-weight: 500; }
+  .sub { font: 500 11.5px var(--mono); color: var(--muted); }
   .sub.plain { font: 500 12px var(--font); }
   .state { width: 26px; height: 26px; flex: none; border-radius: 50%; border: 1px solid var(--line); display: grid; place-items: center; }
   .state.on { border-color: var(--voucher); background: var(--voucher); color: var(--voucher-on); }

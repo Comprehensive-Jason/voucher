@@ -169,7 +169,7 @@
   <div class="grid noscrollbar" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
       {#each rows as r (r.id)}
-        <span class="name" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.name}</span>
+        <span class="name ellip" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.name}</span>
         {#each r.hit as on, i (dates[i])}
           <button class="cell pressdim" class:day-picked={dates[i] === chosen} class:marker-corner={marksOn.has(dates[i])} style={on ? `background: ${r.color}` : ""} title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
         {/each}
@@ -226,7 +226,7 @@
     .track { animation: slide-days auto linear both; animation-timeline: --days; }
   }
   @keyframes slide-days { to { translate: calc(-1 * var(--range)) 0; } }
-  .name { font-size: 13.5px; line-height: var(--row); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { font-size: 13.5px; line-height: var(--row); color: var(--muted); }
   .run { font: 500 12px/var(--row) var(--mono); color: var(--muted); text-align: right; white-space: nowrap; }
   /* The longest run going: name and run in ink. */
   .name.best { color: var(--ink); font-weight: 600; }

@@ -34,7 +34,7 @@
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d={backIcon === "down" ? "M6 9l6 6 6-6" : "M15 6l-6 6 6 6"} /></svg>
     </button>
   {/if}
-  <h1>{title}</h1>
+  <h1 class="ellip">{title}</h1>
   {#if children}<div class="right">{@render children()}</div>{/if}
 </header>
 
@@ -43,6 +43,6 @@
   /* Back is outlined like every icon button, its edge on the page's left edge. */
   .pagehead.hasback { gap: 12px; }
   .pagehead .back { flex: none; color: var(--ink); }
-  h1 { flex: 0 1 auto; min-width: 0; margin: 0; font: 700 22px/1.2 var(--font); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  h1 { flex: 0 1 auto; min-width: 0; margin: 0; font: 700 22px/1.2 var(--font); }
   .right { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding-left: 12px; }
 </style>

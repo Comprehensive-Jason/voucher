@@ -101,7 +101,7 @@
   {#if list}
     <div class="lists">
       <span class="cap">On a blocklist</span>
-      <div class="list"><Marker kind="source" color={list.color} /><span class="name">{list.name}</span><span class="what">{summary(list)}</span>
+      <div class="list"><Marker kind="source" color={list.color} /><span class="name">{list.name}</span><span class="what ellip">{summary(list)}</span>
         <button class="btn small" onclick={() => open(`/rules/distractions/edit?id=${standing.id}`)}>Open</button></div>
     </div>
     {#if standing.open.length}
@@ -111,7 +111,7 @@
     <div class="lists">
       <span class="cap">Block its sites instead, in a blocklist</span>
       {#each choices as [id, l] (id)}
-        <div class="list"><Marker kind="source" color={l.color} /><span class="name">{l.name}</span><span class="what">{summary(l)}</span>
+        <div class="list"><Marker kind="source" color={l.color} /><span class="name">{l.name}</span><span class="what ellip">{summary(l)}</span>
           <button class="btn small" aria-label="Open {l.name}" onclick={() => open(`/rules/distractions/edit?id=${id}`)}>Open</button></div>
       {/each}
     </div>
@@ -120,7 +120,7 @@
     {#if choices.length}<div class="lists">
       <span class="cap">Add to a blocklist{only}</span>
       {#each choices as [id, l] (id)}
-        <div class="list"><Marker kind="source" color={l.color} /><span class="name">{l.name}</span><span class="what">{summary(l)}</span>
+        <div class="list"><Marker kind="source" color={l.color} /><span class="name">{l.name}</span><span class="what ellip">{summary(l)}</span>
           <button class="btn small" disabled={adding} aria-label="Add {label} to {l.name}" onclick={() => add(id)}>Add</button></div>
       {/each}
     </div>{/if}
@@ -150,6 +150,6 @@
   .lists .cap { padding-bottom: 6px; }
   .list { display: grid; grid-template-columns: 14px auto minmax(0, 1fr) 64px; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid var(--well); }
   .name { font-size: 15px; white-space: nowrap; }
-  .what { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .what { font-size: 13px; color: var(--muted); text-align: right; }
   .new { flex: none; border-style: dashed; background: none; }
 </style>

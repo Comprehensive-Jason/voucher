@@ -52,8 +52,8 @@
 
 {#snippet row(x: (typeof rows)[number])}
   <div class="who">
-    <span class="name"><span class="label"><AboutText parts={x.name} /></span></span>
-    <span class="asks">{targetText(x.g, x.info)}{#if x.g.pending}<b class="next">, then {x.g.pending.target} from {when(x.g.pending.at)}</b>{/if}</span>
+    <span class="name"><span class="label ellip"><AboutText parts={x.name} /></span></span>
+    <span class="asks ellip">{targetText(x.g, x.info)}{#if x.g.pending}<b class="next">, then {x.g.pending.target} from {when(x.g.pending.at)}</b>{/if}</span>
   </div>
   <div class="strip" class:weeks={x.g.period === "week"} style="--n: {x.cells.length}"
     role="img" aria-label="{x.cells.filter((c) => c.cell === 'met').length} of the last {x.cells.length} {unit(x.g, x.cells.length)} met">
@@ -114,8 +114,8 @@
   .heads span { font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); text-align: right; }
   .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .name { display: flex; align-items: center; min-width: 0; font-size: 13.5px; color: var(--ink); }
-  .label { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .asks { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .label { min-width: 0; }
+  .asks { font-size: 11.5px; color: var(--muted); }
   .next { font-weight: 600; color: var(--goal); }
 
   .strip { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 2px; height: 14px; }
