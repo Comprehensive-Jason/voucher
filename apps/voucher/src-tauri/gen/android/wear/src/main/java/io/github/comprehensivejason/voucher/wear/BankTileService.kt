@@ -43,7 +43,7 @@ class BankTileService : TileService() {
         val now = System.currentTimeMillis() / 1000
         // The Tile holds both pictures: the daytime one as its default, and the
         // Curfew one for the window the Glance names, so it changes at both
-        // edges on time, and its ring runs out, even with the phone away.
+        // edges on time, and its ring fills, even with the phone away.
         val timeline = Timeline.Builder()
         for ((at, valid) in entries(glance, now)) timeline.addTimelineEntry(entry(layout(glance, size, at),
             valid?.let { TimeInterval.Builder().setStartMillis(it.first * 1000).setEndMillis((it.last + 1) * 1000).build() }))
@@ -77,7 +77,7 @@ class BankTileService : TileService() {
                 ).build()
             ).build())
             .addContent(if (glance == null) waiting(size) else picture(glance, glance.curfewAt(at)))
-            .apply { if (glance != null && !glance.released && glance.curfewLeft(at) > 0f) addContent(left(glance.curfewLeft(at), size)) }
+            .apply { if (glance != null && !glance.released && glance.curfewDone(at) > 0f) addContent(passed(glance.curfewDone(at), size)) }
             .build()
     }
 
@@ -152,8 +152,8 @@ class BankTileService : TileService() {
             ).build())
             .build()
 
-        /** What's left of Curfew, over the picture's empty ring (TileArt): from the top, clockwise. */
-        fun left(share: Float, size: Float): LayoutElement = Box.Builder()
+        /** How much of Curfew has passed, over the picture's empty ring (TileArt): from the top, clockwise. */
+        fun passed(share: Float, size: Float): LayoutElement = Box.Builder()
             .setWidth(expand()).setHeight(expand())
             .setModifiers(Modifiers.Builder().setPadding(Padding.Builder()
                 .setAll(dp((Grid.DRAWN / 2 - TileArt.EDGE - TileArt.EDGE_BAND / 2) / Grid.DRAWN * size)).build()).build())

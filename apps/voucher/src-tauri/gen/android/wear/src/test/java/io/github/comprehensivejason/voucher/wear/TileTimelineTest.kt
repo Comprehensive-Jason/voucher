@@ -50,11 +50,12 @@ class TileTimelineTest {
     }
 
     @Test
-    fun theRingRunsOutInStepsWithThePhoneAway() {
+    fun theRingFillsInStepsWithThePhoneAway() {
         val built = start - 3600
         assertEquals(start, drawnAsOf(built, start + 14 * 60))
         assertEquals(start + 15 * 60, drawnAsOf(built, start + 15 * 60))
-        assertEquals(0.5f, glance().curfewLeft(drawnAsOf(built, start + 4 * 3600)), 0f)
+        assertEquals(0f, glance().curfewDone(drawnAsOf(built, start + 14 * 60)), 0f)
+        assertEquals(0.5f, glance().curfewDone(drawnAsOf(built, start + 4 * 3600)), 0f)
         assertEquals(end - 15 * 60, drawnAsOf(built, end - 1))
         // Built partway through, it starts with the step that's running.
         assertEquals(start + 4 * 3600, drawnAsOf(start + 4 * 3600 + 60, start + 4 * 3600 + 60))

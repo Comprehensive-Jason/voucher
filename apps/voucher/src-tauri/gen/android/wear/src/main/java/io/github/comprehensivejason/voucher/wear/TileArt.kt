@@ -16,7 +16,7 @@ import java.io.ByteArrayOutputStream
 
 /**
  * The Tile's picture: the Bank around the edge (in Curfew only the ring's
- * track: BankTileService lays what's left of Curfew over it, since that moves
+ * track: BankTileService lays how much of Curfew has passed over it, since that moves
  * and a picture can't), the Voucher with its stub and
  * what one is worth, and below it a small ring each for the Daily goal and the
  * three sources closest to their next Voucher. A Tile can't cut notches and
