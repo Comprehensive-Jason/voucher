@@ -301,3 +301,75 @@ fn a_day_that_earned_nothing_has_24_empty_hours_and_one_without_a_record_has_non
     assert_eq!(hours["2026-10-07"][10], 1);
     assert_eq!(hours["2026-10-08"], vec![0; 24]);
 }
+
+#[test]
+fn moving_curfews_end_never_pays_a_task_twice() {
+    let mut ledger = fresh();
+    let task = [done("todoist:t", "2026-10-07T06:30-07:00")];
+    ledger.record(&task, at("2026-10-07T06:35-07:00"));
+    let paid = ledger.bank();
+    assert!(paid > 0);
+
+    // A later end is a Tightening: it applies now, and 06:30 falls on the
+    // Day before. The next poll sees the same Completion again.
+    let later = Change::Curfew {
+        start: time(22, 0, 0, 0),
+        end: time(7, 0, 0, 0),
+    };
+    ledger.request(later, at("2026-10-07T09:00-07:00"));
+    ledger.record(&task, at("2026-10-07T09:05-07:00"));
+    assert_eq!(ledger.bank(), paid);
+}
+
+#[test]
+fn a_state_saved_before_paid_completions_loads_and_keeps_them() {
+    let saved = include_str!("fixtures/state-before-planned.json");
+    let mut ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let now = at("2026-10-11T23:30-07:00");
+    let task = [done("todoist:new", "2026-10-11T06:30-07:00")];
+    let bank = ledger.bank();
+    ledger.record(&task, now);
+    assert!(ledger.bank() > bank, "the first poll pays");
+    let bank = ledger.bank();
+
+    // What was paid survives a save, so a later Curfew end can't pay it again.
+    let mut again = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    again.request(
+        Change::Curfew {
+            start: time(22, 0, 0, 0),
+            end: time(7, 0, 0, 0),
+        },
+        now,
+    );
+    again.record(&task, now);
+    assert_eq!(again.bank(), bank);
+}
+
+#[test]
+fn a_task_paid_before_the_upgrade_never_pays_again_on_another_day() {
+    // A state from before `counted`: one task paid at 06:30 on 2026-10-11.
+    let mut saved: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/state-before-planned.json")).unwrap();
+    let task = "todoist:test-1791701860158421647";
+    saved["started_at"] = "2026-10-10T00:00:00Z".into();
+    assert_eq!(saved["log"][2]["task"], task);
+    saved["log"][2]["at"] = "2026-10-11T13:30:00Z".into();
+    saved["earned"][0][1] = "2026-10-11".into();
+    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let bank = ledger.bank();
+
+    // A later Curfew end applies before the first poll, and 06:30 moves to
+    // the Day before.
+    ledger.request(
+        Change::Curfew {
+            start: time(22, 0, 0, 0),
+            end: time(7, 0, 0, 0),
+        },
+        at("2026-10-11T09:00-07:00"),
+    );
+    ledger.record(
+        &[done(task, "2026-10-11T06:30-07:00")],
+        at("2026-10-11T09:05-07:00"),
+    );
+    assert_eq!(ledger.bank(), bank);
+}

@@ -1,6 +1,7 @@
 //! A small client for the Ledger's HTTP endpoints.
 
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::VerifyingKey;
@@ -220,14 +221,26 @@ impl Client {
     }
 
     /// Tears `count` Vouchers in one go: all of them, or none if the Bank is short.
+    /// A tear whose answer never came keeps its id for two minutes, so
+    /// tearing again then can't spend a second Voucher if the first went through.
     pub fn redeem(&self, count: u32) -> Result<(), String> {
-        let mut response = self
-            .post(&format!("/redeem?count={count}"))
-            .send_empty()
-            .map_err(|e| match e {
-                ureq::Error::StatusCode(409) => "Refused by the Ledger".to_string(),
-                e => format!("Can't reach the Ledger: {e}"),
-            })?;
+        static UNANSWERED: Mutex<Option<(String, u32, Instant)>> = Mutex::new(None);
+        let mut unanswered = UNANSWERED.lock().unwrap_or_else(|e| e.into_inner());
+        let (id, since) = match unanswered.take() {
+            Some((id, n, since)) if n == count && since.elapsed() < Duration::from_secs(120) => {
+                (id, since)
+            }
+            _ => (tear_id(), Instant::now()),
+        };
+        let reply = self.post(&format!("/redeem?count={count}&id={id}")).send_empty();
+        let refused = matches!(reply, Err(ureq::Error::StatusCode(code)) if code < 500);
+        if reply.is_err() && !refused {
+            *unanswered = Some((id, count, since));
+        }
+        let mut response = reply.map_err(|e| match e {
+            ureq::Error::StatusCode(409) => "Refused by the Ledger".to_string(),
+            e => format!("Can't reach the Ledger: {e}"),
+        })?;
         let _ = response.body_mut().read_to_string();
         Ok(())
     }
@@ -239,6 +252,15 @@ impl Client {
         self.redeem(count)?;
         Ok(self.today(None).ok())
     }
+}
+
+/// An id for one tear: the time to the nanosecond and this process, which
+/// no other tear from this PC shares.
+fn tear_id() -> String {
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
+    format!("pc-{}-{nanos}", std::process::id())
 }
 
 /// "22:00:00" to "22:00".

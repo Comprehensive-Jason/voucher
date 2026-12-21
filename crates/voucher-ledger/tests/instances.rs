@@ -26,4 +26,6 @@ piped.yt | https://api.piped.yt/ | DE\n";
             "pipedapi.kavin.rocks"
         ]
     );
+    // A page without the table is no list, not the two front ends alone.
+    assert!(instances::piped("Page moved").is_empty());
 }

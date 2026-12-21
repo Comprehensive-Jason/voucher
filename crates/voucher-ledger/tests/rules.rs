@@ -643,3 +643,24 @@ fn a_state_saved_before_curfew_earning_was_a_rule_keeps_earning_in_curfew() {
     let again = Ledger::load(&ledger.save(), ledger_key()).unwrap();
     assert_eq!(again.save(), ledger.save());
 }
+
+#[test]
+fn asking_again_with_the_same_id_spends_nothing_more() {
+    let mut ledger = stocked();
+    let bank = ledger.bank();
+    let first = ledger
+        .redeem_once("tear-1", 1, at("2026-10-06T19:00-07:00"))
+        .unwrap();
+    // The reply was lost, so the phone asks again with the same id.
+    let again = ledger
+        .redeem_once("tear-1", 1, at("2026-10-06T19:00:20-07:00"))
+        .unwrap();
+    assert_eq!(again, first);
+    assert_eq!(ledger.bank(), bank - 1);
+
+    // It is remembered across a save; a new id is a new tear.
+    let mut ledger = Ledger::load(&ledger.save(), ledger_key()).unwrap();
+    assert_eq!(ledger.redeem_once("tear-1", 1, at("2026-10-06T19:01-07:00")), Ok(first));
+    assert!(ledger.redeem_once("tear-2", 1, at("2026-10-06T19:01-07:00")).is_ok());
+    assert_eq!(ledger.bank(), bank - 2);
+}

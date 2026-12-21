@@ -16,7 +16,7 @@ pub mod todoist;
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, HashSet},
+    collections::{BTreeMap, BTreeSet, HashSet},
 };
 
 use ed25519_dalek::SigningKey;
@@ -253,7 +253,8 @@ pub fn premade_blocklist(id: &str) -> Option<Blocklist> {
                     "Edge",
                     Some("Ignores the site blocklist"),
                 ),
-                // Windows: Chrome, Brave, Edge, and Firefox all read policy; these don't.
+                // Windows: Chrome, Brave, and Edge read policy as it changes; these don't.
+                windows_firefox(),
                 app("win:opera.exe", "Opera", Some("Windows")),
                 app("win:vivaldi.exe", "Vivaldi", Some("Windows")),
                 app("win:waterfox.exe", "Waterfox", Some("Windows")),
@@ -415,6 +416,56 @@ fn known_label(member: &str) -> Option<&'static str> {
         "win:anki.exe" => "Anki for Windows",
         _ => return None,
     })
+}
+
+/// Firefox on Windows reads its site policy only as it starts, so one
+/// opened during an Unlock stays unblocked after it: it is paused outside
+/// Unlocks like the other browsers that ignore the blocklist.
+fn windows_firefox() -> BlockedApp {
+    BlockedApp {
+        package: "win:firefox.exe".into(),
+        label: "Firefox".into(),
+        note: Some("Windows".into()),
+        on: true,
+        added: false,
+    }
+}
+
+/// Puts Firefox for Windows on the premade Other browsers list (2026-12-21),
+/// on. Run once, on load: taking it off later stays off.
+/// Fills `counted` (2026-12-21) from the log's payments, so a task paid
+/// before it existed can't pay again when Curfew's end moves it to another
+/// Day before the next poll. Runs on each load until something is counted.
+fn upgrade_counted(state: &mut State) {
+    if !state.counted.is_empty() {
+        return;
+    }
+    state.counted = state
+        .log
+        .iter()
+        .filter_map(|entry| match entry {
+            Entry::Earned { at, task, .. } => Some((task.clone(), *at)),
+            _ => None,
+        })
+        .collect();
+}
+
+fn upgrade_windows_firefox(state: &mut State) {
+    if state.windows_firefox {
+        return;
+    }
+    if let Some(list) = state.settings.blocklists.get_mut("browsers")
+        && list.premade
+        && !list.apps.iter().any(|a| a.package == "win:firefox.exe")
+    {
+        let at = list
+            .apps
+            .iter()
+            .position(|a| a.package.starts_with("win:"))
+            .unwrap_or(list.apps.len());
+        list.apps.insert(at, windows_firefox());
+    }
+    state.windows_firefox = true;
 }
 
 /// Splits "Every game" (2026-12-07). It stood for Android's games and, on
@@ -978,6 +1029,9 @@ pub struct Ledger {
     /// Never saved with the state: it lives in its own locked-down file.
     key: SigningKey,
     state: State,
+    /// Domains of each maintained list (`list:invidious`) as last fetched,
+    /// so a Loosening can be told from a Tightening. Never saved here.
+    lists: BTreeMap<String, Vec<String>>,
 }
 
 /// Everything the Ledger remembers, saved to disk after every change.
@@ -996,6 +1050,15 @@ struct State {
     pending: Vec<(Change, Timestamp)>,
     /// Which tasks have already earned on which Day.
     earned: HashSet<(String, Date)>,
+    /// Each Completion already counted, by task and time: moving Curfew's
+    /// end moves a Completion to another Day, where `earned` alone would
+    /// pay it again.
+    #[serde(default)]
+    counted: BTreeSet<(String, Timestamp)>,
+    /// The last few Redemptions, by the id the device sent, so a device
+    /// that never got the reply can ask again without spending twice.
+    #[serde(default)]
+    redeemed: Vec<(String, Redeemed)>,
     /// Every Day that earned anything, for the goal, the Streak, and Trends.
     #[serde(default)]
     days: BTreeMap<Date, DayScore>,
@@ -1075,6 +1138,10 @@ struct State {
     /// upgrades once.
     #[serde(default)]
     launcher_games: bool,
+    /// Whether Firefox for Windows is on the Other browsers list
+    /// (2026-12-21). False in an older state.json, which `load` upgrades once.
+    #[serde(default)]
+    windows_firefox: bool,
     // `external_goals`, Samsung Health's goals as a phone reported them, was
     // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
     // it loads without it (serde skips unknown fields), and the next save
@@ -1098,6 +1165,8 @@ impl Ledger {
                 unlock: None,
                 pending: Vec::new(),
                 earned: HashSet::new(),
+                counted: BTreeSet::new(),
+                redeemed: Vec::new(),
                 days: BTreeMap::new(),
                 log: Vec::new(),
                 setup_complete: false,
@@ -1117,8 +1186,16 @@ impl Ledger {
                 goal_ids: 0,
                 task_minutes: true,
                 launcher_games: true,
+                windows_firefox: true,
             },
+            lists: BTreeMap::new(),
         }
+    }
+
+    /// Takes the maintained lists' domains as last fetched, so allowing a
+    /// site outside every list is known not to open anything.
+    pub fn set_lists(&mut self, lists: BTreeMap<String, Vec<String>>) {
+        self.lists = lists;
     }
 
     /// The Ledger's state as JSON, for saving to disk.
@@ -1155,7 +1232,13 @@ impl Ledger {
         }
         upgrade_tasks_to_minutes(&mut state);
         upgrade_launcher_games(&mut state);
-        Ok(Ledger { key, state })
+        upgrade_windows_firefox(&mut state);
+        upgrade_counted(&mut state);
+        Ok(Ledger {
+            key,
+            state,
+            lists: BTreeMap::new(),
+        })
     }
 
     /// The public half of the signing key, base64url, for Enforcers to check Unlocks with.
@@ -1219,6 +1302,7 @@ impl Ledger {
         on && day >= oldest
             && at >= self.state.started_at
             && !self.state.earned.contains(&(task.to_string(), day))
+            && !self.state.counted.contains(&(task.to_string(), at))
             && !self.curfew_unpaid(at)
     }
 
@@ -1238,6 +1322,12 @@ impl Ledger {
         let today = day_of(&self.state.settings, now);
         let oldest = days_before(today, EARNING_WINDOW_DAYS);
         self.state.earned.retain(|(_, day)| *day >= oldest);
+        // A Day back further, since Curfew's end can move a Completion back one.
+        let settings = &self.state.settings;
+        let kept_from = days_before(oldest, 1);
+        self.state
+            .counted
+            .retain(|(_, at)| day_of(settings, *at) >= kept_from);
         let mut credited = Credited {
             kept: 0,
             forfeited: 0,
@@ -1251,7 +1341,16 @@ impl Ledger {
             else {
                 continue;
             };
-            if !counts || !self.state.earned.insert((completion.task.clone(), day)) {
+            if !counts {
+                continue;
+            }
+            // Remembered even when its Day has already earned, so one paid
+            // before `counted` existed can't pay again on another Day.
+            let new = self
+                .state
+                .counted
+                .insert((completion.task.clone(), completion.at));
+            if !new || !self.state.earned.insert((completion.task.clone(), day)) {
                 continue;
             }
             // Done during Curfew with earning off there: it is marked as
@@ -1329,7 +1428,14 @@ impl Ledger {
             self.forget_old_entries(today);
             return nothing;
         }
-        let paid = self.count(source, day, minutes - before, now, now, |n| {
+        // Yesterday's minutes, sent just after the Day turned, are logged on
+        // yesterday, so its log and totals agree.
+        let logged_at = if day == today {
+            now
+        } else {
+            day_end(&self.state.settings, day).min(now)
+        };
+        let paid = self.count(source, day, minutes - before, logged_at, now, |n| {
             let label = match (title, kind) {
                 (Some(title), _) => title.to_string(),
                 (None, SourceKind::Workout) => format!("{n} zone min"),
@@ -1550,6 +1656,24 @@ impl Ledger {
             });
         }
         credited
+    }
+
+    /// As `redeem_many`, once per `id`: asked again with an id it has
+    /// already spent for, it gives that Redemption back and spends nothing.
+    pub fn redeem_once(
+        &mut self,
+        id: &str,
+        count: u32,
+        now: Timestamp,
+    ) -> Result<Redeemed, Refusal> {
+        if let Some((_, done)) = self.state.redeemed.iter().find(|(seen, _)| seen == id) {
+            return Ok(done.clone());
+        }
+        let redeemed = self.redeem_many(count, now)?;
+        self.state.redeemed.push((id.to_string(), redeemed.clone()));
+        let extra = self.state.redeemed.len().saturating_sub(REDEMPTIONS_KEPT);
+        self.state.redeemed.drain(..extra);
+        Ok(redeemed)
     }
 
     /// Spends one Voucher; see `redeem_many`.
@@ -2016,9 +2140,7 @@ impl Ledger {
                 .retain(|(queued, _)| source_changed(queued) != Some(id.as_str()));
         }
         if self.grace_until(now).is_some() {
-            self.state
-                .pending
-                .retain(|(queued, _)| !same_setting(queued, &change));
+            self.drop_pending(&change, now, |queued| same_setting(queued, &change));
             self.apply(change, now);
             return Effect::Now;
         }
@@ -2026,9 +2148,9 @@ impl Ledger {
             // A Day's goal is fixed once it starts, so raising or lowering it
             // waits for the next Day. The newest request replaces older ones.
             let effective_at = self.next_local(now, self.state.settings.curfew_end);
-            self.state
-                .pending
-                .retain(|(queued, _)| !matches!(queued, Change::DailyGoal(_)));
+            self.drop_pending(&change, now, |queued| {
+                matches!(queued, Change::DailyGoal(_))
+            });
             self.state.pending.push((change, effective_at));
             return Effect::At(effective_at);
         }
@@ -2045,18 +2167,32 @@ impl Ledger {
             // goes last, as the newest, so an earlier request from another
             // group keeps its claim to an app; a Review that hasn't seen the
             // move is caught by cancel_pending_of.
-            self.state
-                .pending
-                .retain(|(queued, _)| !same_setting(queued, &change));
+            self.drop_pending(&change, now, |queued| same_setting(queued, &change));
             self.state.pending.push((change, effective_at));
             Effect::At(effective_at)
         } else {
             // Whatever is queued for this setting would undo this decision.
-            self.state
-                .pending
-                .retain(|(queued, _)| !same_setting(queued, &change));
+            self.drop_pending(&change, now, |queued| same_setting(queued, &change));
             self.apply(change, now);
             Effect::Now
+        }
+    }
+
+    /// Drops the waiting changes `replaced` picks, which `change` takes the
+    /// place of, and ends any Experiment waiting for one that differs from
+    /// it: that one can never start now.
+    fn drop_pending(
+        &mut self,
+        change: &Change,
+        now: Timestamp,
+        replaced: impl Fn(&Change) -> bool,
+    ) {
+        let (dropped, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.state.pending)
+            .into_iter()
+            .partition(|(queued, _)| replaced(queued));
+        self.state.pending = kept;
+        for (queued, _) in dropped.iter().filter(|(queued, _)| queued != change) {
+            self.end_waiting_experiment(queued, now);
         }
     }
 
@@ -2153,13 +2289,28 @@ impl Ledger {
                 apply_to(&mut after, blocklist_change.clone());
                 let (before, after) = (blocked_by(&self.state.settings), blocked_by(&after));
                 // A new Allowed site opens something, even inside a site
-                // that stays listed; one taken away only closes things.
+                // that stays listed; one taken away only closes things. One
+                // inside nothing blocked before (a list switched on with its
+                // Allowed sites) opens nothing.
+                let covers = |site: &str, allowed: &str| {
+                    allowed == site || allowed.ends_with(&format!(".{site}"))
+                };
+                let opens = |allowed: &String| {
+                    !before.allowed_sites.contains(allowed)
+                        && before
+                            .sites
+                            .iter()
+                            .any(|site| match site.strip_prefix("list:") {
+                                // A maintained list not fetched yet may cover anything.
+                                Some(name) => self.lists.get(name).is_none_or(|domains| {
+                                    domains.iter().any(|d| covers(d, allowed))
+                                }),
+                                None => covers(site, allowed),
+                            })
+                };
                 !(before.apps.iter().all(|a| after.apps.contains(a))
                     && before.sites.iter().all(|s| after.sites.contains(s))
-                    && after
-                        .allowed_sites
-                        .iter()
-                        .all(|s| before.allowed_sites.contains(s)))
+                    && !after.allowed_sites.iter().any(opens))
             }
         }
     }
@@ -2288,7 +2439,8 @@ impl Ledger {
         if index >= self.state.pending.len() {
             return false;
         }
-        self.state.pending.remove(index);
+        let (change, _) = self.state.pending.remove(index);
+        self.end_waiting_experiment(&change, now);
         true
     }
 
@@ -2300,7 +2452,8 @@ impl Ledger {
         if self.state.pending.get(index).is_none_or(|(change, _)| change != expected) {
             return false;
         }
-        self.state.pending.remove(index);
+        let (change, _) = self.state.pending.remove(index);
+        self.end_waiting_experiment(&change, now);
         true
     }
 
@@ -2329,13 +2482,7 @@ impl Ledger {
         let mut at = from;
         while at < until {
             let local = at.to_zoned(tz.clone());
-            let hour_end = local
-                .start_of_day()
-                .ok()
-                .and_then(|d| d.checked_add(jiff::Span::new().hours(i64::from(local.hour()) + 1)).ok())
-                .map(|z| z.timestamp())
-                .unwrap_or(until)
-                .min(until);
+            let hour_end = next_hour(&tz, at).min(until);
             let day = day_of(&self.state.settings, at);
             let minutes = u32::try_from(at.duration_until(hour_end).as_mins()).unwrap_or(0);
             if day >= oldest && minutes > 0 {
@@ -2898,6 +3045,9 @@ fn blocked_by(settings: &Settings) -> Blocked {
     }
 }
 
+/// Redemptions remembered by id, for a device asking again.
+const REDEMPTIONS_KEPT: usize = 20;
+
 /// How many Days back, besides today, a Completion can still earn.
 const EARNING_WINDOW_DAYS: i64 = 2;
 
@@ -2973,6 +3123,26 @@ fn day_of(settings: &Settings, at: Timestamp) -> Date {
     } else {
         local.date()
     }
+}
+
+/// The last second of `day`, just before the next Curfew's end.
+fn day_end(settings: &Settings, day: Date) -> Timestamp {
+    let next = day.tomorrow().expect("not the year 9999");
+    next.to_datetime(settings.curfew_end)
+        .to_zoned(settings.time_zone.clone())
+        .map(|z| z.timestamp())
+        .ok()
+        .and_then(|t| t.checked_sub(jiff::SignedDuration::from_secs(1)).ok())
+        .unwrap_or(Timestamp::MAX)
+}
+
+/// Where the local clock hour `at` falls in ends. Counted from `at`, not
+/// from midnight, so the hour the clocks go back or skip doesn't shift
+/// every hour after it.
+pub(crate) fn next_hour(tz: &TimeZone, at: Timestamp) -> Timestamp {
+    let local = at.to_zoned(tz.clone());
+    let into = i64::from(local.minute()) * 60 + i64::from(local.second());
+    Timestamp::from_second(at.as_second() - into + 3600).unwrap_or(Timestamp::MAX)
 }
 
 fn days_before(day: Date, days: i64) -> Date {

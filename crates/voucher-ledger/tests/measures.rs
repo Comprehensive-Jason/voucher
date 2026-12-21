@@ -345,6 +345,20 @@ fn only_the_device_the_calendars_were_chosen_on_reports_them() {
 }
 
 #[test]
+fn busy_minutes_split_by_hour_on_the_day_the_clocks_go_back() {
+    let mut ledger = set_up();
+    let day = date(2026, 11, 1);
+    let now = at("2026-11-01T20:00-08:00");
+    ledger.choose_calendars("phone", vec![calendar("a@example.com", "Classes")]);
+    let events = [(at("2026-11-01T09:30-08:00"), at("2026-11-01T11:30-08:00"))];
+    assert_eq!(ledger.report_calendar("phone", day, day, &events, now), Ok(1));
+    let load = history_day(&mut ledger, day, now).calendar.unwrap();
+    assert_eq!(load.busy_minutes, 120);
+    let hours = &load.busy_hours;
+    assert_eq!((hours[9], hours[10], hours[11]), (30, 60, 30));
+}
+
+#[test]
 fn busy_minutes_merge_overlaps_and_split_by_hour() {
     let mut ledger = set_up();
     let now = at("2026-10-06T20:00-07:00");
