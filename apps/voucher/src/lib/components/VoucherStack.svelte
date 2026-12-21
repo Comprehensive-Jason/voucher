@@ -329,7 +329,7 @@
   @keyframes leave { to { opacity: 0; } }
   @keyframes arrive { from { opacity: 0; } }
   .voucher {
-    position: absolute; left: 0; right: 0; top: 22px; height: 116px; display: flex; color: var(--voucher-ink);
+    position: absolute; left: 0; right: 0; top: 22px; height: 116px; display: flex; color: var(--voucher-on);
   }
   /* Picked up by keyboard (T, or Tab): a ring round the whole Voucher, since
      the body's mask would cut an outline of its own away. */
@@ -366,7 +366,7 @@
   .stubcap { color: var(--night-ink); }
   .step {
     height: 34px; padding: 0; border: 0; border-radius: 10px; background: color-mix(in srgb, var(--voucher-on) 14%, transparent);
-    color: var(--voucher-ink); display: flex; align-items: center; justify-content: center; cursor: pointer;
+    color: var(--voucher-on); display: flex; align-items: center; justify-content: center; cursor: pointer;
     transition: opacity var(--t-base) var(--ease-out), background-color var(--t-quick), var(--press);
   }
   /* Greyed out, fading rather than snapping. */

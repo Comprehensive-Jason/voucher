@@ -144,12 +144,12 @@
 <style>
   .group { display: flex; flex-direction: column; }
   .account { padding: 4px 0 6px; text-transform: none; letter-spacing: .02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 2px; border: 0; border-top: 1px solid var(--divider); background: none; color: var(--ink); font: 500 15px var(--font); text-align: left; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
+  .row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 2px; border: 0; border-top: 1px solid var(--well); background: none; color: var(--ink); font: 500 15px var(--font); text-align: left; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
   .row.still { cursor: default; min-height: 40px; }
   .row:focus-visible { outline: 2px solid var(--voucher); outline-offset: -2px; }
   .color { width: 14px; height: 14px; border-radius: 4px; flex: none; }
   .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .box { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; color: var(--voucher-ink); transition: background-color var(--t-quick), border-color var(--t-quick); }
+  .box { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; color: var(--voucher-on); transition: background-color var(--t-quick), border-color var(--t-quick); }
   .box.on { background: var(--voucher); border-color: var(--voucher); }
   .reporter { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--raised); }
   .reporter .label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }

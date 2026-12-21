@@ -186,7 +186,7 @@
           {#each weeks as w, r (w.monday)}
             {@const y = r * ROW + ROW / 2}
             <text x={x0 - 8} y={y + 3} text-anchor="end">{shortDate(w.monday, today)}</text>
-            <line x1={x0} x2={x1} y1={y} y2={y} stroke="var(--divider)" />
+            <line x1={x0} x2={x1} y1={y} y2={y} stroke="var(--well)" />
             {#each w.list as d, i (d.day)}
               {@const v = valueOf(d)}
               {@const cx = v === null ? x1 + 22 : xAt(v)}

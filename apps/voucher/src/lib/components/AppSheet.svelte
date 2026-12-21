@@ -145,10 +145,10 @@
   .bars button:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; border-radius: 4px; }
   .bars i { width: 100%; border-radius: 3px; }
   .bars span { min-height: 1.2em; font-size: 11px; color: var(--muted); white-space: nowrap; }
-  .bars .axis { color: var(--axis-ink); }
+  .bars .axis { color: var(--faint); }
   .lists { display: flex; flex-direction: column; }
   .lists .cap { padding-bottom: 6px; }
-  .list { display: grid; grid-template-columns: 14px auto minmax(0, 1fr) 64px; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid var(--divider); }
+  .list { display: grid; grid-template-columns: 14px auto minmax(0, 1fr) 64px; align-items: center; gap: 12px; min-height: 50px; border-top: 1px solid var(--well); }
   .name { font-size: 15px; white-space: nowrap; }
   .what { font-size: 13px; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .new { flex: none; border-style: dashed; background: none; }

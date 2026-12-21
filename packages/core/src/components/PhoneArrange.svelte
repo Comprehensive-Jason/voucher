@@ -252,6 +252,6 @@
   .end .add { border-style: dashed; }
   .end .reset { margin-top: 8px; color: var(--muted); font-weight: 500; font-size: 13px; }
   /* Outside the list, so it stays put while the list scrolls. */
-  .foot { flex: none; display: flex; justify-content: flex-end; padding: 10px 16px 6px; border-top: 1px solid var(--divider); }
+  .foot { flex: none; display: flex; justify-content: flex-end; padding: 10px 16px 6px; border-top: 1px solid var(--well); }
   .donepill { height: 34px; padding: 0 22px; border-radius: 999px; border: 0; background: var(--voucher); color: var(--ground); font: 700 14px var(--font); box-shadow: 0 6px 18px var(--shadow); cursor: pointer; }
 </style>

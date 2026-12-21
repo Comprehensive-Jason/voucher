@@ -133,7 +133,7 @@
   /** A Day's tooltip: its date, then its Markers. */
   const tip = (day: string) => [lastDay ? shortDate(day, lastDay) : day, ...(marked.get(day) ?? [])].join("\n");
   /** The heat greens, fewer to more, for the cells (h0 to h3) and the legend. */
-  const HEAT = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)"];
+  const HEAT = ["var(--well)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)"];
 </script>
 
 <section class="card tile" style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px">
@@ -188,7 +188,7 @@
   /* In a tablet slot the grid takes the spare height and sizes its squares to it. */
   .graph.fit { flex: 1; min-height: 0; overflow: hidden; }
   .labels { flex: none; width: 26px; display: grid; grid-template-rows: 14px repeat(7, var(--cell)); gap: var(--gap); padding: 3px 0; }
-  .weekday, .month { font: 500 var(--axis-size)/1 var(--mono); color: var(--axis-ink); display: flex; align-items: center; white-space: nowrap; }
+  .weekday, .month { font: 500 var(--axis-size)/1 var(--mono); color: var(--faint); display: flex; align-items: center; white-space: nowrap; }
   /* The two views overlap here. Clipped on the left only, where a squeezing
      view would spill over the labels; the last month's name may run into
      the card's padding on the right. */
@@ -216,7 +216,7 @@
   .yheat .month { font-size: 9px; }
   /* Month names fade out early while zooming (--zoom-t runs 0 to 1), so they never show stretched. */
   .month { scroll-snap-align: start; align-items: flex-end; overflow: visible; opacity: clamp(0, (var(--zoom-t, 1) - .75) * 4, 1); }
-  .h { aspect-ratio: 1; border-radius: 4px; background: var(--heat-0); padding: 0; border: 0; display: block; width: 100%; }
+  .h { aspect-ratio: 1; border-radius: 4px; background: var(--well); padding: 0; border: 0; display: block; width: 100%; }
   button.h { cursor: pointer; position: relative; }
   /* A Day with a Marker: a corner in the Marker colour. */
   .h.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: min(8px, var(--cell)) solid var(--marker); border-left: min(8px, var(--cell)) solid transparent; border-top-right-radius: 3px; }

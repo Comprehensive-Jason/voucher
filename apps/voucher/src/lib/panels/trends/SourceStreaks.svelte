@@ -232,7 +232,7 @@
   /* The longest run going: name and run in ink. */
   .name.best { color: var(--ink); font-weight: 600; }
   .run.best { color: var(--ink); font-weight: 700; }
-  .cell { position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--heat-0); cursor: pointer; }
+  .cell { position: relative; display: block; align-self: center; width: var(--cell); height: var(--cell); padding: 0; border: 0; border-radius: 4px; background: var(--well); cursor: pointer; }
   /* A Day with a Marker: Activity's corner, in the Marker colour. */
   .cell.marked::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: min(8px, var(--cell)) solid var(--marker); border-left: min(8px, var(--cell)) solid transparent; border-top-right-radius: 3px; }
   /* The shared Day, outlined as Activity outlines it. */

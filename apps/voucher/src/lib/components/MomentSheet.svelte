@@ -68,7 +68,7 @@
 
 <style>
   .badge { width: 64px; height: 64px; border-radius: 18px; display: flex; align-items: center; justify-content: center; background: var(--line); color: var(--ink); }
-  .badge.goal { background: var(--goal-bg); color: var(--goal); border: 1px solid var(--goal-line); }
+  .badge.goal { background: var(--goal-wash); color: var(--goal); border: 1px solid var(--goal-line); }
   p { margin: 0; font-size: 15px; line-height: 1.45; color: var(--muted); }
   /* The Daily goal's moment keeps its gold, on the shared primary button. */
   .btn.gold { background: var(--goal); color: var(--ground); }

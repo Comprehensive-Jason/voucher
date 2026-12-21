@@ -204,7 +204,7 @@
   .frame { position: relative; display: flex; flex-direction: column; }
   .rows { position: relative; display: flex; flex-direction: column; }
   /* One line per entry; a long one wraps rather than being cut off. */
-  .row { display: grid; grid-template-columns: 44px 12px minmax(0, 1fr) 32px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--divider); }
+  .row { display: grid; grid-template-columns: 44px 12px minmax(0, 1fr) 32px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--well); }
   .time { font-size: 12px; color: var(--muted); }
   .dot { display: flex; align-items: center; justify-content: center; }
   .title { min-width: 0; font-size: 13px; line-height: 1.3; overflow-wrap: anywhere; }

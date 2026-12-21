@@ -122,7 +122,7 @@
   const lead = $derived(rows.some((r) => r.label.length > 6) ? (marks.length ? 70 : 58) : 44);
   const max = $derived(Math.max(1e-9, ...rows.flatMap((r) => r.cells)));
   // The heat scale every grid uses: an empty square, then three steps up to the main green.
-  const SHADES = ["var(--heat-0)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)"];
+  const SHADES = ["var(--well)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)"];
   /** An empty hour during Curfew: the empty square, tinted as every chart tints Curfew. */
   const NIGHT = "var(--night-cell)";
   const shade = (v: number) => (v <= 0 ? SHADES[0] : SHADES[Math.min(3, 1 + Math.floor((v / max) * 2.999))]);
@@ -202,7 +202,7 @@
   .rows { position: relative; display: flex; flex-direction: column; gap: 3px; max-height: 260px; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   .rows::-webkit-scrollbar { display: none; }
   .row i { display: block; height: 14px; border-radius: 3px; }
-  .label { display: flex; align-items: center; gap: 3px; min-width: 0; font: 500 var(--axis-size) var(--mono); color: var(--axis-ink); white-space: nowrap; }
+  .label { display: flex; align-items: center; gap: 3px; min-width: 0; font: 500 var(--axis-size) var(--mono); color: var(--faint); white-space: nowrap; }
   .label .flag { flex: none; }
   /* The row holding the Day picked on any card. */
   .row.chosen .label { color: var(--ink); font-weight: 700; }

@@ -72,9 +72,9 @@
   .table { display: grid; grid-template-columns: 104px minmax(40px, 1fr) 22px repeat(4, minmax(30px, 54px)); grid-auto-rows: max-content; column-gap: 8px; row-gap: 5px; align-content: start; }
   .table.fit { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
   .line { display: contents; }
-  .head > span { font-size: var(--axis-size); color: var(--axis-ink); white-space: nowrap; align-self: end; padding-bottom: 1px; }
+  .head > span { font-size: var(--axis-size); color: var(--faint); white-space: nowrap; align-self: end; padding-bottom: 1px; }
   .head .span { grid-column: span 3; }
-  .cover { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; font-size: var(--axis-size); color: var(--axis-ink); white-space: nowrap; }
+  .cover { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; font-size: var(--axis-size); color: var(--faint); white-space: nowrap; }
   .cover span { overflow: hidden; text-overflow: ellipsis; }
   .cover b { color: var(--ink); font-weight: 700; }
   .head .part { text-align: center; overflow: hidden; }

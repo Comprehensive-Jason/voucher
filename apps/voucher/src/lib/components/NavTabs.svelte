@@ -89,7 +89,7 @@
 </nav>
 
 <style>
-  nav { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--divider); padding: 4px 8px calc(10px + env(safe-area-inset-bottom)); }
+  nav { display: flex; align-items: center; gap: 4px; border-top: 1px solid var(--well); padding: 4px 8px calc(10px + env(safe-area-inset-bottom)); }
   .tab { flex: 1 1 0; min-width: 0; min-height: 48px; display: flex; align-items: center; }
   /* The pill spills into Today's and Rules' tabs, up to 30 px from the middle
      of each (their labels are about 36 px wide), so neither label moves. */

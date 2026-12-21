@@ -28,7 +28,7 @@
 </script>
 
 <main>
-  <svg width="44" height="44" viewBox="0 0 24 22" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" fill={live.mode === "curfew" ? "var(--night-ink)" : "var(--voucher)"} /><path d="M8.2 7.6l3.8 6.8 3.8-6.8" fill="none" stroke="var(--voucher-ink)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+  <svg width="44" height="44" viewBox="0 0 24 22" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" fill={live.mode === "curfew" ? "var(--night-ink)" : "var(--voucher)"} /><path d="M8.2 7.6l3.8 6.8 3.8-6.8" fill="none" stroke="var(--voucher-on)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
   <h1>{label} is paused</h1>
   {#if live.data}
     {@const d = live.data}

@@ -187,7 +187,7 @@
   .srcline { display: flex; justify-content: space-between; font-size: 12px; }
   .left { color: var(--muted); }
   .actions { display: flex; gap: 8px; }
-  footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--divider); padding-top: 10px; }
+  footer { margin-top: auto; display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--well); padding-top: 10px; }
   .error { color: var(--goal); }
   /* Small and close to its neighbours, so one line of it fits the pop-up without moving the buttons. */
   .uperr { margin: -4px 0; font-size: 12px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

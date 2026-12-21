@@ -106,7 +106,7 @@
 <style>
   main { padding: 0 20px 12px; display: flex; flex-direction: column; gap: 12px; }
   .list { border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 0 14px; }
-  .li { display: flex; align-items: center; gap: 12px; min-height: 72px; border-top: 1px solid var(--divider); padding: 8px 0; }
+  .li { display: flex; align-items: center; gap: 12px; min-height: 72px; border-top: 1px solid var(--well); padding: 8px 0; }
   .li:first-child { border-top: 0; }
   .lt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .lt b { font-size: 15px; }

@@ -1066,7 +1066,7 @@
   .chart { position: relative; }
   /* Tick lines sit behind the bars (the columns come later and are positioned). */
   .tick { position: absolute; left: -16px; right: 0; border-top: 1px dashed var(--line); pointer-events: none; }
-  .tick span { position: absolute; left: 0; bottom: -5px; font-size: var(--axis-size); line-height: 1; color: var(--axis-ink); background: var(--surface); padding-right: 3px; }
+  .tick span { position: absolute; left: 0; bottom: -5px; font-size: var(--axis-size); line-height: 1; color: var(--faint); background: var(--surface); padding-right: 3px; }
   .col {
     position: relative; display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; gap: 3px;
     height: 100%; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer;
@@ -1145,13 +1145,13 @@
   .col.goal .n { color: var(--goal); font-weight: 700; }
   .row.goalrow b { color: var(--goal); }
   .row.goalrow.zero b { color: var(--muted); }
-  .axis { display: flex; justify-content: space-between; font-size: var(--axis-size); color: var(--axis-ink); }
+  .axis { display: flex; justify-content: space-between; font-size: var(--axis-size); color: var(--faint); }
   /* The picked hour's (or the whole Day's) count per source; it doubles as
      the colour key, since it names every colour on screen. */
   .legend { display: flex; flex-direction: column; padding: 4px 12px; border-radius: 12px; background: var(--raised); font-size: 13px; color: var(--ink-soft); }
   .lframe { position: relative; display: flex; flex-direction: column; }
   .list { position: relative; display: flex; flex-direction: column; }
-  .row { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 30px; border-top: 1px solid var(--divider); }
+  .row { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 30px; border-top: 1px solid var(--well); }
   .row.head { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; border-top: 0; font-size: 11px; color: var(--muted); }
   .row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .row b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }

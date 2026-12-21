@@ -73,9 +73,9 @@
 <style>
   .card { height: 104px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; transition: background-color var(--t-base), border-color var(--t-base); }
   /* A running Unlock is salmon, as Unlocks are everywhere. */
-  .card.running { background: var(--spend-bg); border-color: var(--spend-line); }
+  .card.running { background: var(--spend-wash); border-color: var(--spend-line); }
   .card.curfew { background: var(--night-bg); border-color: var(--night-voucher); }
-  .card.full { background: var(--goal-bg); border-color: var(--goal-line); }
+  .card.full { background: var(--goal-wash); border-color: var(--goal-line); }
   .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .row.timed { align-items: baseline; }
   .row > .cap { flex: none; }

@@ -8,5 +8,5 @@
 <span class="streak"><Flame />{days > 0 ? `${days} Day streak` : "No streak"}</span>
 
 <style>
-  .streak { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: var(--goal-bg); color: var(--goal); font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .streak { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px; background: var(--goal-wash); color: var(--goal); font-size: 12px; font-weight: 700; white-space: nowrap; }
 </style>

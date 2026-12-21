@@ -306,7 +306,7 @@
   .split { display: inline-flex; align-items: center; gap: 4px; font: 500 9px var(--mono); color: var(--muted); white-space: nowrap; }
   .sbar { display: flex; gap: 2px; height: 5px; }
   .sbar i { display: block; height: 100%; border-radius: 1.5px; }
-  .sbar .without { flex: none; border: 1px solid var(--axis-ink); }
+  .sbar .without { flex: none; border: 1px solid var(--faint); }
   .sbar .with { flex: 1; min-width: 3px; background: var(--muted); }
 
   .arrow { flex: none; }
@@ -335,23 +335,23 @@
   .axis { align-items: center; height: 14px; }
   .axis .name { font: 600 9px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ticks { position: relative; height: 12px; }
-  .ticks span { position: absolute; top: 0; transform: translateX(-50%); font: 500 var(--axis-size)/12px var(--mono); color: var(--axis-ink); white-space: nowrap; }
+  .ticks span { position: absolute; top: 0; transform: translateX(-50%); font: 500 var(--axis-size)/12px var(--mono); color: var(--faint); white-space: nowrap; }
   .ticks .first { transform: none; }
   .ticks .last { transform: translateX(-100%); }
   /* As tall as its rows, down to what the card has left, then they scroll:
      a Full card with few findings keeps them, and the bottom axis, together
      at the top. */
-  .mid { flex: 0 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; border-bottom: 1px solid var(--divider); }
+  .mid { flex: 0 1 auto; min-height: 0; position: relative; display: flex; flex-direction: column; border-bottom: 1px solid var(--well); }
   /* The gridlines, drawn once behind every row and pinned while they scroll. */
   .grid { position: absolute; inset: 0 calc(var(--end-col) + var(--col-gap)) 0 calc(var(--label-col) + var(--col-gap)); pointer-events: none; }
   .grid i { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--line); }
   .grid i.end { transform: translateX(-1px); }
   /* ×1, no change, where every hollow dot sits. */
-  .grid i.zero { background: var(--axis-ink); }
+  .grid i.zero { background: var(--faint); }
   .rows { position: relative; flex: 0 1 auto; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   /* Only the rows fade; the gridlines behind stay solid. */
   .rows.more { mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent); }
-  .ghead { flex: none; padding: 8px 0 2px; border-top: 1px solid var(--divider); font-size: 14px; }
+  .ghead { flex: none; padding: 8px 0 2px; border-top: 1px solid var(--well); font-size: 14px; }
   .ghead:first-child { border-top-color: transparent; padding-top: 4px; }
   /* A card-colored backing, so gridlines don't run through the letters. */
   .ghead > span { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; max-width: 100%; padding-right: 6px; background: var(--surface); }

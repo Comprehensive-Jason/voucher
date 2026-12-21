@@ -228,7 +228,7 @@
 
   /* One row a finding, as the Log's: the sentence and its bars on the left,
      the pill over the picture on the right, then the ×. */
-  .row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; gap: 4px 10px; align-items: start; padding: 9px 8px; margin: 0 -8px; border-bottom: 1px solid var(--divider); border-radius: 10px; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
+  .row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; gap: 4px 10px; align-items: start; padding: 9px 8px; margin: 0 -8px; border-bottom: 1px solid var(--well); border-radius: 10px; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
   .row:active { filter: var(--press-glow); }
   .row:focus-visible { outline: 2px solid var(--voucher); outline-offset: -2px; }
   /* The top finding: the same row on a raised ground. */
@@ -236,7 +236,7 @@
   .row:has(+ .row.first), .row.first + .row { border-top-color: transparent; }
   /* "N more" over the first of the rest. */
   .row.more { margin-top: 22px; border-top: 0; }
-  .row.more::after { content: ""; position: absolute; left: 8px; right: 8px; top: -13px; height: 1px; background: var(--divider); }
+  .row.more::after { content: ""; position: absolute; left: 8px; right: 8px; top: -13px; height: 1px; background: var(--well); }
   .row.more::before { content: attr(data-more); position: absolute; z-index: 1; left: 8px; top: -18px; padding-right: 8px; background: var(--surface); font: 600 10px/10px var(--mono); letter-spacing: .12em; text-transform: uppercase; color: var(--faint); }
   .row:last-child { border-bottom-color: transparent; }
   .sent { margin: 0; font-size: 13.5px; line-height: 1.38; color: var(--ink); }

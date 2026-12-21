@@ -113,7 +113,7 @@
   .heads, .row { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1.5fr) 44px 58px 58px; gap: 4px 12px; align-items: center; }
   .heads { padding: 0 8px 2px; margin: 0 -8px; }
   .heads span { font: 600 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--faint); text-align: right; }
-  .row { padding: 8px; margin: 0 -8px; border-bottom: 1px solid var(--divider); border-radius: 10px; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
+  .row { padding: 8px; margin: 0 -8px; border-bottom: 1px solid var(--well); border-radius: 10px; cursor: pointer; transition: background-color var(--t-quick), var(--press); }
   .row:last-child { border-bottom-color: transparent; }
   .row:active { filter: var(--press-glow); }
   .row:focus-visible { outline: 2px solid var(--voucher); outline-offset: -2px; }

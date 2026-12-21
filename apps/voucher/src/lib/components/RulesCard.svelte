@@ -34,5 +34,5 @@
   button.rulecard:disabled { cursor: default; }
   .rulecard:focus-visible { outline: 2px solid var(--voucher); outline-offset: 2px; }
   .coming { border-style: dashed; background: none; }
-  .good { background: var(--unlocked-bg); border-color: var(--unlocked-line); }
+  .good { background: var(--voucher-wash); border-color: var(--voucher-line); }
 </style>
