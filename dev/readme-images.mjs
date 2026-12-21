@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Draws the README's three images (docs/images/hero.png, screens.png, and
 // devices.png) from a running dev build: it screenshots the app on a phone, a
-// tablet, and Windows, then lays the shots out in device frames.
+// tablet, Windows, and the watch Tile's preview, then lays the shots out in
+// device frames.
 //
 //   npm run dev:voucher                      in one terminal (sample data, no Ledger)
 //   node dev/readme-images.mjs               in another
@@ -9,7 +10,7 @@
 //
 // A browser build without VITE_LEDGER_PROXY answers from the sample Ledger, so
 // the images never hold anyone's real data. Redraw them after a UI change
-// that shows on Today, Trends, Rules, the tray, or a blocked screen.
+// that shows on Today, Trends, Rules, the tray, a blocked screen, or the watch Tile.
 import { chromium } from "playwright";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -39,6 +40,7 @@ const MARK = `<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M3 8a2 2 0 0 
 
 const browser = await chromium.launch();
 const shots = {};
+// A `then` may return a locator, to shoot that element instead of the page.
 async function shoot(name, device, scale, pages) {
   const d = typeof device === "string" ? DEVICES[device] : device;
   const context = await browser.newContext({
@@ -49,23 +51,28 @@ async function shoot(name, device, scale, pages) {
   for (const [key, route, then] of pages) {
     await page.goto(url + route, { waitUntil: "networkidle" });
     await page.waitForTimeout(500);
-    if (then) { await then(page); await page.waitForTimeout(700); }
-    shots[`${name}-${key}`] = `data:image/png;base64,${(await page.screenshot()).toString("base64")}`;
+    const part = then ? await then(page) : null;
+    if (then) await page.waitForTimeout(700);
+    shots[`${name}-${key}`] = `data:image/png;base64,${(await (part ?? page).screenshot()).toString("base64")}`;
     console.log(`shot  ${name}-${key}`);
   }
   await context.close();
 }
 // The phone's Trends pages are picked from the tab bar's page numbers.
-const trendsPage = (n) => (page) => page.getByRole("tab", { name: `Page ${n}`, exact: true }).click();
+const trendsPage = (n) => async (page) => { await page.getByRole("tab", { name: `Page ${n}`, exact: true }).click(); };
 
 try {
   await shoot("phone", "phone", 3, [
     ["today", "/"],
     ["insights", "/trends", trendsPage(1)],
     ["activity", "/trends", trendsPage(2)],
+    // Distraction time's All apps tab: every app's hours on every device.
+    ["allapps", "/trends", async (page) => { await trendsPage(2)(page); await page.getByText("All apps", { exact: true }).first().click(); }],
     ["log", "/trends", trendsPage(4)],
     ["rules", "/rules"],
     ["blocked", "/blocked?pkg=com.instagram.android&label=Instagram"],
+    // The watch Tile, as Rules, Extras, Wallpaper and watch previews it.
+    ["watch", "/rules/preview", async (page) => page.locator(".watch")],
   ]);
   await shoot("tab", "tab", 1.5, [["today", "/"]]);
   // The Windows tray pop-up and blocked window, at the sizes desktop.rs opens them.
@@ -131,7 +138,7 @@ try {
     </div>`);
 
   // screens.png: five phones in a row with captions.
-  const row = [["phone-today", "Today"], ["phone-insights", "Trends"], ["phone-log", "The Log"], ["phone-rules", "Rules"], ["phone-blocked", "A paused app"]];
+  const row = [["phone-today", "Today"], ["phone-insights", "Trends"], ["phone-allapps", "All apps"], ["phone-rules", "Rules"], ["phone-blocked", "A paused app"]];
   await render("screens.png", 2000, 920, `
     body { background: ${C.ground}; }
     .row { position: absolute; inset: 36px 0 0; display: flex; justify-content: center; gap: 30px; }
@@ -141,7 +148,7 @@ try {
     .slot .cap { margin-top: 26px; }`,
     `<div class="row">${row.map(([s, label]) => `<div class="slot"><div class="frame">${phone(s, "")}</div><div class="cap">${label}</div></div>`).join("")}</div>`);
 
-  // devices.png: the tablet, the Windows tray pop-up, and a paused program on Windows.
+  // devices.png: the tablet, the Windows tray pop-up, a paused program on Windows, and the watch Tile.
   await render("devices.png", 2000, 900, `
     body { background: ${C.ground}; }
     .col { position: absolute; top: 50px; }
@@ -152,13 +159,16 @@ try {
     .win img { display: block; }
     .title { height: 34px; display: flex; align-items: center; padding: 0 14px; gap: 10px; background: #1b1d21; border-bottom: 1px solid ${C.line}; font-size: 14px; color: ${C.muted}; }
     .title svg { width: 16px; height: 15px; }
-    .title i { margin-left: auto; font-style: normal; letter-spacing: 18px; color: ${C.faint}; }`,
+    .title i { margin-left: auto; font-style: normal; letter-spacing: 18px; color: ${C.faint}; }
+    .watch { display: block; width: 250px; }`,
     `<div class="col" style="left: 50px"><div class="cap">Tablet: Today and Trends side by side</div>
       <div class="tablet"><img src="${shots["tab-today"]}"></div></div>
     <div class="col" style="left: 1226px"><div class="cap">Windows tray</div>
       <div class="win"><img src="${shots["win-tray"]}" style="width: 320px"></div></div>
     <div class="col" style="left: 1580px"><div class="cap">A paused program</div>
-      <div class="win"><div class="title">${MARK}<span>Voucher</span><i>✕</i></div><img src="${shots["win-blocked"]}" style="width: 370px"></div></div>`);
+      <div class="win"><div class="title">${MARK}<span>Voucher</span><i>✕</i></div><img src="${shots["win-blocked"]}" style="width: 370px"></div></div>
+    <div class="col" style="left: 1226px; top: 560px"><div class="cap">Galaxy Watch Tile</div>
+      <img class="watch" src="${shots["phone-watch"]}"></div>`);
 } finally {
   await browser.close();
 }
