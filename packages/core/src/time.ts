@@ -25,13 +25,24 @@ export function hourOf(at: string, timeZone: string): number {
 }
 
 const stamps = new Map<string, Intl.DateTimeFormat>();
+function localStamp(at: string, timeZone: string) {
+  let format = stamps.get(timeZone);
+  if (!format) stamps.set(timeZone, (format = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone })));
+  return Object.fromEntries(format.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+}
+
+/** The Ledger Day containing `at`. Curfew ends at `start` (HH:MM:SS) on its clock. */
+export function dayOf(at: string, timeZone: string, start: string): string {
+  const p = localStamp(at, timeZone);
+  const date = `${p.year}-${p.month}-${p.day}`;
+  return `${p.hour}:${p.minute}:${p.second}` < start ? shiftDay(date, -1) : date;
+}
+
 /** Minutes from 06:00 on `day` (the Day's start) to a moment, on
  *  `timeZone`'s clock: 0 to 1440 inside the Day, negative before it, past
  *  1440 after. */
 export function minutesIntoDay(at: string, day: string, timeZone: string, start = 6): number {
-  let format = stamps.get(timeZone);
-  if (!format) stamps.set(timeZone, (format = new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone })));
-  const p = Object.fromEntries(format.formatToParts(new Date(at)).map((x) => [x.type, x.value]));
+  const p = localStamp(at, timeZone);
   const days = Math.round((Date.parse(`${p.year}-${p.month}-${p.day}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / 86_400_000);
   return days * 1440 + Number(p.hour) * 60 + Number(p.minute) - start * 60;
 }

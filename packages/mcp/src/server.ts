@@ -11,7 +11,7 @@ import { z } from "zod";
 import { DAILY, measureInfo, type Goal, type NewGoal } from "$core/goals";
 import type { InsightsState } from "$core/insights/types";
 import { styleOf } from "$core/sources";
-import { historyDays } from "$core/time";
+import { dayOf, historyDays } from "$core/time";
 import type { DaySummary, Marker, Status } from "$core/types";
 import { connection, ledger, LedgerError, type Connection } from "./ledger";
 import { blocklistsOf, compactDay, dayDetail, daysBack, findings, goalsWithRates, history, sourcesOf, status } from "./read";
@@ -122,7 +122,12 @@ export function server(c: Connection): McpServer {
     annotations: read,
   }, ({ from, to }) => run(async () => {
     const markers = await ledger<Marker[]>(c, "GET", "/markers");
-    return { markers: markers.filter((m) => (!from || m.at.slice(0, 10) >= from) && (!to || m.at.slice(0, 10) <= to)) };
+    if (!from && !to) return { markers };
+    const { settings } = await status(c);
+    return { markers: markers.filter((m) => {
+      const day = dayOf(m.at, settings.time_zone, settings.curfew_end);
+      return (!from || day >= from) && (!to || day <= to);
+    }) };
   }));
 
   mcp.registerTool("list_experiments", {
