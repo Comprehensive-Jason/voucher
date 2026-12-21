@@ -5,7 +5,7 @@
      *  frame: a solid hollow square; corner: a square with a Marker's corner tick (heat grids); tick: a short upright mark (Habit strength's goal Days); dot: a filled circle; flag: a Marker's flag on its pole; markerline: a Marker's hairline across a chart (MarkerLines); usual: a dashed
      *  vertical line; hatch: unwatched time; goalbar: a green bar with the gold
      *  Daily goal tick across it (Vouchers earned); split: a bar in a few colors side by side (`colors`,
-     *  such as Distraction by blocklist). */
+     *  such as Distraction by blocklist; past three it widens so each keeps 5px). */
     kind: "line" | "dash" | "box" | "outline" | "frame" | "corner" | "tick" | "dot" | "flag" | "markerline" | "usual" | "hatch" | "goalbar" | "split";
     color?: string;
     /** A split key's colors, left to right. */
@@ -40,7 +40,7 @@
       <!-- Drawn by the charts' own component, near its size on a tablet, so the key always looks like the mark. -->
       <span><svg class="flagkey" width="7" height="14" viewBox="0 0 8 16" aria-hidden="true"><MarkerLines marks={[{ x: 0.5, text: it.label, rule: false }]} y0={16} y1={0} /></svg>{it.label}</span>
     {:else if it.kind === "split"}
-      <span><i class="split">{#each it.colors ?? [] as c}<b style="background: {c}"></b>{/each}</i>{it.label}</span>
+      <span><i class="split" style="width: {Math.max(16, (it.colors?.length ?? 0) * 5)}px">{#each it.colors ?? [] as c}<b style="background: {c}"></b>{/each}</i>{it.label}</span>
     {:else}
       <span><i class="{it.kind}" style="--c: {it.color ?? 'var(--muted)'}"></i>{it.label}</span>
     {/if}

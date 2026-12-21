@@ -596,6 +596,17 @@
     return [...by].map(([pkg, m]) => ({ pkg, label: appTime.apps[pkg].label, m, at: standings[pkg] }))
       .sort((a, b) => b.m - a.m || a.label.localeCompare(b.label));
   });
+  /** The Blocked key's colors: the blocklists with minutes in the Days in
+   *  view, in the order the bars stack them (left is the bottom), so the
+   *  key always matches what's drawn. */
+  const keyColors = $derived.by(() => {
+    const seen = new Map<string, Part>();
+    for (const day of appDays) for (const [pkg, hours] of Object.entries(appTime.days[day] ?? {})) {
+      const at = standings[pkg];
+      if (at && blocklists[at.id] && sumOf(hours) > 0) seen.set(at.id, { id: at.id, name: at.name, color: at.color, n: 0 });
+    }
+    return partsOf(seen).map((p) => p.color);
+  });
   /** The total beside the key: the picked hour's or Day's, or the whole page's. */
   const appTotal = $derived.by(() => {
     const total = appRows.reduce((n, r) => n + r.m, 0);
@@ -907,7 +918,7 @@
   {#if all}
   <!-- The key shares its line with the total, so its words are short. -->
   <div class="keyline">
-    <Legend items={[{ kind: "split", colors: Object.values(blocklists).filter((l) => l.on).slice(0, 2).map((l) => l.color), label: "Blocked" }, { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
+    <Legend items={[{ kind: "split", colors: keyColors, label: "Blocked" }, { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
     {#if appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
   </div>
   <div class="legend">
