@@ -12,8 +12,9 @@
 // so this needs no test Ledger. It also warns when a page scrolls sideways.
 // First run: `npx playwright install chromium-headless-shell`.
 import { chromium } from "playwright";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, realpathSync } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Windows' maximized and snapped heights leave out the taskbar (48) and the
 // title bar (about 30) at 125%; check them on a real laptop.
@@ -33,43 +34,46 @@ export const DEVICES = {
   "win-min": { width: 390, height: 600, dpr: 1.25, mobile: false },
 };
 
-const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, ...v] = a.replace(/^--/, "").split("="); return [k, v.join("=")]; }));
-const url = (args.url ?? process.env.SHOOT_URL ?? "http://localhost:1420").replace(/\/$/, "");
-const out = path.resolve(args.out ?? path.join(import.meta.dirname, "shots"));
-const only = args.only ? args.only.split(",") : Object.keys(DEVICES);
-const pages = args.pages ? args.pages.split(",") : ["/", "/trends", "/rules"];
+// Only when run, not when readme-images.mjs imports DEVICES.
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, ...v] = a.replace(/^--/, "").split("="); return [k, v.join("=")]; }));
+  const url = (args.url ?? process.env.SHOOT_URL ?? "http://localhost:1420").replace(/\/$/, "");
+  const out = path.resolve(args.out ?? path.join(import.meta.dirname, "shots"));
+  const only = args.only ? args.only.split(",") : Object.keys(DEVICES);
+  const pages = args.pages ? args.pages.split(",") : ["/", "/trends", "/rules"];
 
-const unknown = only.filter((d) => !DEVICES[d]);
-if (unknown.length) throw new Error(`No device ${unknown.join(", ")}; known: ${Object.keys(DEVICES).join(", ")}`);
-mkdirSync(out, { recursive: true });
+  const unknown = only.filter((d) => !DEVICES[d]);
+  if (unknown.length) throw new Error(`No device ${unknown.join(", ")}; known: ${Object.keys(DEVICES).join(", ")}`);
+  mkdirSync(out, { recursive: true });
 
-const browser = await chromium.launch();
-let wide = 0;
-try {
-  for (const name of only) {
-    const d = DEVICES[name];
-    const context = await browser.newContext({
-      viewport: { width: d.width, height: d.height },
-      deviceScaleFactor: d.dpr,
-      isMobile: d.mobile,
-      hasTouch: true, // the laptop has a touchscreen too
-      reducedMotion: "reduce",
-    });
-    const page = await context.newPage();
-    for (const p of pages) {
-      await page.goto(url + p, { waitUntil: "networkidle" });
-      await page.waitForTimeout(400);
-      const [route, query] = p.split("?");
-      const slug = (route === "/" ? "-today" : route.replaceAll("/", "-")) + (query ? "-" + query.replace(/[^\w]+/g, "-") : "");
-      const file = path.join(out, `${name}${slug}.png`);
-      await page.screenshot({ path: file });
-      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-      if (over > 0) { wide++; console.log(`WIDE  ${name} ${p}: scrolls ${over}px sideways`); }
-      console.log(`shot  ${path.relative(process.cwd(), file)}`);
+  const browser = await chromium.launch();
+  let wide = 0;
+  try {
+    for (const name of only) {
+      const d = DEVICES[name];
+      const context = await browser.newContext({
+        viewport: { width: d.width, height: d.height },
+        deviceScaleFactor: d.dpr,
+        isMobile: d.mobile,
+        hasTouch: true, // the laptop has a touchscreen too
+        reducedMotion: "reduce",
+      });
+      const page = await context.newPage();
+      for (const p of pages) {
+        await page.goto(url + p, { waitUntil: "networkidle" });
+        await page.waitForTimeout(400);
+        const [route, query] = p.split("?");
+        const slug = (route === "/" ? "-today" : route.replaceAll("/", "-")) + (query ? "-" + query.replace(/[^\w]+/g, "-") : "");
+        const file = path.join(out, `${name}${slug}.png`);
+        await page.screenshot({ path: file });
+        const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+        if (over > 0) { wide++; console.log(`WIDE  ${name} ${p}: scrolls ${over}px sideways`); }
+        console.log(`shot  ${path.relative(process.cwd(), file)}`);
+      }
+      await context.close();
     }
-    await context.close();
+  } finally {
+    await browser.close();
   }
-} finally {
-  await browser.close();
+  process.exitCode = wide ? 1 : 0;
 }
-process.exitCode = wide ? 1 : 0;

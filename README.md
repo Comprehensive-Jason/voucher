@@ -1,6 +1,6 @@
 # Voucher
 
-> Claude: written from 2026-10-05 as a starting point. The Ledger and the Android app work; the Windows app is built and tested in CI, but not yet on a real PC.
+> Claude: written from 2026-10-05 as a starting point. The Ledger, the Android app, the Windows app, and the Galaxy Watch app are in daily use on real devices.
 
 ![Voucher: screen time you earn. Three phone screens: the Log, Today with a Voucher to tear, and the Activity and Distraction time charts.](docs/images/hero.png)
 
@@ -10,9 +10,9 @@ It exists because existing blockers let you switch them off whenever you like, p
 
 ## Screens
 
-![Five phone screens: Today, Trends with its Insights, the Log, Rules, and the screen shown when a paused app is opened.](docs/images/screens.png)
+![Five phone screens: Today, Trends with its Insights, All apps with every app's hours, Rules, and the screen shown when a paused app is opened.](docs/images/screens.png)
 
-![On a tablet: Today and Trends side by side; the Windows tray pop-up; and a program paused on Windows.](docs/images/devices.png)
+![On a tablet: Today and Trends side by side; the Windows tray pop-up; a program paused on Windows; and the Galaxy Watch Tile.](docs/images/devices.png)
 
 The images are drawn from the app's sample data by `dev/readme-images.mjs`; run it against a dev build after a visible UI change.
 
@@ -21,7 +21,8 @@ The images are drawn from the app's sample data by `dev/readme-images.mjs`; run 
 - **Ledger** (runs on a home server): reads your Activity sources, credits Vouchers to the Bank, and signs an Unlock each time you Redeem one.
 - **Enforcers** (one per device): block Distractions unless an Unlock is active. They can verify signatures but cannot create them, and they fail closed.
 - **Commitment rules**: tightening is instant; loosening waits for the next morning. Nothing can be Redeemed during the nightly Curfew.
-- **Trends**: pages of charts (Insights, Activity, the Log, when you earn, streaks, and records) beside sleep and calendar load, so you can see what a good Day looks like. Markers note what you changed; Insights point out patterns in the history, and one may suggest an Experiment.
+- **Trends**: pages of charts (Insights, Activity, the Log, when you earn, streaks, and records) beside sleep and calendar load, so you can see what a good Day looks like. Markers note what you changed; Insights point out patterns in the history, including what goes with a Day that went the way you wanted, and one may suggest an Experiment.
+- **All apps**: every app's hours on your phone, tablet, and PC in one list, each moment counted on the one device in use, so an app taking hours a Day shows up even if it's on no blocklist. Tap an app to see its hours and, unless it's a browser (whose sites have blocklists) or a Focused time app, block it right there ([ADR 0022](docs/adr/0022-every-apps-minutes-are-kept-apart.md), [ADR 0023](docs/adr/0023-all-apps-counts-one-device-at-a-time.md)).
 
 The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are in [docs/adr](docs/adr).
 
@@ -30,9 +31,9 @@ The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are in
 | Step | What | State |
 | --- | --- | --- |
 | 1 | Ledger, Todoist and ClickUp Activity sources, manual CLI Enforcer | Running against real accounts |
-| 2 | Android app (Tauri v2 with Kotlin plugins, Accessibility blocking): phone and tablet layouts, blocked-app screen, notification with the Unlock as a Live Update, tile, homescreen widget, wallpaper, and the Galaxy Watch app | Working on an emulator; first real device next |
-| 3 | Windows app (same Tauri project) and Enforcer service | Built: guard service, tray pop-up, blocked window, installer from CI; first real PC next |
-| 4 | Focused time (usage stats), workouts and steps (Health Connect), and Tasks scored by Todoist duration or ClickUp tracked or estimated minutes | Built; Focused time checked on an emulator |
+| 2 | Android app (Tauri v2 with Kotlin plugins, Accessibility blocking): phone and tablet layouts, blocked-app screen, notification with the Unlock as a Live Update, tile, homescreen widget, wallpaper, All apps, and the Galaxy Watch app | In daily use on a phone, a tablet, and a watch |
+| 3 | Windows app (same Tauri project) and Enforcer service | In daily use: guard service, tray pop-up, blocked window, All apps, and updates that install themselves |
+| 4 | Focused time (usage stats), workouts and steps (Health Connect), and Tasks scored by Todoist duration or ClickUp tracked or estimated minutes | In daily use |
 | 5 | Tamper-hardening | Guarded settings pages, device admin, a clock that can't be wound back, Gaps when blocking is off, fail-closed |
 
 ## Installing on Android
@@ -44,9 +45,9 @@ Voucher needs Android 13 or later and a Ledger reachable over Tailscale. It bloc
 3. **Grant four permissions** from Setup's buttons:
    - **App and site blocking:** Voucher's switch under Accessibility. If it's greyed out, Android is restricting an app installed from a file: open Voucher's App info, tap the ⋮ menu, choose **Allow restricted settings**, and try again. Installing with `adb install` avoids this.
    - **Uninstall protection:** Voucher as a device admin, so it can't be uninstalled while it is on.
-   - **Usage access**, for Focused time and Distraction minutes.
+   - **Usage access**, for Focused time, Distraction minutes, and All apps.
    - **Keep running:** leaving Voucher out of battery optimization, so One UI doesn't stop its blocking.
-   - Health Connect is optional, for the Workout source.
+   - Health Connect is optional, for workouts, steps, and sleep. When connecting it, allow background and past data access too.
 4. Pick sources, blocklists, and starting limits. Until "Start Voucher", changes apply at once; after it, anything that loosens a rule waits for 06:00, and Voucher's App info, its Accessibility switch, its device admin page, and Uninstall send you home.
 
 Switching the Accessibility service off (in safe mode, say) stops blocking; it can't be prevented, but the Ledger shows it as a Gap. Safe mode is also the way out if Voucher ever misbehaves: it turns off every downloaded app.
@@ -67,7 +68,7 @@ On a watch emulator with no phone paired, a debug build can use a test Ledger in
 
 1. Run the installer from the [releases](https://github.com/Comprehensive-Jason/voucher/releases) as an administrator. It installs Voucher, registers the **Voucher guard** service, and starts Voucher in the tray whenever anyone signs in.
 2. Open Voucher from the tray and connect to your Ledger, as on Android. Windows then asks for an administrator to connect the guard to the same Ledger ([ADR 0016](docs/adr/0016-only-an-administrator-connects-the-windows-guard.md)). If nobody approves, Protection shows **Connect the guard** to try again.
-3. Focused time on the PC needs nothing else installed: every 5 seconds, while you are at the PC, Voucher notes the program in front and, in a browser, the site ([ADR 0017](docs/adr/0017-windows-measures-focused-time-itself.md)). Obsidian and Anki count by default.
+3. Focused time on the PC needs nothing else installed: every 5 seconds, while you are at the PC, Voucher notes the program in front and, in a browser, the site ([ADR 0017](docs/adr/0017-windows-measures-focused-time-itself.md)). Obsidian and Anki count by default. The same notes send every program's minutes to All apps, where most programs can be put on a blocklist from their sheet; browsers, Focused time programs, and Windows' own shell can't.
 
 Updates come from Voucher itself, from 0.1.1 on: the guard looks for a newer release every hour, downloads it, checks its signature, and installs it, so no administrator's password is needed, even on a standard account. Voucher closes while it installs and opens again in the tray, so the guard waits until Voucher's windows are closed, or the PC has been locked for an hour. To update sooner, press **Update to** that version in the tray pop-up. Up to 0.1.24, updates install only from that button. Version 0.1.0 has no updater, so install 0.1.1 over it by hand once.
 
@@ -172,7 +173,7 @@ A Ledger set up before access codes existed keeps running without one; put a cod
 
 The **coach code** is a second code for an AI assistant (packages/mcp) or any helper that should read and set goals but nothing else. It may make any `GET`, `POST /goal`, `POST /goal/remove`, and `POST /change` with a Daily goal change (`{"DailyGoal": 12}`); anything else gets 403. There is none until asked for: create an empty `access.coach.code` in the data folder and restart, and the Ledger fills it with a fresh code and prints it once.
 
-Every request carries the code as `Authorization: Bearer <code>` except `GET /key`. Endpoints include `GET /status` (with `?revision=`, the one last seen, and `&wait=` seconds, it answers as soon as anything changes), `POST /redeem?count=`, `POST /change` (a Change, such as `{"UnlockMinutes": 15}`), `GET /day?date=`, `GET /history?days=`, `POST /report`, `POST /check-in?device=`, `POST /sleep` and `POST /calendar` (from devices), `GET`/`POST /calendars` (which calendars count, and the device that reports them), `GET /goals`, `POST /goal`, and `POST /goal/remove` (goals: a measure, at least or at most, a target, and a Day or a week; the Daily goal is listed first from its setting and changes only through `/change`), and `POST /energy` (deprecated: the app no longer asks, but older apps can still send answers). Each Day in `/day` and `/history` carries its `sleep`, `calendar` load, any old `energy` answer, and its `planned` time blocks: Todoist tasks with a due time and a duration, snapshotted as the Ledger sees them (no titles), each with how its minutes split between earning sources, Distraction or Unlocked, other, and unknown. Tightenings apply at once; Loosenings wait for the Morning boundary.
+Every request carries the code as `Authorization: Bearer <code>` except `GET /key`. Endpoints include `GET /status` (with `?revision=`, the one last seen, and `&wait=` seconds, it answers as soon as anything changes), `POST /redeem?count=`, `POST /change` (a Change, such as `{"UnlockMinutes": 15}`), `GET /day?date=`, `GET /history?days=`, `POST /report`, `POST /check-in?device=`, `POST /sleep` and `POST /calendar` (from devices), `POST /apps` and `GET /apps?from=YYYY-MM-DD&to=YYYY-MM-DD` (every app's minutes by hour for All apps, kept in `apps.json` apart from the rest of the state), `GET`/`POST /calendars` (which calendars count, and the device that reports them), `GET /goals`, `POST /goal`, and `POST /goal/remove` (goals: a measure, at least or at most, a target, and a Day or a week; the Daily goal is listed first from its setting and changes only through `/change`), and `POST /energy` (deprecated: the app no longer asks, but older apps can still send answers). Each Day in `/day` and `/history` carries its `sleep`, `calendar` load, any old `energy` answer, and its `planned` time blocks: Todoist tasks with a due time and a duration, snapshotted as the Ledger sees them (no titles), each with how its minutes split between earning sources, Distraction or Unlocked, other, and unknown. Tightenings apply at once; Loosenings wait for the Morning boundary.
 
 ## The CLI
 
