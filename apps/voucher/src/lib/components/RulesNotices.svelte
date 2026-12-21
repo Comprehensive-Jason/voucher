@@ -1,8 +1,9 @@
 <script lang="ts">
   // The notices that concern all of Rules: Setup never finished, Protection
   // off or partly on, a task service that needs a new token, the Loosenings waiting for the
-  // morning (one card, or a Review sheet for several), and the grace period
-  // after setup. `row` lays them side by side for the tablet's Rules header;
+  // morning (one card, or a Review sheet for several), the grace period
+  // after setup, and on Windows a newer Voucher waiting to install. `row`
+  // lays them side by side for the tablet's Rules header;
   // otherwise they stack, as on the phone's Rules and at the foot of the
   // tablet's Today column. All are the shared .notice card (theme.css).
   import { onMount } from "svelte";
@@ -16,6 +17,7 @@
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
   import { LEDGER_NOTICE } from "../notices";
   import TasksNotice from "./TasksNotice.svelte";
+  import UpdateNotice from "./UpdateNotice.svelte";
   import type { Protection } from "$core/types";
   import { reveal } from "$core/motion";
   import { POLL_MS } from "../live.svelte";
@@ -53,7 +55,8 @@
 
 <!-- Most serious first: the Ledger can't be reached, Setup never finished,
      Protection off, tasks not counting, then the grace period (everything
-     applies at once), then Loosenings waiting for the morning. -->
+     applies at once), then Loosenings waiting for the morning, then a
+     Windows update. -->
 <div class="noticeframe" class:row>
 <div class="notices" class:row bind:this={list}>
   <LedgerNotice {...LEDGER_NOTICE} {axis} />
@@ -71,6 +74,7 @@
   <TasksNotice {axis} />
   <GraceBanner {axis} />
   <WaitingChanges {axis} />
+  <UpdateNotice {axis} />
 </div>
 {#if !row}<ScrollCue target={list} />{/if}
 </div>
