@@ -197,6 +197,10 @@
   /* Past the newest weeks, a further swipe moves the tablet's strip of cards. */
   .scroller { min-width: 0; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 3px; scrollbar-width: none; }
   .scroller::-webkit-scrollbar { display: none; }
+  /* Whole weeks rarely fill the width exactly. The spare room goes on the
+     left, so this week ends at the same right edge as the year's, which
+     fills the width; once the weeks overflow, the margin comes to nothing. */
+  .scroller > .heat { margin-left: auto; }
   .heat {
     display: grid; grid-template-rows: 14px repeat(7, var(--cell)); grid-auto-flow: column; gap: var(--gap);
     grid-auto-columns: var(--cell); width: max-content;
