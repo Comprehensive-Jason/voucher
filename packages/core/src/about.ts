@@ -38,12 +38,19 @@ export type Hue = keyof typeof HUES;
  *  it. One switch for every card. */
 export const HIGHLIGHT = "mark" as "text" | "mark";
 
-export type About = {
+export type Explanation = {
   /** The question the card answers, in a sentence or two. */
   for: string;
   /** What its marks, colors, numbers, and controls mean, one short point each. */
   read: readonly string[];
 };
+/** A card's explanation. A card with more than one view on its tabs
+ *  (Panel's `tabs`) explains its first view at the top level and each other
+ *  one in `views`, by the id its Panel's `view` gives while that tab is open. */
+export type About = Explanation & { views?: Readonly<Record<string, Explanation>> };
+
+/** What to show for a card with `view` open: that view's explanation, or the card's own. */
+export const explain = (about: About, view?: string): Explanation => (view && about.views?.[view]) || about;
 
 /** A piece of explanation text: plain, in a hue, or in a color of its own
  *  (a source's or a blocklist's, which no hue names). */
@@ -67,13 +74,14 @@ export function runs(text: string): Run[] {
 // Type-level check of the markup: every {key:words} must name a hue.
 type Unknown<S extends string> = S extends `${string}{${infer K}:${string}}${infer Rest}` ? (K extends Hue ? never : K) | Unknown<Rest> : never;
 type Checked<S> = S extends string ? ([Unknown<S>] extends [never] ? S : `Unknown hue "${Unknown<S>}"`) : S;
-type CheckAll<T> = { [P in keyof T]: { for: T[P] extends { for: infer F } ? Checked<F> : never; read: T[P] extends { read: infer R extends readonly string[] } ? { [I in keyof R]: Checked<R[I]> } : never } };
+type CheckOne<A> = { for: A extends { for: infer F } ? Checked<F> : never; read: A extends { read: infer R extends readonly string[] } ? { [I in keyof R]: Checked<R[I]> } : never };
+type CheckAll<T> = { [P in keyof T]: CheckOne<T[P]> & (T[P] extends { views?: infer V } ? { views?: V extends object ? { [K in keyof V]: CheckOne<V[K]> } : V } : unknown) };
 /** An app's explanations, one per panel id, with their color markup checked:
  *  `defineAbout<PanelId>()({ ... })`. A missing panel or an unknown hue fails
  *  type-check; in dev, a stray brace is reported in the console too. */
 export function defineAbout<Id extends string>() {
   return function checked<const T extends Record<Id, About>>(t: T & CheckAll<T>): Record<Id, About> {
-    if (import.meta.env?.DEV) for (const a of Object.values<About>(t)) for (const line of [a.for, ...a.read]) {
+    if (import.meta.env?.DEV) for (const a of Object.values<About>(t)) for (const line of [a, ...Object.values(a.views ?? {})].flatMap((e) => [e.for, ...e.read])) {
       const left = line.replace(RUN, (m, k: string) => (k in HUES ? "" : m));
       if (/[{}]/.test(left)) console.error(`about.ts: bad color markup in "${line}"`);
     }

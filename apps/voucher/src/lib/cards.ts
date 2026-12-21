@@ -4,6 +4,7 @@
 // What each card is for and how to read it is in lib/about.ts.
 import { createArrangement, type Panel } from "$core/arrangement.svelte";
 import AppTabs from "./components/AppTabs.svelte";
+import { appTime } from "./appTime.svelte";
 
 export type PanelId = "insights" | "earned" | "heat" | "distraction" | "log"
   | "trend" | "when" | "pace" | "runway" | "strength" | "streaks" | "records"
@@ -14,7 +15,7 @@ export const PANELS: Record<PanelId, Panel> = {
   insights: { name: "Insights", min: 1, max: 3, size: 1 },
   earned: { name: "Vouchers earned", min: 2, max: 3, size: 2 },
   heat: { name: "Activity", min: 1, max: 1, size: 1 },
-  distraction: { name: "Distraction time", tabs: AppTabs, min: 2, max: 3, size: 2 },
+  distraction: { name: "Distraction time", tabs: AppTabs, view: () => (appTime.all ? "all" : undefined), min: 2, max: 3, size: 2 },
   log: { name: "Log", min: 1, max: 3, size: 3 },
   pace: { name: "Pace to goal", min: 1, max: 1, size: 1 },
   trend: { name: "Trend lines", min: 1, max: 1, size: 1 },

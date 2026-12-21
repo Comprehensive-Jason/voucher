@@ -9,7 +9,9 @@
 //
 // How they're written: the points follow the eye, layout first, then marks
 // and colors, then what to tap, then fine print. One idea a point, in plain
-// words; leave out what the card already says about itself.
+// words; leave out what the card already says about itself. A card with
+// tabs explains each one on its own (`views`), and its explanation follows
+// the open tab.
 import type { PanelId } from "./cards";
 import { defineAbout } from "$core/about";
 
@@ -57,8 +59,21 @@ export const ABOUT = defineAbout<PanelId>()({
       "In Day, a {sleep:faint band with a solid top edge} shows time asleep from Health Connect (with none shown, Connect lets this phone read it), and a {calendar:thin lane} under the bars shows busy calendar time.",
       "\"Walked away\" shows your own counts for the Day or Days shown. For example, \"49 of 67\" means that of 67 times you opened a blocked app with nothing unlocked, 49 ended without an Unlock.",
       "Tap a bar to list that hour or Day.",
-      "All apps shows every app on your phone, tablet, and PC together. When two are in use at once, only the one you touched last counts. It uses {sources:blocklist colors} for blocked apps, {green:green} for Focused time apps, and {gray:gray} for the rest. Tap a bar for its total, or an app for its Days and to add it to a blocklist. Websites count as their browser, whose sites you block instead.",
     ],
+    // The All apps tab: shown in place of the above while it's open.
+    views: {
+      all: {
+        for: "Where all the time on my phone, tablet, and PC went, app by app, blocked or not.",
+        read: [
+          "Day shows one Day hour by hour, 06:00 to 06:00, with {night:Curfew's hours} shaded and, on today, a {ink:thin white line} at the time now. Week and Month show a bar per Day. The list ranks the apps over what's in view, each with a bar measured against the top one.",
+          "Every app on your phone, tablet, and PC counts together. When two are in use at once, only the one you touched last counts.",
+          "Apps show in {sources:blocklist colors} when blocked, {green:green} when they're Focused time apps, and {gray:gray} otherwise.",
+          "A {marker:flag} over a bar marks a Marker.",
+          "Tap a bar for its total and to list just that hour or Day. Tap an app for its Days and to add it to a blocklist.",
+          "Websites count as their browser, marked Sites, whose sites you block instead.",
+        ],
+      },
+    },
   },
   log: {
     for: "Exactly what happened on one Day, entry by entry.",

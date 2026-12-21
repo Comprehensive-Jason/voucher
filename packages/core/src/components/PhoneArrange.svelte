@@ -5,14 +5,15 @@
   // arranging there is a list instead: every card in order, grouped by the
   // page it lands on, each with its height and Hide. Drag a card by its grip
   // (or hold it anywhere else) to move it; the pages regroup as it passes.
-  // Tap its name to read what it's for. Hidden cards wait at the end, with
+  // Tap its name to read what it's for; a card with tabs shows them over its
+  // explanation, which follows the open one. Hidden cards wait at the end, with
   // the way back to the default. The tablet arranges in place instead
   // (Dashboard.svelte); both change the same kind of arrangement.
   import { tick } from "svelte";
   import { flip } from "svelte/animate";
   import { useArrangement } from "../arrangement.svelte";
   import { EASE, easeOut, ms, reveal } from "../motion";
-  import type { About } from "../about";
+  import { explain, type About } from "../about";
   import AboutText from "./AboutText.svelte";
   import PanelOptions from "./PanelOptions.svelte";
   import ZoomSwitch from "./ZoomSwitch.svelte";
@@ -181,9 +182,13 @@
               <button class="btn small ghost" aria-label="Hide {PANELS[id].name}" onclick={() => arrangement.hide(id)}>Hide</button>
             </div>
             {#if open[id] && about[id]}
+              {@const Tabs = PANELS[id].tabs}
+              {@const ex = explain(about[id], PANELS[id].view?.())}
               <div class="about" transition:reveal>
-                <p class="for"><AboutText text={about[id].for} /></p>
-                {#each about[id].read as line, i (i)}<p class="point"><AboutText text={line} /></p>{/each}
+                <!-- The card's own tabs, on a line as on the card's top edge. -->
+                {#if Tabs}<div class="tabs"><Tabs /></div>{/if}
+                <p class="for"><AboutText text={ex.for} /></p>
+                {#each ex.read as line, i (i)}<p class="point"><AboutText text={line} /></p>{/each}
               </div>
             {/if}
             {#if PANELS[id].max > PANELS[id].min || PANELS[id].options}
@@ -234,6 +239,9 @@
   .name { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--ink); font: 700 15px var(--font); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; transition: var(--press); }
   .about { display: flex; flex-direction: column; gap: 5px; padding-left: 38px; }
   .about p { margin: 0; }
+  /* The open tab's fill covers the line under it (CardTab), as on the card. */
+  .about .tabs { position: relative; height: 31px; margin-bottom: 6px; }
+  .about .tabs::before { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 1px; background: var(--line); }
   .about .for { font-size: 14px; line-height: 1.45; color: var(--ink); }
   .about .point { position: relative; padding-left: 13px; font-size: 13px; line-height: 1.45; color: var(--muted); }
   .about .point::before { content: ""; position: absolute; left: 2px; top: .66em; width: 4px; height: 4px; border-radius: 50%; background: var(--muted); }
