@@ -1,6 +1,6 @@
 <script lang="ts">
   // Am I earning more and tearing less than before? Seven-day averages of
-  // Vouchers earned and torn, and the gap between them (what was kept), over
+  // Vouchers earned and torn, and the gap between them (the net), over
   // 12 weeks or half a year, with the Daily goal for reference, and Markers
   // as thin lines so a change in the lines can be matched to what changed.
   // Earned and torn carry their values on the chart: bold at the right end,
@@ -152,7 +152,7 @@
     <Legend note={roomy || noteX !== null ? undefined : NOTE} items={[
       { kind: "line", color: "var(--voucher)", label: "Earned" },
       { kind: "line", color: "var(--spend)", label: "Torn" },
-      { kind: "dash", color: "var(--ink)", label: "Kept" },
+      { kind: "dash", color: "var(--ink)", label: "Net" },
       { kind: "dash", color: "var(--goal)", label: "Goal" },
       ...markerKeys(marks, "markerline"),
     ]} />
