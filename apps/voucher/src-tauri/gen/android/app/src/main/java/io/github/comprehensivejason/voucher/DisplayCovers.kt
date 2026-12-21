@@ -95,7 +95,7 @@ internal class DisplayCovers(
             setPadding(gap, gap, gap, gap)
             setBackgroundColor(VoucherColors.GROUND)
             addView(TextView(context).apply {
-                text = label
+                text = "$label is paused"
                 textSize = 28f
                 setTypeface(typeface, Typeface.BOLD)
                 setTextColor(VoucherColors.INK)
@@ -104,7 +104,7 @@ internal class DisplayCovers(
                 ellipsize = TextUtils.TruncateAt.END
             })
             addView(TextView(context).apply {
-                text = "This app is blocked."
+                text = "Open Voucher on this phone or tablet to see why."
                 textSize = 18f
                 setTextColor(VoucherColors.MUTED)
                 gravity = Gravity.CENTER
