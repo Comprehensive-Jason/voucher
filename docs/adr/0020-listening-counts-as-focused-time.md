@@ -24,6 +24,7 @@ Moon+ Reader 10.8 runs read-aloud in a foreground service of type `mediaPlayback
 
 - Focused time on Android can only go up. Listening while a game or a Distraction is in front earns nothing, and neither does listening while another focus app is in front.
 - Any focus app that plays in the background counts, not only Moon+: an audiobook or podcast app added as a focus source works the same.
+- When services overlap, only the source whose service started most recently earns for listening. If they started together, the lowest source id wins.
 - Sound from another app (music, say) while a focus app's service happens to run counts as listening. A paused reader whose service keeps running needs sound from somewhere else to count, so this is rare.
 - Time before Curfew that a reader plays to a sleeping listener still counts. Samsung Health's sleep could trim it, but it arrives hours later.
 - Windows is unchanged: background audio there doesn't count.

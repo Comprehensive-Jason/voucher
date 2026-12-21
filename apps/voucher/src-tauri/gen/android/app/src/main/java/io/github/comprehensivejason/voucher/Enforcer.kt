@@ -532,7 +532,7 @@ object Enforcer {
             serviceSpans(ctx, apps, from, to) { pkg, a, b -> services.getOrPut(focus.getValue(pkg)) { mutableListOf() }.add(Presence.Window(a, b)) }
             if (services.isNotEmpty()) {
                 val distractions = distractionSpans(ctx, status, blockedPackages(ctx, status), from, to).map { (a, b) -> Presence.Window(a, b) }
-                for ((id, running) in services) {
+                for ((id, running) in Listening.exclusive(services, from)) {
                     val busy = distractions + inFront.filterKeys { it != id }.values.flatten()
                     counted.getOrPut(id) { mutableListOf() }.addAll(Listening.spans(running, sound, busy, bedtime))
                 }
@@ -554,8 +554,8 @@ object Enforcer {
     /**
      * Calls `span` for each stretch one of `packages` ran a foreground service
      * between `fromMillis` and `toMillis`, as Android logs them: how an app
-     * keeps playing with the screen off or another app in front. Null without
-     * usage access.
+     * keeps playing with the screen off or another app in front. Keep starts
+     * before `fromMillis` for [Listening.exclusive]. Null without usage access.
      */
     private fun serviceSpans(ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long, span: (String, Long, Long) -> Unit): Unit? {
         if (!Permissions.usageAccess(ctx)) return null
@@ -566,9 +566,8 @@ object Enforcer {
         fun close(pkg: String, at: Long) {
             val start = since.remove(pkg) ?: return
             running.remove(pkg)
-            val a = maxOf(start, fromMillis)
             val b = minOf(at, toMillis)
-            if (b > a) span(pkg, a, b)
+            if (b > maxOf(start, fromMillis)) span(pkg, start, b)
         }
         for (e in events) {
             val pkg = e.pkg
