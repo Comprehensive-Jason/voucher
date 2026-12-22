@@ -12,31 +12,42 @@
 //! Windows' own Group Policy editor (`IGroupPolicyObject`), as the Local
 //! Group Policy Editor does, so settings someone else made there stay.
 
-use ::windows::{
-    Win32::System::{
-        Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx},
-        GroupPolicy::{
-            CLSID_GPESnapIn, CLSID_GroupPolicyObject, GPO_OPEN_LOAD_REGISTRY, GPO_SECTION_MACHINE,
-            IGroupPolicyObject, REGISTRY_EXTENSION_GUID,
-        },
-        Registry::HKEY,
+use std::{error::Error, io};
+
+use ::windows::Win32::System::{
+    Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize},
+    GroupPolicy::{
+        CLSID_GPESnapIn, CLSID_GroupPolicyObject, GPO_OPEN_LOAD_REGISTRY, GPO_SECTION_MACHINE,
+        IGroupPolicyObject, REGISTRY_EXTENSION_GUID,
     },
-    core::Result,
+    Registry::HKEY,
 };
-use winreg::RegKey;
+use winreg::{RegKey, enums::KEY_ALL_ACCESS};
 
 /// The setting, in the machine half of Local Group Policy. Applied, it lands
 /// in `HKLM\Software\Policies\Voucher`, which nothing reads.
 const KEY: &str = "Software\\Policies\\Voucher";
 const VALUE: &str = "BrowserPolicyNotices";
 
+/// COM on this thread, until dropped.
+struct Com;
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        // SAFETY: balances the `CoInitializeEx` that made this.
+        unsafe { CoUninitialize() };
+    }
+}
+
 /// Adds Voucher's setting, or with `add` false removes it, and says whether
 /// Local Group Policy changed. Run as an administrator.
-pub fn set(add: bool) -> Result<bool> {
+pub fn set(add: bool) -> Result<bool, Box<dyn Error>> {
     // SAFETY: COM on this thread, as the Group Policy object requires (a
-    // single-threaded apartment); every handle is released before `Save`.
+    // single-threaded apartment), held until the object is released; every
+    // registry handle is closed before `Save`.
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let _com = Com;
         let gpo: IGroupPolicyObject = CoCreateInstance(&CLSID_GroupPolicyObject, None, CLSCTX_INPROC_SERVER)?;
         gpo.OpenLocalMachineGPO(GPO_OPEN_LOAD_REGISTRY)?;
         let mut hive = HKEY::default();
@@ -47,7 +58,7 @@ pub fn set(add: bool) -> Result<bool> {
         let changed = if add { put(&root) } else { take(&root) };
         let empty = root.query_info().is_ok_and(|info| info.sub_keys == 0 && info.values == 0);
         drop(root);
-        if !changed {
+        if !changed? {
             return Ok(false);
         }
         // Registry settings stay listed in the policy while any are left,
@@ -59,20 +70,24 @@ pub fn set(add: bool) -> Result<bool> {
 }
 
 /// Sets the value; says whether it wasn't there already.
-fn put(root: &RegKey) -> bool {
+fn put(root: &RegKey) -> io::Result<bool> {
     if root.open_subkey(KEY).and_then(|key| key.get_value::<u32, _>(VALUE)).is_ok_and(|v| v == 1) {
-        return false;
+        return Ok(false);
     }
-    root.create_subkey(KEY).and_then(|(key, _)| key.set_value(VALUE, &1u32)).is_ok()
+    let (key, _) = root.create_subkey(KEY)?;
+    key.set_value(VALUE, &1u32)?;
+    Ok(true)
 }
 
-/// Deletes the value, then each key it leaves empty; says whether it was
-/// there.
-fn take(root: &RegKey) -> bool {
-    let removed = root
-        .open_subkey_with_flags(KEY, winreg::enums::KEY_ALL_ACCESS)
-        .and_then(|key| key.delete_value(VALUE))
-        .is_ok();
+/// Deletes the value, then each key that leaves empty, as the Local Group
+/// Policy Editor does when a setting is cleared; says whether it was there.
+fn take(root: &RegKey) -> io::Result<bool> {
+    let absent = |e: &io::Error| e.kind() == io::ErrorKind::NotFound;
+    match root.open_subkey_with_flags(KEY, KEY_ALL_ACCESS).and_then(|key| key.delete_value(VALUE)) {
+        Ok(()) => {}
+        Err(e) if absent(&e) => return Ok(false),
+        Err(e) => return Err(e),
+    }
     let mut key = KEY;
     loop {
         let empty = root.open_subkey(key).and_then(|k| k.query_info()).is_ok_and(|i| i.sub_keys == 0 && i.values == 0);
@@ -84,7 +99,7 @@ fn take(root: &RegKey) -> bool {
             None => break,
         }
     }
-    removed
+    Ok(true)
 }
 
 #[cfg(test)]
@@ -115,13 +130,13 @@ mod tests {
     #[test]
     fn the_setting_goes_in_once_and_comes_out_leaving_nothing() {
         let root = hive("alone");
-        assert!(put(&root));
+        assert!(put(&root).unwrap());
         assert_eq!(root.open_subkey(KEY).unwrap().get_value::<u32, _>(VALUE).unwrap(), 1);
         // A second install changes nothing, so the policy isn't saved again.
-        assert!(!put(&root));
-        assert!(take(&root));
+        assert!(!put(&root).unwrap());
+        assert!(take(&root).unwrap());
         assert!(empty(&root));
-        assert!(!take(&root));
+        assert!(!take(&root).unwrap());
         drop(root);
         remove("alone");
     }
@@ -133,8 +148,8 @@ mod tests {
         theirs.set_value("On", &1u32).unwrap();
         let (beside, _) = root.create_subkey(KEY).unwrap();
         beside.set_value("Other", &2u32).unwrap();
-        assert!(put(&root));
-        assert!(take(&root));
+        assert!(put(&root).unwrap());
+        assert!(take(&root).unwrap());
         assert_eq!(root.open_subkey(KEY).unwrap().get_value::<u32, _>("Other").unwrap(), 2);
         assert_eq!(theirs.get_value::<u32, _>("On").unwrap(), 1);
         assert!(!empty(&root));
