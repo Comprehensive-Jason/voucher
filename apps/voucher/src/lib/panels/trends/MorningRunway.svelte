@@ -25,6 +25,7 @@
   // shading and the wake ticks go, since neither has one place on that axis.
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
+  import MarkerFlag from "$core/components/MarkerFlag.svelte";
   import { inCurfew } from "$core/curfew.svelte";
   import { clock, hoursAndMinutes, shortDate } from "$core/time";
   import { clockOfHours, median, mondayOf } from "$core/trends";
@@ -208,8 +209,7 @@
               {#if marksOn.has(d.day)}
                 <!-- The Day's Markers: a small notched flag planted on its dot, as in the keys, sized to fit inside a week's row. -->
                 <g transform="translate({cx} {cy}) scale({k * 0.62})" pointer-events="none">
-                  <path d="M0 0V-10" stroke="var(--marker)" stroke-width="1.6" stroke-linecap="round" />
-                  <path d="M0 -10h7l-2 2.75 2 2.75h-7z" fill="var(--marker)" />
+                  <MarkerFlag y={-10} staff={10} />
                 </g>
               {/if}
             {/each}

@@ -24,6 +24,7 @@
   // leaving one or two keys alone on the second. The note comes first so it
   // floats to the first row's right end.
   import MarkerLines from "./MarkerLines.svelte";
+  import MarkerFlag from "./MarkerFlag.svelte";
   let { items = [], scale, note }: { items?: LegendItem[]; scale?: { from: string; colors: string[]; to: string }; note?: string } = $props();
 </script>
 
@@ -35,7 +36,7 @@
   {#each items as it (it.label)}
     {#if it.kind === "flag"}
       <!-- A Marker's key is its flag, drawn as on the Marker button and the charts that plant one. -->
-      <span><svg class="flagkey" width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><path d="M1.6 11.2V1" stroke={it.color ?? "var(--marker)"} stroke-width="1.6" stroke-linecap="round" /><path d="M1.6 1h7l-2 2.75 2 2.75h-7z" fill={it.color ?? "var(--marker)"} /></svg>{it.label}</span>
+      <span><svg class="flagkey" width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><MarkerFlag x={1.6} y={1} color={it.color ?? "var(--marker)"} /></svg>{it.label}</span>
     {:else if it.kind === "markerline"}
       <!-- Drawn by the charts' own component, near its size on a tablet, so the key always looks like the mark. -->
       <span><svg class="flagkey" width="7" height="14" viewBox="0 0 8 16" aria-hidden="true"><MarkerLines marks={[{ x: 0.5, text: it.label, rule: false }]} y0={16} y1={0} /></svg>{it.label}</span>

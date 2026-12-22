@@ -12,6 +12,7 @@
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import HourAxis from "$core/components/HourAxis.svelte";
   import Legend from "$core/components/Legend.svelte";
+  import MarkerFlag from "$core/components/MarkerFlag.svelte";
   import { monthOf, mondayOf } from "$core/trends";
   import { zoomFade } from "$core/motion";
   import { inCurfew } from "$core/curfew.svelte";
@@ -165,7 +166,7 @@
         {/if}
         <div class="rows scrolly" bind:this={scroller}>
           {#each rows as r (r.key)}
-            <div class="row" class:chosen={r.key === chosenKey} data-key={r.key}><span class="label">{r.label}{#if r.marks.length}{@const color = "var(--marker)"}<svg class="flag" width="9" height="11" viewBox="0 0 10 12" role="img" aria-label="Markers: {flagTip(r.marks)}"><title>{flagTip(r.marks)}</title><path d="M1.6 11.2V1" stroke={color} stroke-width="1.6" stroke-linecap="round" /><path d="M1.6 1h7l-2 2.75 2 2.75h-7z" fill={color} /></svg>{/if}</span>{#each r.cells as v, c}<i style="background: {v <= 0 && inCurfew(hourOf(c)) ? NIGHT : shade(v)}" title="{v.toFixed(by === 'day' ? 0 : 1)}"></i>{/each}</div>
+            <div class="row" class:chosen={r.key === chosenKey} data-key={r.key}><span class="label">{r.label}{#if r.marks.length}{@const color = "var(--marker)"}<svg class="flag" width="9" height="11" viewBox="0 0 10 12" role="img" aria-label="Markers: {flagTip(r.marks)}"><title>{flagTip(r.marks)}</title><MarkerFlag x={1.6} y={1} {color} /></svg>{/if}</span>{#each r.cells as v, c}<i style="background: {v <= 0 && inCurfew(hourOf(c)) ? NIGHT : shade(v)}" title="{v.toFixed(by === 'day' ? 0 : 1)}"></i>{/each}</div>
           {/each}
         </div>
         <!-- Over the scroller, not in it, so the outline stays put while the rows scroll. -->
