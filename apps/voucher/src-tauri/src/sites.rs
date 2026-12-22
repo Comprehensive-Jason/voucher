@@ -1158,6 +1158,8 @@ mod tests {
         assert_eq!(get(1, true), None);
         assert_eq!(get(4, true), None);
         assert_eq!(get(5, false), None);
+        // Failing again starts the wait over.
+        assert_eq!(get(6, true), None);
         assert_eq!(get(10, true), Some("reader"));
         // Once made, it's kept.
         assert_eq!(get(11, false), Some("reader"));
