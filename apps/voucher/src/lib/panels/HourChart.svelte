@@ -39,7 +39,7 @@
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
   import { blocklistOf } from "$core/blocklists";
   import { clock, dayLabel, HISTORY_DAYS_MAX, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate, periodShort } from "$core/time";
-  import CardHead from "$core/components/CardHead.svelte";
+  import TrendCard from "$core/components/TrendCard.svelte";
   import Marker from "$core/components/Marker.svelte";
   import type { Blocklist, DaySummary, DayTotal, DeviceUsage, Entry, Source } from "$core/types";
   import ScrollCue from "$core/components/ScrollCue.svelte";
@@ -779,14 +779,14 @@
   });
 </script>
 
-<section class="card tile" class:tall class:fitting={tall && fitting}>
-  <CardHead title={minutes ? "Distraction time" : "Vouchers earned"}
-    nav={{ label: zoom === "day" ? dayLabel(days[shown], today.day) : labelOf(page), short: periodShort(zoom, zoom === "day" ? days[shown] : pages[page], today.day), back: !atStart, forward: !onLatest, onback: () => step(-1), onforward: () => step(1) }}
-    today={{ show: !onLatest, onclick: backToToday }}>
-    {#snippet tools()}
-      <ZoomSwitch options={[{ id: "day", label: "Day" }, { id: "week", label: "Week" }, { id: "month", label: "Month" }]} value={zoom} onchange={(z) => pickZoom(z as Zoom)} />
-    {/snippet}
-  </CardHead>
+<TrendCard title={minutes ? "Distraction time" : "Vouchers earned"}
+  nav={{ label: zoom === "day" ? dayLabel(days[shown], today.day) : labelOf(page), short: periodShort(zoom, zoom === "day" ? days[shown] : pages[page], today.day), back: !atStart, forward: !onLatest, onback: () => step(-1), onforward: () => step(1) }}
+  today={{ show: !onLatest, onclick: backToToday }}>
+  {#snippet tools()}
+    <ZoomSwitch options={[{ id: "day", label: "Day" }, { id: "week", label: "Week" }, { id: "month", label: "Month" }]} value={zoom} onchange={(z) => pickZoom(z as Zoom)} />
+  {/snippet}
+  <!-- The card's parts, further apart on a tall card (.tall). -->
+  <div class="body" class:tall class:fitting={tall && fitting}>
   <!-- A new zoom level grows in from the old one's scale (larger when zooming
        out, smaller when zooming in), and its bars rise one after another. -->
   {#key entrance}
@@ -1009,7 +1009,8 @@
     {#if measureless}<p class="foot">Minutes need usage access on this device: turn it on in Rules, under Protection.</p>{/if}
   </div>
   {/if}
-</section>
+  </div>
+</TrendCard>
 {#if sheet && standings[sheet.pkg]}
   <AppSheet pkg={sheet.pkg} standing={standings[sheet.pkg]} day={sheet.day} span={sheet.span} today={today.day} {blocklists} morning={hhmm(morning)} onclose={() => (sheet = null)} />
 {/if}
@@ -1164,6 +1165,8 @@
   .mk { display: flex; align-items: center; }
   .walkmark { flex: none; display: block; }
   .row.zero .mk { opacity: .35; }
+  /* The tile's own gap (theme.css .tile), and more on a tall card. */
+  .body { display: flex; flex-direction: column; gap: 12px; }
   .tall { gap: 14px; }
   /* On the tablet the card fills the column above the history grid, so the
      grid stays put level with the next column; the list scrolls inside

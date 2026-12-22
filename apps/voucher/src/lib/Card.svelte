@@ -39,7 +39,7 @@
   } = $props();
 </script>
 
-{#if id === "log"}<div class="logcard tile"><LogPanel compact /></div>
+{#if id === "log"}<LogPanel />
 {:else if today}
   {#if id === "insights"}<Insights {history} {firstDay} {timeZone} {settings} {pending} {blocklists} />
   {:else if id === "earned"}<HourChart {today} {timeZone} {firstDay} tall />
@@ -59,7 +59,3 @@
   {:else if id === "compare"}<Compare {history} {firstDay} />
   {:else if id === "reasons"}<Reasons {history} />{/if}
 {/if}
-
-<style>
-  .logcard { gap: 6px; }
-</style>
