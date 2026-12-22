@@ -33,7 +33,11 @@
   // on the same chart. Bars stack by where an app stands (its blocklist, not
   // blocked, or Focused time), the list ranks the apps, and tapping one opens
   // its sheet, where an app on no blocklist can be added to one. Nothing
-  // about Vouchers, sleep, or the calendar is drawn there.
+  // about Vouchers, sleep, or the calendar is drawn there. Switching between
+  // the two, each blocklist's block keeps its place at the bottom of a bar and
+  // shrinks or grows to its size on the other's scale, while Not blocked and
+  // Focus grow in on top or fold away, so a bar's Distractions read as part of
+  // its whole.
   import { tick, untrack } from "svelte";
   import { ledger } from "$core/api";
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
@@ -44,7 +48,7 @@
   import type { Blocklist, DaySummary, DayTotal, DeviceUsage, Entry, Source } from "$core/types";
   import ScrollCue from "$core/components/ScrollCue.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
-  import { ms, zoomFade } from "$core/motion";
+  import { growBar, ms, zoomFade } from "$core/motion";
   import { wheelScroll } from "$core/wheel";
   import { selection } from "$core/selection.svelte";
   import Legend from "$core/components/Legend.svelte";
@@ -389,6 +393,23 @@
   const tickText = (n: number) => (all && zoom !== "day" ? `${n / 60}h` : n);
   /** A bar's height: an hour's apps, each rounded to the minute, can add up to a little over 60. */
   const heightOf = (c: { total: number; segments: Part[] }, unit: number) => Math.min(plot, Math.max(c.total * unit, c.segments.length * MIN_SEGMENT));
+  /** The 1 px between a bar's segments (.bar's gap). */
+  const SEG_GAP = 1;
+  /** A bar's segments bottom first, each with its height: MIN_SEGMENT, and
+   *  its share by minutes of the rest of heightOf's. Each has its own height,
+   *  not a flex share, so a segment kept across a change (a blocklist's,
+   *  between Distractions and All apps) moves on its own while others grow in
+   *  or fold away. Bottom first because the bar stacks upward (.bar), and
+   *  Svelte keeps the segments that stay ahead of those folding away, so
+   *  those fold away on top, where they were. */
+  function stackOf(c: { total: number; segments: Part[] }, unit: number) {
+    const k = c.segments.length, sum = c.segments.reduce((a, s) => a + s.n, 0);
+    const rest = Math.max(0, heightOf(c, unit) - k * MIN_SEGMENT - Math.max(0, k - 1) * SEG_GAP);
+    return c.segments.map((seg) => ({ key: segKey(seg), color: seg.color, h: MIN_SEGMENT + (sum ? (rest * seg.n) / sum : 0) })).reverse();
+  }
+  /** Which segment is which across a change: a source by name (Vouchers
+   *  earned), a blocklist by id, and Other in Distractions is Not blocked in All apps. */
+  const segKey = (p: Part) => (!minutes ? p.name : p.id === OTHER.id ? FREE : p.id);
   function unitOf(cols: { total: number; unlocked: number }[]) {
     return plot / topOf(cols);
   }
@@ -623,8 +644,10 @@
   /** Changes once a Day, where `today` does on every refresh. */
   const todayDay = $derived(today.day);
   // What's on screen, a page either side, and the week before for an app's sheet.
+  // Fetched on Distractions too, so switching to All apps has each bar's
+  // whole to shrink its Distractions into, not an empty chart that fills later.
   $effect(() => {
-    if (!all) return;
+    if (!minutes) return;
     const first = zoom === "day" ? days[shown] : pages[Math.max(0, page - 1)];
     const last = zoom === "day" ? shiftDay(days[shown], 1) : daysOf(pages[Math.min(pages.length - 1, page + 1)]).at(-1)!;
     const from = shiftDay(first, -7), to = last < todayDay ? last : todayDay;
@@ -822,18 +845,18 @@
           {#each cols as c, i}
             {@const quiet = minutes && !all && silentAt(summaryOf(day), hourOfColumn(i)) >= 15}
             {@const marks = marksAt(day, hourOfColumn(i))}
+            {@const stack = stackOf(c, unit)}
             <button class="col pressdim" style="--i: {i}" class:faded={here && pick !== null && pick !== i} class:picked={here && pick === i} class:goal={i === goalCol} class:night={inCurfew(hourOfColumn(i))} class:silent={quiet}
               title={[quiet ? "Voucher wasn't watching for part of this hour, so its minutes may be missing" : "", ...markTitle(marks)].filter(Boolean).join("\n") || undefined}
               aria-label="{String(hourOfColumn(i)).padStart(2, '0')}:00, {c.total} {minutes ? "min used" : "earned"}" aria-pressed={here && pick === i}
               onclick={() => (pick = pick === i || (!c.total && !c.unlocked) ? null : i)}>
               {#if minutes && c.unlocked}<i class="allow" style="height: {c.unlocked * unit}px"></i>{/if}
-              {#if c.total}
-                <!-- Nearly every hour has a bar on All apps, so only the picked one's count is written. -->
-                {#if !all || (here && pick === i)}<span class="mono n">{c.total}</span>{/if}
-                <div class="bar" style="height: {heightOf(c, unit)}px">
-                  {#each c.segments as seg}<i style="flex: {seg.n} 0 {MIN_SEGMENT}px; background: {seg.color}"></i>{/each}
-                </div>
-              {/if}
+              <!-- Nearly every hour has a bar on All apps, so only the picked one's count is written. -->
+              {#if c.total && (!all || (here && pick === i))}<span class="mono n">{c.total}</span>{/if}
+              <!-- Always drawn, even empty, so an hour's first segment grows in rather than appearing. -->
+              <div class="bar">
+                {#each stack as seg (seg.key)}<i style:--h="{seg.h}px" style:background={seg.color} transition:growBar></i>{/each}
+              </div>
             </button>
           {/each}
         </div>
@@ -881,18 +904,17 @@
             {#each cols as c, i (c.day)}
               {@const picked = here && periodPick === i}
               {@const counted = all ? picked : n <= 7 || picked || ((!here || periodPick === null) && c.total === busiest)}
+              {@const stack = stackOf(c, unit)}
               <button class="col pressdim" class:faded={here && periodPick !== null && periodPick !== i} class:picked class:future={c.future} class:goal={c.goal}
                 style="--i: {i}" aria-label="{c.day}, {c.total} {minutes ? "min used" : "earned"}" aria-pressed={picked} disabled={c.future}
                 title={c.marks.length ? markTitle(c.marks).join("\n") : undefined}
                 onclick={() => { periodPick = periodPick === i || (!c.total && !c.unlocked) ? null : i; share(c.day, periodPick !== null); }}>
                 {#if minutes && c.unlocked}<i class="allow" style="height: {c.unlocked * unit}px"></i>{/if}
-                {#if c.total}
-                  <!-- A month's bars are too narrow for every count: it labels the busiest Day and the picked one. -->
-                  {#if counted}<span class="mono n" class:last={all && n > 7 && i === n - 1}>{all ? spent(c.total) : c.total}</span>{:else}<span class="mono n blank"></span>{/if}
-                  <div class="bar" style="height: {heightOf(c, unit)}px">
-                    {#each c.segments as seg}<i style="flex: {seg.n} 0 {MIN_SEGMENT}px; background: {seg.color}"></i>{/each}
-                  </div>
-                {/if}
+                <!-- A month's bars are too narrow for every count: it labels the busiest Day and the picked one. -->
+                {#if c.total}{#if counted}<span class="mono n" class:last={all && n > 7 && i === n - 1}>{all ? spent(c.total) : c.total}</span>{:else}<span class="mono n blank"></span>{/if}{/if}
+                <div class="bar">
+                  {#each stack as seg (seg.key)}<i style:--h="{seg.h}px" style:background={seg.color} transition:growBar></i>{/each}
+                </div>
               </button>
             {/each}
           </div>
@@ -1090,9 +1112,11 @@
   /* Distraction time: the minutes Unlocks allowed, as a salmon outline (Unlocks' colour everywhere)
      drawn over the bar, so time used past it shows above its top edge. */
   .allow { position: absolute; z-index: 2; left: -2px; right: -2px; bottom: 0; border: 1.5px solid var(--spend); border-top-width: 2.5px; border-bottom: 0; border-radius: 5px 5px 0 0; pointer-events: none; }
-  .bar { position: relative; display: flex; flex-direction: column; gap: 1px; border-radius: 4px 4px 2px 2px; overflow: hidden; transition: height var(--t-move) var(--ease-out); }
-  .bar i { min-height: 0; transition: flex-grow var(--t-move) var(--ease-out); }
-  .fitting .bar { transition: none; }
+  /* Each segment has its own height (stackOf, in --h), stacked upward, and the bar is
+     their sum, not theme.css's thin progress .bar's 6 px. */
+  .bar { position: relative; display: flex; flex-direction: column-reverse; gap: 1px; height: auto; border-radius: 4px 4px 2px 2px; overflow: hidden; }
+  .bar i { flex: none; height: var(--h); transition: height var(--t-move) var(--ease-out); }
+  .fitting .bar i { transition: none; }
   /* Hours Voucher wasn't watching (a device was silent): hatched, so a low bar there reads as unknown, not as none. */
   .col.silent::after { content: ""; position: absolute; z-index: -1; inset: 0 0 0 0; border-radius: 4px; background: repeating-linear-gradient(135deg, var(--hatch) 0 3px, transparent 3px 7px); pointer-events: none; }
   /* The night asleep: a faint sleep-coloured band behind the bars from

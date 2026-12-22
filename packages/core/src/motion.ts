@@ -53,6 +53,13 @@ export function zoomFade(_node: Element, { out }: { out: boolean }) {
   return { duration: ms("move"), easing: easeOut, css: (t: number) => `opacity: ${t}; transform: scale(${1 + (out ? 0.06 : -0.06) * (1 - t)})` };
 }
 
+/** A bar's segment growing in from nothing, or folding away to nothing, at
+ *  the pace its neighbours change height. It reads its height from its own
+ *  --h, so it lands where that is when it ends, even if it changed meanwhile. */
+export function growBar(_node: Element) {
+  return { duration: ms("move"), easing: easeOut, css: (t: number) => `height: calc(var(--h) * ${t})` };
+}
+
 /** The CSS variables for the root element. */
 export function motionVars(): string {
   const r = reduced();
