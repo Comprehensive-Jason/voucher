@@ -18,6 +18,8 @@
 //! starts it as `voucher-guard service`.
 
 #[cfg(windows)]
+mod group_policy;
+#[cfg(windows)]
 mod updates;
 #[cfg(windows)]
 mod windows;
