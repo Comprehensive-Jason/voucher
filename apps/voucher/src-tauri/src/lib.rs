@@ -134,6 +134,14 @@ fn connection(app: tauri::AppHandle) -> Option<String> {
     connection::load(&app).map(|c| c.url)
 }
 
+/// The access code this device connects with, so Extras can show it for
+/// setting up another device. Only read when asked, never sent anywhere; None
+/// before setup or when the Ledger has no code.
+#[tauri::command]
+fn access_code(app: tauri::AppHandle) -> Option<String> {
+    connection::load(&app).and_then(|c| c.code)
+}
+
 /// Connects to a Ledger: fetches its public key, checks the access code by
 /// reading its status, and saves all three on this device. Returns the key's
 /// first characters so they can be compared with the Ledger's `public.key`.
@@ -262,7 +270,7 @@ pub fn run() {
             desktop::setup(app.handle())?;
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![today, tear, ledger, connection, connect, device])
+        .invoke_handler(tauri::generate_handler![today, tear, ledger, connection, access_code, connect, device])
         .build(context)
         .expect("error while starting the Voucher app")
         .run(|_app, _event| {
