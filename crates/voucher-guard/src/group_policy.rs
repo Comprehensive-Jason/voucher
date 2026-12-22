@@ -11,9 +11,9 @@
 //! nothing else, and the uninstaller takes it out again. Both go through
 //! Windows' own Group Policy editor (`IGroupPolicyObject`), as the Local
 //! Group Policy Editor does, so settings someone else made there stay.
-//! When Voucher's was the last one, the uninstaller also removes the empty
-//! files Windows keeps for a Local Group Policy that has been used (`tidy`),
-//! so the PC is as it was before Voucher.
+//! The uninstaller also removes the files Windows made for it, when they
+//! were missing before the install and name no settings now (`tidy`), so a
+//! PC whose Local Group Policy was never used is as it was before Voucher.
 
 use std::{
     env,
@@ -24,13 +24,20 @@ use std::{
     time::{Duration, Instant},
 };
 
-use ::windows::Win32::System::{
-    Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize},
-    GroupPolicy::{
-        CLSID_GPESnapIn, CLSID_GroupPolicyObject, GPO_OPEN_LOAD_REGISTRY, GPO_SECTION_MACHINE,
-        IGroupPolicyObject, REGISTRY_EXTENSION_GUID,
+use ::windows::Win32::{
+    Foundation::HANDLE,
+    Storage::FileSystem::{
+        FILE_DISPOSITION_FLAG_DELETE, FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE, FILE_DISPOSITION_INFO,
+        FILE_DISPOSITION_INFO_EX, FILE_DISPOSITION_INFO_EX_FLAGS, FileDispositionInfo, FileDispositionInfoEx, SetFileInformationByHandle,
     },
-    Registry::HKEY,
+    System::{
+        Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize},
+        GroupPolicy::{
+            CLSID_GPESnapIn, CLSID_GroupPolicyObject, GPO_OPEN_LOAD_REGISTRY, GPO_SECTION_MACHINE,
+            IGroupPolicyObject, REGISTRY_EXTENSION_GUID,
+        },
+        Registry::HKEY,
+    },
 };
 use winreg::{
     RegKey,
@@ -59,6 +66,12 @@ pub fn set(add: bool) -> Result<bool, Box<dyn Error>> {
     // single-threaded apartment), held until the object is released; every
     // registry handle is closed before `Save`.
     unsafe {
+        // Before opening the policy, which makes its `gpt.ini`.
+        let missing: Vec<String> = policy_files()
+            .iter()
+            .filter(|file| !file.exists())
+            .map(|file| file.display().to_string())
+            .collect();
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
         let _com = Com;
         let gpo: IGroupPolicyObject = CoCreateInstance(&CLSID_GroupPolicyObject, None, CLSCTX_INPROC_SERVER)?;
@@ -78,6 +91,9 @@ pub fn set(add: bool) -> Result<bool, Box<dyn Error>> {
         // whoever made them; with none left it's as it was before Voucher.
         let (mut extension, mut editor) = (REGISTRY_EXTENSION_GUID, CLSID_GPESnapIn);
         gpo.Save(true, !empty, &mut extension, &mut editor)?;
+        if add {
+            fs::write(made_for_voucher(), missing.join("\n"))?;
+        }
         Ok(true)
     }
 }
@@ -118,11 +134,6 @@ fn take(root: &RegKey) -> io::Result<bool> {
 /// What a policy file with no settings in it holds: its header.
 const NO_SETTINGS: &[u8] = b"PReg\x01\0\0\0";
 
-/// Whether a policy file holds no settings, or isn't there.
-fn unused(file: &Path) -> bool {
-    fs::read(file).map_or_else(|e| e.kind() == io::ErrorKind::NotFound, |bytes| bytes == NO_SETTINGS)
-}
-
 /// Whether Local Group Policy's `gpt.ini` names no settings: only its
 /// version and empty lists of what's set.
 fn lists_nothing(gpt: &str) -> bool {
@@ -133,41 +144,112 @@ fn lists_nothing(gpt: &str) -> bool {
     })
 }
 
-/// After `set(false)` removed Voucher's setting, and only if no other is
-/// left, removes the files Windows keeps for a Local Group Policy that has
-/// been used, now empty: its `Registry.pol` and `gpt.ini`, and the record of
-/// applied policy, `ntuser.pol` in ProgramData. Windows rewrites that record
-/// as the refresh the uninstall asked for takes the setting out of the
-/// registry, so this waits for that, up to 30 seconds, and otherwise leaves
-/// everything as it is.
-pub fn tidy() {
+/// The files Windows keeps for a Local Group Policy that has been used: its
+/// settings (`Registry.pol`, machine and user), its list of what's set
+/// (`gpt.ini`), and the record of machine policy applied (`ntuser.pol`).
+fn policy_files() -> [PathBuf; 4] {
     let folder = PathBuf::from(env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\GroupPolicy");
-    let (machine, user, gpt) = (folder.join("Machine\\Registry.pol"), folder.join("User\\Registry.pol"), folder.join("gpt.ini"));
-    let record = PathBuf::from(env::var("ProgramData").unwrap_or("C:\\ProgramData".into())).join("ntuser.pol");
-    let empty_gpt = || fs::read_to_string(&gpt).is_ok_and(|text| lists_nothing(&text));
-    if !(unused(&machine) && unused(&user) && empty_gpt()) {
-        return;
+    let data = PathBuf::from(env::var("ProgramData").unwrap_or("C:\\ProgramData".into()));
+    [folder.join("Machine\\Registry.pol"), folder.join("User\\Registry.pol"), folder.join("gpt.ini"), data.join("ntuser.pol")]
+}
+
+/// Where the install notes which of `policy_files` weren't there before it,
+/// so the uninstall removes only those.
+fn made_for_voucher() -> PathBuf {
+    crate::data_dir().join("group-policy-files.txt")
+}
+
+/// Whether a file's contents name no settings: an empty `gpt.ini`, or a
+/// policy file with only its header.
+fn names_no_settings(file: &Path, bytes: &[u8]) -> bool {
+    if file.extension().is_some_and(|e| e.eq_ignore_ascii_case("ini")) {
+        std::str::from_utf8(bytes).is_ok_and(lists_nothing)
+    } else {
+        bytes == NO_SETTINGS
     }
-    let ours: Vec<u8> = VALUE.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let still_applied = || {
-        RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(KEY).is_ok()
-            || fs::read(&record).is_ok_and(|bytes| bytes.windows(ours.len()).any(|w| w == ours))
+}
+
+/// What `delete_if_unused` did.
+#[derive(Debug, PartialEq)]
+enum Tidied {
+    Deleted,
+    /// It names settings, or isn't there.
+    Kept,
+    /// Someone has it open, such as Windows writing it.
+    Busy,
+}
+
+/// Deletes `file` if it names no settings. It's held open, unshared, from
+/// reading to deleting, so nobody can write it in between.
+fn delete_if_unused(file: &Path) -> Tidied {
+    use std::{
+        io::Read,
+        os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     };
+    const READ_AND_DELETE: u32 = 0x8000_0000 | 0x0001_0000;
+    const SHARING_VIOLATION: i32 = 32;
+    let mut held = match fs::OpenOptions::new().access_mode(READ_AND_DELETE).share_mode(0).open(file) {
+        Ok(held) => held,
+        Err(e) if e.raw_os_error() == Some(SHARING_VIOLATION) => return Tidied::Busy,
+        Err(_) => return Tidied::Kept,
+    };
+    let mut bytes = Vec::new();
+    if held.read_to_end(&mut bytes).is_err() || !names_no_settings(file, &bytes) {
+        return Tidied::Kept;
+    }
+    // Windows marks `ntuser.pol` read-only. Windows before 10 (1809) can't
+    // delete one of those by handle; there it stays.
+    let handle = HANDLE(held.as_raw_handle());
+    let delete = FILE_DISPOSITION_INFO_EX {
+        Flags: FILE_DISPOSITION_INFO_EX_FLAGS(FILE_DISPOSITION_FLAG_DELETE.0 | FILE_DISPOSITION_FLAG_IGNORE_READONLY_ATTRIBUTE.0),
+    };
+    let old_delete = FILE_DISPOSITION_INFO { DeleteFile: true };
+    // SAFETY: a handle this owns, and structs that outlive the calls.
+    let deleted = unsafe {
+        SetFileInformationByHandle(handle, FileDispositionInfoEx, (&raw const delete).cast(), size_of_val(&delete) as u32)
+            .or_else(|_| {
+                SetFileInformationByHandle(handle, FileDispositionInfo, (&raw const old_delete).cast(), size_of_val(&old_delete) as u32)
+            })
+    };
+    deleted.map_or(Tidied::Kept, |()| Tidied::Deleted)
+}
+
+/// After `set(false)` removed Voucher's setting, deletes each of the files
+/// Windows made for it, the ones the install found missing, if it names no
+/// settings now, so a PC whose Local Group Policy was never used is as it
+/// was. Windows rewrites `ntuser.pol` as the refresh the uninstall asked for
+/// takes the setting out of the registry, so this waits for that, up to 30
+/// seconds, and for any file still held open, and otherwise leaves them.
+pub fn tidy() {
+    let made = made_for_voucher();
+    let Ok(listed) = fs::read_to_string(&made) else {
+        return;
+    };
+    let _ = fs::remove_file(&made);
+    let [.., record] = policy_files();
+    let ours: Vec<u8> = VALUE.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let still_applied = || match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(KEY).and_then(|k| k.get_value::<u32, _>(VALUE)) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => match fs::read(&record) {
+            Ok(bytes) => bytes.windows(ours.len()).any(|w| w == ours),
+            // Windows may be writing it.
+            Err(e) => e.kind() != io::ErrorKind::NotFound,
+        },
+        _ => true,
+    };
+    let mut left: Vec<PathBuf> =
+        policy_files().into_iter().filter(|file| listed.lines().any(|line| Path::new(line) == file)).collect();
     let began = Instant::now();
-    while still_applied() {
+    loop {
+        if !still_applied() {
+            left.retain(|file| delete_if_unused(file) == Tidied::Busy);
+            if left.is_empty() {
+                return;
+            }
+        }
         if began.elapsed() > Duration::from_secs(30) {
             return;
         }
         thread::sleep(Duration::from_millis(500));
-    }
-    // Others' applied settings, as on a PC in a domain, keep the record.
-    if unused(&record) {
-        let _ = fs::remove_file(&record);
-    }
-    if unused(&machine) && unused(&user) && empty_gpt() {
-        let _ = fs::remove_file(&machine);
-        let _ = fs::remove_file(&user);
-        let _ = fs::remove_file(&gpt);
     }
 }
 
@@ -175,7 +257,7 @@ pub fn tidy() {
 mod tests {
     use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
-    use super::{KEY, VALUE, lists_nothing, put, take};
+    use super::{KEY, NO_SETTINGS, Tidied, VALUE, delete_if_unused, lists_nothing, put, take};
 
     fn path(name: &str) -> String {
         format!("Software\\VoucherGuardTest-{}-{name}", std::process::id())
@@ -236,5 +318,36 @@ mod tests {
         assert!(!lists_nothing("[General]\r\nVersion=2\r\ngPCUserExtensionNames=[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}]\r\n"));
         // Anything else in it might be someone's, so it stays.
         assert!(!lists_nothing("[General]\r\nVersion=2\r\ndisplayName=Kept\r\n"));
+    }
+
+    #[test]
+    fn only_files_naming_no_settings_are_deleted() {
+        let folder = std::env::temp_dir().join(format!("voucher-guard-test-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        let file = |name: &str, bytes: &[u8]| {
+            let path = folder.join(name);
+            std::fs::write(&path, bytes).unwrap();
+            path
+        };
+        let empty = file("Registry.pol", NO_SETTINGS);
+        assert_eq!(delete_if_unused(&empty), Tidied::Deleted);
+        assert!(!empty.exists());
+        let record = file("ntuser.pol", NO_SETTINGS);
+        // Windows marks its record read-only.
+        let mut permissions = std::fs::metadata(&record).unwrap().permissions();
+        permissions.set_readonly(true);
+        std::fs::set_permissions(&record, permissions).unwrap();
+        assert_eq!(delete_if_unused(&record), Tidied::Deleted);
+        let set = file("Machine.pol", &[NO_SETTINGS, b"[".as_slice()].concat());
+        assert_eq!(delete_if_unused(&set), Tidied::Kept);
+        assert!(set.exists());
+        let gpt = file("gpt.ini", b"[General]\r\ngPCMachineExtensionNames= \r\nVersion=2\r\n");
+        // Someone else has it open, as an editor saving would.
+        let open = std::fs::File::open(&gpt).unwrap();
+        assert_eq!(delete_if_unused(&gpt), Tidied::Busy);
+        drop(open);
+        assert_eq!(delete_if_unused(&gpt), Tidied::Deleted);
+        assert_eq!(delete_if_unused(&folder.join("missing.pol")), Tidied::Kept);
+        std::fs::remove_dir_all(&folder).unwrap();
     }
 }

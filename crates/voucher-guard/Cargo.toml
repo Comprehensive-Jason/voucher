@@ -28,6 +28,8 @@ static_vcruntime = "3.0.0"
 ureq = { version = "3.4.2", default-features = false, features = ["native-tls"] }
 # Voucher's one Local Group Policy setting, through IGroupPolicyObject (COM).
 windows = { version = "0.62.2", features = [
+    "Win32_Foundation",
+    "Win32_Storage_FileSystem",
     "Win32_System_Com",
     "Win32_System_GroupPolicy",
     "Win32_System_Registry",
