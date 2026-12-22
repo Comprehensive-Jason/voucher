@@ -17,16 +17,28 @@
   const SHOWN_MS = 60_000;
   let shown = $state<{ address: string | null; code: string | null } | null>(null);
   let hideTimer: ReturnType<typeof setTimeout> | undefined;
-  async function toggleCode() {
+  /** Bumped by every tap and on leaving, so a read that answers late (after
+   *  a hide, a second tap, or leaving the page) is dropped, never shown. */
+  let generation = 0;
+  function hide() {
+    generation++;
     clearTimeout(hideTimer);
-    if (shown) { shown = null; return; }
+    shown = null;
+  }
+  async function toggleCode() {
+    if (shown) { hide(); return; }
+    const mine = ++generation;
     try {
       const [address, code] = await Promise.all([connection(), accessCode()]);
+      if (mine !== generation) return;
       shown = { address, code };
-      hideTimer = setTimeout(() => (shown = null), SHOWN_MS);
-    } catch (e) { actionFailed(e, "The access code couldn't be read."); }
+      clearTimeout(hideTimer);
+      hideTimer = setTimeout(hide, SHOWN_MS);
+    } catch (e) {
+      if (mine === generation) actionFailed(e, "The access code couldn't be read.");
+    }
   }
-  onDestroy(() => clearTimeout(hideTimer));
+  onDestroy(hide);
 
   async function exportCsv() {
     exporting = true;
@@ -61,8 +73,8 @@
     <span class="rowtext">
       <span class="rowname">Connect another device</span>
       {#if shown}
-        <span class="rowsub mono">{shown.address ?? "Not connected yet"}</span>
-        <span class="rowsub mono code">{shown.code ?? "No access code: this Ledger doesn't use one"}</span>
+        <span class="rowsub mono shown">{shown.address ?? "Not connected yet"}</span>
+        <span class="rowsub mono code shown">{shown.code ?? "No access code saved on this device"}</span>
       {:else}
         <span class="rowsub">Shows this Ledger's address and access code</span>
       {/if}
@@ -79,4 +91,6 @@
   .rowsub { white-space: normal; line-height: 1.35; }
   /* The code is read off this screen and typed on another device. */
   .code { color: var(--ink); font-weight: 700; letter-spacing: 0.04em; }
+  /* Every character has to be readable, so the shown values wrap instead of cutting off. */
+  .shown { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 </style>
