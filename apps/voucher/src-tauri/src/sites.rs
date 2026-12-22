@@ -29,6 +29,7 @@ use std::{
         Mutex,
         atomic::{AtomicBool, Ordering},
     },
+    time::{Duration, Instant},
 };
 
 use jiff::{
@@ -51,6 +52,33 @@ const TOUCH_SECONDS: i64 = 30;
 /// not the clock set back.
 fn follows(to: i64, from: i64) -> bool {
     (from - to).abs() <= 2
+}
+
+/// Something made on first use, and made again, at most once every
+/// `every`, for as long as making it fails. UI Automation needs this: when
+/// Voucher starts, the sampler and the tray app's tab watcher each make it
+/// at the same moment, and one of them could fail with "Unspecified error".
+/// Made only once, that reader then read no address bar until Voucher
+/// restarted, so tabs left open on a blocked site were never reloaded.
+pub struct Retried<T> {
+    value: Option<T>,
+    failed_at: Option<Instant>,
+}
+
+impl<T> Default for Retried<T> {
+    fn default() -> Self {
+        Retried { value: None, failed_at: None }
+    }
+}
+
+impl<T> Retried<T> {
+    pub fn get(&mut self, now: Instant, every: Duration, make: impl FnOnce() -> Option<T>) -> Option<&mut T> {
+        if self.value.is_none() && self.failed_at.is_none_or(|at| now.saturating_duration_since(at) >= every) {
+            self.value = make();
+            self.failed_at = self.value.is_none().then_some(now);
+        }
+        self.value.as_mut()
+    }
 }
 
 /// Browsers whose address bar is read, by lowercased file name.
@@ -668,7 +696,7 @@ mod sampler {
         collections::HashMap,
         mem::ManuallyDrop,
         path::Path,
-        sync::atomic::Ordering,
+        sync::{Mutex, PoisonError, atomic::Ordering},
         thread,
         time::{Duration, Instant},
     };
@@ -703,13 +731,15 @@ mod sampler {
         core::{BOOL, BSTR, Interface, PWSTR},
     };
 
-    use super::{AWAY_AFTER_MS, BROWSERS, Presence, SAMPLING, Sample, Shown, TALLY, host_of, record, save};
+    use super::{AWAY_AFTER_MS, BROWSERS, Presence, Retried, SAMPLING, Sample, Shown, TALLY, host_of, record, save};
 
     const SAMPLE_EVERY: Duration = Duration::from_secs(5);
     const AWAY_AFTER: Duration = Duration::from_millis(AWAY_AFTER_MS as u64);
     const SAVE_EVERY: Duration = Duration::from_secs(60);
     /// Store apps' windows belong to this host; the app is a child window.
     const FRAME_HOST: &str = "applicationframehost.exe";
+    /// How often to try UI Automation again after making it failed.
+    const MAKE_AGAIN: Duration = Duration::from_secs(5);
 
     pub fn program_of_window(window: isize) -> Option<String> {
         name_of(pid_of(HWND(window as _))?)
@@ -725,7 +755,7 @@ mod sampler {
         // UI Automation is COM; this thread is its own apartment.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         // Without UI Automation, programs still count; only sites need it.
-        let mut bars = AddressBars::new().ok();
+        let mut bars = Retried::default();
         let mut frames: HashMap<isize, String> = HashMap::new();
         let mut presence = Presence::default();
         SAMPLING.store(true, Ordering::Relaxed);
@@ -746,7 +776,8 @@ mod sampler {
             let sample = if away && !video {
                 None
             } else {
-                in_front(bars.as_mut(), &mut frames).map(|(program, host)| Sample { end: now, seconds, program, host, video })
+                let bars = bars.get(Instant::now(), MAKE_AGAIN, || AddressBars::new().ok());
+                in_front(bars, &mut frames).map(|(program, host)| Sample { end: now, seconds, program, host, video })
             };
             let last_input = now - idle.as_millis() as i64;
             let present = presence.tick(last_input, away, sample);
@@ -940,8 +971,12 @@ mod sampler {
         found: HashMap<isize, IUIAutomationElement>,
     }
 
+    /// Held while UI Automation is made, one thread at a time (see `Retried`).
+    static MAKING: Mutex<()> = Mutex::new(());
+
     impl AddressBars {
         fn new() -> windows::core::Result<Self> {
+            let _one_at_a_time = MAKING.lock().unwrap_or_else(PoisonError::into_inner);
             unsafe {
                 let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
                 // A hung browser shouldn't stall sampling for UIA's default 20 s.
@@ -1009,7 +1044,7 @@ mod sampler {
 
     /// Reads the front tab of every Chromium browser window.
     pub struct Tabs {
-        bars: AddressBars,
+        bars: Retried<AddressBars>,
         /// Windows without an address bar (a pop-out video, a program built
         /// on Chromium), and when that was found: looking through one takes
         /// a while, so it isn't looked through again for `LOOK_AGAIN`.
@@ -1022,7 +1057,7 @@ mod sampler {
         pub fn new() -> Option<Self> {
             // UI Automation is COM; this thread is its own apartment.
             let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
-            Some(Tabs { bars: AddressBars::new().ok()?, barless: HashMap::new() })
+            Some(Tabs { bars: Retried::default(), barless: HashMap::new() })
         }
 
         /// Each browser window and what its address bar shows. Firefox is
@@ -1030,6 +1065,9 @@ mod sampler {
         /// tabs blocks nothing.
         pub fn showing(&mut self) -> Vec<(isize, Shown)> {
             self.barless.retain(|_, found| found.elapsed() < LOOK_AGAIN);
+            let Some(bars) = self.bars.get(Instant::now(), MAKE_AGAIN, || AddressBars::new().ok()) else {
+                return Vec::new();
+            };
             let mut tabs = Vec::new();
             for window in visible_windows().into_iter().filter(is_chromium) {
                 let key = window.0 as isize;
@@ -1040,9 +1078,9 @@ mod sampler {
                 if !browser || crate::webapps::of_window(key).is_some() {
                     continue;
                 }
-                if let Some(shown) = self.bars.shown_in(window) {
+                if let Some(shown) = bars.shown_in(window) {
                     tabs.push((key, shown));
-                } else if !self.bars.found.contains_key(&key) {
+                } else if !bars.found.contains_key(&key) {
                     self.barless.insert(key, Instant::now());
                 }
             }
@@ -1100,6 +1138,33 @@ mod tests {
 
     fn day(s: &str) -> Date {
         s.parse().unwrap()
+    }
+
+    #[test]
+    fn a_reader_that_failed_to_start_is_made_again_until_it_works() {
+        let (began, every) = (Instant::now(), Duration::from_secs(5));
+        let mut reader: Retried<&str> = Retried::default();
+        let tries = std::cell::Cell::new(0);
+        let mut get = |s, works: bool| {
+            let made = || {
+                tries.set(tries.get() + 1);
+                works.then_some("reader")
+            };
+            reader.get(began + Duration::from_secs(s), every, made).map(|r| *r)
+        };
+        // Failed at start, as when two threads made UI Automation at once.
+        assert_eq!(get(0, false), None);
+        // Not tried again every second: making it can take a while.
+        assert_eq!(get(1, true), None);
+        assert_eq!(get(4, true), None);
+        assert_eq!(get(5, false), None);
+        // Failing again starts the wait over.
+        assert_eq!(get(6, true), None);
+        assert_eq!(get(10, true), Some("reader"));
+        // Once made, it's kept.
+        assert_eq!(get(11, false), Some("reader"));
+        assert_eq!(get(60, false), Some("reader"));
+        assert_eq!(tries.get(), 3);
     }
 
     #[test]
