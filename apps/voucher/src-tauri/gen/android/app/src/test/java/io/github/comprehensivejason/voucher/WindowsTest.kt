@@ -367,4 +367,41 @@ class WindowsTest {
         // A listed active window without a blocked app keeps the fallback out.
         assertEquals(null, Windows.blockedPackage(listOf(app(settings, active = true)), blocked, voucher, launcher, clock))
     }
+
+    @Test
+    fun aPermissionDialogsTitleNamesTheAppThatAsked() {
+        val labels = mapOf(clock to "Clock", youtube to "YouTube", instagram to "Instagram")
+        assertEquals(youtube, Windows.askingApp("Allow YouTube to take pictures and record video?", labels, setOf(youtube)))
+    }
+
+    @Test
+    fun anAllowedAppIsntCoveredWhenItsQuestionNamesABlockedOne() {
+        val contacts = "com.android.contacts"
+        val maps = "com.google.android.apps.maps"
+        val labels = mapOf(contacts to "Contacts", maps to "Maps")
+        assertEquals(null, Windows.askingApp("Allow Maps to access your contacts?", labels, setOf(contacts)))
+        assertEquals(contacts, Windows.askingApp("Allow Contacts to access your contacts?", labels, setOf(contacts)))
+    }
+
+    @Test
+    fun aLongerNameStartingThereIsTheAppThatAsked() {
+        val music = "com.google.android.apps.youtube.music"
+        val labels = mapOf(youtube to "YouTube", music to "YouTube Music")
+        assertEquals(null, Windows.askingApp("Allow YouTube Music to send you notifications?", labels, setOf(youtube)))
+        assertEquals(music, Windows.askingApp("Allow YouTube Music to send you notifications?", labels, setOf(music)))
+    }
+
+    @Test
+    fun aNameInsideAnotherWordIsNotTheAppThatAsked() {
+        assertEquals(null, Windows.askingApp("Allow Clockwork to send you notifications?", mapOf(clock to "Clock"), setOf(clock)))
+        assertEquals(null, Windows.askingApp("Allow Maps to access this device's location?", mapOf(clock to "Clock", youtube to ""), setOf(clock, youtube)))
+    }
+
+    @Test
+    fun twoAppsWithTheAskingNameAreCoveredOnlyIfBothAreBlocked() {
+        val labels = mapOf(clock to "Clock", settings to "Clock")
+        assertEquals(null, Windows.askingApp("Allow Clock to send you notifications?", labels, setOf(clock)))
+        assertEquals(settings, Windows.askingApp("Allow Clock to send you notifications?", labels, setOf(clock, settings)))
+    }
+
 }

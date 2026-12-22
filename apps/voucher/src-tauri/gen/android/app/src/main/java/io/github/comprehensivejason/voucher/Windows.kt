@@ -13,6 +13,8 @@ object Windows {
         val isApplication: Boolean,
         val isActive: Boolean = false,
         val isPip: Boolean = false,
+        /** The window's title, kept only when its contents can't be read (see [VoucherAccessibilityService]). */
+        val title: String? = null,
     )
 
     /**
@@ -45,6 +47,26 @@ object Windows {
         }
         return (visibleBlocked.firstOrNull { it.pkg == stay } ?: visibleBlocked.firstOrNull { it.isActive } ?: visibleBlocked.firstOrNull())?.pkg
     }
+
+    /**
+     * The blocked app a permission dialog's [title] asks for ("Allow Clock to
+     * take pictures and record video?"), given every installed app's name in
+     * [labels] (package to name). The name that comes first is the app
+     * asking, as Android's own wording has it in every language: "Allow Maps
+     * to access your contacts?" is Maps, not Contacts. Where two names start
+     * there, the longer one, so "YouTube Music" isn't YouTube. Names count
+     * only as whole words. Null if that app isn't blocked, or if another app
+     * with the same name isn't.
+     */
+    fun askingApp(title: String, labels: Map<String, String>, blocked: Set<String>): String? {
+        val found = labels.mapNotNull { (pkg, label) -> if (label.isBlank()) null else startOf(title, label)?.let { Triple(pkg, label, it) } }
+        val first = found.minWithOrNull(compareBy({ it.third }, { -it.second.length })) ?: return null
+        val same = found.filter { it.third == first.third && it.second.equals(first.second, ignoreCase = true) }.map { it.first }
+        return same.sorted().firstOrNull()?.takeIf { same.all { it in blocked } }
+    }
+
+    private fun startOf(text: String, label: String) =
+        Regex("(?<![\\p{L}\\p{N}])" + Regex.escape(label) + "(?![\\p{L}\\p{N}])", RegexOption.IGNORE_CASE).find(text)?.range?.first
 
     /** Whether [pkg] is a blocked app, never counting Voucher itself or the launcher. */
     fun isBlockedApp(

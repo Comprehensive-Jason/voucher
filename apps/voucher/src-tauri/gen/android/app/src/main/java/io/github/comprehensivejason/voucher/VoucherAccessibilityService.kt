@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.net.Uri
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -23,9 +24,10 @@ import android.view.accessibility.AccessibilityWindowInfo
  *   fullscreen over it on the main display. On another display a plain
  *   overlay covers just that display until the app is gone or allowed.
  * - **Sites:** it reads the address bar of Chrome and Brave, and the header of
- *   a page previewed from a link's menu. A blocked site is left (Back, or the
- *   preview's Close) and the blocked screen opens; any other change of host
- *   is logged for site time (see Sites).
+ *   a page previewed from a link's menu, in every browser on screen. A blocked
+ *   site is left (Back, or the preview's Close; in a browser without focus,
+ *   its new tab page) and the blocked screen opens; any other change of host
+ *   in the browser in front is logged for site time (see Sites).
  * - **Its own settings:** once Voucher has seen all four of its permissions
  *   on (see [Store.armed]), Voucher's App info, its
  *   Accessibility page, and its device admin page send you home with a note
@@ -49,9 +51,10 @@ class VoucherAccessibilityService : AccessibilityService() {
     /** The host last logged per browser, so only changes are written. */
     private val shown = mutableMapOf<String, String?>()
 
-    /** When a site was last blocked, so one opening isn't counted twice. */
-    private var lastBlocked: String? = null
-    private var lastBlockedAt = 0L
+    /** When each site was last blocked, so one opening isn't counted twice. */
+    private val blockedAt = HashMap<String, Long>()
+    /** The last permission question and every installed app's name then (see [askingApp]), so names are read once per question. */
+    private var lastAsked: Pair<String, Map<String, String>>? = null
     /** What blocking apps has done lately (see [Windows.decide]). */
     private var covering = Windows.Memory()
     private val otherDisplays by lazy {
@@ -191,7 +194,10 @@ class VoucherAccessibilityService : AccessibilityService() {
                 val pkg = packagesById[w.id]
                     ?: runCatching { w.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS)?.packageName?.toString() }.getOrNull()
                         ?.also { if (w.id >= 0) packagesById[w.id] = it }
-                Windows.Entry(pkg = pkg, isApplication = true, isActive = w.isActive, isPip = w.isInPictureInPictureMode)
+                Windows.Entry(
+                    pkg = pkg, isApplication = true, isActive = w.isActive, isPip = w.isInPictureInPictureMode,
+                    title = if (pkg == null) w.title?.toString() else null,
+                )
             }
         }
         packagesById.keys.retainAll(seen)
@@ -240,9 +246,10 @@ class VoucherAccessibilityService : AccessibilityService() {
                 val id = root.window?.displayId
                 id == Display.DEFAULT_DISPLAY || (id == null && displays.keys.all { it == Display.DEFAULT_DISPLAY })
             }?.packageName?.toString()
+        val asked = hint ?: entries.firstOrNull { it.isActive && it.pkg == null }?.title?.let { askingApp(it, blocked) }
         val (action, memory) = Windows.decide(
             covering, now, entries, blocked, packageName, home, active,
-            MainActivity.isInMultiWindow(), hint,
+            MainActivity.isInMultiWindow(), asked,
         )
         covering = memory
         // A cover on its way that never shows gets asked for again, even if no window changes meanwhile.
@@ -253,14 +260,29 @@ class VoucherAccessibilityService : AccessibilityService() {
         return true
     }
 
-    /** Looks at every visible app (and the active browser or settings page), as if it had just opened. */
+    /**
+     * The app named in the [title] of a window in front whose contents
+     * Android keeps from this service, as a permission dialog's: "Allow
+     * Clock to take pictures and record video?" (see [Windows.askingApp]).
+     * The dialog opens in that app's own screen and hides it from the window
+     * list, so it would show until answered. Every installed app's name is
+     * read, once per question, so an allowed app whose question names a
+     * blocked one ("Allow Maps to access your contacts?") is told apart.
+     */
+    private fun askingApp(title: String, blocked: Set<String>): String? {
+        val labels = lastAsked?.takeIf { it.first == title }?.second ?: runCatching {
+            packageManager.getInstalledApplications(PackageManager.ApplicationInfoFlags.of(0))
+                .associate { it.packageName to packageManager.getApplicationLabel(it).toString() }
+        }.getOrDefault(emptyMap()).also { lastAsked = title to it }
+        return Windows.askingApp(title, labels, blocked)
+    }
+
+    /** Looks at every visible app and browser (and the active settings page), as if it had just opened. */
     private fun checkFront() {
         if (scan()) return
-        val pkg = rootInActiveWindow?.packageName?.toString() ?: return
-        when {
-            pkg in Sites.BROWSERS -> readAddressBar()
-            pkg in Guard.PACKAGES && Store.guarded(this) -> checkSettings()
-        }
+        val pkg = rootInActiveWindow?.packageName?.toString()
+        if (pkg in Guard.PACKAGES && Store.guarded(this) && checkSettings()) return
+        readAddressBar()
     }
 
     /**
@@ -306,14 +328,33 @@ class VoucherAccessibilityService : AccessibilityService() {
         if (recentlyBlocked(Sites.PREFIX + domain)) return
         Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), Sites.PREFIX + domain)
         if (close?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) performGlobalAction(GLOBAL_ACTION_BACK)
-        showBlocked("/blocked?pkg=${Uri.encode(browser)}&label=${Uri.encode(domain)}&site=1")
+        showBlockedWhole(siteRoute(browser, domain))
+    }
+
+    private fun siteRoute(browser: String, domain: String) = "/blocked?pkg=${Uri.encode(browser)}&label=${Uri.encode(domain)}&site=1"
+
+    /**
+     * [showBlocked], but if Voucher itself sits in split screen or a window
+     * (beside the browser), through [SplitExitActivity] as [cover] does, so
+     * the blocked screen fills the display rather than Voucher's own half.
+     */
+    private fun showBlockedWhole(route: String) {
+        if (!MainActivity.isInMultiWindow()) return showBlocked(route)
+        // SplitExitActivity sets the route as it hands off, so a hop cut short leaves none behind.
+        main.postDelayed({
+            startActivity(
+                Intent(this, SplitExitActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+                    .putExtra("route", route),
+            )
+        }, 400)
     }
 
     private fun recentlyBlocked(what: String): Boolean {
         val now = SystemClock.uptimeMillis()
-        if (what == lastBlocked && now - lastBlockedAt < 1500) return true
-        lastBlocked = what
-        lastBlockedAt = now
+        blockedAt.values.removeAll { now - it >= 1500 }
+        if (what in blockedAt) return true
+        blockedAt[what] = now
         return false
     }
 
@@ -342,23 +383,27 @@ class VoucherAccessibilityService : AccessibilityService() {
     private fun settingsChanged(type: Int) {
         if (type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && type != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         val wait = lastSettingsReadAt + 500 - SystemClock.uptimeMillis()
-        if (wait <= 0) return checkSettings()
+        if (wait <= 0) {
+            checkSettings()
+            return
+        }
         main.removeCallbacks(settingsLater)
         main.postDelayed(settingsLater, wait)
     }
     private val settingsLater = Runnable { checkSettings() }
 
-    /** If the page in front is one of Voucher's own settings pages, goes home and explains. */
-    private fun checkSettings() {
+    /** If the page in front is one of Voucher's own settings pages, goes home and explains. True if it is. */
+    private fun checkSettings(): Boolean {
         lastSettingsReadAt = SystemClock.uptimeMillis()
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() !in Guard.PACKAGES) return
-        if (!Guard.isOwnPage(root.packageName.toString(), texts(root), Guard.words(this))) return
+        val root = rootInActiveWindow ?: return false
+        if (root.packageName?.toString() !in Guard.PACKAGES) return false
+        if (!Guard.isOwnPage(root.packageName.toString(), texts(root), Guard.words(this))) return false
         val now = SystemClock.uptimeMillis()
-        if (now - lastGuardAt < 1500) return
+        if (now - lastGuardAt < 1500) return true
         lastGuardAt = now
         performGlobalAction(GLOBAL_ACTION_HOME)
         showBlocked("/locked")
+        return true
     }
 
     /** The text on screen, from the first few hundred nodes so a long page costs little. */
@@ -390,14 +435,25 @@ class VoucherAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Leaves a blocked site, or logs the host the browser in front shows: a
-     * page previewed over the tab if there is one, else the address bar.
+     * Reads every browser on screen: the one in front, and any without
+     * focus, as in the other half of a split screen.
      */
     private fun readAddressBar() {
         lastReadAt = SystemClock.uptimeMillis()
-        val root = rootInActiveWindow ?: return
-        val pkg = root.packageName?.toString() ?: return
-        if (pkg !in Sites.BROWSERS) return
+        val root = rootInActiveWindow
+        val pkg = root?.packageName?.toString()
+        if (root != null && pkg in Sites.BROWSERS) readFront(root, pkg!!)
+        if (Store.enforcedSites(this).isEmpty()) return
+        // Every one is left, but the blocked screen opens once.
+        browsersWithoutFocus().mapNotNull { (other, browser) -> leaveWithoutFocus(other, browser) }
+            .firstOrNull()?.let(::showBlockedWhole)
+    }
+
+    /**
+     * Leaves a blocked site, or logs the host the browser in front shows: a
+     * page previewed over the tab if there is one, else the address bar.
+     */
+    private fun readFront(root: AccessibilityNodeInfo, pkg: String) {
         // A preview covers the tab, whose address bar still shows the page under it.
         preview(root, pkg)?.let { (origin, close) ->
             val host = Sites.host(origin.text?.toString())
@@ -430,6 +486,64 @@ class VoucherAccessibilityService : AccessibilityService() {
             return
         }
         log(pkg, host)
+    }
+
+    /**
+     * Browser windows on screen without focus, with their contents. Each
+     * window's package is asked for once, without its contents (as in
+     * [visibleWindows]); only browsers' contents are fetched.
+     */
+    private fun browsersWithoutFocus(): List<Pair<AccessibilityNodeInfo, String>> = runCatching {
+        val all = windowsOnAllDisplays
+        packagesById.keys.retainAll((0 until all.size()).flatMap { i -> all.valueAt(i).map { it.id } }.toSet())
+        // Only the main display: browsers on another display are not read.
+        windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isActive && !it.isFocused }.mapNotNull { w ->
+            val known = w.id >= 0
+            val pkg = (if (known) packagesById[w.id] else null)
+                ?: runCatching { w.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS)?.packageName?.toString() }.getOrNull()
+                    ?.also { if (known) packagesById[w.id] = it }
+            if (pkg !in Sites.BROWSERS) return@mapNotNull null
+            w.root?.let { it to pkg!! }
+        }
+    }.getOrDefault(emptyList())
+
+    /**
+     * A blocked site in a browser without focus. Back would go to the app
+     * that has focus, so a preview is closed with its own Close button, and
+     * a tab is taken to the new tab page by the browser's own address bar.
+     * Its time isn't logged: only the browser in front counts as being read.
+     * The blocked screen's route, if this site wasn't just counted; the
+     * caller opens it, once for every browser.
+     */
+    private fun leaveWithoutFocus(root: AccessibilityNodeInfo, pkg: String): String? {
+        val blocked = preview(root, pkg)?.let { (origin, close) ->
+            val site = Sites.host(origin.text?.toString())?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
+                ?: return null
+            close?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            site
+        } ?: run {
+            val bar = addressBar(root, pkg) ?: return null
+            if (bar.isFocused || bar.isShowingHintText) return null
+            val host = Sites.host(bar.text?.toString()) ?: return null
+            val site = Sites.blocking(host, Store.enforcedSites(this), Store.allowedSites(this)) ?: return null
+            sendAway(bar, pkg)
+            site
+        }
+        if (recentlyBlocked(Sites.PREFIX + blocked)) return null
+        Store.countAttempt(this, Enforcer.tickless(this, Store.lastStatus(this)), Sites.PREFIX + blocked)
+        return siteRoute(pkg, blocked)
+    }
+
+    /** Opens the new tab page from a browser's address bar, as if it had been typed. */
+    private fun sendAway(bar: AccessibilityNodeInfo, pkg: String) {
+        val page = if (pkg.startsWith("com.brave")) "brave://newtab" else "chrome://newtab"
+        // Clicked first, as a tap would: the bar takes typing only once it is open for editing.
+        bar.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+        bar.refresh()
+        val text = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, page) }
+        if (bar.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, text)) {
+            bar.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+        }
     }
 
     /**
