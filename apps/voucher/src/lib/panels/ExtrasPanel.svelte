@@ -1,15 +1,32 @@
 <script lang="ts">
   // Things beside the rules rather than rules: the wallpaper and watch preview,
-  // the Days export, and the keyboard shortcuts. Rules' fourth column on the
-  // tablet, its fourth tab on the phone.
+  // the Days export, the keyboard shortcuts, and what another device needs to
+  // connect. Rules' fourth column on the tablet, its fourth tab on the phone.
   import { actionFailed } from "$core/toast.svelte";
-  import { exportDays } from "$lib/device";
+  import { accessCode, connection, exportDays } from "$lib/device";
+  import { onDestroy } from "svelte";
   import RulesColumn from "$lib/components/RulesColumn.svelte";
   import RulesCard from "$lib/components/RulesCard.svelte";
   import { canOpenFromAnywhere, shortcutsSheet } from "$lib/shortcuts.svelte";
 
   let { heading = false }: { heading?: boolean } = $props();
   let exporting = $state(false);
+
+  /** The Ledger's address and this device's access code, shown on request for
+   *  setting up another device, and hidden again after a minute. */
+  const SHOWN_MS = 60_000;
+  let shown = $state<{ address: string | null; code: string | null } | null>(null);
+  let hideTimer: ReturnType<typeof setTimeout> | undefined;
+  async function toggleCode() {
+    clearTimeout(hideTimer);
+    if (shown) { shown = null; return; }
+    try {
+      const [address, code] = await Promise.all([connection(), accessCode()]);
+      shown = { address, code };
+      hideTimer = setTimeout(() => (shown = null), SHOWN_MS);
+    } catch (e) { actionFailed(e, "The access code couldn't be read."); }
+  }
+  onDestroy(() => clearTimeout(hideTimer));
 
   async function exportCsv() {
     exporting = true;
@@ -40,9 +57,26 @@
     </span>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="12" rx="2" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" /></svg>
   </RulesCard>
+  <RulesCard row onclick={toggleCode} label={shown ? "Hide the address and access code" : "Show the address and access code"}>
+    <span class="rowtext">
+      <span class="rowname">Connect another device</span>
+      {#if shown}
+        <span class="rowsub mono">{shown.address ?? "Not connected yet"}</span>
+        <span class="rowsub mono code">{shown.code ?? "No access code: this Ledger doesn't use one"}</span>
+      {:else}
+        <span class="rowsub">Shows this Ledger's address and access code</span>
+      {/if}
+    </span>
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      {#if shown}<path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A9.8 9.8 0 0 1 12 5c5 0 9 4.5 10 7a12.6 12.6 0 0 1-2.6 3.6M6.1 6.1C3.8 7.6 2.4 9.9 2 12c1 2.5 5 7 10 7a9.7 9.7 0 0 0 4.4-1" />
+      {:else}<path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12z" /><circle cx="12" cy="12" r="3" />{/if}
+    </svg>
+  </RulesCard>
 </RulesColumn>
 
 <style>
   /* Four columns are narrow, so descriptions wrap rather than cut off. */
   .rowsub { white-space: normal; line-height: 1.35; }
+  /* The code is read off this screen and typed on another device. */
+  .code { color: var(--ink); font-weight: 700; letter-spacing: 0.04em; }
 </style>

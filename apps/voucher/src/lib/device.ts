@@ -212,6 +212,13 @@ export async function connection(): Promise<string | null> {
   return invoke<string | null>("connection");
 }
 
+/** The access code this device connects with, for setting up another
+ *  device; null before setup or when the Ledger has none. */
+export async function accessCode(): Promise<string | null> {
+  if (!inTauri) return "VCHR-SAMP-LE00-CODE-0000";
+  return invoke<string | null>("access_code");
+}
+
 /** Connects this device to a Ledger; returns its key's first characters. */
 export async function connect(url: string, code: string): Promise<string> {
   if (!inTauri) return "AbCd1234";
