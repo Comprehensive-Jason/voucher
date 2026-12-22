@@ -85,6 +85,7 @@ class VoucherWidget : AppWidgetProvider() {
         private const val PAD = 14f      // the widget's padding
         private const val LIFT = 16f     // the stack's two Vouchers behind, 8 dp each: more than a 7 dp notch, so each shows whole
         private const val TICKET_MIN = 56f
+        private const val DASHES = 15     // the dashes in a column's perforation, enough for its tallest Voucher (140 dp)
         private const val STUB_MIN = 36f  // a stub at least this wide where the body holds the arrow alone
         private const val GROUP_GAP = 8f // the least space between the stack, the goal, the sources, and the chart
         private const val GOAL_H = 14f
@@ -225,6 +226,15 @@ class VoucherWidget : AppWidgetProvider() {
             if (!wide && h >= TALL_FROM) tallFor(size, cw, ch, have).takeIf { it.sources >= n }?.let { return it }
             return column
         }
+
+        /**
+         * How many dashes a Voucher [ticketH] dp tall has across its perforation,
+         * as many 4 dp dashes as fit 4 dp apart between its 7 dp notches, with at
+         * least 3 dp at each notch (the layouts give the gaps between dashes 1 dp
+         * more than the two at the notches). A taller Voucher gets more dashes,
+         * not wider gaps.
+         */
+        internal fun dashes(ticketH: Float): Int = ((ticketH - 2 * 7f - 2) / 8).toInt().coerceIn(1, DASHES)
 
         /** The column's largest Voucher at [cw] dp across: a ticket's shape, 80 to 140 dp tall. */
         private fun ticketMost(cw: Float) = maxOf(80f, minOf(140f, cw * 0.62f))
@@ -440,6 +450,11 @@ class VoucherWidget : AppWidgetProvider() {
                 v.show(R.id.tear, !fit.token)
             } else {
                 v.setViewLayoutHeight(R.id.stack, fit.ticket.height + LIFT, TypedValue.COMPLEX_UNIT_DIP)
+                // As many dashes as fit 4 dp apart, so a taller Voucher gets more
+                // of them rather than wider gaps.
+                val dashes = dashes(fit.ticket.height)
+                for (n in 0 until DASHES) v.show(id(ctx, "dash$n"), n < dashes)
+                for (n in 1 until DASHES) v.show(id(ctx, "dashgap$n"), n < dashes)
             }
             if (fit.layout == R.layout.widget_side) v.setViewLayoutHeight(R.id.sidecol, fit.ticket.height + LIFT, TypedValue.COMPLEX_UNIT_DIP)
             val behind = if (l.deep.isEmpty() || fit.strip) 0 else (d.bank - 1).coerceIn(0, 2)
@@ -480,7 +495,7 @@ class VoucherWidget : AppWidgetProvider() {
             v.tint(R.id.notch_top, behindOf(0))
             v.tint(R.id.notch_bottom, surface)
             // The tear line is a row of holes, as on Today: the widget shows through, in every state.
-            for (n in 0 until (if (upright) 5 else 7)) v.tint(id(ctx, "dash$n"), surface)
+            for (n in 0 until (if (upright) 5 else if (fit.strip) 7 else DASHES)) v.tint(id(ctx, "dash$n"), surface)
             // Type in a strip's small fixed Voucher is sized in dp, as the rings'
             // counts are, so a large system font can't push it out.
             fun type(id: Int, s: Float) = v.setTextViewTextSize(id, if (fit.strip) TypedValue.COMPLEX_UNIT_DIP else TypedValue.COMPLEX_UNIT_SP, s)

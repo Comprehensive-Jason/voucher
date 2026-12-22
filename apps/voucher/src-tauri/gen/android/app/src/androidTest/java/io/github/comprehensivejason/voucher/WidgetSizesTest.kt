@@ -369,6 +369,43 @@ class WidgetSizesTest {
         assertTrue("every layout with a stack", seen == setOf(R.layout.widget_column, R.layout.widget_column_tall, R.layout.widget_side, R.layout.widget_split))
     }
 
+    /** The tear line keeps one rhythm at every size with a stack: dashes
+     *  4 to 5.4 dp apart (give or take a pixel), as far below the hole in the top notch as they are
+     *  apart, and a gap 1 dp shorter at each notch, so a taller Voucher gets
+     *  more dashes rather than wider gaps. */
+    @Test
+    fun dashesKeepTheirSpacing() {
+        // A full Bank, so the hole in the top notch shows.
+        val d = Decision(status(7), null, false, false, "2026-12-06", "07:00")
+        val problems = mutableListOf<String>()
+        val counts = mutableSetOf<Int>()
+        for ((w, h) in SIZES) {
+            val f = pick(d, w.toFloat(), h.toFloat())
+            if (f.strip) continue
+            val v = render(d, w, h)
+            fun top(x: View) = origin(x, v).y / density
+            fun bottom(x: View) = (origin(x, v).y + x.height) / density
+            fun top(id: Int) = top(v.findViewById<View>(id))
+            fun bottom(id: Int) = bottom(v.findViewById<View>(id))
+            val dashes = (0 until 15).map { v.findViewById<View>(ctx.resources.getIdentifier("dash$it", "id", ctx.packageName)) }.filter { shown(it, v) }
+            counts += dashes.size
+            // Measured edges, and a slack of two pixels: dp sizes round to whole
+            // pixels, and LinearLayout gives the weighted spacers their spare
+            // pixels unevenly.
+            val slack = maxOf(0.8f, 2.1f / density)
+            val apart = dashes.zipWithNext { a, b -> top(b) - bottom(a) }
+            val name = "${w}x$h (${name(f)}, ${dashes.size} dashes)"
+            if (apart.any { it < 4f - slack || it > 5.4f + slack }) problems += "$name: dashes ${apart.map { (it * 10).roundToInt() / 10f }} dp apart"
+            val atTop = top(dashes.first()) - bottom(R.id.notch_top)
+            val atBottom = top(R.id.notch_bottom) - bottom(dashes.last())
+            if (atTop < 3f - slack || atTop > 4.4f + slack || kotlin.math.abs(atTop - atBottom) > slack) problems += "$name: $atTop and $atBottom dp at the notches"
+            val fromHole = top(dashes.first()) - bottom(R.id.hole1)
+            if (apart.isNotEmpty() && kotlin.math.abs(fromHole - apart.average().toFloat()) > slack) problems += "$name: first dash $fromHole dp below the hole, the rest ${apart.average()} apart"
+        }
+        assertTrue("one size of dash count for every Voucher: $counts", counts.size > 5)
+        assertTrue("${problems.size} sizes space their dashes wrong:\n" + problems.take(40).joinToString("\n"), problems.isEmpty())
+    }
+
     /** Rows the size reserves beyond the person's sources are as tall as a
      *  filled one, and bare rows no taller than the 9 dp [VoucherWidget.fitFor]
      *  budgets, drawn fresh and after a launcher switches between a bare, a
