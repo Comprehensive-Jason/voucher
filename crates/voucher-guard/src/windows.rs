@@ -156,12 +156,19 @@ pub fn install() {
     let _ = std::fs::create_dir_all(&data);
     protect_data_dir(&data);
     move_old_data(&data);
+    match crate::group_policy::set(true) {
+        // So the browsers hear of the guard's policy from now on.
+        Ok(true) => announce_policy_change(),
+        Ok(false) => {}
+        Err(e) => eprintln!("voucher-guard: couldn't add Voucher's Local Group Policy setting ({e})"),
+    }
     let _ = service.start::<&str>(&[]);
     println!("Voucher guard installed and started.");
 }
 
-/// Removes the service, clearing the policy it wrote. With `purge`, also
-/// removes everything else Voucher kept on this PC (see `purge`).
+/// Removes the service, clearing the policy it wrote and Voucher's Local
+/// Group Policy setting. With `purge`, also removes everything else Voucher
+/// kept on this PC (see `purge`).
 pub fn uninstall(purge: bool) {
     let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
         .expect("run this as an administrator");
@@ -197,6 +204,9 @@ pub fn uninstall(purge: bool) {
     }) {
         write_policy(&policy);
         remove_empty_parents(policy.key);
+    }
+    if let Err(e) = crate::group_policy::set(false) {
+        eprintln!("voucher-guard: couldn't remove Voucher's Local Group Policy setting ({e})");
     }
     announce_policy_change();
     if purge {
@@ -452,7 +462,9 @@ pub fn write_policies(policies: &[Policy]) {
 /// Chrome, Brave, and Edge don't watch their policy keys: they re-read them
 /// when Group Policy says it has refreshed, and otherwise only every 15
 /// minutes, so a blocklist written or cleared straight into the registry
-/// would wait that long. This asks Windows for a machine policy refresh,
+/// would wait that long. Windows only says so when Local Group Policy has
+/// something in it, so the installer puts something there (see
+/// `group_policy`). This asks Windows for a machine policy refresh,
 /// as `gpupdate` does, which ends in that announcement. It returns at once;
 /// the refresh runs in the Group Policy service. Firefox reads its policy
 /// only at startup.

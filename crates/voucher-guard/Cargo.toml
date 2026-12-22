@@ -26,6 +26,12 @@ static_vcruntime = "3.0.0"
 [target.'cfg(windows)'.dependencies]
 # HTTPS for updates from GitHub, through Windows' own TLS and certificates.
 ureq = { version = "3.4.2", default-features = false, features = ["native-tls"] }
+# Voucher's one Local Group Policy setting, through IGroupPolicyObject (COM).
+windows = { version = "0.62.2", features = [
+    "Win32_System_Com",
+    "Win32_System_GroupPolicy",
+    "Win32_System_Registry",
+] }
 windows-service = "0.8.1"
 # Starting Voucher in a signed-in user's session after an update.
 windows-sys = { version = "0.61.2", features = [

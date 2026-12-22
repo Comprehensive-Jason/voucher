@@ -4386,6 +4386,7 @@ dependencies = [
  "tiny_http",
  "ureq",
  "voucher-protocol",
+ "windows",
  "windows-service",
  "windows-sys 0.61.2",
  "winreg",
