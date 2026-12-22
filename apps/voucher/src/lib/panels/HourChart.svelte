@@ -47,8 +47,9 @@
   import { ms, zoomFade } from "$core/motion";
   import { wheelScroll } from "$core/wheel";
   import { selection } from "$core/selection.svelte";
-  import { inCurfew } from "$core/curfew.svelte";
   import Legend from "$core/components/Legend.svelte";
+  import HourAxis from "$core/components/HourAxis.svelte";
+  import { inCurfew } from "$core/curfew.svelte";
   import { appTime, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
   import AppSheet from "$lib/components/AppSheet.svelte";
   import { hhmm } from "$lib/rules";
@@ -845,7 +846,7 @@
           {/each}
         </div>{/if}
         <!-- A label every three hours, each over its own column. -->
-        <div class="mono axis hours">{#each Array(HOURS) as _, i}<span class:night={inCurfew(hourOfColumn(i))}>{i % 3 === 0 ? String(hourOfColumn(i)).padStart(2, "0") : ""}</span>{/each}</div>
+        <HourAxis lead={16 - (tall ? 6 : 4)} gap={tall ? 6 : 4} />
       </div>
       {/if}
     {/each}
@@ -1129,11 +1130,6 @@
   /* Except past the chart's own ends, so the band stops where the sleep band does. */
   .col.night:first-of-type::before { left: 0; }
   .col.night:last-of-type::before { right: 0; }
-  .axis.hours { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; }
-  .tall .axis.hours { gap: 6px; }
-  .axis.hours span { display: flex; justify-content: center; white-space: nowrap; overflow: visible; }
-  /* Curfew's hours in the night colour, as on every hour axis (HourAxis). */
-  .axis.hours span.night { color: var(--night); }
   .dots { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; height: 10px; }
   .dots div { display: flex; justify-content: center; align-items: center; gap: 2px; min-width: 0; }
   /* A week's or month's star or triangle narrows to its column and gap, so neighbours stay apart. */
