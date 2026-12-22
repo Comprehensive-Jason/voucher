@@ -66,11 +66,12 @@ pub fn set(add: bool) -> Result<bool, Box<dyn Error>> {
     // single-threaded apartment), held until the object is released; every
     // registry handle is closed before `Save`.
     unsafe {
-        // Before opening the policy, which makes its `gpt.ini`.
-        let missing: Vec<String> = policy_files()
+        // Before opening the policy, which makes its `gpt.ini`. A file that
+        // can't be looked at counts as there, so it's never deleted.
+        let missing: Vec<&str> = policy_files()
             .iter()
-            .filter(|file| !file.exists())
-            .map(|file| file.display().to_string())
+            .filter(|(_, file)| matches!(file.try_exists(), Ok(false)))
+            .map(|(name, _)| *name)
             .collect();
         CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
         let _com = Com;
@@ -89,10 +90,16 @@ pub fn set(add: bool) -> Result<bool, Box<dyn Error>> {
         }
         // Registry settings stay listed in the policy while any are left,
         // whoever made them; with none left it's as it was before Voucher.
-        let (mut extension, mut editor) = (REGISTRY_EXTENSION_GUID, CLSID_GPESnapIn);
-        gpo.Save(true, !empty, &mut extension, &mut editor)?;
+        // The note goes first: without it, the uninstall would leave files.
         if add {
             fs::write(made_for_voucher(), missing.join("\n"))?;
+        }
+        let (mut extension, mut editor) = (REGISTRY_EXTENSION_GUID, CLSID_GPESnapIn);
+        if let Err(e) = gpo.Save(true, !empty, &mut extension, &mut editor) {
+            if add {
+                let _ = fs::remove_file(made_for_voucher());
+            }
+            return Err(e.into());
         }
         Ok(true)
     }
@@ -146,11 +153,17 @@ fn lists_nothing(gpt: &str) -> bool {
 
 /// The files Windows keeps for a Local Group Policy that has been used: its
 /// settings (`Registry.pol`, machine and user), its list of what's set
-/// (`gpt.ini`), and the record of machine policy applied (`ntuser.pol`).
-fn policy_files() -> [PathBuf; 4] {
+/// (`gpt.ini`), and the record of machine policy applied (`ntuser.pol`),
+/// each with the name the install's note uses for it.
+fn policy_files() -> [(&'static str, PathBuf); 4] {
     let folder = PathBuf::from(env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\GroupPolicy");
     let data = PathBuf::from(env::var("ProgramData").unwrap_or("C:\\ProgramData".into()));
-    [folder.join("Machine\\Registry.pol"), folder.join("User\\Registry.pol"), folder.join("gpt.ini"), data.join("ntuser.pol")]
+    [
+        ("machine", folder.join("Machine\\Registry.pol")),
+        ("user", folder.join("User\\Registry.pol")),
+        ("gpt", folder.join("gpt.ini")),
+        ("record", data.join("ntuser.pol")),
+    ]
 }
 
 /// Where the install notes which of `policy_files` weren't there before it,
@@ -226,7 +239,7 @@ pub fn tidy() {
         return;
     };
     let _ = fs::remove_file(&made);
-    let [.., record] = policy_files();
+    let [.., (_, record)] = policy_files();
     let ours: Vec<u8> = VALUE.encode_utf16().flat_map(u16::to_le_bytes).collect();
     let still_applied = || match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(KEY).and_then(|k| k.get_value::<u32, _>(VALUE)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => match fs::read(&record) {
@@ -237,7 +250,7 @@ pub fn tidy() {
         _ => true,
     };
     let mut left: Vec<PathBuf> =
-        policy_files().into_iter().filter(|file| listed.lines().any(|line| Path::new(line) == file)).collect();
+        policy_files().into_iter().filter(|(name, _)| listed.lines().any(|line| line == *name)).map(|(_, file)| file).collect();
     let began = Instant::now();
     loop {
         if !still_applied() {
