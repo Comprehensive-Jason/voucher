@@ -169,7 +169,11 @@
 
 <style>
   .screen { height: 100vh; height: 100dvh; display: flex; flex-direction: column; }
-  .screen { position: relative; }
+  /* Clipped, so Rules sliding up from below the window doesn't make the page
+     taller for the length of the slide: on Windows that showed a scrollbar,
+     which narrowed the window and laid everything out again. Clip rather
+     than hidden, so the screen never becomes a scroller of its own. */
+  .screen { position: relative; overflow: clip; }
   .body { flex: 1; min-height: 0; overflow-y: auto; }
   /* Rules over the dashboard: the dashboard keeps its place underneath,
      covered. It's placed the same way with or without Rules over it, so
