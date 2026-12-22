@@ -18,6 +18,7 @@
   // Distr), so it fits one line at a one-third width.
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend, { type LegendItem } from "$core/components/Legend.svelte";
+  import MarkerFlag from "$core/components/MarkerFlag.svelte";
   import { curfew } from "$core/curfew.svelte";
   import { clock, shortDate } from "$core/time";
   import { median } from "$core/trends";
@@ -205,8 +206,7 @@
               {#if marksOn.has(n.d.day)}
                 <g transform="translate({x0 - 4 * k - 10 * k} {y - 6 * k}) scale({k})">
                   <title>{(marksOn.get(n.d.day) ?? []).map((m) => m.text).join("\n")}</title>
-                  <path d="M1.6 11.2V1" stroke="var(--marker)" stroke-width="1.6" stroke-linecap="round" />
-                  <path d="M1.6 1h7l-2 2.75 2 2.75h-7z" fill="var(--marker)" />
+                  <MarkerFlag x={1.6} y={1} />
                 </g>
               {/if}
               <line x1={x0} x2={x1} y1={y} y2={y} stroke="var(--well)" stroke-width={k} />

@@ -9,7 +9,7 @@
   import { heat } from "$core/heat.svelte";
   import type { DayTotal } from "$core/types";
   import { untrack } from "svelte";
-  import CardHead from "$core/components/CardHead.svelte";
+  import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { shiftDay, shortDate } from "$core/time";
@@ -136,13 +136,11 @@
   const HEAT = ["var(--well)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)"];
 </script>
 
-<section class="card tile" style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px">
-  <CardHead title="Activity" today={{ show: awayFromToday, onclick: backToToday }}>
-    {#snippet tools()}
-      <ZoomSwitch options={[{ id: "weeks", label: `${fit} weeks` }, { id: "year", label: "Year" }]} value={zoom} onchange={(z) => setZoom(z as "weeks" | "year")} />
-    {/snippet}
-  </CardHead>
-  <div class="graph" class:fit={inSlot} bind:clientHeight={graphHeight}>
+<TrendCard title="Activity" today={{ show: awayFromToday, onclick: backToToday }}>
+  {#snippet tools()}
+    <ZoomSwitch options={[{ id: "weeks", label: `${fit} weeks` }, { id: "year", label: "Year" }]} value={zoom} onchange={(z) => setZoom(z as "weeks" | "year")} />
+  {/snippet}
+  <div class="graph" class:fit={inSlot} style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px" bind:clientHeight={graphHeight}>
     <!-- Shared by both views and outside the scroller, so they never move or bounce. -->
     <div class="labels" aria-hidden="true">
       <span></span>
@@ -179,7 +177,7 @@
     { kind: "box", color: "var(--goal-mark)", label: `Goal met, ${goal}+` },
     ...markerKeys(notes.markers, "corner"),
   ]} />
-</section>
+</TrendCard>
 
 <style>
   /* Weekday labels beside the grid; the rows (--cell tall, set from the

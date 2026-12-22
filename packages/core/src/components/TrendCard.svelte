@@ -3,14 +3,16 @@
   // and one line under it saying what the chart shows. A card that follows
   // the shared Day passes `date`, and gets the date switcher and the Today
   // button beside its switches; a card that steps through something else (Before and after's
-  // Markers) passes its own `nav` for the switcher.
+  // Markers, the hour charts' weeks) passes its own `nav` for the switcher,
+  // and `today` for the Today button if it has one (Activity has only that).
   import type { Snippet } from "svelte";
   import { fitsSlot } from "../fit.svelte";
   import CardHead from "./CardHead.svelte";
   import { stepper, type DateProps } from "../stepper";
   const fit = fitsSlot();
-  type Nav = { label: string; back: boolean; forward: boolean; onback: () => void; onforward: () => void };
-  let { title, date, nav, tools, children, foot }: { title: string; date?: DateProps; nav?: Nav; tools?: Snippet; children: Snippet; foot?: Snippet } = $props();
+  type Nav = { label: string; short?: string; back: boolean; forward: boolean; onback: () => void; onforward: () => void };
+  type Today = { show: boolean; onclick: () => void };
+  let { title, date, nav, today, tools, children, foot }: { title: string; date?: DateProps; nav?: Nav; today?: Today; tools?: Snippet; children: Snippet; foot?: Snippet } = $props();
   const step = $derived(date ? stepper(date) : null);
 
   // Filling a slot too short for everything (a third on a phone or a
@@ -38,7 +40,7 @@
 </script>
 
 <section class="card tile" class:fit bind:this={card}>
-  <CardHead {title} nav={nav ?? step?.nav} today={step?.today} {tools} />
+  <CardHead {title} nav={nav ?? step?.nav} today={today ?? step?.today} {tools} />
   {@render children()}
   {#if foot}<p class="foot" bind:this={line}>{@render foot()}</p>{/if}
 </section>

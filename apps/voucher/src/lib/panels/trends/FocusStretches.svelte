@@ -12,6 +12,7 @@
   import TrendCard from "$core/components/TrendCard.svelte";
   import ChartAxis from "$core/components/ChartAxis.svelte";
   import Legend from "$core/components/Legend.svelte";
+  import MarkerFlag from "$core/components/MarkerFlag.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { median, mondayOf, monthOf, quantile } from "$core/trends";
   import { shortDate } from "$core/time";
@@ -118,8 +119,7 @@
             {@const cx = x0 + slot * j + slot / 2}
             {@const color = "var(--marker)"}
             <g class="flag"><title>{flagTitle(list)}</title>
-              <rect x={cx - 0.8 * k} y={flagY} width={1.6 * k} height={FLAG * k} rx={0.8 * k} fill={color} />
-              <path d="M{cx},{flagY} h{7 * k} l{-2 * k},{3 * k} {2 * k},{3 * k} h{-7 * k} z" fill={color} />
+              <MarkerFlag x={cx} y={flagY} size={k} staff={FLAG - 0.8} {color} />
               <!-- A wider invisible target, so the tooltip doesn't need a pixel-exact hover. -->
               <rect x={cx - 3 * k} y={flagY - 2 * k} width={12 * k} height={(FLAG + 4) * k} fill="transparent" />
             </g>

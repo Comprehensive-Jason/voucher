@@ -10,8 +10,8 @@
   // Day at its wake-up (a moon in the sleep colour).
   // Arrows step through past Days.
   // One line per entry, each naming its app ("Todoist, Weekly review"), the
-  // same on the phone and the tablet. `compact` is the tablet's slot: the
-  // card fills it and only the rows scroll.
+  // same on the phone and the tablet. The card fills its slot and only the
+  // rows scroll.
   import { onMount, untrack } from "svelte";
   import { shownByNotice } from "$core/health.svelte";
   import { selection } from "$core/selection.svelte";
@@ -25,11 +25,10 @@
   import { edgeFade } from "$core/edgefade";
   import { fade } from "svelte/transition";
   import { ms } from "$core/motion";
-  import CardHead from "$core/components/CardHead.svelte";
+  import TrendCard from "$core/components/TrendCard.svelte";
   import { notes } from "$core/notes.svelte";
   let list = $state<HTMLDivElement>();
 
-  let { compact = false }: { compact?: boolean } = $props();
 
   /** The Ledger keeps half a year of entries; older Days have totals only. */
   const OLDEST = 183;
@@ -161,11 +160,10 @@
   });
 </script>
 
-<div class="log" class:compact>
-  <!-- The date switcher is the card's title; the name "Log" is on its tab. -->
-  <CardHead title="Log"
-    nav={{ label: day && today ? dayLabel(day, today) : "", back: back < oldest, forward: back > 0, onback: () => step(1), onforward: () => step(-1) }}
-    today={{ show: back > 0, onclick: () => { back = 0; load(); share(); } }} />
+<!-- The date switcher is the card's title; the name "Log" is on its tab. -->
+<TrendCard title="Log"
+  nav={{ label: day && today ? dayLabel(day, today) : "", back: back < oldest, forward: back > 0, onback: () => step(1), onforward: () => step(-1) }}
+  today={{ show: back > 0, onclick: () => { back = 0; load(); share(); } }}>
 
   {#if error && !shownByNotice(error)}
     <p class="error">{error}</p>
@@ -174,7 +172,7 @@
     <ScrollCue target={list} />
     <!-- A different Day's rows fade in, rather than replacing these at once. -->
     {#key day}
-    <div class="rows" class:scrolly={compact} bind:this={list} in:fade={{ duration: ms("base") }}>
+    <div class="rows scrolly" bind:this={list} in:fade={{ duration: ms("base") }}>
       {#each rows as r}
         <div class="row">
           <span class="mono time">{r.time}</span>
@@ -195,15 +193,16 @@
     {/key}
     </div>
   {/if}
-</div>
+</TrendCard>
 
 <style>
-  .log { display: flex; flex-direction: column; gap: 2px; }
   .earn { color: var(--voucher); }
   /* An Unlock's minus count, in the salmon Unlocks and torn Vouchers have everywhere. */
   .spend { color: var(--spend); }
-  .frame { position: relative; display: flex; flex-direction: column; }
-  .rows { position: relative; display: flex; flex-direction: column; }
+  /* Only the rows scroll (and bounce at either end); the heading sits
+     above them, outside the scrolling part. */
+  .frame { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .rows { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; margin-right: -8px; padding-right: 8px; }
   /* One line per entry; a long one scrolls sideways rather than wrapping
      or being cut off, its hidden end faded (theme.css .hscroll). */
   .row { display: grid; grid-template-columns: 44px 12px minmax(0, 1fr) 32px; gap: 10px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--well); }
@@ -219,9 +218,4 @@
   .value { font-size: 13px; font-weight: 500; text-align: right; }
   .value.lost { color: var(--muted); }
   .error { color: var(--goal); }
-  /* On the tablet only the rows scroll (and bounce at either end); the
-     header sits above them, outside the scrolling part. */
-  .compact { flex: 1; height: 100%; min-height: 0; }
-  .compact .frame { flex: 1; min-height: 0; }
-  .compact .rows { flex: 1; min-height: 0; margin-right: -8px; padding-right: 8px; }
 </style>
