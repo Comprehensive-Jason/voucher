@@ -647,24 +647,41 @@
   // Fetched on Distractions too, so switching to All apps has each bar's
   // whole to shrink its Distractions into, not an empty chart that fills later.
   $effect(() => {
-    if (!minutes) return;
+    if (!minutes || (!all && appTime.tooOld)) return;
     const first = zoom === "day" ? days[shown] : pages[Math.max(0, page - 1)];
     const last = zoom === "day" ? shiftDay(days[shown], 1) : daysOf(pages[Math.min(pages.length - 1, page + 1)]).at(-1)!;
     const from = shiftDay(first, -7), to = last < todayDay ? last : todayDay;
     untrack(() => appTime.need(from, to, todayDay));
   });
   // Devices send their minutes every two minutes: today's, yesterday's last
-  // after 06:00, and on its first run the 8 Days before.
+  // after 06:00, and on its first run the 8 Days before. On Distractions just
+  // today and yesterday, so the hours since the first fetch don't fold away and
+  // grow back on switching; not at all from a Ledger without All apps.
   const beat = $derived(Math.floor(clockNow.ms / 120_000));
   $effect(() => {
     beat;
-    if (all) { const to = todayDay; untrack(() => appTime.fetch(shiftDay(to, -8), to).catch(() => {})); }
+    if (!minutes || (!all && appTime.tooOld)) return;
+    const to = todayDay;
+    untrack(() => appTime.fetch(shiftDay(to, all ? -8 : -1), to).catch(() => {}));
   });
+  /** True just after a switch between Distractions and All apps: only then do
+   *  segments on the page in view grow in or fold away (growBar), so data that
+   *  lands late, or pages out of view, change without it. */
+  let morphing = $state(false);
+  let morphTimer = 0, seenAll: boolean | null = null;
   // Changing between Distractions and All apps drops the picked bar.
   $effect.pre(() => {
     if (!minutes) return;
-    appTime.all;
-    untrack(() => { pick = null; periodPick = null; });
+    const now = appTime.all;
+    untrack(() => {
+      pick = null; periodPick = null;
+      if (seenAll !== null && seenAll !== now) {
+        morphing = true;
+        clearTimeout(morphTimer);
+        morphTimer = window.setTimeout(() => (morphing = false), ms("move") + 60);
+      }
+      seenAll = now;
+    });
   });
 
   /** Week and Month: the Markers of the picked Day, or else of the whole
@@ -855,7 +872,7 @@
               {#if c.total && (!all || (here && pick === i))}<span class="mono n">{c.total}</span>{/if}
               <!-- Always drawn, even empty, so an hour's first segment grows in rather than appearing. -->
               <div class="bar">
-                {#each stack as seg (seg.key)}<i style:--h="{seg.h}px" style:background={seg.color} transition:growBar></i>{/each}
+                {#each stack as seg (seg.key)}<i style:--h="{seg.h}px" style:background={seg.color} transition:growBar={{ on: morphing && here }}></i>{/each}
               </div>
             </button>
           {/each}
@@ -913,7 +930,7 @@
                 <!-- A month's bars are too narrow for every count: it labels the busiest Day and the picked one. -->
                 {#if c.total}{#if counted}<span class="mono n" class:last={all && n > 7 && i === n - 1}>{all ? spent(c.total) : c.total}</span>{:else}<span class="mono n blank"></span>{/if}{/if}
                 <div class="bar">
-                  {#each stack as seg (seg.key)}<i style:--h="{seg.h}px" style:background={seg.color} transition:growBar></i>{/each}
+                  {#each stack as seg (seg.key)}<i style:--h="{seg.h}px" style:background={seg.color} transition:growBar={{ on: morphing && here }}></i>{/each}
                 </div>
               </button>
             {/each}
@@ -1115,7 +1132,9 @@
   /* Each segment has its own height (stackOf, in --h), stacked upward, and the bar is
      their sum, not theme.css's thin progress .bar's 6 px. */
   .bar { position: relative; display: flex; flex-direction: column-reverse; gap: 1px; height: auto; border-radius: 4px 4px 2px 2px; overflow: hidden; }
-  .bar i { flex: none; height: var(--h); transition: height var(--t-move) var(--ease-out); }
+  .bar i { flex: none; height: var(--h); transition: height var(--t-move) var(--ease-out-cubic); }
+  /* Pages out of view change at once: animating them too cost Android's WebView frames for nothing seen. */
+  .day:not(.here) .bar i { transition: none; }
   .fitting .bar i { transition: none; }
   /* Hours Voucher wasn't watching (a device was silent): hatched, so a low bar there reads as unknown, not as none. */
   .col.silent::after { content: ""; position: absolute; z-index: -1; inset: 0 0 0 0; border-radius: 4px; background: repeating-linear-gradient(135deg, var(--hatch) 0 3px, transparent 3px 7px); pointer-events: none; }
