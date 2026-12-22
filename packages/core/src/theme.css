@@ -205,6 +205,9 @@ button { font: inherit; color: inherit; }
    more out of view. */
 .hscroll { white-space: nowrap; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scrollbar-width: none; --fade: 28px; }
 .hscroll::-webkit-scrollbar { display: none; }
+/* A line that fits doesn't scroll (edgefade.ts), or Android's WebView keeps a
+   sideways swipe on it from turning the page it sits on. */
+.hscroll.fits { overflow-x: hidden; overscroll-behavior-x: auto; }
 .hscroll.fadeleft { mask-image: linear-gradient(to right, transparent, #000 var(--fade)); }
 .hscroll.faderight { mask-image: linear-gradient(to left, transparent, #000 var(--fade)); }
 .hscroll.fadeleft.faderight { mask-image: linear-gradient(to right, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }

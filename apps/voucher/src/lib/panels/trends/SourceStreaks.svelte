@@ -168,12 +168,12 @@
   </div>
   <div class="grid noscrollbar" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
-      {#each rows as r (r.id)}
-        <span class="name ellip" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.name}</span>
+      {#each rows as r, ri (r.id)}
+        <span class="name ellip" data-wheel="updown" class:top={ri === 0} class:best={longest > 0 && r.run === longest}>{r.name}</span>
         {#each r.hit as on, i (dates[i])}
           <button class="cell pressdim" class:day-picked={dates[i] === chosen} class:marker-corner={marksOn.has(dates[i])} style={on ? `background: ${r.color}` : ""} title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
         {/each}
-        <span class="run" data-wheel="updown" class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>
+        <span class="run" data-wheel="updown" class:top={ri === 0} class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>
       {/each}
     </div>
   </div>
@@ -206,6 +206,15 @@
   .name, .run { position: sticky; z-index: 1; background: var(--surface); }
   /* The names and runs cover the gap under them too, so no square shows between two names. */
   .name, .run { margin-bottom: calc(-1 * var(--gap)); }
+  /* And a little past their edges, so a square or the shared Day's ring
+     passing under them never shows at a hairline seam (between two runs,
+     or a name and the card's edge) or above the first row. Only the first
+     row reaches up, since a later row's reach would paint over the text
+     of the row above. */
+  .name { --reach: -4px; }
+  .run { --reach: 4px; }
+  .name, .run { box-shadow: var(--reach) 0 var(--surface), 0 4px var(--surface); }
+  .name.top, .run.top { box-shadow: var(--reach) 0 var(--surface), 0 4px var(--surface), 0 -4px var(--surface); }
   .name { left: 0; margin-right: calc(4px - var(--gap)); padding-right: 8px; }
   .run { right: 0; margin-left: calc(4px - var(--gap)); padding: 0 0 0 8px; min-width: 42px; }
   /* The dates' line, outside the scroller: a window between the pinned

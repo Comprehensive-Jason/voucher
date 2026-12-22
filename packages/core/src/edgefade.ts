@@ -1,7 +1,9 @@
 /** Svelte action for a one-line sideways scroller (theme.css `.hscroll`):
  *  while more of it is out of view to the left or right, it carries
  *  `fadeleft` or `faderight`, and that edge fades out. Content that fits
- *  carries neither and shows plainly. Pass a line's text as the parameter:
+ *  carries neither and shows plainly, and carries `fits`, which stops it
+ *  scrolling at all: a sideways swipe on it then moves whatever holds it
+ *  (the Trends pages), as it does beside it. Pass a line's text as the parameter:
  *  while any of it is out of view, hovering it with a mouse shows it
  *  whole, and new text in the same element (Svelte reuses elements in an
  *  unkeyed list) starts from its beginning and is measured again. A row of
@@ -14,6 +16,7 @@ export function edgeFade(node: HTMLElement, text?: string) {
   function measure() {
     if (!alive) return;
     const over = node.scrollWidth > node.clientWidth + 1;
+    node.classList.toggle("fits", !over);
     node.classList.toggle("fadeleft", node.scrollLeft > 1);
     node.classList.toggle("faderight", node.scrollLeft + node.clientWidth < node.scrollWidth - 1);
     // Only a title it set itself, and gone once the text fits or is gone.
