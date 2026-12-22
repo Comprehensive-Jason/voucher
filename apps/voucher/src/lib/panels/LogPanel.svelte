@@ -210,7 +210,8 @@
   .dot { display: flex; align-items: center; justify-content: center; }
   /* 13px, half a size under the other lists, so a phone fits most lines whole. */
   /* As tall as its row, padding out over the row's own, so a sideways
-     swipe anywhere on the row scrolls it rather than turning the page. */
+     swipe anywhere on a row too long to fit scrolls it rather than turning
+     the page. A row that fits lets the swipe turn the page. */
   .title { min-width: 0; margin-block: -9px; padding-block: 9px; font-size: 13px; line-height: 1.3; --fade: 20px; }
   .title.goal { color: var(--goal); }
   /* Keeps a Marker's row as tall as the others. */

@@ -34,8 +34,10 @@ export function edgeFade(node: HTMLElement, text?: string) {
   resized.observe(node);
   // What's inside can grow while the line keeps its width (more page numbers).
   if (node.firstElementChild) resized.observe(node.firstElementChild);
-  // The font arriving widens the text without resizing its line.
+  // The font arriving widens the text without resizing its line, and so can
+  // a face for new characters loading later (a line that fits doesn't scroll).
   document.fonts?.ready.then(measure);
+  document.fonts?.addEventListener("loadingdone", measure);
   return {
     update(next?: string) {
       if (next !== last) {
@@ -49,6 +51,7 @@ export function edgeFade(node: HTMLElement, text?: string) {
       alive = false;
       cancelAnimationFrame(frame);
       node.removeEventListener("scroll", measure);
+      document.fonts?.removeEventListener("loadingdone", measure);
       resized.disconnect();
     },
   };

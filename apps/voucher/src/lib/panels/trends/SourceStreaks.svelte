@@ -214,7 +214,7 @@
   .name { --reach: -4px; }
   .run { --reach: 4px; }
   .name, .run { box-shadow: var(--reach) 0 var(--surface), 0 4px var(--surface); }
-  .name.top, .run.top { box-shadow: var(--reach) 0 var(--surface), 0 4px var(--surface), 0 -4px var(--surface); }
+  .name.top, .run.top { box-shadow: var(--reach) 0 var(--surface), 0 4px var(--surface), 0 -4px var(--surface), var(--reach) -4px var(--surface); }
   .name { left: 0; margin-right: calc(4px - var(--gap)); padding-right: 8px; }
   .run { right: 0; margin-left: calc(4px - var(--gap)); padding: 0 0 0 8px; min-width: 42px; }
   /* The dates' line, outside the scroller: a window between the pinned
