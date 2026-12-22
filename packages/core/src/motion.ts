@@ -36,6 +36,8 @@ export const HOLD_MS = 4000;
 export const EASE = {
   out: "cubic-bezier(.2, .8, .2, 1)",
   in: "cubic-bezier(.4, 0, .8, .4)",
+  /** easeOut (Svelte's cubicOut) exactly, for a CSS transition that must keep step with a Svelte transition beside it. */
+  outCubic: "cubic-bezier(.3333, 1, .6667, 1)",
 } as const;
 export const easeOut = cubicOut;
 export const easeIn = cubicIn;
@@ -53,11 +55,19 @@ export function zoomFade(_node: Element, { out }: { out: boolean }) {
   return { duration: ms("move"), easing: easeOut, css: (t: number) => `opacity: ${t}; transform: scale(${1 + (out ? 0.06 : -0.06) * (1 - t)})` };
 }
 
+/** A bar's segment growing in from nothing, or folding away to nothing, at
+ *  the pace its neighbours change height (theirs eases on --ease-out-cubic).
+ *  It reads its height from its own --h, so it lands where that is when it
+ *  ends, even if it changed meanwhile. `on: false` makes it instant. */
+export function growBar(_node: Element, { on = true } = {}) {
+  return { duration: on ? ms("move") : 0, easing: easeOut, css: (t: number) => `height: calc(var(--h) * ${t})` };
+}
+
 /** The CSS variables for the root element. */
 export function motionVars(): string {
   const r = reduced();
   return Object.entries(MOTION).map(([k, v]) => `--t-${k}: ${r ? 1 : v}ms`).join("; ")
-    + `; --ease-out: ${EASE.out}; --ease-in: ${EASE.in}`;
+    + `; --ease-out: ${EASE.out}; --ease-in: ${EASE.in}; --ease-out-cubic: ${EASE.outCubic}`;
 }
 
 /** A notice or card appearing or being dismissed. In a column ("y") it opens
