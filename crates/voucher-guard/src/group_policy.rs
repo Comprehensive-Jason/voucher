@@ -11,8 +11,18 @@
 //! nothing else, and the uninstaller takes it out again. Both go through
 //! Windows' own Group Policy editor (`IGroupPolicyObject`), as the Local
 //! Group Policy Editor does, so settings someone else made there stay.
+//! When Voucher's was the last one, the uninstaller also removes the empty
+//! files Windows keeps for a Local Group Policy that has been used (`tidy`),
+//! so the PC is as it was before Voucher.
 
-use std::{error::Error, io};
+use std::{
+    env,
+    error::Error,
+    fs, io,
+    path::{Path, PathBuf},
+    thread,
+    time::{Duration, Instant},
+};
 
 use ::windows::Win32::System::{
     Com::{CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize},
@@ -22,7 +32,10 @@ use ::windows::Win32::System::{
     },
     Registry::HKEY,
 };
-use winreg::{RegKey, enums::KEY_ALL_ACCESS};
+use winreg::{
+    RegKey,
+    enums::{HKEY_LOCAL_MACHINE, KEY_ALL_ACCESS},
+};
 
 /// The setting, in the machine half of Local Group Policy. Applied, it lands
 /// in `HKLM\Software\Policies\Voucher`, which nothing reads.
@@ -102,11 +115,67 @@ fn take(root: &RegKey) -> io::Result<bool> {
     Ok(true)
 }
 
+/// What a policy file with no settings in it holds: its header.
+const NO_SETTINGS: &[u8] = b"PReg\x01\0\0\0";
+
+/// Whether a policy file holds no settings, or isn't there.
+fn unused(file: &Path) -> bool {
+    fs::read(file).map_or_else(|e| e.kind() == io::ErrorKind::NotFound, |bytes| bytes == NO_SETTINGS)
+}
+
+/// Whether Local Group Policy's `gpt.ini` names no settings: only its
+/// version and empty lists of what's set.
+fn lists_nothing(gpt: &str) -> bool {
+    gpt.lines().map(str::trim).filter(|line| !line.is_empty() && *line != "[General]").all(|line| {
+        let (name, value) = line.split_once('=').unwrap_or((line, ""));
+        let name = name.trim();
+        name.eq_ignore_ascii_case("Version") || (name.ends_with("ExtensionNames") && value.trim().is_empty())
+    })
+}
+
+/// After `set(false)` removed Voucher's setting, and only if no other is
+/// left, removes the files Windows keeps for a Local Group Policy that has
+/// been used, now empty: its `Registry.pol` and `gpt.ini`, and the record of
+/// applied policy, `ntuser.pol` in ProgramData. Windows rewrites that record
+/// as the refresh the uninstall asked for takes the setting out of the
+/// registry, so this waits for that, up to 30 seconds, and otherwise leaves
+/// everything as it is.
+pub fn tidy() {
+    let folder = PathBuf::from(env::var("SystemRoot").unwrap_or("C:\\Windows".into())).join("System32\\GroupPolicy");
+    let (machine, user, gpt) = (folder.join("Machine\\Registry.pol"), folder.join("User\\Registry.pol"), folder.join("gpt.ini"));
+    let record = PathBuf::from(env::var("ProgramData").unwrap_or("C:\\ProgramData".into())).join("ntuser.pol");
+    let empty_gpt = || fs::read_to_string(&gpt).is_ok_and(|text| lists_nothing(&text));
+    if !(unused(&machine) && unused(&user) && empty_gpt()) {
+        return;
+    }
+    let ours: Vec<u8> = VALUE.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let still_applied = || {
+        RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(KEY).is_ok()
+            || fs::read(&record).is_ok_and(|bytes| bytes.windows(ours.len()).any(|w| w == ours))
+    };
+    let began = Instant::now();
+    while still_applied() {
+        if began.elapsed() > Duration::from_secs(30) {
+            return;
+        }
+        thread::sleep(Duration::from_millis(500));
+    }
+    // Others' applied settings, as on a PC in a domain, keep the record.
+    if unused(&record) {
+        let _ = fs::remove_file(&record);
+    }
+    if unused(&machine) && unused(&user) && empty_gpt() {
+        let _ = fs::remove_file(&machine);
+        let _ = fs::remove_file(&user);
+        let _ = fs::remove_file(&gpt);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use winreg::{RegKey, enums::HKEY_CURRENT_USER};
 
-    use super::{KEY, VALUE, put, take};
+    use super::{KEY, VALUE, lists_nothing, put, take};
 
     fn path(name: &str) -> String {
         format!("Software\\VoucherGuardTest-{}-{name}", std::process::id())
@@ -155,5 +224,17 @@ mod tests {
         assert!(!empty(&root));
         drop((root, theirs, beside));
         remove("shared");
+    }
+
+    #[test]
+    fn only_a_gpt_ini_naming_no_settings_counts_as_empty() {
+        assert!(lists_nothing("[General]\r\ngPCMachineExtensionNames= \r\nVersion=2\r\n"));
+        assert!(lists_nothing("[General]\r\nVersion=0\r\n"));
+        assert!(!lists_nothing(
+            "[General]\r\ngPCMachineExtensionNames=[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}{0F6B957D-509E-11D1-A7CC-0000F87571E3}]\r\nVersion=3\r\n"
+        ));
+        assert!(!lists_nothing("[General]\r\nVersion=2\r\ngPCUserExtensionNames=[{35378EAC-683F-11D2-A89A-00C04FBBCFA2}]\r\n"));
+        // Anything else in it might be someone's, so it stays.
+        assert!(!lists_nothing("[General]\r\nVersion=2\r\ndisplayName=Kept\r\n"));
     }
 }

@@ -205,10 +205,14 @@ pub fn uninstall(purge: bool) {
         write_policy(&policy);
         remove_empty_parents(policy.key);
     }
-    if let Err(e) = crate::group_policy::set(false) {
+    let removed = crate::group_policy::set(false).unwrap_or_else(|e| {
         eprintln!("voucher-guard: couldn't remove Voucher's Local Group Policy setting ({e})");
-    }
+        false
+    });
     announce_policy_change();
+    if removed {
+        crate::group_policy::tidy();
+    }
     if purge {
         self::purge();
     }
