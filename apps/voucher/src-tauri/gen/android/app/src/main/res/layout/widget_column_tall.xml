@@ -43,20 +43,41 @@
                         <ImageView android:id="@+id/notch_top" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_top" android:importantForAccessibility="no" />
                         <ImageView android:id="@+id/hole1" android:layout_width="2dp" android:layout_height="4dp" android:layout_gravity="center_horizontal" android:layout_marginTop="2dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
                     </FrameLayout>
-                    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal" android:paddingTop="3dp" android:paddingBottom="3dp">
+                    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="vertical" android:gravity="center_horizontal">
+                    <!-- As many dashes as fit 4 dp apart (VoucherWidget.dashes): the gaps between them
+                         are 1 dp more than the two at the notches, so the first sits as far below the
+                         hole in the top notch as the rest sit apart. -->
+                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
                     <ImageView android:id="@+id/dash0" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
-                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/dashgap1" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
                     <ImageView android:id="@+id/dash1" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
-                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/dashgap2" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
                     <ImageView android:id="@+id/dash2" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
-                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/dashgap3" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
                     <ImageView android:id="@+id/dash3" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
-                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/dashgap4" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
                     <ImageView android:id="@+id/dash4" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
-                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/dashgap5" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
                     <ImageView android:id="@+id/dash5" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
-                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
+                    <FrameLayout android:id="@+id/dashgap6" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
                     <ImageView android:id="@+id/dash6" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:id="@+id/dashgap7" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash7" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:id="@+id/dashgap8" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash8" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:id="@+id/dashgap9" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash9" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:id="@+id/dashgap10" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash10" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:id="@+id/dashgap11" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash11" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:id="@+id/dashgap12" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash12" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:id="@+id/dashgap13" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash13" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:id="@+id/dashgap14" android:layout_width="1dp" android:layout_height="1dp" android:layout_weight="1" />
+                    <ImageView android:id="@+id/dash14" android:layout_width="2dp" android:layout_height="4dp" android:src="@drawable/widget_square_small" android:scaleType="fitXY" android:importantForAccessibility="no" />
+                    <FrameLayout android:layout_width="1dp" android:layout_height="0dp" android:layout_weight="1" />
                     </LinearLayout>
                     <ImageView android:id="@+id/notch_bottom" android:layout_width="14dp" android:layout_height="7dp" android:src="@drawable/widget_notch_bottom" android:importantForAccessibility="no" />
                 </LinearLayout>
