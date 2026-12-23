@@ -53,6 +53,9 @@ class SitesTest {
         assertEquals("google.com", Sites.site("google.com/search?q=a#sv=caus"))
         assertEquals("google.com", Sites.site("google.com/search?q=a#sv=CAU"))
         assertEquals("google.com", Sites.site("google.com/search?q=a#sv=%%%%"))
+        // Padding leaves a single byte to read.
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=CA=="))
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=CA==foo"))
     }
 
     @Test
@@ -65,6 +68,10 @@ class SitesTest {
         assertNull(Sites.blockingPage("google.com/search?q=a", listOf("youtube.com"), emptyList()))
         assertNull(Sites.blockingPage("cats", listOf("youtube.com"), emptyList()))
         assertNull(Sites.blockingPage(null, listOf("youtube.com"), emptyList()))
+        assertEquals("youtube.com", Sites.blockingPage(player, listOf("youtube.com", "google.com"), emptyList()))
+        assertEquals("google.com", Sites.blockingPage(player, listOf("google.com"), listOf("youtube.com")))
+        assertNull(Sites.blockingPage(player, listOf("com"), listOf("google.com", "youtube.com")))
+        assertEquals("google.co.uk", Sites.blockingPage("google.co.uk/search?q=a#sv=CAUS", listOf("google.co.uk"), emptyList()))
     }
 
     @Test

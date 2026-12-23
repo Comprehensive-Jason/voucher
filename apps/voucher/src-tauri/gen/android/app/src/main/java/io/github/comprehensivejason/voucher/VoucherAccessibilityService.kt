@@ -51,6 +51,8 @@ class VoucherAccessibilityService : AccessibilityService() {
     private val readLater = Runnable { readPending = false; readAddressBar() }
     /** The host last logged per browser, so only changes are written. */
     private val shown = mutableMapOf<String, String?>()
+    /** Each browser's last unblocked page's own host, when [shown] names another site for it (Google's video player). */
+    private val underneath = mutableMapOf<String, String?>()
 
     /** When each site was last blocked, so one opening isn't counted twice. */
     private val blockedAt = HashMap<String, Long>()
@@ -463,7 +465,7 @@ class VoucherAccessibilityService : AccessibilityService() {
             if (blocked != null) {
                 log(pkg, null)
                 leaveSite(pkg, blocked, close)
-            } else log(pkg, host)
+            } else log(pkg, host, Sites.host(text))
             return
         }
         // No bar, as in full-screen video: the page, and so the host, is
@@ -471,6 +473,7 @@ class VoucherAccessibilityService : AccessibilityService() {
         // ended) is left all the same.
         val bar = addressBar(root, pkg) ?: run {
             val blocked = shown[pkg]?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
+                ?: underneath[pkg]?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
             if (blocked != null) {
                 log(pkg, null)
                 leaveSite(pkg, blocked)
@@ -488,7 +491,7 @@ class VoucherAccessibilityService : AccessibilityService() {
             leaveSite(pkg, blocked)
             return
         }
-        log(pkg, host)
+        log(pkg, host, Sites.host(text))
     }
 
     /**
@@ -580,7 +583,8 @@ class VoucherAccessibilityService : AccessibilityService() {
         return origin to sheet.findAccessibilityNodeInfosByViewId("$pkg:id/close").firstOrNull()
     }
 
-    private fun log(pkg: String, host: String?) {
+    private fun log(pkg: String, host: String?, own: String? = host) {
+        underneath[pkg] = own?.takeIf { it != host }
         if (pkg in shown && shown[pkg] == host) return
         shown[pkg] = host
         Store.addSiteMark(this, pkg, System.currentTimeMillis(), host)
@@ -592,6 +596,7 @@ class VoucherAccessibilityService : AccessibilityService() {
         for (pkg in Sites.BROWSERS) {
             Store.addSiteMark(this, pkg, now, null)
             shown[pkg] = null
+            underneath[pkg] = null
         }
     }
 

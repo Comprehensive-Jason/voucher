@@ -56,8 +56,9 @@ object Sites {
      * gone again once the player closes.
      */
     fun site(text: String?): String? {
-        val host = host(text) ?: return null
-        return if (GOOGLE.matches(host) && googleVideo(text!!)) "youtube.com" else host
+        val raw = text ?: return null
+        val host = host(raw) ?: return null
+        return if (GOOGLE.matches(host) && googleVideo(raw)) "youtube.com" else host
     }
 
     /**
@@ -93,7 +94,7 @@ object Sites {
         val bytes = runCatching { Base64.getDecoder().decode(sv.take(4).replace('-', '+').replace('_', '/')) }.getOrNull()
             ?: return null
         // Field 1 as a varint is the tag byte 0x08, then the value.
-        return if (bytes[0].toInt() == 0x08) bytes[1].toInt() else null
+        return if (bytes.size >= 2 && bytes[0].toInt() == 0x08) bytes[1].toInt() else null
     }
 
     /** Google Search's own hosts: google.com, google.de, google.cat, google.co.uk, google.com.au. */
