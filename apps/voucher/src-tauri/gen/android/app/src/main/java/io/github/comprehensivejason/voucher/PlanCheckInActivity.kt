@@ -87,6 +87,8 @@ class PlanCheckInActivity : Activity() {
             main.removeCallbacksAndMessages(null)
             stopReading()
             Log.i("VoucherPlans", "check-in: left")
+            // Nothing is left to close it, so it closes now: coming back to it after a lock would find an empty screen.
+            finish()
         }
     }
 
