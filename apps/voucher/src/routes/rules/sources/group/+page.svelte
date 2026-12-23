@@ -168,16 +168,9 @@
     waiting: !group || group.packages.includes(p) ? null : `Counts from ${morning}, ${until(queued!.at)}` }));
   async function remove(key: string) {
     if (!group) { draft = draft.filter((a) => a.package !== key); return; }
-    const left = members.filter((p) => p !== key);
-    // Sent with an app still waiting to join, taking one out would wait too.
-    // So it goes first on its own, applying now, and the waiting ones are
-    // asked for again, with the names they had.
-    if (group && group.packages.includes(key) && left.some((p) => !group.packages.includes(p))) {
-      const names = Object.fromEntries(left.map((p) => [p, labelOf(p)]));
-      if (await setMembers(group.packages.filter((p) => p !== key))) await setMembers(left, names);
-      return;
-    }
-    await setMembers(left);
+    // With an app still waiting to join, the Ledger takes this one out now
+    // and keeps the waiting ones waiting, in one request.
+    await setMembers(members.filter((p) => p !== key));
   }
 
   // A new group's id comes from its name; a clash, with a group or with one
@@ -231,14 +224,10 @@
   const calendarRows = $derived(members.map((m) => ({ key: m, name: labelOf(m), on: true, added: true,
     note: m.slice(4).split("|")[0] ?? null,
     waiting: group?.packages.includes(m) ? null : `Counts from ${morning}, ${until(queued!.at)}` })));
-  /** Saves the sheet's calendars. Sent with one still waiting to join, taking
-   *  one out would wait too, so the ones taken out go first, applying now. */
+  /** Saves the sheet's calendars in one request: the Ledger takes the ones
+   *  taken out away now, and the new ones wait for the morning. */
   async function saveCalendars(next: string[], names: Record<string, string>) {
-    if (!group) return;
-    const out = group.packages.filter((m) => !next.includes(m));
-    const kept = group.packages.filter((m) => next.includes(m));
-    const ok = out.length && next.some((m) => !group.packages.includes(m)) ? await setMembers(kept) && await setMembers(next, names) : await setMembers(next, names);
-    if (ok) pickingCalendar = false;
+    if (await setMembers(next, names)) pickingCalendar = false;
   }
   const back = () => goto("/rules/sources");
   onMount(() => {

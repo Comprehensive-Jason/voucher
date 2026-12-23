@@ -103,4 +103,14 @@ class PlansTest {
         assertEquals(listOf(b, other), Plans.oncePerPlan(listOf(a, other, b)))
         assertEquals(listOf(b, other), Plans.oncePerPlan(listOf(other, b, a)))
     }
+
+    @Test
+    fun aCheckInAtOneCalendarsCopyCountsForTheOtherCopy() {
+        // Checked in at event 7; later the same plan also turns up as event 3 on another chosen calendar.
+        val checkedAt = event(7, 18 * h, 1.0)
+        val standsFor = event(3, 18 * h, 1.0, " 1 MAIN ST")
+        assertEquals(listOf(standsFor), Plans.due(listOf(standsFor), setOf(checkedAt.key), emptySet(), 20 * h))
+        // Another time is another plan.
+        assertEquals(emptyList<Plans.Event>(), Plans.due(listOf(event(3, 17 * h, 1.0)), setOf(checkedAt.key), emptySet(), 20 * h))
+    }
 }

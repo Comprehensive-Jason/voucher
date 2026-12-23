@@ -47,7 +47,7 @@
     const recheck = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", recheck);
     // Android answers the location request in a dialog over the app, which may not hide it.
-    const poll = setInterval(() => { if (located === false) locationGranted().then((g) => (located = g)); }, 2000);
+    const poll = setInterval(() => { if (!onWindows && located === false && document.visibilityState === "visible") locationGranted().then((g) => (located = g)); }, 2000);
     return () => { document.removeEventListener("visibilitychange", recheck); clearInterval(poll); };
   });
 </script>

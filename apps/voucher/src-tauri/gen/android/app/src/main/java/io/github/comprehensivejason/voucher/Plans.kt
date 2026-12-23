@@ -41,7 +41,17 @@ object Plans {
          * recurring plan checks in on its own, and a plan moved to another
          * place (or time) needs a new check-in there.
          */
-        val key get() = "$id@$begin@$end@${place.trim().lowercase().hashCode()}"
+        val key get() = "$id@$occurrence"
+
+        /**
+         * The occurrence without its event id: the same plan on two chosen
+         * calendars, or after the copy that stands for it changes, is still
+         * the plan checked in at. A stored [key] ends with it.
+         */
+        val occurrence get() = "$begin@$end@${place.trim().lowercase().hashCode()}"
+
+        /** Whether one of these stored [key]s checked in at this occurrence, from either calendar's copy. */
+        fun checkedIn(keys: Set<String>) = keys.any { it.substringAfter('@') == occurrence }
 
         /**
          * The plan as the Ledger knows it: its start, end, and a hash of its
@@ -53,7 +63,7 @@ object Plans {
 
     /** Checked-in plans that have ended and that the Ledger hasn't taken yet. */
     fun due(events: List<Event>, checked: Set<String>, sent: Set<String>, now: Long): List<Event> =
-        events.filter { it.key in checked && it.end <= now && it.ledgerId !in sent }
+        events.filter { it.checkedIn(checked) && it.end <= now && it.ledgerId !in sent }
 
     /** How far around the reading a place's name is looked up, in km. */
     const val SEARCH_KM = 25.0
@@ -107,8 +117,8 @@ object Plans {
 
     /**
      * The same plan on two chosen calendars (an invite copied to both) is
-     * one plan: the occurrence with the lowest event id stands for it, so
-     * every reading picks the same one and one check-in covers it.
+     * one plan, offered once: the copy with the lowest event id stands for
+     * it. A check-in at either copy counts ([Event.checkedIn]).
      */
     fun oncePerPlan(events: List<Event>): List<Event> =
         events.sortedWith(compareBy({ it.begin }, { it.id })).distinctBy { it.ledgerId }
@@ -182,7 +192,7 @@ object Plans {
         prefs(ctx).edit().putStringSet("sent", kept).apply()
     }
 
-    fun isCheckedIn(ctx: Context, key: String) = key in checkedIn(ctx)
+    fun isCheckedIn(ctx: Context, e: Event) = e.checkedIn(checkedIn(ctx))
 
     /**
      * Offers a check-in for each Plans event running now that hasn't had one,
@@ -197,9 +207,9 @@ object Plans {
         if (now - checkedAt < CHECK_MS) return
         checkedAt = now
         for (e in events(ctx, cals, now - 86_400_000L, now + 60_000L)) {
-            if (now < e.begin || now >= e.end || isCheckedIn(ctx, e.key)) continue
+            if (now < e.begin || now >= e.end || isCheckedIn(ctx, e)) continue
             val day = Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault()).toLocalDate()
-            if (Store.once(ctx, "plan-offer-$day-${e.key}")) offer(ctx, e)
+            if (Store.once(ctx, "plan-offer-$day-${e.occurrence}")) offer(ctx, e)
         }
     }
 

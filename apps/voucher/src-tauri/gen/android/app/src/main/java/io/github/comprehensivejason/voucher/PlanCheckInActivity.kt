@@ -62,7 +62,7 @@ class PlanCheckInActivity : Activity() {
         val now = TrustedClock.nowMillis(this)
         when {
             event.id < 0 || event.place.isEmpty() -> finish()
-            Plans.isCheckedIn(this, event.key) -> done("Already checked in.", "already")
+            Plans.isCheckedIn(this, event) -> done("Already checked in.", "already")
             now >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
             Plans.locationGranted(this) -> start()
             else -> requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), LOCATION_REQUEST)

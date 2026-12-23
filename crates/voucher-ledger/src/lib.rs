@@ -768,7 +768,8 @@ pub enum Change {
     ResetBlocklist(String),
     DeleteBlocklist(String),
     /// Replaces the apps a Focused time source measures. Adding an app is a
-    /// Loosening (more ways to earn); only removing is a Tightening.
+    /// Loosening (more ways to earn); only removing is a Tightening. A list
+    /// that does both takes the removed ones out now and waits whole.
     SourceApps {
         id: String,
         packages: Vec<String>,
@@ -2287,6 +2288,13 @@ impl Ledger {
             // group keeps its claim to an app; a Review that hasn't seen the
             // move is caught by cancel_pending_of.
             self.drop_pending(&change, now, |queued| same_setting(queued, &change));
+            // Members a source's new list both drops and adds: the ones it
+            // drops go now, a Tightening, and the whole list waits. One
+            // request, so nothing is lost if a second never arrives, and
+            // the list is judged against what runs after settling.
+            if let Some(kept) = self.dropped_now(&change) {
+                self.apply(kept, now);
+            }
             self.state.pending.push((change, effective_at));
             Effect::At(effective_at)
         } else {
@@ -2353,6 +2361,21 @@ impl Ledger {
         source.labels.retain(|package, _| kept.contains(package));
         source.packages = kept;
         Some(index)
+    }
+
+    /// For a source's new member list that also takes running members out:
+    /// the running members it keeps, to apply now.
+    fn dropped_now(&self, change: &Change) -> Option<Change> {
+        let Change::SourceApps { id, packages, labels } = change else {
+            return None;
+        };
+        let running = &self.state.settings.sources.get(id)?.packages;
+        if running.iter().all(|p| packages.contains(p)) {
+            return None;
+        }
+        let kept: Vec<String> = running.iter().filter(|p| packages.contains(p)).cloned().collect();
+        let labels = labels.iter().filter(|(p, _)| kept.contains(p)).map(|(p, l)| (p.clone(), l.clone())).collect();
+        Some(Change::SourceApps { id: id.clone(), packages: kept, labels })
     }
 
     /// Whether a change would increase access compared with current settings.

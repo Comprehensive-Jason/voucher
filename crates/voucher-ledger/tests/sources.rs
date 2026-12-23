@@ -341,6 +341,38 @@ fn adding_an_app_to_a_source_waits_for_morning_and_removing_one_applies_now() {
 }
 
 #[test]
+fn a_list_that_drops_one_member_and_adds_another_drops_it_now_and_adds_at_morning() {
+    let mut ledger = with_plans();
+    let (a, b) = ("cal:me@example.com|Plans".to_string(), "cal:me@example.com|Friends".to_string());
+    let swap = |packages: Vec<String>| Change::SourceApps { id: "plans".into(), packages, labels: BTreeMap::new() };
+    // One request: Plans leaves now, Friends waits for the morning.
+    let effect = ledger.request(swap(vec![b.clone()]), at("2026-10-07T13:00-07:00"));
+    assert!(matches!(effect, Effect::At(_)));
+    assert!(ledger.settings(at("2026-10-07T13:00-07:00")).sources["plans"].packages.is_empty());
+    assert_eq!(ledger.settings(at("2026-10-08T06:00-07:00")).sources["plans"].packages, vec![b.clone()]);
+
+    // Both running, then Plans comes back waiting while Friends stays: a
+    // list sent after 06:00 with only Friends drops Plans now and keeps
+    // Friends running, not waiting another Day.
+    ledger.request(swap(vec![b.clone(), a.clone()]), at("2026-10-08T07:00-07:00"));
+    ledger.request(swap(vec![b.clone()]), at("2026-10-09T06:30-07:00"));
+    assert!(ledger.pending(at("2026-10-09T06:30-07:00")).is_empty());
+    assert_eq!(ledger.settings(at("2026-10-09T06:30-07:00")).sources["plans"].packages, vec![b.clone()]);
+}
+
+#[test]
+fn a_list_that_drops_a_running_member_and_keeps_a_waiting_one_loses_neither() {
+    let mut ledger = with_plans();
+    let (a, b) = ("cal:me@example.com|Plans".to_string(), "cal:me@example.com|Friends".to_string());
+    let swap = |packages: Vec<String>| Change::SourceApps { id: "plans".into(), packages, labels: BTreeMap::new() };
+    ledger.request(swap(vec![a.clone(), b.clone()]), at("2026-10-07T13:00-07:00"));
+    // Plans out, Friends still wanted: one request, so Friends can't be lost between two.
+    ledger.request(swap(vec![b.clone()]), at("2026-10-07T14:00-07:00"));
+    assert!(ledger.settings(at("2026-10-07T14:00-07:00")).sources["plans"].packages.is_empty());
+    assert_eq!(ledger.settings(at("2026-10-08T06:00-07:00")).sources["plans"].packages, vec![b]);
+}
+
+#[test]
 fn steps_earn_by_the_step_once_switched_on() {
     let mut ledger = fresh();
     let day = "2026-10-07".parse().unwrap();
