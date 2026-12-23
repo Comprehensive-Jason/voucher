@@ -6,6 +6,8 @@ Voucher's rule is that time is earned by work that can be checked, not granted o
 
 The phone keeps its check-ins and, like Focused time, reports the Day's running total of minutes: every checked-in event that began in the Day and has ended. The total goes to `/report` with no device, so a phone and a tablet that both checked in to the same plan send the same number and it counts once.
 
+A check-in belongs to one occurrence at one place: the event, its start and end, and its place. A plan moved to another time or place needs a new check-in there. Once a plan's minutes are reported, the phone keeps them as counted, so editing or deleting the event later never shrinks the total (which would make the next plan pay nothing until it caught up). Yesterday's total is sent all through today, as the Ledger accepts it, and counts only plans that began before today did, so a plan just after a moved Curfew end isn't counted on both Days. The check-in offer needs only the last rules the phone saw, not the Ledger, so a phone offline at the plan still offers it.
+
 ## Considered Options
 
 - A calendar event pays with no check: cheap, but a plan skipped still pays unless its event is deleted.
@@ -19,4 +21,6 @@ The phone keeps its check-ins and, like Focused time, reports the Day's running 
 - Location is read only while a check-in is open, never in the background. No place, title, or position reaches the Ledger: only minutes, as with every other source.
 - An event made at the spot where the user already is would check in. The check is that a plan was where it said, not that it was planned ahead.
 - The source ships switched off, with no calendar. A Ledger saved before this gets it once, switched off, and `plans` in its state records that it has, so deleting it later sticks.
+- Two devices that check in to different plans on one Day report different totals, and the Ledger keeps the larger, so the smaller is lost. Check in from the phone you carry.
+- A place the geocoder can't find, such as "Sam's", can't check in. A chain's name finds its top result, which may be another branch.
 - A plan reported during Curfew with earning there switched off never pays, as for every source.

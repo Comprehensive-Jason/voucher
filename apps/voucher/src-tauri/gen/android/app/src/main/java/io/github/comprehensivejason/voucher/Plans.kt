@@ -8,6 +8,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.provider.CalendarContract
 import org.json.JSONObject
 import java.time.Instant
@@ -29,12 +30,34 @@ object Plans {
     const val REACH_M = 200f
     /** A reading less accurate than this can't tell one place from the next. */
     const val WORST_ACCURACY_M = 150f
-    private const val NOTIFY_BASE = 100
+    /** Every check-in offer shares this id, told apart by its occurrence as the tag (Moments use 2, Verdicts 100 up). */
+    private const val NOTIFY_ID = 6
+    /** How often the calendar is read for an event starting. */
+    private const val CHECK_MS = 60_000L
+    @Volatile private var checkedAt = 0L
     private const val KEPT_DAYS = 14L
 
     data class Event(val id: Long, val begin: Long, val end: Long, val place: String) {
-        /** One occurrence of the event, so each repeat of a recurring plan checks in on its own. */
-        val key get() = "$id@$begin@$end"
+        /**
+         * One occurrence of the event at one place, so each repeat of a
+         * recurring plan checks in on its own, and a plan moved to another
+         * place (or time) needs a new check-in there.
+         */
+        val key get() = "$id@$begin@$end@${place.trim().lowercase().hashCode()}"
+        val minutes get() = ((end - begin) / 60_000).toInt()
+    }
+
+    /**
+     * A Day's minutes of plans kept: those already counted for it, plus every
+     * checked-in occurrence not yet counted that began in [from, to) and has
+     * ended by `now`. Counted ones stay counted when their event is edited
+     * or deleted later, so the total never shrinks and a later plan isn't
+     * spent making up the difference. Returns the total and the newly counted.
+     */
+    fun minutes(events: List<Event>, checked: Set<String>, counted: Map<String, Int>, from: Long, to: Long, now: Long): Pair<Int, Map<String, Int>> {
+        val fresh = events.filter { it.key in checked && it.key !in counted && it.begin >= from && it.begin < to && it.end <= now }
+            .associate { it.key to it.minutes }
+        return (counted.values.sum() + fresh.values.sum()) to fresh
     }
 
     /** Whether a reading `gapM` meters from the place, accurate to within `accuracyM`, checks in. */
@@ -115,17 +138,35 @@ object Plans {
         prefs(ctx).edit().putStringSet("checked", kept).apply()
     }
 
+    /** What each occurrence counted for on `day`, as reported to the Ledger. */
+    private fun counted(ctx: Context, day: String): Map<String, Int> =
+        (prefs(ctx).getStringSet("counted", emptySet()) ?: emptySet()).mapNotNull {
+            val parts = it.split('|')
+            if (parts.size == 3 && parts[0] == day) parts[1] to (parts[2].toIntOrNull() ?: return@mapNotNull null) else null
+        }.toMap()
+
+    /** Keeps what was counted for `day`, and lets go of Days too old to report. */
+    private fun setCounted(ctx: Context, day: String, fresh: Map<String, Int>) {
+        val oldest = LocalDate.parse(day).minusDays(KEPT_DAYS).toString()
+        val kept = (prefs(ctx).getStringSet("counted", emptySet()) ?: emptySet()).filter { it.substringBefore('|') >= oldest }.toMutableSet()
+        fresh.forEach { (key, minutes) -> kept.add("$day|$key|$minutes") }
+        prefs(ctx).edit().putStringSet("counted", kept).apply()
+    }
+
     fun isCheckedIn(ctx: Context, key: String) = key in checkedIn(ctx)
 
     /**
      * Offers a check-in for each Plans event running now that hasn't had one,
-     * once per occurrence. Without notifications or location there is
-     * nothing to offer, so none is spent.
+     * once per occurrence, at most once a minute. It needs no Ledger, only
+     * its last rules, so a phone offline at the plan still offers. Without
+     * notifications or location there is nothing to offer, so none is spent.
      */
     fun check(ctx: Context, status: JSONObject?) {
         val cal = source(status)?.calendar ?: return
         if (!Permissions.notifications(ctx) || !locationGranted(ctx)) return
         val now = TrustedClock.nowMillis(ctx)
+        if (now - checkedAt < CHECK_MS) return
+        checkedAt = now
         for (e in events(ctx, cal, now - 86_400_000L, now + 60_000L)) {
             if (now < e.begin || now >= e.end || isCheckedIn(ctx, e.key)) continue
             val day = Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault()).toLocalDate()
@@ -133,16 +174,18 @@ object Plans {
         }
     }
 
-    fun notificationId(e: Event) = NOTIFY_BASE + (e.key.hashCode() and 0xFFFF)
+    fun dismiss(ctx: Context, e: Event) = ctx.getSystemService(NotificationManager::class.java).cancel(e.key, NOTIFY_ID)
 
     private fun offer(ctx: Context, e: Event) {
         val open = Intent(ctx, PlanCheckInActivity::class.java)
+            // Its own data, so each occurrence's PendingIntent is its own.
+            .setData(Uri.fromParts("voucher-plan", e.key, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             .putExtra(PlanCheckInActivity.ID, e.id)
             .putExtra(PlanCheckInActivity.BEGIN, e.begin)
             .putExtra(PlanCheckInActivity.END, e.end)
             .putExtra(PlanCheckInActivity.PLACE, e.place)
-        val tap = PendingIntent.getActivity(ctx, notificationId(e), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val tap = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val text = "Check in at ${e.place} to earn this plan's time once it ends."
         val n = Notification.Builder(ctx, Surfaces.PLANS)
             .setSmallIcon(R.drawable.ic_voucher)
@@ -154,26 +197,30 @@ object Plans {
             .setColor(VoucherColors.VOUCHER)
             .addAction(Notification.Action.Builder(null, "Check in", tap).build())
             .build()
-        ctx.getSystemService(NotificationManager::class.java).notify(notificationId(e), n)
+        ctx.getSystemService(NotificationManager::class.java).notify(e.key, NOTIFY_ID, n)
     }
 
     /**
-     * Sends the Day's minutes of plans kept: every checked-in event that
-     * began in it and has ended. It is sent with no device, so two devices that both checked in to
-     * the same plan report the same total and it counts once.
+     * Sends the Day's minutes of plans kept ([minutes]): every checked-in
+     * event that began in it (before `until`, for yesterday, so a plan just
+     * after a moved Curfew end isn't counted on both Days) and has ended. It
+     * is sent with no device, so two devices that both checked in to the
+     * same plan report the same total and it counts once.
      */
-    fun report(ctx: Context, conn: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
+    fun report(ctx: Context, conn: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String, until: Long? = null) {
         val (id, cal) = source(status) ?: return
         val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
         val dayEnd = LocalDate.parse(day).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
-        val now = TrustedClock.nowMillis(ctx)
+        val to = until?.let { minOf(it, dayEnd) } ?: dayEnd
         val checked = checkedIn(ctx)
         if (checked.isEmpty()) return
-        val total = events(ctx, cal, dayStart - 86_400_000L, dayEnd)
-            .filter { it.key in checked && it.begin >= dayStart && it.begin < dayEnd && it.end <= now }
-            .sumOf { ((it.end - it.begin) / 60_000).toInt() }
+        val counted = counted(ctx, day)
+        val (total, fresh) = minutes(events(ctx, cal, dayStart - 86_400_000L, to), checked, counted, dayStart, to, TrustedClock.nowMillis(ctx))
         if (total <= 0 || total <= Store.reported(ctx, id, day)) return
         val body = JSONObject().put("source", id).put("day", day).put("minutes", total)
-        if (runCatching { LedgerClient.post(conn, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, id, day, total)
+        if (runCatching { LedgerClient.post(conn, "/report", body) }.getOrNull() == 200) {
+            setCounted(ctx, day, fresh)
+            Store.setReported(ctx, id, day, total)
+        }
     }
 }

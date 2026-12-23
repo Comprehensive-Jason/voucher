@@ -785,3 +785,26 @@ fn a_ledger_saved_before_plans_gets_a_plans_source_switched_off_once() {
     let mut again = Ledger::load(&ledger.save(), key()).unwrap();
     assert!(!again.settings(now).sources.contains_key("plans"));
 }
+
+#[test]
+fn an_older_ledger_with_its_own_plans_group_keeps_it_and_plans_takes_a_spare_id() {
+    let ledger = fresh();
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    saved.as_object_mut().unwrap().remove("plans");
+    let sources = saved["settings"]["sources"].as_object_mut().unwrap();
+    sources.remove("plans");
+    // A group of apps the user called Plans, and another waiting to start as plans-2.
+    sources.insert("plans".into(), serde_json::to_value(group("Plans", &["com.todo.app"])).unwrap());
+    saved["pending"] = serde_json::json!([[{ "AddSource": { "id": "plans-2", "source": group("Plans 2", &["com.other"]) } }, "2026-10-08T13:00:00Z"]]);
+
+    let key = || SigningKey::from_bytes(&[7; 32]);
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    let now = at("2026-10-07T10:00-07:00");
+    let sources = ledger.settings(now).sources.clone();
+    assert_eq!(sources["plans"].kind, SourceKind::Focus);
+    assert_eq!(sources["plans"].packages, ["com.todo.app"]);
+    assert_eq!((sources["plans-3"].kind, sources["plans-3"].on), (SourceKind::Plans, false));
+    // The waiting group still starts in the morning under its own id.
+    let morning = at("2026-10-08T06:01-07:00");
+    assert_eq!(ledger.settings(morning).sources["plans-2"].kind, SourceKind::Focus);
+}

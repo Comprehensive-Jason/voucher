@@ -2,7 +2,6 @@ package io.github.comprehensivejason.voucher
 
 import android.Manifest
 import android.app.Activity
-import android.app.NotificationManager
 import android.content.pm.PackageManager
 import android.location.Address
 import android.location.Geocoder
@@ -32,7 +31,8 @@ class PlanCheckInActivity : Activity() {
         const val END = "plan_end"
         const val PLACE = "plan_place"
         private const val LOCATION_REQUEST = 51
-        private const val READING_MS = 30_000L
+        /** The whole attempt, reading and place lookup together. */
+        private const val ATTEMPT_MS = 30_000L
     }
 
     private lateinit var event: Plans.Event
@@ -42,6 +42,7 @@ class PlanCheckInActivity : Activity() {
     private var place: Address? = null
     private var placeDone = false
     private var answered = false
+    private val cancel = CancellationSignal()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,19 +71,23 @@ class PlanCheckInActivity : Activity() {
     private fun start() {
         if (!Geocoder.isPresent()) return done("This phone can't look up places, so plans can't check in.")
         Toast.makeText(this, "Checking where you are…", Toast.LENGTH_SHORT).show()
+        // One deadline for both halves: whatever hasn't answered by then counts as no answer.
+        main.postDelayed({ hereDone = true; placeDone = true; judge() }, ATTEMPT_MS)
         read()
-        Geocoder(this).getFromLocationName(event.place, 1, object : Geocoder.GeocodeListener {
-            override fun onGeocode(addresses: MutableList<Address>) = main.post { place = addresses.firstOrNull(); placeDone = true; judge() }.let {}
-            override fun onError(errorMessage: String?) = main.post { placeDone = true; judge() }.let {}
-        })
+        runCatching {
+            Geocoder(this).getFromLocationName(event.place, 1, object : Geocoder.GeocodeListener {
+                // Only a result with coordinates can be measured; reading one without them throws.
+                override fun onGeocode(addresses: MutableList<Address>) =
+                    main.post { if (!placeDone) { place = addresses.firstOrNull { it.hasLatitude() && it.hasLongitude() }; placeDone = true; judge() } }.let {}
+                override fun onError(errorMessage: String?) = main.post { if (!placeDone) { placeDone = true; judge() } }.let {}
+            })
+        }.onFailure { placeDone = true; judge() }
     }
 
-    /** One reading from the fused provider (GPS where there is none), given up after [READING_MS]. */
+    /** One reading from the fused provider (GPS where there is none). */
     private fun read() {
         val lm = getSystemService(LocationManager::class.java)
         val provider = if (lm.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
-        val cancel = CancellationSignal()
-        main.postDelayed({ if (!hereDone) { cancel.cancel(); hereDone = true; judge() } }, READING_MS)
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return done("Checking in needs precise location.")
         runCatching {
             lm.getCurrentLocation(provider, cancel, mainExecutor) { loc -> if (!hereDone) { here = loc; hereDone = true; judge() } }
@@ -105,7 +110,7 @@ class PlanCheckInActivity : Activity() {
                 Location.distanceBetween(loc.latitude, loc.longitude, at.latitude, at.longitude, gap)
                 if (Plans.reaches(gap[0], loc.accuracy)) {
                     Plans.checkIn(this, event.key)
-                    getSystemService(NotificationManager::class.java).cancel(Plans.notificationId(event))
+                    Plans.dismiss(this, event)
                     val ends = Instant.ofEpochMilli(event.end).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
                     done("Checked in. It earns its ${(event.end - event.begin) / 60_000} min when it ends at $ends.")
                 } else {
@@ -120,6 +125,10 @@ class PlanCheckInActivity : Activity() {
     private fun done(text: String) {
         if (answered) return
         answered = true
+        // Leaving early doesn't drop an attempt already under way: a check-in
+        // made there is still true. Finishing it ends everything it started.
+        main.removeCallbacksAndMessages(null)
+        cancel.cancel()
         Log.i("VoucherPlans", text)
         Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
         finish()

@@ -425,14 +425,27 @@ fn plans_source() -> Source {
 }
 
 /// Gives a Ledger saved before Plans its Plans source, switched off, once
-/// (2026-12-22). One that already has a Plans source keeps it as it is.
+/// (2026-12-22). One that already has a Plans source keeps it as it is. A
+/// group of apps already called `plans`, or one still waiting to start under
+/// that id, keeps it, and Plans takes the next free id (`plans-2`).
 fn upgrade_plans(state: &mut State) {
     if state.plans {
         return;
     }
-    let sources = &mut state.settings.sources;
-    if !sources.values().any(|s| s.kind == SourceKind::Plans) && !sources.contains_key("plans") {
-        sources.insert("plans".into(), plans_source());
+    let sources = &state.settings.sources;
+    if !sources.values().any(|s| s.kind == SourceKind::Plans) {
+        let taken = |id: &str| {
+            sources.contains_key(id)
+                || state
+                    .pending
+                    .iter()
+                    .any(|(c, _)| matches!(c, Change::AddSource { id: queued, .. } if queued == id))
+        };
+        let id = std::iter::once("plans".to_string())
+            .chain((2..).map(|n| format!("plans-{n}")))
+            .find(|id| !taken(id))
+            .expect("a free id");
+        state.settings.sources.insert(id, plans_source());
     }
     state.plans = true;
 }
