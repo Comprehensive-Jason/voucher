@@ -181,7 +181,20 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve()
     }
 
-    private companion object { const val CALENDAR_REQUEST = 41 }
+    /** Whether Plans can check in here: precise location is granted. */
+    @Command
+    fun locationGranted(invoke: Invoke) = background(invoke) { Plans.locationGranted(activity) }
+
+    /** Asks for precise location, used only for a Plans check-in; the interface looks again when it is visible. */
+    @Command
+    fun requestLocation(invoke: Invoke) {
+        if (!Plans.locationGranted(activity)) {
+            activity.requestPermissions(arrayOf(android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION), LOCATION_REQUEST)
+        }
+        invoke.resolve()
+    }
+
+    private companion object { const val CALENDAR_REQUEST = 41; const val LOCATION_REQUEST = 42 }
 
     /** Hands text (an export) to Android's share sheet: Obsidian, Drive, a file manager, … */
     @Command

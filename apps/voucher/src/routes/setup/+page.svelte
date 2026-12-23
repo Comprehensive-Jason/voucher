@@ -305,7 +305,7 @@
       <p>Switch on what counts. You can add more later in Rules.</p>
     </div>
     <!-- Only the kinds this Ledger has: an older one may have no Steps. -->
-    {#each [["Task counters", "tasks"], ["Workout", "workout"], ["Steps", "steps"], ["Focused time", "focus"]].filter(([, kind]) => Object.values(status?.settings.sources ?? {}).some((s) => s.kind === kind)) as [title, kind]}
+    {#each [["Task counters", "tasks"], ["Workout", "workout"], ["Steps", "steps"], ["Plans", "plans"], ["Focused time", "focus"]].filter(([, kind]) => Object.values(status?.settings.sources ?? {}).some((s) => s.kind === kind)) as [title, kind]}
       <div class="cap">{title}</div>
       <div class="list">
         {#each Object.entries(status.settings.sources).filter(([, s]) => s.kind === kind).sort(([a, x], [b, y]) => compareSources({ id: a, name: x.name || a }, { id: b, name: y.name || b })) as [id, s] (id)}

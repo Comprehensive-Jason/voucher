@@ -708,3 +708,80 @@ fn a_report_for_yesterday_after_the_day_turned_counts_on_yesterday() {
     assert_eq!((history[0].earned, history[0].by_source.get("obsidian")), (1, Some(&1)));
     assert_eq!((history[1].earned, history[1].by_source.get("obsidian")), (0, None));
 }
+
+#[test]
+fn plans_start_off_and_pay_checked_in_minutes_once_a_calendar_is_on() {
+    let mut ledger = fresh();
+    let day = "2026-10-07".parse().unwrap();
+    let noon = at("2026-10-07T12:00-07:00");
+    let plans = &ledger.settings(noon).sources["plans"];
+    assert_eq!((plans.kind, plans.on, plans.every), (SourceKind::Plans, false, 30));
+    assert!(plans.packages.is_empty());
+    // Off: a check-in reported now earns nothing.
+    ledger.report("plans", day, 90, None, noon);
+    assert_eq!(ledger.bank(), 0);
+
+    ledger.setup(
+        vec![
+            Change::SourceApps {
+                id: "plans".into(),
+                packages: vec!["cal:me@example.com|Plans".into()],
+                labels: BTreeMap::from([("cal:me@example.com|Plans".into(), "Plans".into())]),
+            },
+            Change::Source { id: "plans".into(), on: true, every: 30 },
+        ],
+        false,
+        noon,
+    );
+    assert_eq!(ledger.settings(noon).sources["plans"].packages, ["cal:me@example.com|Plans"]);
+
+    // A two-hour dinner ends and the phone, which checked in there, reports
+    // the Day's 120 minutes of plans kept (90 already counted while off).
+    let evening = at("2026-10-07T21:00-07:00");
+    ledger.report("plans", day, 210, None, evening);
+    assert_eq!(ledger.bank(), 4);
+    let today = ledger.today(evening);
+    let plans = today.sources.iter().find(|s| s.id == "plans").unwrap();
+    assert_eq!(plans.earned, 4);
+    let log = ledger.day(day, evening);
+    // Each Voucher is logged with the minutes it stands for, as for Focus.
+    assert!(log.log.iter().all(|e| format!("{e:?}").contains("30 min of plans kept")), "{:?}", log.log);
+}
+
+#[test]
+fn a_new_plans_calendar_waits_for_morning() {
+    let mut ledger = fresh();
+    let effect = ledger.request(
+        Change::SourceApps {
+            id: "plans".into(),
+            packages: vec!["cal:me@example.com|Plans".into()],
+            labels: BTreeMap::new(),
+        },
+        at("2026-10-07T10:00-07:00"),
+    );
+    assert!(matches!(effect, Effect::At(_)));
+    assert!(ledger.settings(at("2026-10-07T23:00-07:00")).sources["plans"].packages.is_empty());
+    assert_eq!(
+        ledger.settings(at("2026-10-08T06:01-07:00")).sources["plans"].packages,
+        ["cal:me@example.com|Plans"]
+    );
+}
+
+#[test]
+fn a_ledger_saved_before_plans_gets_a_plans_source_switched_off_once() {
+    let ledger = fresh();
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    saved.as_object_mut().unwrap().remove("plans");
+    saved["settings"]["sources"].as_object_mut().unwrap().remove("plans");
+
+    let key = || SigningKey::from_bytes(&[7; 32]);
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    let now = at("2026-10-07T10:00-07:00");
+    let plans = ledger.settings(now).sources["plans"].clone();
+    assert_eq!((plans.name.as_str(), plans.kind, plans.on, plans.every), ("Plans", SourceKind::Plans, false, 30));
+
+    // Deleted later, it doesn't come back on the next load.
+    ledger.request(Change::DeleteSource("plans".into()), now);
+    let mut again = Ledger::load(&ledger.save(), key()).unwrap();
+    assert!(!again.settings(now).sources.contains_key("plans"));
+}

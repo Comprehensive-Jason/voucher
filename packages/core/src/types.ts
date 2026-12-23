@@ -32,7 +32,7 @@ export interface Today {
   revision?: string | null;
 }
 
-export type SourceKind = "tasks" | "workout" | "focus" | "steps";
+export type SourceKind = "tasks" | "workout" | "focus" | "steps" | "plans";
 
 /** One source's standing today, from the Ledger. */
 export interface SourceProgress {

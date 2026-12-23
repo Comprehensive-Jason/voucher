@@ -149,7 +149,7 @@ export function server(c: Connection): McpServer {
 
   mcp.registerTool("list_sources", {
     title: "Activity sources",
-    description: "The Activity sources that earn Vouchers: id (as in vouchers_by_source and source:<id> goals), name, kind (tasks, focus, workout, or steps), on, and the Earning rate in words.",
+    description: "The Activity sources that earn Vouchers: id (as in vouchers_by_source and source:<id> goals), name, kind (tasks, focus, workout, steps, or plans), on, and the Earning rate in words.",
     annotations: read,
   }, () => run(async () => ({ sources: sourcesOf(await status(c)) })));
 

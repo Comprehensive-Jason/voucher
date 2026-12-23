@@ -224,6 +224,7 @@ const settings = {
       labels: { "com.pleco.chinesesystem": "Pleco", "com.duolingo": "Duolingo" } },
     anki: { name: "Anki", kind: "focus", on: false, every: 30, packages: ["com.ichi2.anki"], labels: { "com.ichi2.anki": "AnkiDroid" } },
     steps: { name: "Steps", kind: "steps", on: true, every: 2000, packages: [] },
+    plans: { name: "Plans", kind: "plans", on: true, every: 30, packages: ["cal:sample@example.com|Plans"], labels: { "cal:sample@example.com|Plans": "Plans" } },
   } as Record<string, Source>,
   blocklists: {
     instagram: { name: "Instagram", color: swatch("Rose"), premade: true, on: true,

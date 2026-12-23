@@ -129,7 +129,7 @@ function breaksOf(d: DayTotal): Pick<DayTotal, "unlocks" | "timed_stretches" | "
   const near = (start: number) => breaks.some(([a, b]) => Math.min(b, start) - Math.max(a, start - 60) > 0);
   // Stretches: the longest never follows a break; about half the others start 5 to 35 minutes after an Unlock ends, shortened.
   const lengths = [...(d.stretches ?? [])], top = lengths.indexOf(Math.max(...lengths));
-  const focus = Object.keys(d.by_source ?? {}).filter((id) => !["tasks", "workout", "steps"].includes(id));
+  const focus = Object.keys(d.by_source ?? {}).filter((id) => !["tasks", "workout", "steps", "plans"].includes(id));
   const placed: [number, number][] = [];
   const free = (a: number, b: number) => !placed.some(([x, y]) => a < y && x < b);
   const timed: TimedStretch[] = [];

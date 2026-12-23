@@ -1,0 +1,179 @@
+package io.github.comprehensivejason.voucher
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.provider.CalendarContract
+import org.json.JSONObject
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+
+/**
+ * The Plans source (ADR 0024): timed events with a place on one chosen
+ * calendar pay their whole length once they end, if this phone checked in
+ * within reach of the place while they ran. When one starts, a notification
+ * offers "Check in"; tapping it opens [PlanCheckInActivity], which takes one
+ * location reading. Nothing tracks location in the background, and no
+ * place, title, or position leaves the phone: the Ledger only hears the
+ * Day's minutes of plans kept, as a running total like Focused time.
+ */
+object Plans {
+    /** How far from the event's place a check-in still counts, in meters, before the reading's own accuracy. */
+    const val REACH_M = 200f
+    /** A reading less accurate than this can't tell one place from the next. */
+    const val WORST_ACCURACY_M = 150f
+    private const val NOTIFY_BASE = 100
+    private const val KEPT_DAYS = 14L
+
+    data class Event(val id: Long, val begin: Long, val end: Long, val place: String) {
+        /** One occurrence of the event, so each repeat of a recurring plan checks in on its own. */
+        val key get() = "$id@$begin@$end"
+    }
+
+    /** Whether a reading `gapM` meters from the place, accurate to within `accuracyM`, checks in. */
+    fun reaches(gapM: Float, accuracyM: Float): Boolean = accuracyM <= WORST_ACCURACY_M && gapM <= REACH_M + accuracyM
+
+    fun locationGranted(ctx: Context): Boolean =
+        ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    /** The switched-on Plans source: its id and its calendar. */
+    private data class Source(val id: String, val calendar: Pair<String, String>)
+
+    /** The switched-on Plans source with a calendar, or null. */
+    private fun source(status: JSONObject?): Source? {
+        val sources = status?.optJSONObject("settings")?.optJSONObject("sources") ?: return null
+        for (id in sources.keys()) {
+            val s = sources.optJSONObject(id) ?: continue
+            if (s.optString("kind") != "plans" || !s.optBoolean("on")) continue
+            val member = s.optJSONArray("packages")?.optString(0)?.removePrefix("cal:") ?: continue
+            val bar = member.indexOf('|')
+            if (bar > 0) return Source(id, member.substring(0, bar) to member.substring(bar + 1))
+        }
+        return null
+    }
+
+    /** Timed, not declined, not cancelled events with a place on that calendar, between two moments. */
+    private fun events(ctx: Context, cal: Pair<String, String>, from: Long, to: Long): List<Event> {
+        if (!Calendars.granted(ctx)) return emptyList()
+        val ids = mutableSetOf<Long>()
+        runCatching {
+            ctx.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME),
+                null, null, null,
+            )?.use { c -> while (c.moveToNext()) if ((c.getString(1) ?: "") to (c.getString(2) ?: "") == cal) ids.add(c.getLong(0)) }
+        }
+        if (ids.isEmpty()) return emptyList()
+        val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            ContentUris.appendId(it, from)
+            ContentUris.appendId(it, to)
+        }.build()
+        val projection = arrayOf(
+            CalendarContract.Instances.EVENT_ID,
+            CalendarContract.Instances.BEGIN,
+            CalendarContract.Instances.END,
+            CalendarContract.Instances.ALL_DAY,
+            CalendarContract.Instances.SELF_ATTENDEE_STATUS,
+            CalendarContract.Instances.STATUS,
+            CalendarContract.Instances.CALENDAR_ID,
+            CalendarContract.Instances.EVENT_LOCATION,
+        )
+        val out = mutableListOf<Event>()
+        runCatching {
+            ctx.contentResolver.query(uri, projection, null, null, CalendarContract.Instances.BEGIN)?.use { c ->
+                while (c.moveToNext()) {
+                    if (c.getLong(6) !in ids || c.getInt(3) == 1) continue
+                    if (c.getInt(4) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED) continue
+                    if (!c.isNull(5) && c.getInt(5) == CalendarContract.Events.STATUS_CANCELED) continue
+                    val place = c.getString(7)?.trim().orEmpty()
+                    if (place.isEmpty()) continue
+                    val (begin, end) = c.getLong(1) to c.getLong(2)
+                    if (end > begin) out.add(Event(c.getLong(0), begin, end, place))
+                }
+            }
+        }
+        return out
+    }
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("voucher_plans", Context.MODE_PRIVATE)
+
+    /** Occurrences this phone checked in at, as [Event.key]s. */
+    private fun checkedIn(ctx: Context): Set<String> = prefs(ctx).getStringSet("checked", emptySet()) ?: emptySet()
+
+    /** Keeps a check-in, and lets go of ones too old to report. */
+    fun checkIn(ctx: Context, key: String) {
+        val oldest = TrustedClock.nowMillis(ctx) - KEPT_DAYS * 86_400_000L
+        val kept = checkedIn(ctx).filter { (it.split('@').getOrNull(2)?.toLongOrNull() ?: 0L) >= oldest }.toMutableSet()
+        kept.add(key)
+        prefs(ctx).edit().putStringSet("checked", kept).apply()
+    }
+
+    fun isCheckedIn(ctx: Context, key: String) = key in checkedIn(ctx)
+
+    /**
+     * Offers a check-in for each Plans event running now that hasn't had one,
+     * once per occurrence. Without notifications or location there is
+     * nothing to offer, so none is spent.
+     */
+    fun check(ctx: Context, status: JSONObject?) {
+        val cal = source(status)?.calendar ?: return
+        if (!Permissions.notifications(ctx) || !locationGranted(ctx)) return
+        val now = TrustedClock.nowMillis(ctx)
+        for (e in events(ctx, cal, now - 86_400_000L, now + 60_000L)) {
+            if (now < e.begin || now >= e.end || isCheckedIn(ctx, e.key)) continue
+            val day = Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault()).toLocalDate()
+            if (Store.once(ctx, "plan-offer-$day-${e.key}")) offer(ctx, e)
+        }
+    }
+
+    fun notificationId(e: Event) = NOTIFY_BASE + (e.key.hashCode() and 0xFFFF)
+
+    private fun offer(ctx: Context, e: Event) {
+        val open = Intent(ctx, PlanCheckInActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            .putExtra(PlanCheckInActivity.ID, e.id)
+            .putExtra(PlanCheckInActivity.BEGIN, e.begin)
+            .putExtra(PlanCheckInActivity.END, e.end)
+            .putExtra(PlanCheckInActivity.PLACE, e.place)
+        val tap = PendingIntent.getActivity(ctx, notificationId(e), open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val text = "Check in at ${e.place} to earn this plan's time once it ends."
+        val n = Notification.Builder(ctx, Surfaces.PLANS)
+            .setSmallIcon(R.drawable.ic_voucher)
+            .setContentTitle("Check in?")
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(text))
+            .setContentIntent(tap)
+            .setTimeoutAfter(e.end - TrustedClock.nowMillis(ctx))
+            .setColor(VoucherColors.VOUCHER)
+            .addAction(Notification.Action.Builder(null, "Check in", tap).build())
+            .build()
+        ctx.getSystemService(NotificationManager::class.java).notify(notificationId(e), n)
+    }
+
+    /**
+     * Sends the Day's minutes of plans kept: every checked-in event that
+     * began in it and has ended. It is sent with no device, so two devices that both checked in to
+     * the same plan report the same total and it counts once.
+     */
+    fun report(ctx: Context, conn: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String) {
+        val (id, cal) = source(status) ?: return
+        val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
+        val dayEnd = LocalDate.parse(day).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
+        val now = TrustedClock.nowMillis(ctx)
+        val checked = checkedIn(ctx)
+        if (checked.isEmpty()) return
+        val total = events(ctx, cal, dayStart - 86_400_000L, dayEnd)
+            .filter { it.key in checked && it.begin >= dayStart && it.begin < dayEnd && it.end <= now }
+            .sumOf { ((it.end - it.begin) / 60_000).toInt() }
+        if (total <= 0 || total <= Store.reported(ctx, id, day)) return
+        val body = JSONObject().put("source", id).put("day", day).put("minutes", total)
+        if (runCatching { LedgerClient.post(conn, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, id, day, total)
+    }
+}

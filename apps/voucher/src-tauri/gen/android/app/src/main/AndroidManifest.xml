@@ -26,6 +26,9 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_HISTORY" />
     <!-- Calendar load for Trends: when chosen calendars' events start and end, nothing else. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <!-- Plans check-ins: one reading while the check-in is open, never in the background (ADR 0024). -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <queries>
         <package android:name="com.google.android.apps.healthdata" />
@@ -61,6 +64,15 @@
             android:resizeableActivity="false"
             android:exported="false"
             android:theme="@style/Theme.voucher_app" />
+
+        <!-- A Plans check-in, opened from its notification: one location reading, then a toast. -->
+        <activity
+            android:name=".PlanCheckInActivity"
+            android:taskAffinity="io.github.comprehensivejason.voucher.check_in"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="false"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 
         <!-- Health Connect shows this when asking for, or explaining, Voucher's health permissions. -->
         <activity android:name=".HealthRationaleActivity" android:exported="true">

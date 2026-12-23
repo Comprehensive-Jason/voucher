@@ -78,6 +78,7 @@
   function members(s: Source): string {
     if (s.kind === "workout") return "Heart rate zones";
     if (s.kind === "steps") return "Health Connect";
+    if (s.kind === "plans" && !s.packages.length) return "No calendar yet";
     const names = [...new Set(s.packages.map((p) => memberName(p, s.labels)))];
     if (!names.length) return "Nothing yet";
     const list = names.length > 3 ? `${names.slice(0, 3).join(", ")} +${names.length - 3}` : names.join(", ");

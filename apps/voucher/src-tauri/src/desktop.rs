@@ -929,6 +929,9 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         // Torn: the guard reads the Ledger now, not at its next pass.
         "refresh" => json!(hurry_guard()),
         "requestHealth" | "healthGranted" => json!(false),
+        // Plans check in from Android only.
+        "locationGranted" => json!(false),
+        "requestLocation" => Value::Null,
         // Calendars are chosen and read on Android; the sheet shows the choice here.
         "calendars" | "requestCalendar" => Value::Null,
         "pickProgram" => {

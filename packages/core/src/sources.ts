@@ -23,6 +23,7 @@ export const SOURCES: Record<string, SourceStyle> = {
   moonreader: { name: "Moon+ Reader", short: "Moon+", color: swatch("Olive") },
   anki: { name: "Anki", short: "Anki", color: swatch("Light purple") },
   steps: { name: "Steps", short: "Steps", color: swatch("Teal") },
+  plans: { name: "Plans", short: "Plans", color: swatch("Cyan") },
 };
 
 /** The task services, members of the Tasks group. */
@@ -43,7 +44,7 @@ export const groupOf = (id: string) => (SERVICES[id] ? "tasks" : id);
 /** The order sources are listed in everywhere (Rules, the hour chart's list,
  *  and its bars from the bottom up): Tasks, Workout, and Steps first, since
  *  they're the ones that aren't time in an app, then the rest by name. */
-const PINNED = ["tasks", "workout", "steps"];
+const PINNED = ["tasks", "workout", "steps", "plans"];
 export function compareSources(a: { id: string; name: string }, b: { id: string; name: string }): number {
   const rank = (id: string) => (PINNED.includes(id) ? PINNED.indexOf(id) : PINNED.length);
   return rank(a.id) - rank(b.id) || a.name.localeCompare(b.name);
@@ -88,6 +89,7 @@ export const RATE_RANGE: Record<SourceKind, { min: number; max: number; step: nu
   workout: { min: 5, max: 30, step: 5 },
   focus: { min: 10, max: 120, step: 5 },
   steps: { min: 500, max: 10000, step: 500 },
+  plans: { min: 10, max: 120, step: 5 },
 };
 
 /** Short unit for a source’s progress toward a Voucher. */

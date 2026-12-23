@@ -71,7 +71,7 @@ function sampleSources(): SourceProgress[] {
   return [
     s("tasks", "tasks", 30, 20, 7), s("workout", "workout", 15, 9, 1),
     s("obsidian", "focus", 30, 18, 2), s("readwise", "focus", 30, 22, 1), s("moonreader", "focus", 30, 9, 0),
-    s("anki", "focus", 30, 6, 0), s("steps", "steps", 2000, 1450, 1),
+    s("anki", "focus", 30, 6, 0), s("steps", "steps", 2000, 1450, 1), s("plans", "plans", 30, 20, 2),
   ];
 }
 
@@ -350,6 +350,18 @@ export async function deviceCalendars(): Promise<DeviceCalendars | null> {
     return p === "pick" ? { granted: true, calendars: sampleDeviceCalendars() } : null;
   }
   try { return await device<DeviceCalendars | null>("calendars"); } catch { return null; }
+}
+
+/** Whether Plans can check in on this device: precise location is granted
+ *  (Android only). A browser preview shows it granted with `?location=1`. */
+export async function locationGranted(): Promise<boolean> {
+  if (!inTauri) return typeof location !== "undefined" && new URLSearchParams(location.search).get("location") === "1";
+  try { return await device<boolean>("locationGranted"); } catch { return false; }
+}
+
+/** Asks Android for precise location, for Plans check-ins; the answer comes later, so check again when the app is visible. */
+export async function requestLocationAccess(): Promise<void> {
+  if (inTauri) { try { await device("requestLocation"); } catch { /* not on this platform */ } }
 }
 
 /** Asks Android for calendar access; the answer comes later, so check deviceCalendars again when the app is visible. */

@@ -25,7 +25,7 @@ The companion app that reads the Ledger and shows how Days went beside sleep, ca
 _Avoid_: viewer, dashboard app, observer
 
 **Reporter**:
-The one app that sends a given kind of data to the Ledger: Voucher's Android app for workouts, steps, sleep, calendars, focus, and Distraction; Counterfoil for mood. No kind has two.
+The one app that sends a given kind of data to the Ledger: Voucher's Android app for workouts, steps, sleep, calendars, plans kept, focus, and Distraction; Counterfoil for mood. No kind has two.
 _Avoid_: source (that's an Activity source), uploader
 
 **Insight**:
@@ -45,6 +45,14 @@ _Avoid_: integration, verifier, provider
 **Focused time**:
 Time a chosen app, or a chosen site in a browser, spends in the foreground while the screen is on and the user is active. Time open in the background or on an idle screen does not count.
 _Avoid_: screen time, usage, time open
+
+**Plans**:
+The Activity source for time kept with other people: timed events with a place on one chosen calendar, each worth its whole length once it ends, if the phone made a Check-in at it (ADR 0024). Events with no place earn nothing.
+_Avoid_: meetings, social time
+
+**Check-in**:
+One location reading the phone takes when the user taps "Check in" on a Plans event while it runs. It counts if the phone is within 200 m of the event's place, plus the reading's accuracy. Location is never read in the background.
+_Avoid_: geofence, tracking, attendance
 
 **Task minutes**:
 What a finished task is worth when the Ledger first counts it. ClickUp uses the task’s tracked time, or its estimate if no time was logged. Todoist uses its planned duration. A task with neither tracked nor planned time counts zero. Each piece of work lives in one task manager, so nothing counts twice; a parent task and its subtasks each count their own.

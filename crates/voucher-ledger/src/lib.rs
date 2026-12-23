@@ -329,6 +329,11 @@ pub enum SourceKind {
     /// Steps walked, reported by the phone from Health Connect. A Steps
     /// source's rate counts steps, not minutes.
     Steps,
+    /// Minutes of plans kept: timed events on one chosen calendar, counted
+    /// in full once they end, if the phone checked in within reach of the
+    /// event's place while it ran (ADR 0024). Its one member is the
+    /// calendar, `cal:<account>|<name>`. Reported by the phone.
+    Plans,
 }
 
 /// The sources a new Ledger starts with.
@@ -399,7 +404,37 @@ pub fn default_sources() -> BTreeMap<String, Source> {
                 ..source("Steps", SourceKind::Steps, 2000, &[])
             },
         ),
+        // Off until a calendar is chosen and it is switched on.
+        ("plans".into(), plans_source()),
     ])
+}
+
+/// The Plans source a Ledger starts with: off, with no calendar yet, paying
+/// as Tasks does, one Voucher per 30 minutes.
+fn plans_source() -> Source {
+    Source {
+        name: "Plans".into(),
+        kind: SourceKind::Plans,
+        on: false,
+        every: TASK_MINUTES,
+        packages: Vec::new(),
+        labels: BTreeMap::new(),
+        max_heart_rate: None,
+        color: None,
+    }
+}
+
+/// Gives a Ledger saved before Plans its Plans source, switched off, once
+/// (2026-12-22). One that already has a Plans source keeps it as it is.
+fn upgrade_plans(state: &mut State) {
+    if state.plans {
+        return;
+    }
+    let sources = &mut state.settings.sources;
+    if !sources.values().any(|s| s.kind == SourceKind::Plans) && !sources.contains_key("plans") {
+        sources.insert("plans".into(), plans_source());
+    }
+    state.plans = true;
 }
 
 /// Display names for the members Voucher ships with.
@@ -539,6 +574,7 @@ fn upgrade_sources(sources: &mut BTreeMap<String, Source>) {
                 "tasks" => "Tasks".into(),
                 "workout" => "Workout".into(),
                 "steps" => "Steps".into(),
+                "plans" => "Plans".into(),
                 "obsidian" => "Obsidian".into(),
                 "readwise" => "Readwise Reader".into(),
                 "moonreader" => "Moon+ Reader".into(),
@@ -1146,6 +1182,11 @@ struct State {
     /// (2026-12-21). False in an older state.json, which `load` upgrades once.
     #[serde(default)]
     windows_firefox: bool,
+    /// Whether this Ledger has been given its Plans source (2026-12-22).
+    /// False in an older state.json, which `load` upgrades once, so a Plans
+    /// source deleted later never comes back.
+    #[serde(default)]
+    plans: bool,
     // `external_goals`, Samsung Health's goals as a phone reported them, was
     // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
     // it loads without it (serde skips unknown fields), and the next save
@@ -1191,6 +1232,7 @@ impl Ledger {
                 task_minutes: true,
                 launcher_games: true,
                 windows_firefox: true,
+                plans: true,
             },
             lists: BTreeMap::new(),
         }
@@ -1237,6 +1279,7 @@ impl Ledger {
         upgrade_tasks_to_minutes(&mut state);
         upgrade_launcher_games(&mut state);
         upgrade_windows_firefox(&mut state);
+        upgrade_plans(&mut state);
         upgrade_counted(&mut state);
         Ok(Ledger {
             key,
@@ -1444,6 +1487,7 @@ impl Ledger {
                 (Some(title), _) => title.to_string(),
                 (None, SourceKind::Workout) => format!("{n} zone min"),
                 (None, SourceKind::Steps) => format!("{n} steps"),
+                (None, SourceKind::Plans) => format!("{n} min of plans kept"),
                 (None, _) => format!("{n} min focused"),
             };
             (format!("{source}:{day}#{}", now.as_second()), label)
