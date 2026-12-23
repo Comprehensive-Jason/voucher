@@ -329,6 +329,11 @@ pub enum SourceKind {
     /// Steps walked, reported by the phone from Health Connect. A Steps
     /// source's rate counts steps, not minutes.
     Steps,
+    /// Minutes of plans kept: timed events on one chosen calendar, counted
+    /// in full once they end, if the phone checked in within reach of the
+    /// event's place while it ran (ADR 0024). Its one member is the
+    /// calendar, `cal:<account>|<name>`. Each kept plan is reported once it ends, through `report_plan`.
+    Plans,
 }
 
 /// The sources a new Ledger starts with.
@@ -399,7 +404,50 @@ pub fn default_sources() -> BTreeMap<String, Source> {
                 ..source("Steps", SourceKind::Steps, 2000, &[])
             },
         ),
+        // Off until a calendar is chosen and it is switched on.
+        ("plans".into(), plans_source()),
     ])
+}
+
+/// The Plans source a Ledger starts with: off, with no calendar yet, paying
+/// as Tasks does, one Voucher per 30 minutes.
+fn plans_source() -> Source {
+    Source {
+        name: "Plans".into(),
+        kind: SourceKind::Plans,
+        on: false,
+        every: TASK_MINUTES,
+        packages: Vec::new(),
+        labels: BTreeMap::new(),
+        max_heart_rate: None,
+        color: None,
+    }
+}
+
+/// Gives a Ledger saved before Plans its Plans source, switched off, once
+/// (2026-12-22). One that already has a Plans source keeps it as it is. A
+/// group of apps already called `plans`, or one still waiting to start under
+/// that id, keeps it, and Plans takes the next free id (`plans-2`).
+fn upgrade_plans(state: &mut State) {
+    if state.plans {
+        return;
+    }
+    let sources = &state.settings.sources;
+    if !sources.values().any(|s| s.kind == SourceKind::Plans) {
+        let taken = |id: &str| {
+            sources.contains_key(id)
+                || state
+                    .pending
+                    .iter()
+                    .any(|(c, _)| matches!(c, Change::AddSource { id: queued, .. } if queued == id))
+        };
+        let id = std::iter::once("plans".to_string())
+            .chain((2..).map(|n| format!("plans-{n}")))
+            .find(|id| !taken(id))
+            .expect("a free id");
+        state.settings.sources.insert(id, plans_source());
+    }
+    state.plans = true;
 }
 
 /// Display names for the members Voucher ships with.
@@ -539,6 +587,7 @@ fn upgrade_sources(sources: &mut BTreeMap<String, Source>) {
                 "tasks" => "Tasks".into(),
                 "workout" => "Workout".into(),
                 "steps" => "Steps".into(),
+                "plans" => "Plans".into(),
                 "obsidian" => "Obsidian".into(),
                 "readwise" => "Readwise Reader".into(),
                 "moonreader" => "Moon+ Reader".into(),
@@ -1146,6 +1195,17 @@ struct State {
     /// (2026-12-21). False in an older state.json, which `load` upgrades once.
     #[serde(default)]
     windows_firefox: bool,
+    /// Whether this Ledger has been given its Plans source (2026-12-22).
+    /// False in an older state.json, which `load` upgrades once, so a Plans
+    /// source deleted later never comes back.
+    #[serde(default)]
+    plans: bool,
+    /// Plans already paid, by the id their device gave them, with the Day
+    /// each counted on (ADR 0024). Each id pays once, ever, whichever device
+    /// sends it and however the Days' edges move. Kept a week: only today's
+    /// and yesterday's plans pay, so an older one sent again is refused anyway.
+    #[serde(default)]
+    plans_paid: BTreeMap<String, Date>,
     // `external_goals`, Samsung Health's goals as a phone reported them, was
     // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
     // it loads without it (serde skips unknown fields), and the next save
@@ -1191,6 +1251,8 @@ impl Ledger {
                 task_minutes: true,
                 launcher_games: true,
                 windows_firefox: true,
+                plans: true,
+                plans_paid: BTreeMap::new(),
             },
             lists: BTreeMap::new(),
         }
@@ -1237,6 +1299,7 @@ impl Ledger {
         upgrade_tasks_to_minutes(&mut state);
         upgrade_launcher_games(&mut state);
         upgrade_windows_firefox(&mut state);
+        upgrade_plans(&mut state);
         upgrade_counted(&mut state);
         Ok(Ledger {
             key,
@@ -1401,6 +1464,57 @@ impl Ledger {
         title: Option<&str>,
         now: Timestamp,
     ) -> Credited {
+        // Plans come one at a time through `report_plan`, never as a total.
+        // Settled first, so a Plans source that starts now is seen as one.
+        self.settle(now);
+        if self.state.settings.sources.get(source).is_some_and(|s| s.kind == SourceKind::Plans) {
+            return Credited { kept: 0, forfeited: 0 };
+        }
+        self.report_total(device, source, day, minutes, title, now)
+    }
+
+    /// One kept plan (ADR 0024): `id` is the device's name for it, the same
+    /// on every device that has the event; it ran from `begin` to `end`.
+    /// It counts on the Day it began, by the Ledger's own rules, and each id
+    /// pays once, ever, so neither a second device nor a moved Curfew end can
+    /// pay it twice or swallow it. Only a plan that has ended, began today or
+    /// yesterday, and lasted at most a day counts.
+    pub fn report_plan(&mut self, source: &str, id: &str, begin: Timestamp, end: Timestamp, now: Timestamp) -> Credited {
+        self.settle(now);
+        let nothing = Credited { kept: 0, forfeited: 0 };
+        let is_plans = self.state.settings.sources.get(source).is_some_and(|s| s.kind == SourceKind::Plans);
+        let length = end.as_second() - begin.as_second();
+        if !is_plans || id.is_empty() || length <= 0 || length > 24 * 3600 || end > now {
+            return nothing;
+        }
+        // By id alone: a plan paid once never pays again, even under a Plans source made later.
+        let key = id.to_string();
+        if self.state.plans_paid.contains_key(&key) {
+            return nothing;
+        }
+        let today = day_of(&self.state.settings, now);
+        let day = day_of(&self.state.settings, begin);
+        if day != today && Some(day) != today.yesterday().ok() {
+            return nothing;
+        }
+        self.state.plans_paid.insert(key, day);
+        let oldest = days_before(today, 7);
+        self.state.plans_paid.retain(|_, d| *d >= oldest);
+        let before = self.state.days.get(&day).and_then(|s| s.reported.get(source)).copied().unwrap_or(0);
+        self.report_total("", source, day, before + (length / 60) as u32, None, now)
+    }
+
+    /// A running total of minutes for `source` on `day`, from `device`:
+    /// pays what it adds to the last one.
+    fn report_total(
+        &mut self,
+        device: &str,
+        source: &str,
+        day: Date,
+        minutes: u32,
+        title: Option<&str>,
+        now: Timestamp,
+    ) -> Credited {
         self.settle(now);
         let nothing = Credited {
             kept: 0,
@@ -1444,6 +1558,7 @@ impl Ledger {
                 (Some(title), _) => title.to_string(),
                 (None, SourceKind::Workout) => format!("{n} zone min"),
                 (None, SourceKind::Steps) => format!("{n} steps"),
+                (None, SourceKind::Plans) => format!("{n} min of plans kept"),
                 (None, _) => format!("{n} min focused"),
             };
             (format!("{source}:{day}#{}", now.as_second()), label)

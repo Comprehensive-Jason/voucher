@@ -1,0 +1,78 @@
+package io.github.comprehensivejason.voucher
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PlansTest {
+    @Test
+    fun aReadingAtThePlaceOrWithinReachChecksIn() {
+        assertTrue(Plans.reaches(0f, 5f))
+        assertTrue(Plans.reaches(200f, 0f))
+        // A rougher reading reaches as far as it could be off.
+        assertTrue(Plans.reaches(260f, 80f))
+    }
+
+    @Test
+    fun aReadingFarAwayOrTooRoughDoesNot() {
+        // Across the bay: about 55 km.
+        assertFalse(Plans.reaches(55_000f, 5f))
+        assertFalse(Plans.reaches(206f, 5f))
+        // Too rough to tell one block from the next, even if it lands on the place.
+        assertFalse(Plans.reaches(0f, 400f))
+    }
+
+    private val h = 3_600_000L
+    private fun event(id: Long, begin: Long, hours: Double, place: String = "1 Main St") =
+        Plans.Event(id, begin, begin + (hours * h).toLong(), place)
+
+    @Test
+    fun onlyCheckedInPlansThatHaveEndedAndWerentTakenAreSent() {
+        val dinner = event(1, 18 * h, 1.0)
+        val coffee = event(2, 21 * h, 0.5)
+        val lunch = event(3, 12 * h, 1.0)
+        val checked = setOf(dinner.key, coffee.key)
+        // At 20:00 dinner has ended; coffee hasn't begun; lunch was never checked in.
+        assertEquals(listOf(dinner), Plans.due(listOf(dinner, coffee, lunch), checked, emptySet(), 20 * h))
+        // Once the Ledger took dinner, only coffee is left, after it ends.
+        assertEquals(listOf(coffee), Plans.due(listOf(dinner, coffee, lunch), checked, setOf(dinner.ledgerId), 22 * h))
+    }
+
+    @Test
+    fun aPlanHasOneLedgerIdOnEveryDevice() {
+        // The phone and the tablet number their copies of an event differently.
+        val onPhone = event(17, 18 * h, 1.0, "1 Main St")
+        val onTablet = event(402, 18 * h, 1.0, " 1 main st ")
+        assertEquals(onPhone.ledgerId, onTablet.ledgerId)
+        // Another time or place is another plan.
+        assertNotEquals(onPhone.ledgerId, event(17, 19 * h, 1.0).ledgerId)
+        assertNotEquals(onPhone.ledgerId, event(17, 18 * h, 1.0, "9 Elm St").ledgerId)
+    }
+
+    @Test
+    fun aPlanMovedToAnotherPlaceNeedsANewCheckIn() {
+        val there = event(1, 18 * h, 1.0, "1 Main St")
+        val moved = there.copy(place = "9 Elm St")
+        assertEquals(emptyList<Plans.Event>(), Plans.due(listOf(moved), setOf(there.key), emptySet(), 20 * h))
+    }
+
+    @Test
+    fun theLookupSearchesABoxAboutTwentyFiveKilometersAroundTheReading() {
+        val (south, west, north, east) = Plans.near(37.87, -122.27, 25.0)
+        assertEquals(0.45, north - south, 0.01)
+        // A degree of longitude is shorter away from the equator, so the box is wider in degrees.
+        assertEquals(0.45 / Math.cos(Math.toRadians(37.87)), east - west, 0.01)
+        assertTrue(south < 37.87 && 37.87 < north && west < -122.27 && -122.27 < east)
+    }
+
+    @Test
+    fun theSearchAreaShowsOnlyTheRoughArea() {
+        assertEquals(37.9, Plans.rough(37.8716), 1e-9)
+        assertEquals(-122.3, Plans.rough(-122.2727), 1e-9)
+        // Rounding moves the centre at most about 8 km, well inside the 25 km search.
+        val (south, west, north, east) = Plans.near(Plans.rough(37.8716), Plans.rough(-122.2727), Plans.SEARCH_KM)
+        assertTrue(south < 37.8716 && 37.8716 < north && west < -122.2727 && -122.2727 < east)
+    }
+}

@@ -140,6 +140,7 @@ object Enforcer {
                 if (settling && before != null) reportHealth(ctx, connection, before, beforeZone, beforeEnd, yesterday, until = dayStart)
                 reportSleep(ctx, connection, day)
                 Calendars.report(ctx, connection, status, zone, end, day)
+                Plans.report(ctx, connection, status)
                 // Silences between check-ins show in the Log as Gaps, so a device whose
                 // blocking was switched off stops checking in.
                 if (decision.released || Permissions.blocking(ctx)) runCatching { LedgerClient.post(connection, "/check-in?device=${android.net.Uri.encode(Store.deviceId(ctx))}") }
@@ -147,6 +148,7 @@ object Enforcer {
                 reportedAt = now
             }
             Moments.check(ctx, decision)
+            Plans.check(ctx, status ?: Store.lastStatus(ctx))
             Questions.check(ctx, decision)
             Verdicts.check(ctx, decision)
         }

@@ -25,6 +25,7 @@ object Surfaces {
     const val STATUS = "status"
     const val MOMENTS = "moments"
     const val NOTICES = "notices"
+    const val PLANS = "plans"
     const val STATUS_ID = 1
     /** Moments use 2, the questions 3 and 4. */
     private const val FAILED_ID = 5
@@ -51,6 +52,9 @@ object Surfaces {
         })
         nm.createNotificationChannel(NotificationChannel(NOTICES, "Taps that didn't go through", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "A tear or an answer from outside the app that the Ledger didn't confirm"
+        })
+        nm.createNotificationChannel(NotificationChannel(PLANS, "Plan check-ins", NotificationManager.IMPORTANCE_DEFAULT).apply {
+            description = "When a plan on your Plans calendar starts, a tap checks in so its time earns Vouchers"
         })
     }
 

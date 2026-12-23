@@ -54,6 +54,7 @@ object VoucherColors {
         "moonreader" to 0xFF8BA60C.toInt(), // Olive
         "anki" to 0xFFF4B3EC.toInt(),       // Light purple
         "steps" to 0xFF05AFA5.toInt(),      // Teal
+        "plans" to 0xFF0CA8D1.toInt(),      // Cyan
     )
 
     /** Colors for groups the person makes, taken by the id's hash (sources.ts SPARE). */
