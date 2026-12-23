@@ -8,13 +8,13 @@ Each kept plan is reported on its own. Once a checked-in plan ends, the phone se
 
 The first design reported a running Day total like Focused time, with no device key. Five review rounds kept finding ways for it to pay a plan twice or not at all, because each device decided which Day a plan belonged to, and a moved Curfew end, a second device, or a lost reply could make two of those decisions disagree. A list of paid plans in the Ledger removes the decision from the devices.
 
-A check-in belongs to one occurrence at one place: the event, its start and end, and its place. A plan moved to another time or place needs a new check-in there. Only a reading taken while the plan runs, with the check-in screen up, counts, and never one taken before the tap. The place's name is looked up within 25 km of the reading and the nearest match is measured, so a chain's name finds the branch the phone is at. Two calendars with the same account and name can't be told apart, so neither can be chosen. The check-in offer needs only the last rules the phone saw, not the Ledger, so a phone offline at the plan still offers it.
+A check-in belongs to one occurrence at one place: the event, its start and end, and its place. A plan moved to another time or place needs a new check-in there. Only a reading taken while the plan runs, with the check-in screen up, counts, and never one taken before the tap. The place's name is looked up within 25 km of the reading and the nearest match is measured, so a chain's name finds the branch the phone is at. The search area is centred on the reading rounded to a tenth of a degree (about 11 km), so the map service learns the rough area but never the position. Two calendars with the same account and name can't be told apart, so neither can be chosen. The check-in offer needs only the last rules the phone saw, not the Ledger, so a phone offline at the plan still offers it.
 
 ## Considered Options
 
 - A calendar event pays with no check: cheap, but a plan skipped still pays unless its event is deleted.
 - Watching location in the background with a geofence for each event: no tap needed, but it needs background location, the heaviest location permission, and it keeps a running record of where the phone has been.
-- Places pinned by hand in Voucher, instead of the geocoder: nothing leaves the phone, but every new place needs pinning first. The geocoder sends the place's text (not the phone's position) to the phone's map service, which on most phones is Google's.
+- Places pinned by hand in Voucher, instead of the geocoder: nothing leaves the phone, but every new place needs pinning first. The geocoder sends the place's text and the search area to the phone's map service, which on most phones is Google's.
 
 ## Consequences
 

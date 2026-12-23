@@ -1465,6 +1465,8 @@ impl Ledger {
         now: Timestamp,
     ) -> Credited {
         // Plans come one at a time through `report_plan`, never as a total.
+        // Settled first, so a Plans source that starts now is seen as one.
+        self.settle(now);
         if self.state.settings.sources.get(source).is_some_and(|s| s.kind == SourceKind::Plans) {
             return Credited { kept: 0, forfeited: 0 };
         }
@@ -1485,7 +1487,8 @@ impl Ledger {
         if !is_plans || id.is_empty() || length <= 0 || length > 24 * 3600 || end > now {
             return nothing;
         }
-        let key = format!("{source}:{id}");
+        // By id alone: a plan paid once never pays again, even under a Plans source made later.
+        let key = id.to_string();
         if self.state.plans_paid.contains_key(&key) {
             return nothing;
         }

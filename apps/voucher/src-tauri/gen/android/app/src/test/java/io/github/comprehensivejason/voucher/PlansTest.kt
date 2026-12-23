@@ -66,4 +66,13 @@ class PlansTest {
         assertEquals(0.45 / Math.cos(Math.toRadians(37.87)), east - west, 0.01)
         assertTrue(south < 37.87 && 37.87 < north && west < -122.27 && -122.27 < east)
     }
+
+    @Test
+    fun theSearchAreaShowsOnlyTheRoughArea() {
+        assertEquals(37.9, Plans.rough(37.8716), 1e-9)
+        assertEquals(-122.3, Plans.rough(-122.2727), 1e-9)
+        // Rounding moves the centre at most about 8 km, well inside the 25 km search.
+        val (south, west, north, east) = Plans.near(Plans.rough(37.8716), Plans.rough(-122.2727), Plans.SEARCH_KM)
+        assertTrue(south < 37.8716 && 37.8716 < north && west < -122.2727 && -122.2727 < east)
+    }
 }

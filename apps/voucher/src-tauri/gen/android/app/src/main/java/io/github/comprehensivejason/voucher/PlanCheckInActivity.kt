@@ -6,9 +6,11 @@ import android.content.pm.PackageManager
 import android.location.Address
 import android.location.Geocoder
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
+import android.location.LocationRequest
+import android.os.SystemClock
 import android.os.Bundle
-import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -33,8 +35,6 @@ class PlanCheckInActivity : Activity() {
         private const val LOCATION_REQUEST = 51
         /** The whole attempt, reading and place lookup together. */
         private const val ATTEMPT_MS = 30_000L
-        /** How far before the tap a fix may be: the time it takes to tap through. */
-        private const val FIX_SLACK_MS = 5_000L
     }
 
     private lateinit var event: Plans.Event
@@ -42,15 +42,14 @@ class PlanCheckInActivity : Activity() {
     private var here: Location? = null
     /** When the reading came, by the trusted clock: it must fall inside the plan, however long the place lookup takes. */
     private var readAt = 0L
-    /** When this attempt began: an older fix the provider hands back doesn't count. */
-    private var startedAt = 0L
+    /** When this attempt began, on the clock fixes carry: a fix from before it doesn't count. */
+    private var startedNanos = 0L
     private var hereDone = false
     /** What the place's name found near the reading, each with coordinates. */
     private var places: List<Address> = emptyList()
     private var placeDone = false
     private var answered = false
     private var started = false
-    private val cancel = CancellationSignal()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -86,7 +85,7 @@ class PlanCheckInActivity : Activity() {
         if (started && !hereDone && !answered) {
             answered = true
             main.removeCallbacksAndMessages(null)
-            cancel.cancel()
+            stopReading()
             Log.i("VoucherPlans", "check-in: left")
         }
     }
@@ -94,7 +93,7 @@ class PlanCheckInActivity : Activity() {
     private fun start() {
         if (!Geocoder.isPresent()) return done("This phone can't look up places, so plans can't check in.", "no-geocoder")
         started = true
-        startedAt = TrustedClock.nowMillis(this)
+        startedNanos = SystemClock.elapsedRealtimeNanos()
         Toast.makeText(this, "Checking where you are…", Toast.LENGTH_SHORT).show()
         // One deadline for both halves: whatever hasn't answered by then counts as no answer.
         main.postDelayed({ hereDone = true; placeDone = true; judge() }, ATTEMPT_MS)
@@ -103,10 +102,12 @@ class PlanCheckInActivity : Activity() {
 
     /**
      * Looks the place's name up near the reading, so a chain's name finds
-     * the branch you're at rather than its best-known one.
+     * the branch you're at rather than its best-known one. The search area
+     * is centred on the reading rounded to about 10 km, so the map service
+     * learns only the rough area, never the position itself.
      */
     private fun lookUp(loc: Location) {
-        val (south, west, north, east) = Plans.near(loc.latitude, loc.longitude, Plans.SEARCH_KM)
+        val (south, west, north, east) = Plans.near(Plans.rough(loc.latitude), Plans.rough(loc.longitude), Plans.SEARCH_KM)
         runCatching {
             Geocoder(this).getFromLocationName(event.place, Plans.SEARCH_RESULTS, south, west, north, east, object : Geocoder.GeocodeListener {
                 // Only a result with coordinates can be measured; reading one without them throws.
@@ -117,21 +118,32 @@ class PlanCheckInActivity : Activity() {
         }.onFailure { placeDone = true; judge() }
     }
 
-    /** One reading from the fused provider (GPS where there is none). */
+    /**
+     * One new reading from the fused provider (GPS where there is none):
+     * updates run until the first fix made after the tap, and a fix the
+     * provider kept from before it is passed over, never used.
+     */
     private fun read() {
         val lm = getSystemService(LocationManager::class.java)
         val provider = if (lm.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return done("Checking in needs precise location.", "no-permission")
-        runCatching {
-            lm.getCurrentLocation(provider, cancel, mainExecutor) { loc ->
-                if (hereDone) return@getCurrentLocation
-                here = loc
-                readAt = loc?.let { TrustedClock.nowMillis(this) - it.elapsedRealtimeAgeMillis } ?: 0L
-                hereDone = true
-                if (loc == null) placeDone = true else lookUp(loc)
-                judge()
-            }
-        }.onFailure { hereDone = true; placeDone = true; judge() }
+        val request = LocationRequest.Builder(1_000L).setQuality(LocationRequest.QUALITY_HIGH_ACCURACY).build()
+        runCatching { lm.requestLocationUpdates(provider, request, mainExecutor, listener) }
+            .onFailure { hereDone = true; placeDone = true; judge() }
+    }
+
+    private val listener = LocationListener { loc ->
+        if (hereDone || answered || loc.elapsedRealtimeNanos < startedNanos) return@LocationListener
+        stopReading()
+        here = loc
+        readAt = TrustedClock.nowMillis(this) - loc.elapsedRealtimeAgeMillis
+        hereDone = true
+        lookUp(loc)
+        judge()
+    }
+
+    private fun stopReading() {
+        runCatching { getSystemService(LocationManager::class.java).removeUpdates(listener) }
     }
 
     private fun judge() {
@@ -144,7 +156,6 @@ class PlanCheckInActivity : Activity() {
             loc.isMock -> done("A simulated location can't check in.", "mock")
             loc.accuracy > Plans.WORST_ACCURACY_M -> done("Your location is too rough right now (within ${loc.accuracy.toInt()} m). Try again in a minute.", "rough")
             at == null -> done("Couldn't find \"${event.place}\" near you, so this plan can't check in.", "place-not-found")
-            readAt < startedAt - FIX_SLACK_MS -> done("Couldn't get a fresh location. Try again from the notification.", "stale")
             readAt < event.begin || readAt >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
             else -> {
                 val gap = FloatArray(1)
@@ -170,7 +181,7 @@ class PlanCheckInActivity : Activity() {
         // Leaving early doesn't drop an attempt already under way: a check-in
         // made there is still true. Finishing it ends everything it started.
         main.removeCallbacksAndMessages(null)
-        cancel.cancel()
+        stopReading()
         Log.i("VoucherPlans", "check-in: $reason")
         Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
         finish()

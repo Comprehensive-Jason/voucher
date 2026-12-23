@@ -321,7 +321,7 @@
             <div class="footnote">Timed events with a place earn their length once they end, if your phone checked in within 200 m while they ran. A notification offers the check-in when one starts. Choosing a calendar: at {morning}. To change it, remove this one first.</div>
             {#if !onWindows && located === false}
               <div class="notice">
-                <div class="ntext"><span class="cap">Precise location</span>Read once, when you tap Check in, and never sent anywhere. The place's address goes to the phone's map lookup.</div>
+                <div class="ntext"><span class="cap">Precise location</span>Read once, when you tap Check in, and never sent anywhere. The place's address and your rough area (about 10 km) go to the phone's map lookup.</div>
                 <button class="btn small fix" onclick={requestLocationAccess}>Allow</button>
               </div>
             {/if}

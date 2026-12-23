@@ -783,8 +783,8 @@ fn a_plan_paid_before_curfews_end_moved_doesnt_pay_again_on_the_other_day() {
     let (begin, end) = (at("2026-10-08T05:05-07:00"), at("2026-10-08T05:35-07:00"));
     ledger.report_plan("plans", "early", begin, end, at("2026-10-08T05:40-07:00"));
     assert_eq!(ledger.bank(), 1);
-    let on = |l: &Ledger, day: &str| l.history(3, at("2026-10-08T05:40-07:00")).iter().find(|d| d.day.to_string() == day).and_then(|d| d.by_source.get("plans").copied());
-    assert_eq!(on(&ledger, "2026-10-07"), Some(1));
+    let on = |l: &mut Ledger, day: &str| l.history(3, at("2026-10-08T05:40-07:00")).iter().find(|d| d.day.to_string() == day).and_then(|d| d.by_source.get("plans").copied());
+    assert_eq!(on(&mut ledger, "2026-10-07"), Some(1));
     // Curfew's end moves to 05:00, so by the new rules the plan began on 2026-10-08.
     ledger.request(Change::Curfew { start: time(22, 0, 0, 0), end: time(5, 0, 0, 0) }, at("2026-10-08T05:45-07:00"));
     let later = at("2026-10-09T05:30-07:00");
@@ -887,4 +887,17 @@ fn an_older_ledger_with_its_own_plans_group_keeps_it_and_plans_takes_a_spare_id(
     // The waiting group still starts in the morning under its own id.
     let morning = at("2026-10-08T06:01-07:00");
     assert_eq!(ledger.settings(morning).sources["plans-2"].kind, SourceKind::Focus);
+}
+
+#[test]
+fn a_paid_plan_doesnt_pay_again_under_a_plans_source_made_later() {
+    let mut ledger = with_plans();
+    let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, at("2026-10-07T19:05-07:00"));
+    assert_eq!(ledger.bank(), 2);
+    let mut other = ledger.settings(at("2026-10-07T19:05-07:00")).sources["plans"].clone();
+    other.on = true;
+    ledger.setup(vec![Change::AddSource { id: "plans-2".into(), source: other }], false, at("2026-10-07T19:06-07:00"));
+    ledger.report_plan("plans-2", "p1", begin, end, at("2026-10-07T19:10-07:00"));
+    assert_eq!(ledger.bank(), 2);
 }

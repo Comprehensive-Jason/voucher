@@ -60,6 +60,9 @@ object Plans {
     /** How many places the lookup may find for one name; the nearest is measured. */
     const val SEARCH_RESULTS = 5
 
+    /** A coordinate rounded to a tenth of a degree (about 11 km), so a search area shows only the rough area. */
+    fun rough(degrees: Double) = Math.round(degrees * 10) / 10.0
+
     /** A box `km` around a point, as the place lookup takes it: south, west, north, east. */
     fun near(lat: Double, lng: Double, km: Double): List<Double> {
         val dLat = km / 111.0
