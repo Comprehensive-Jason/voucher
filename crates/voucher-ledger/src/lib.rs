@@ -332,7 +332,7 @@ pub enum SourceKind {
     /// Minutes of plans kept: timed events on one chosen calendar, counted
     /// in full once they end, if the phone checked in within reach of the
     /// event's place while it ran (ADR 0024). Its one member is the
-    /// calendar, `cal:<account>|<name>`. Reported by the phone.
+    /// calendar, `cal:<device>|<account>|<name>`. Checked in and reported only by that device.
     Plans,
 }
 

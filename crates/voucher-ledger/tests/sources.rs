@@ -725,15 +725,15 @@ fn plans_start_off_and_pay_checked_in_minutes_once_a_calendar_is_on() {
         vec![
             Change::SourceApps {
                 id: "plans".into(),
-                packages: vec!["cal:me@example.com|Plans".into()],
-                labels: BTreeMap::from([("cal:me@example.com|Plans".into(), "Plans".into())]),
+                packages: vec!["cal:test-phone|me@example.com|Plans".into()],
+                labels: BTreeMap::from([("cal:test-phone|me@example.com|Plans".into(), "Plans".into())]),
             },
             Change::Source { id: "plans".into(), on: true, every: 30 },
         ],
         false,
         noon,
     );
-    assert_eq!(ledger.settings(noon).sources["plans"].packages, ["cal:me@example.com|Plans"]);
+    assert_eq!(ledger.settings(noon).sources["plans"].packages, ["cal:test-phone|me@example.com|Plans"]);
 
     // A two-hour dinner ends and the phone, which checked in there, reports
     // the Day's 120 minutes of plans kept (90 already counted while off).
@@ -754,7 +754,7 @@ fn a_new_plans_calendar_waits_for_morning() {
     let effect = ledger.request(
         Change::SourceApps {
             id: "plans".into(),
-            packages: vec!["cal:me@example.com|Plans".into()],
+            packages: vec!["cal:test-phone|me@example.com|Plans".into()],
             labels: BTreeMap::new(),
         },
         at("2026-10-07T10:00-07:00"),
@@ -763,7 +763,7 @@ fn a_new_plans_calendar_waits_for_morning() {
     assert!(ledger.settings(at("2026-10-07T23:00-07:00")).sources["plans"].packages.is_empty());
     assert_eq!(
         ledger.settings(at("2026-10-08T06:01-07:00")).sources["plans"].packages,
-        ["cal:me@example.com|Plans"]
+        ["cal:test-phone|me@example.com|Plans"]
     );
 }
 

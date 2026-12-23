@@ -72,18 +72,23 @@ object Plans {
     fun locationGranted(ctx: Context): Boolean =
         ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** The switched-on Plans source: its id and its calendar. */
-    private data class Source(val id: String, val calendar: Pair<String, String>)
+    /** The switched-on Plans source: its id, the device that checks in, and its calendar. */
+    private data class Source(val id: String, val device: String, val calendar: Pair<String, String>)
 
-    /** The switched-on Plans source with a calendar, or null. */
-    private fun source(status: JSONObject?): Source? {
+    /**
+     * The switched-on Plans source whose calendar this device chose, or null.
+     * Only that device offers check-ins and reports, so one device's own
+     * records decide which Day each plan counts on, and no plan is counted
+     * by two devices that saw the Days' edges differently (ADR 0024).
+     */
+    private fun source(ctx: Context, status: JSONObject?): Source? {
         val sources = status?.optJSONObject("settings")?.optJSONObject("sources") ?: return null
         for (id in sources.keys()) {
             val s = sources.optJSONObject(id) ?: continue
             if (s.optString("kind") != "plans" || !s.optBoolean("on")) continue
-            val member = s.optJSONArray("packages")?.optString(0)?.removePrefix("cal:") ?: continue
-            val bar = member.indexOf('|')
-            if (bar > 0) return Source(id, member.substring(0, bar) to member.substring(bar + 1))
+            // `cal:<device>|<account>|<name>`: device ids never hold a bar; calendar names may.
+            val parts = s.optJSONArray("packages")?.optString(0)?.removePrefix("cal:")?.split('|', limit = 3) ?: continue
+            if (parts.size == 3 && parts[0] == Store.deviceId(ctx)) return Source(id, parts[0], parts[1] to parts[2])
         }
         return null
     }
@@ -125,7 +130,8 @@ object Plans {
                     val place = c.getString(7)?.trim().orEmpty()
                     if (place.isEmpty()) continue
                     val (begin, end) = c.getLong(1) to c.getLong(2)
-                    if (end > begin) out.add(Event(c.getLong(0), begin, end, place))
+                    // A plan longer than a Day would end after its Day stopped taking reports.
+                    if (end > begin && end - begin <= 86_400_000L) out.add(Event(c.getLong(0), begin, end, place))
                 }
             }
         }
@@ -169,7 +175,7 @@ object Plans {
      * notifications or location there is nothing to offer, so none is spent.
      */
     fun check(ctx: Context, status: JSONObject?) {
-        val cal = source(status)?.calendar ?: return
+        val cal = source(ctx, status)?.calendar ?: return
         if (!Permissions.notifications(ctx) || !locationGranted(ctx)) return
         val now = TrustedClock.nowMillis(ctx)
         if (now - checkedAt < CHECK_MS) return
@@ -211,13 +217,13 @@ object Plans {
      * Sends the Day's minutes of plans kept ([minutes]): every checked-in
      * event that began in it and has ended. `from` (today) and `until`
      * (yesterday) are where the two Days meet, the later of yesterday's own
-     * end and today's start, so every device files a plan on the same Day. It is sent with no device, so two devices that both
-     * checked in to the same plan report the same total and it counts once.
+     * end and today's start, so a plan moved Curfew's end passed over still
+     * counts. Only the device that chose the calendar sends it.
      * What it counts is kept before it is sent, so a reply lost after the
      * Ledger took it is sent again as the same total.
      */
     fun report(ctx: Context, conn: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String, from: Long? = null, until: Long? = null) {
-        val (id, cal) = source(status) ?: return
+        val (id, _, cal) = source(ctx, status) ?: return
         val dayStart = from ?: LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
         val dayEnd = LocalDate.parse(day).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
         val to = until ?: dayEnd
