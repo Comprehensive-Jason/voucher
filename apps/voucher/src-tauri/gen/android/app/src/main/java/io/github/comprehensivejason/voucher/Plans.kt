@@ -49,13 +49,16 @@ object Plans {
 
     /**
      * A Day's minutes of plans kept: those already counted for it, plus every
-     * checked-in occurrence not yet counted that began in [from, to) and has
-     * ended by `now`. Counted ones stay counted when their event is edited
-     * or deleted later, so the total never shrinks and a later plan isn't
-     * spent making up the difference. Returns the total and the newly counted.
+     * checked-in occurrence not yet counted on any Day (`elsewhere` holds the
+     * other Days') that began in [from, to) and has ended by `now`. Counted
+     * ones stay counted when their event is edited or deleted later, so the
+     * total never shrinks and a later plan isn't spent making up the
+     * difference; and a plan counted on one Day never counts on another when
+     * a moved Curfew end shifts the Days' edges. Returns the total and the
+     * newly counted.
      */
-    fun minutes(events: List<Event>, checked: Set<String>, counted: Map<String, Int>, from: Long, to: Long, now: Long): Pair<Int, Map<String, Int>> {
-        val fresh = events.filter { it.key in checked && it.key !in counted && it.begin >= from && it.begin < to && it.end <= now }
+    fun minutes(events: List<Event>, checked: Set<String>, counted: Map<String, Int>, elsewhere: Set<String>, from: Long, to: Long, now: Long): Pair<Int, Map<String, Int>> {
+        val fresh = events.filter { it.key in checked && it.key !in counted && it.key !in elsewhere && it.begin >= from && it.begin < to && it.end <= now }
             .associate { it.key to it.minutes }
         return (counted.values.sum() + fresh.values.sum()) to fresh
     }
@@ -138,12 +141,12 @@ object Plans {
         prefs(ctx).edit().putStringSet("checked", kept).apply()
     }
 
-    /** What each occurrence counted for on `day`, as reported to the Ledger. */
-    private fun counted(ctx: Context, day: String): Map<String, Int> =
+    /** Every counted occurrence, as (Day, key, minutes). */
+    private fun countedAll(ctx: Context): List<Triple<String, String, Int>> =
         (prefs(ctx).getStringSet("counted", emptySet()) ?: emptySet()).mapNotNull {
             val parts = it.split('|')
-            if (parts.size == 3 && parts[0] == day) parts[1] to (parts[2].toIntOrNull() ?: return@mapNotNull null) else null
-        }.toMap()
+            if (parts.size == 3) Triple(parts[0], parts[1], parts[2].toIntOrNull() ?: return@mapNotNull null) else null
+        }
 
     /** Keeps what was counted for `day`, and lets go of Days too old to report. */
     private fun setCounted(ctx: Context, day: String, fresh: Map<String, Int>) {
@@ -202,25 +205,27 @@ object Plans {
 
     /**
      * Sends the Day's minutes of plans kept ([minutes]): every checked-in
-     * event that began in it (before `until`, for yesterday, so a plan just
-     * after a moved Curfew end isn't counted on both Days) and has ended. It
-     * is sent with no device, so two devices that both checked in to the
-     * same plan report the same total and it counts once.
+     * event that began in it and has ended. For yesterday, `until` is when
+     * today actually began, so its window meets today's whatever yesterday's
+     * own rules said. It is sent with no device, so two devices that both
+     * checked in to the same plan report the same total and it counts once.
+     * What it counts is kept before it is sent, so a reply lost after the
+     * Ledger took it is sent again as the same total.
      */
     fun report(ctx: Context, conn: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String, until: Long? = null) {
         val (id, cal) = source(status) ?: return
         val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
         val dayEnd = LocalDate.parse(day).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
-        val to = until?.let { minOf(it, dayEnd) } ?: dayEnd
+        val to = until ?: dayEnd
         val checked = checkedIn(ctx)
         if (checked.isEmpty()) return
-        val counted = counted(ctx, day)
-        val (total, fresh) = minutes(events(ctx, cal, dayStart - 86_400_000L, to), checked, counted, dayStart, to, TrustedClock.nowMillis(ctx))
+        val all = countedAll(ctx)
+        val counted = all.filter { it.first == day }.associate { it.second to it.third }
+        val elsewhere = all.filter { it.first != day }.map { it.second }.toSet()
+        val (total, fresh) = minutes(events(ctx, cal, dayStart - 86_400_000L, to), checked, counted, elsewhere, dayStart, to, TrustedClock.nowMillis(ctx))
         if (total <= 0 || total <= Store.reported(ctx, id, day)) return
+        if (fresh.isNotEmpty()) setCounted(ctx, day, fresh)
         val body = JSONObject().put("source", id).put("day", day).put("minutes", total)
-        if (runCatching { LedgerClient.post(conn, "/report", body) }.getOrNull() == 200) {
-            setCounted(ctx, day, fresh)
-            Store.setReported(ctx, id, day, total)
-        }
+        if (runCatching { LedgerClient.post(conn, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, id, day, total)
     }
 }

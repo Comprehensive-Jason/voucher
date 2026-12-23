@@ -38,6 +38,8 @@ class PlanCheckInActivity : Activity() {
     private lateinit var event: Plans.Event
     private val main = Handler(Looper.getMainLooper())
     private var here: Location? = null
+    /** When the reading came, by the trusted clock: it must fall inside the plan, however long the place lookup takes. */
+    private var readAt = 0L
     private var hereDone = false
     private var place: Address? = null
     private var placeDone = false
@@ -55,8 +57,8 @@ class PlanCheckInActivity : Activity() {
         val now = TrustedClock.nowMillis(this)
         when {
             event.id < 0 || event.place.isEmpty() -> finish()
-            Plans.isCheckedIn(this, event.key) -> done("Already checked in.")
-            now >= event.end -> done("This plan has ended, so it can't check in now.")
+            Plans.isCheckedIn(this, event.key) -> done("Already checked in.", "already")
+            now >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
             Plans.locationGranted(this) -> start()
             else -> requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), LOCATION_REQUEST)
         }
@@ -65,11 +67,11 @@ class PlanCheckInActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != LOCATION_REQUEST) return
-        if (Plans.locationGranted(this)) start() else done("Checking in needs precise location.")
+        if (Plans.locationGranted(this)) start() else done("Checking in needs precise location.", "no-permission")
     }
 
     private fun start() {
-        if (!Geocoder.isPresent()) return done("This phone can't look up places, so plans can't check in.")
+        if (!Geocoder.isPresent()) return done("This phone can't look up places, so plans can't check in.", "no-geocoder")
         Toast.makeText(this, "Checking where you are…", Toast.LENGTH_SHORT).show()
         // One deadline for both halves: whatever hasn't answered by then counts as no answer.
         main.postDelayed({ hereDone = true; placeDone = true; judge() }, ATTEMPT_MS)
@@ -88,9 +90,9 @@ class PlanCheckInActivity : Activity() {
     private fun read() {
         val lm = getSystemService(LocationManager::class.java)
         val provider = if (lm.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return done("Checking in needs precise location.")
+        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return done("Checking in needs precise location.", "no-permission")
         runCatching {
-            lm.getCurrentLocation(provider, cancel, mainExecutor) { loc -> if (!hereDone) { here = loc; hereDone = true; judge() } }
+            lm.getCurrentLocation(provider, cancel, mainExecutor) { loc -> if (!hereDone) { here = loc; readAt = TrustedClock.nowMillis(this); hereDone = true; judge() } }
         }.onFailure { hereDone = true; judge() }
     }
 
@@ -98,13 +100,12 @@ class PlanCheckInActivity : Activity() {
         if (!hereDone || !placeDone || answered) return
         val loc = here
         val at = place
-        val now = TrustedClock.nowMillis(this)
         when {
-            loc == null -> done("Couldn't get your location. Try again from the notification.")
-            loc.isMock -> done("A simulated location can't check in.")
-            loc.accuracy > Plans.WORST_ACCURACY_M -> done("Your location is too rough right now (within ${loc.accuracy.toInt()} m). Try again in a minute.")
-            at == null -> done("Couldn't find \"${event.place}\" on the map, so this plan can't check in.")
-            now >= event.end -> done("This plan has ended, so it can't check in now.")
+            loc == null -> done("Couldn't get your location. Try again from the notification.", "no-reading")
+            loc.isMock -> done("A simulated location can't check in.", "mock")
+            loc.accuracy > Plans.WORST_ACCURACY_M -> done("Your location is too rough right now (within ${loc.accuracy.toInt()} m). Try again in a minute.", "rough")
+            at == null -> done("Couldn't find \"${event.place}\" on the map, so this plan can't check in.", "place-not-found")
+            readAt >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
             else -> {
                 val gap = FloatArray(1)
                 Location.distanceBetween(loc.latitude, loc.longitude, at.latitude, at.longitude, gap)
@@ -112,9 +113,9 @@ class PlanCheckInActivity : Activity() {
                     Plans.checkIn(this, event.key)
                     Plans.dismiss(this, event)
                     val ends = Instant.ofEpochMilli(event.end).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
-                    done("Checked in. It earns its ${(event.end - event.begin) / 60_000} min when it ends at $ends.")
+                    done("Checked in. It earns its ${(event.end - event.begin) / 60_000} min when it ends at $ends.", "checked-in")
                 } else {
-                    done("You're ${distance(gap[0])} from ${event.place}, so this didn't check in.")
+                    done("You're ${distance(gap[0])} from ${event.place}, so this didn't check in.", "too-far")
                 }
             }
         }
@@ -122,14 +123,15 @@ class PlanCheckInActivity : Activity() {
 
     private fun distance(m: Float) = if (m < 1000) "${m.toInt()} m" else "%.1f km".format(m / 1000)
 
-    private fun done(text: String) {
+    /** Ends the attempt with `text` for the user; the log gets only `reason`, never the place. */
+    private fun done(text: String, reason: String) {
         if (answered) return
         answered = true
         // Leaving early doesn't drop an attempt already under way: a check-in
         // made there is still true. Finishing it ends everything it started.
         main.removeCallbacksAndMessages(null)
         cancel.cancel()
-        Log.i("VoucherPlans", text)
+        Log.i("VoucherPlans", "check-in: $reason")
         Toast.makeText(applicationContext, text, Toast.LENGTH_LONG).show()
         finish()
     }

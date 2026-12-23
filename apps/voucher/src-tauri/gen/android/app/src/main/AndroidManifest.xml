@@ -65,9 +65,11 @@
             android:exported="false"
             android:theme="@style/Theme.voucher_app" />
 
-        <!-- A Plans check-in, opened from its notification: one location reading, then a toast. -->
+        <!-- A Plans check-in, opened from its notification: one location reading, then a toast.
+             It handles turning and resizing itself, so one tap is never two attempts. -->
         <activity
             android:name=".PlanCheckInActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density"
             android:taskAffinity="io.github.comprehensivejason.voucher.check_in"
             android:excludeFromRecents="true"
             android:noHistory="true"

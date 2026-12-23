@@ -34,8 +34,8 @@ class PlansTest {
         val plan = event(1, today6 + 300_000, 0.5)
         val checked = setOf(plan.key)
         val now = today6 + 2 * h
-        val yesterday = Plans.minutes(listOf(plan), checked, emptyMap(), today6 - 23 * h, today6, now).first
-        val today = Plans.minutes(listOf(plan), checked, emptyMap(), today6, today6 + 24 * h, now).first
+        val yesterday = Plans.minutes(listOf(plan), checked, emptyMap(), emptySet(), today6 - 23 * h, today6, now).first
+        val today = Plans.minutes(listOf(plan), checked, emptyMap(), emptySet(), today6, today6 + 24 * h, now).first
         assertEquals(0, yesterday)
         assertEquals(30, today)
     }
@@ -43,11 +43,11 @@ class PlansTest {
     @Test
     fun aCountedPlanStaysCountedWhenItsEventIsDeleted() {
         val dinner = event(1, 18 * h, 1.0)
-        val (first, fresh) = Plans.minutes(listOf(dinner), setOf(dinner.key), emptyMap(), 0, 24 * h, 20 * h)
+        val (first, fresh) = Plans.minutes(listOf(dinner), setOf(dinner.key), emptyMap(), emptySet(), 0, 24 * h, 20 * h)
         assertEquals(60, first)
         // Dinner deleted from the calendar; a later coffee ends. The total grows, so it pays.
         val coffee = event(2, 21 * h, 0.5)
-        val second = Plans.minutes(listOf(coffee), setOf(dinner.key, coffee.key), fresh, 0, 24 * h, 22 * h).first
+        val second = Plans.minutes(listOf(coffee), setOf(dinner.key, coffee.key), fresh, emptySet(), 0, 24 * h, 22 * h).first
         assertEquals(90, second)
     }
 
@@ -55,14 +55,40 @@ class PlansTest {
     fun aPlanMovedToAnotherPlaceNeedsANewCheckIn() {
         val there = event(1, 18 * h, 1.0, "1 Main St")
         val moved = there.copy(place = "9 Elm St")
-        assertEquals(0, Plans.minutes(listOf(moved), setOf(there.key), emptyMap(), 0, 24 * h, 20 * h).first)
-        assertEquals(60, Plans.minutes(listOf(there.copy(place = " 1 MAIN ST ")), setOf(there.key), emptyMap(), 0, 24 * h, 20 * h).first)
+        assertEquals(0, Plans.minutes(listOf(moved), setOf(there.key), emptyMap(), emptySet(), 0, 24 * h, 20 * h).first)
+        assertEquals(60, Plans.minutes(listOf(there.copy(place = " 1 MAIN ST ")), setOf(there.key), emptyMap(), emptySet(), 0, 24 * h, 20 * h).first)
     }
 
     @Test
     fun aPlanStillRunningOrNotCheckedInCountsNothing() {
         val plan = event(1, 18 * h, 2.0)
-        assertEquals(0, Plans.minutes(listOf(plan), setOf(plan.key), emptyMap(), 0, 24 * h, 19 * h).first)
-        assertEquals(0, Plans.minutes(listOf(plan), emptySet(), emptyMap(), 0, 24 * h, 21 * h).first)
+        assertEquals(0, Plans.minutes(listOf(plan), setOf(plan.key), emptyMap(), emptySet(), 0, 24 * h, 19 * h).first)
+        assertEquals(0, Plans.minutes(listOf(plan), emptySet(), emptyMap(), emptySet(), 0, 24 * h, 21 * h).first)
+    }
+
+    @Test
+    fun aPlanCountedOnYesterdayDoesntCountAgainWhenTodayStartsEarlier() {
+        // 05:05 to 05:35 counted on yesterday (its Day ran to 06:00); then Curfew's end
+        // moves to 05:00, so today's window starts before the plan did.
+        val five = 29 * h
+        val plan = event(1, five + 300_000, 0.5)
+        val checked = setOf(plan.key)
+        val (y, fresh) = Plans.minutes(listOf(plan), checked, emptyMap(), emptySet(), five - 23 * h, five + h, five + h)
+        assertEquals(30, y)
+        val today = Plans.minutes(listOf(plan), checked, emptyMap(), fresh.keys, five, five + 24 * h, five + 2 * h).first
+        assertEquals(0, today)
+    }
+
+    @Test
+    fun aPlanBetweenTheOldAndNewDayTurnStillCountsOnce() {
+        // Curfew's end moves from 06:00 to 07:00: yesterday runs up to when today
+        // actually began (07:00), so a 06:15 plan counts on yesterday.
+        val six = 30 * h
+        val plan = event(1, six + 15 * 60_000, 2.25)
+        val checked = setOf(plan.key)
+        val now = six + 3 * h
+        val (y, fresh) = Plans.minutes(listOf(plan), checked, emptyMap(), emptySet(), six - 24 * h, six + h, now)
+        assertEquals(135, y)
+        assertEquals(0, Plans.minutes(listOf(plan), checked, emptyMap(), fresh.keys, six + h, six + 25 * h, now).first)
     }
 }
