@@ -20,16 +20,18 @@
   let calendars = $state<boolean | null>(null);
   /** Precise location, for Showing up check-ins. Android only. */
   let located = $state<boolean | null>(null);
-  const calendarGranted = () => deviceCalendars().then((c) => !!c?.granted);
+  /** Null where calendars can't be read at all (a browser preview), so no button shows. */
+  const calendarGranted = () => deviceCalendars().then((c) => c?.granted ?? null);
 
   const PARTS = protectionParts();
   const released = $derived(!!status?.settings.released_devices.includes(device));
   const releasing = $derived([...(status?.pending ?? [])].reverse().find(([c]) => (c as any).ReleaseDevice === device) ?? null);
 
   async function load() {
+    // This device's permissions first, so they show even when the Ledger can't be reached.
+    if (!onWindows) [health, calendars, located] = await Promise.all([healthGranted(), calendarGranted(), locationGranted()]);
     try {
-      [guard, status, device, health, calendars, located] = await Promise.all([protection(), ledger<Status>("GET", "/status"), deviceId(),
-        onWindows ? false : healthGranted(), onWindows ? false : calendarGranted(), onWindows ? false : locationGranted()]);
+      [guard, status, device] = await Promise.all([protection(), ledger<Status>("GET", "/status"), deviceId()]);
       error = null;
     } catch (e) { error = String(e); }
   }

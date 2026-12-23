@@ -608,12 +608,13 @@ fn upgrade_sources(sources: &mut BTreeMap<String, Source>) {
                 source.labels.insert(package.clone(), label.into());
             }
         }
-        if source.name.is_empty() {
+        if source.name.is_empty() && source.kind == SourceKind::Plans {
+            source.name = PLANS_NAME.into();
+        } else if source.name.is_empty() {
             source.name = match id.as_str() {
                 "tasks" => "Tasks".into(),
                 "workout" => "Workout".into(),
                 "steps" => "Steps".into(),
-                "plans" => PLANS_NAME.into(),
                 "obsidian" => "Obsidian".into(),
                 "readwise" => "Readwise Reader".into(),
                 "moonreader" => "Moon+ Reader".into(),

@@ -910,12 +910,15 @@ fn a_plans_source_still_called_plans_is_renamed_showing_up_once() {
     saved.as_object_mut().unwrap().remove("showing_up");
     saved["settings"]["sources"]["plans"]["name"] = "Plans".into();
     saved["settings"]["sources"]["dinners"] = serde_json::to_value(plans("Dinners")).unwrap();
+    // An unnamed one is named by its kind, whatever its id.
+    saved["settings"]["sources"]["plans-9"] = serde_json::to_value(plans("")).unwrap();
 
     let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let sources = ledger.settings(now).sources.clone();
     assert_eq!(sources["plans"].name, "Showing up");
     assert_eq!(sources["dinners"].name, "Dinners");
+    assert_eq!(sources["plans-9"].name, "Showing up");
     let morning = at("2026-10-08T06:01-07:00");
     assert_eq!(ledger.settings(morning).sources["plans-2"].name, "Showing up");
 
