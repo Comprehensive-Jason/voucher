@@ -27,7 +27,8 @@ import android.view.accessibility.AccessibilityWindowInfo
  *   a page previewed from a link's menu, in every browser on screen. A blocked
  *   site is left (Back, or the preview's Close; in a browser without focus,
  *   its new tab page) and the blocked screen opens; any other change of host
- *   in the browser in front is logged for site time (see Sites).
+ *   in the browser in front is logged for site time (see Sites). A YouTube
+ *   video Google Search plays inside its own page counts as youtube.com.
  * - **Its own settings:** once Voucher has seen all four of its permissions
  *   on (see [Store.armed]), Voucher's App info, its
  *   Accessibility page, and its device admin page send you home with a note
@@ -456,7 +457,7 @@ class VoucherAccessibilityService : AccessibilityService() {
     private fun readFront(root: AccessibilityNodeInfo, pkg: String) {
         // A preview covers the tab, whose address bar still shows the page under it.
         preview(root, pkg)?.let { (origin, close) ->
-            val host = Sites.host(origin.text?.toString())
+            val host = Sites.site(origin.text?.toString())
             val blocked = host?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
             if (blocked != null) {
                 log(pkg, null)
@@ -477,7 +478,7 @@ class VoucherAccessibilityService : AccessibilityService() {
         }
         // While it is being typed in, the bar shows the typing, not the page.
         if (bar.isFocused) return
-        val host = if (bar.isShowingHintText) null else Sites.host(bar.text?.toString())
+        val host = if (bar.isShowingHintText) null else Sites.site(bar.text?.toString())
         val blocked = host?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
         if (blocked != null) {
             // Time on a blocked page isn't time on the site.
@@ -517,14 +518,14 @@ class VoucherAccessibilityService : AccessibilityService() {
      */
     private fun leaveWithoutFocus(root: AccessibilityNodeInfo, pkg: String): String? {
         val blocked = preview(root, pkg)?.let { (origin, close) ->
-            val site = Sites.host(origin.text?.toString())?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
+            val site = Sites.site(origin.text?.toString())?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
                 ?: return null
             close?.performAction(AccessibilityNodeInfo.ACTION_CLICK)
             site
         } ?: run {
             val bar = addressBar(root, pkg) ?: return null
             if (bar.isFocused || bar.isShowingHintText) return null
-            val host = Sites.host(bar.text?.toString()) ?: return null
+            val host = Sites.site(bar.text?.toString()) ?: return null
             val site = Sites.blocking(host, Store.enforcedSites(this), Store.allowedSites(this)) ?: return null
             sendAway(bar, pkg)
             site

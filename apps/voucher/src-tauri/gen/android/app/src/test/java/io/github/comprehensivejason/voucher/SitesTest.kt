@@ -28,6 +28,32 @@ class SitesTest {
     }
 
     @Test
+    fun googlesOwnVideoPlayerCountsAsYouTube() {
+        // Google Search plays a YouTube video inside its own page and marks it with an `sv` fragment.
+        assertEquals("youtube.com", Sites.site(
+            "https://www.google.com/search?newwindow=1&sca_esv=4ab5f995c79f2126&udm=vids&q=minecraft&biw=384#ip=1&sv=CAUSGQoINGMxOWRmNTESC2xENGhNMFA3aEJJGAAgzeyr8ghSAggB",
+        ))
+        assertEquals("youtube.com", Sites.site("google.com/search?q=bowline+knot&udm=7#sv=CAUSGQoIZDFiNDNiOTgSC1JoUzloRkxRbnU4GAAgkfHAqwNSAggB"))
+        assertEquals("youtube.com", Sites.site("google.co.uk/search?q=knot#sv=CAUS"))
+        assertEquals("youtube.com", Sites.site("google.com.au/search?q=knot#sv=CAUS"))
+        assertEquals("youtube.com", Sites.site("google.de/search?q=knot#sv=CAUS"))
+    }
+
+    @Test
+    fun otherGooglePagesStayGoogle() {
+        assertEquals("google.com", Sites.site("google.com/search?q=bowline+knot+video&sei=0ZIra_q_FsnekPIP2vK5-Aw"))
+        assertEquals("google.com", Sites.site("google.com/search?q=knot#ip=1"))
+        assertEquals("google.com", Sites.site("google.com/search?q=knot#sv="))
+        assertEquals("google.com", Sites.site("google.com/search?q=knot&sv=CAUS"))
+        assertEquals("google.com", Sites.site("google.com/#sbfbu=1&pi="))
+        assertEquals("docs.google.com", Sites.site("docs.google.com/document/d/abc#sv=CAUS"))
+        assertEquals("notgoogle.com", Sites.site("notgoogle.com/search#sv=CAUS"))
+        assertEquals("youtube.com", Sites.site("youtube.com/watch?v=abc"))
+        assertNull(Sites.site("cats"))
+        assertNull(Sites.site(null))
+    }
+
+    @Test
     fun domainCoversSubdomainsOnly() {
         assertEquals("youtube.com", Sites.match("m.youtube.com", listOf("youtube.com")))
         assertEquals("youtube.com", Sites.match("youtube.com", listOf("youtube.com")))

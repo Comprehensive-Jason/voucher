@@ -46,6 +46,26 @@ object Sites {
         return host.takeIf { HOST.matches(it) }
     }
 
+    /**
+     * The site an address bar's text shows: its [host], except that a
+     * YouTube video Google Search plays inside its own results page counts
+     * as youtube.com. The page stays on google.com, and Google marks the
+     * player with an `sv` fragment parameter ("…/search?q=…#ip=1&sv=CAUS…",
+     * which holds the video's id), gone again once the player closes.
+     */
+    fun site(text: String?): String? {
+        val host = host(text) ?: return null
+        if (!GOOGLE.matches(host)) return host
+        val t = text!!.trim().lowercase().substringAfter("://")
+        val path = t.substringBefore('#').substringBefore('?').substringAfter('/', "")
+        val playing = path == "search" && '#' in t &&
+            t.substringAfter('#').split('&').any { it.startsWith("sv=") && it.length > 3 }
+        return if (playing) "youtube.com" else host
+    }
+
+    /** Google Search's own hosts: google.com, google.de, google.co.uk, google.com.au. */
+    private val GOOGLE = Regex("""^google\.(com|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$""")
+
     /** The domain a group member names, or null for an app. */
     fun domain(member: String): String? = if (member.startsWith(PREFIX)) member.removePrefix(PREFIX) else null
 
