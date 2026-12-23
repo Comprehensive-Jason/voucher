@@ -29,13 +29,16 @@
     return () => { document.removeEventListener("visibilitychange", again); clearInterval(poll); };
   });
 
-  const byAccount = $derived.by(() => {
+  /** Calendars by account, and the members two calendars share: the phone can't tell those apart, so neither can be chosen. */
+  const listed = $derived.by(() => {
     const groups = new Map<string, CalendarId[]>();
+    const twice = new Set<string>();
     for (const c of here?.granted ? here.calendars : []) {
       const list = groups.get(c.account) ?? [];
       if (!list.some((x) => x.name === c.name)) groups.set(c.account, [...list, c]);
+      else twice.add(member(c));
     }
-    return [...groups];
+    return { byAccount: [...groups], twice };
   });
 </script>
 
@@ -53,15 +56,16 @@
       <button class="btn small fix" onclick={requestCalendarAccess}>Allow access</button>
     </div>
   {:else}
-    {#if !byAccount.length}<p class="empty box">This device has no calendars</p>{/if}
-    {#each byAccount as [account, list] (account)}
+    {#if !listed.byAccount.length}<p class="empty box">This device has no calendars</p>{/if}
+    {#each listed.byAccount as [account, list] (account)}
       <div class="group" role="radiogroup" aria-label={account}>
         <span class="cap account ellip">{account}</span>
         {#each list as c (member(c))}
           {@const on = current === member(c)}
-          <button class="row pressdim" role="radio" aria-checked={on} onclick={() => onpick(member(c), c.name)}>
+          {@const shared = listed.twice.has(member(c))}
+          <button class="row pressdim" role="radio" aria-checked={on} disabled={shared} onclick={() => onpick(member(c), c.name)}>
             <span class="color" style="background: {c.color ?? 'var(--muted)'}"></span>
-            <span class="name ellip">{c.name}</span>
+            <span class="name ellip">{c.name}{#if shared}<span class="note">Two calendars have this name. Rename one to choose it.</span>{/if}</span>
             <span class="pick" class:on></span>
           </button>
         {/each}
@@ -78,6 +82,8 @@
   .row:focus-visible { outline-offset: -2px; }
   .color { width: 14px; height: 14px; border-radius: 4px; flex: none; }
   .name { flex: 1; min-width: 0; }
+  .row:disabled { cursor: default; color: var(--muted); }
+  .note { display: block; font: 400 13px var(--font); color: var(--muted); }
   .pick { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); transition: border-color var(--t-quick), border-width var(--t-quick); }
   .pick.on { border-color: var(--voucher); border-width: 7px; }
   .done { align-self: center; min-width: 120px; }

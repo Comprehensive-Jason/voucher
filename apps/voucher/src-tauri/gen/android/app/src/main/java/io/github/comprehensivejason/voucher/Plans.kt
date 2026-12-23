@@ -63,6 +63,9 @@ object Plans {
         return (counted.values.sum() + fresh.values.sum()) to fresh
     }
 
+    /** Where yesterday and today meet for plans: the later of yesterday's own end and today's start. */
+    fun turn(yesterdayEnd: Long, todayStart: Long) = maxOf(yesterdayEnd, todayStart)
+
     /** Whether a reading `gapM` meters from the place, accurate to within `accuracyM`, checks in. */
     fun reaches(gapM: Float, accuracyM: Float): Boolean = accuracyM <= WORST_ACCURACY_M && gapM <= REACH_M + accuracyM
 
@@ -96,7 +99,8 @@ object Plans {
                 null, null, null,
             )?.use { c -> while (c.moveToNext()) if ((c.getString(1) ?: "") to (c.getString(2) ?: "") == cal) ids.add(c.getLong(0)) }
         }
-        if (ids.isEmpty()) return emptyList()
+        // Two calendars with the same account and name can't be told apart, so neither earns.
+        if (ids.size != 1) return emptyList()
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, from)
             ContentUris.appendId(it, to)
@@ -205,16 +209,16 @@ object Plans {
 
     /**
      * Sends the Day's minutes of plans kept ([minutes]): every checked-in
-     * event that began in it and has ended. For yesterday, `until` is when
-     * today actually began, so its window meets today's whatever yesterday's
-     * own rules said. It is sent with no device, so two devices that both
+     * event that began in it and has ended. `from` (today) and `until`
+     * (yesterday) are where the two Days meet, the later of yesterday's own
+     * end and today's start, so every device files a plan on the same Day. It is sent with no device, so two devices that both
      * checked in to the same plan report the same total and it counts once.
      * What it counts is kept before it is sent, so a reply lost after the
      * Ledger took it is sent again as the same total.
      */
-    fun report(ctx: Context, conn: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String, until: Long? = null) {
+    fun report(ctx: Context, conn: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String, from: Long? = null, until: Long? = null) {
         val (id, cal) = source(status) ?: return
-        val dayStart = LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
+        val dayStart = from ?: LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
         val dayEnd = LocalDate.parse(day).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
         val to = until ?: dayEnd
         val checked = checkedIn(ctx)

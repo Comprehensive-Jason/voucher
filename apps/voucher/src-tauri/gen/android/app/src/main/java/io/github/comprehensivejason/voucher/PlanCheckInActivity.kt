@@ -44,6 +44,7 @@ class PlanCheckInActivity : Activity() {
     private var place: Address? = null
     private var placeDone = false
     private var answered = false
+    private var started = false
     private val cancel = CancellationSignal()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -70,8 +71,24 @@ class PlanCheckInActivity : Activity() {
         if (Plans.locationGranted(this)) start() else done("Checking in needs precise location.", "no-permission")
     }
 
+    /**
+     * Location is read only while the screen is up: leaving before the
+     * reading comes ends the attempt. A reading already taken may still
+     * finish its place lookup.
+     */
+    override fun onStop() {
+        super.onStop()
+        if (started && !hereDone && !answered) {
+            answered = true
+            main.removeCallbacksAndMessages(null)
+            cancel.cancel()
+            Log.i("VoucherPlans", "check-in: left")
+        }
+    }
+
     private fun start() {
         if (!Geocoder.isPresent()) return done("This phone can't look up places, so plans can't check in.", "no-geocoder")
+        started = true
         Toast.makeText(this, "Checking where you are…", Toast.LENGTH_SHORT).show()
         // One deadline for both halves: whatever hasn't answered by then counts as no answer.
         main.postDelayed({ hereDone = true; placeDone = true; judge() }, ATTEMPT_MS)
@@ -105,7 +122,7 @@ class PlanCheckInActivity : Activity() {
             loc.isMock -> done("A simulated location can't check in.", "mock")
             loc.accuracy > Plans.WORST_ACCURACY_M -> done("Your location is too rough right now (within ${loc.accuracy.toInt()} m). Try again in a minute.", "rough")
             at == null -> done("Couldn't find \"${event.place}\" on the map, so this plan can't check in.", "place-not-found")
-            readAt >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
+            readAt < event.begin || readAt >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
             else -> {
                 val gap = FloatArray(1)
                 Location.distanceBetween(loc.latitude, loc.longitude, at.latitude, at.longitude, gap)

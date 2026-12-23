@@ -91,4 +91,22 @@ class PlansTest {
         assertEquals(135, y)
         assertEquals(0, Plans.minutes(listOf(plan), checked, emptyMap(), fresh.keys, six + h, six + 25 * h, now).first)
     }
+
+    @Test
+    fun twoDevicesFileAPlanOnTheSameDayWhenCurfewsEndMovesEarlier() {
+        // Yesterday ended at 06:00; today starts at 05:00. Both devices checked in to 05:05 to 05:35.
+        val six = 30 * h
+        val five = six - h
+        val plan = event(1, five + 300_000, 0.5)
+        val checked = setOf(plan.key)
+        // The phone, at 05:40 while yesterday still ran, files it on yesterday.
+        val phone = Plans.minutes(listOf(plan), checked, emptyMap(), emptySet(), six - 24 * h, six, five + 40 * 60_000).first
+        // The tablet, offline until 07:00 and with nothing counted, splits the Days at the same turn.
+        val turn = Plans.turn(six, five)
+        val tabletYesterday = Plans.minutes(listOf(plan), checked, emptyMap(), emptySet(), six - 24 * h, turn, six + h).first
+        val tabletToday = Plans.minutes(listOf(plan), checked, emptyMap(), emptySet(), turn, five + 24 * h, six + h).first
+        assertEquals(30, phone)
+        assertEquals(30, tabletYesterday)
+        assertEquals(0, tabletToday)
+    }
 }
