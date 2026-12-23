@@ -2,7 +2,7 @@
   // Rules, Sources: what earns Vouchers, and how fast. Every source is a group
   // with one counter: Tasks, Workout, Steps, and named groups of apps whose
   // time adds up. Switching a source off or slowing it applies now; switching
-  // on, speeding up, or adding waits for 06:00. Under them, Calendars:
+  // on, speeding up, or adding waits for 06:00. Under them, Busy time:
   // which calendars count toward each Day's events and busy time (for
   // Trends, never for earning), chosen in CalendarSheet.
   import { shownByNotice } from "$core/health.svelte";
@@ -37,7 +37,7 @@
   /** "3 calendars, reported by SM-S928U-4f2a", or what they're for. */
   const calendarLine = $derived(calendars.calendars.length
     ? `${calendars.calendars.length} calendar${calendars.calendars.length === 1 ? "" : "s"}, reported by ${calendars.device}`
-    : "None chosen. Events and busy time per Day, for Trends");
+    : "No calendars chosen. Each Day's events and busy time, for Trends");
   /** The rate a source's knob is snapped to while dragging, shown greyed. */
   let ratePreview = $state<Record<string, number | null>>({});
   async function setColor(id: string, color: string | null) {
@@ -219,7 +219,7 @@
       <div class="line">
         <svg class="calicon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
         <span class="rowtext">
-          <span class="rowname">Calendars</span>
+          <span class="rowname">Busy time</span>
           <span class="rowsub">{calendarLine}</span>
         </span>
       </div>

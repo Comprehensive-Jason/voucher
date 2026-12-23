@@ -19,6 +19,7 @@ A check-in belongs to one occurrence at one place: the event, its start and end,
 ## Consequences
 
 - One or more calendars, each a member of the source, written `cal:<account>|<name>`. Adding one waits for the Morning boundary like any other member; taking one out applies now. An event on two chosen calendars (an invite copied to both) has one id, so it is offered and paid once. (Until 2026-12-22 the source took one calendar.)
+- The source is shown as Showing up since 2026-12-23, named for what it rewards, so it reads apart from the Busy time card of calendars for Trends. Its kind and id stay `plans`; a Ledger whose source was still called "Plans" is renamed once, and a name the user chose stays.
 - Only timed events with a place count: all-day, declined, and cancelled events, and events with no place (a video call), earn nothing.
 - Location is read only while a check-in is open, never in the background. No place, title, or position reaches the Ledger: only each plan's start, end, and id, whose place part is a hash.
 - An event made at the spot where the user already is would check in. The check is that a plan was where it said, not that it was planned ahead.

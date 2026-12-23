@@ -23,7 +23,7 @@ export const SOURCES: Record<string, SourceStyle> = {
   moonreader: { name: "Moon+ Reader", short: "Moon+", color: swatch("Olive") },
   anki: { name: "Anki", short: "Anki", color: swatch("Light purple") },
   steps: { name: "Steps", short: "Steps", color: swatch("Teal") },
-  plans: { name: "Plans", short: "Plans", color: swatch("Cyan") },
+  plans: { name: "Showing up", short: "Showing up", color: swatch("Cyan") },
 };
 
 /** The task services, members of the Tasks group. */

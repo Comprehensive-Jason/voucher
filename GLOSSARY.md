@@ -46,12 +46,16 @@ _Avoid_: integration, verifier, provider
 Time a chosen app, or a chosen site in a browser, spends in the foreground while the screen is on and the user is active. Time open in the background or on an idle screen does not count.
 _Avoid_: screen time, usage, time open
 
-**Plans**:
-The Activity source for time kept with other people: timed events with a place on its chosen calendars, each worth its whole length once it ends, if a phone made a Check-in at it (ADR 0024). Events with no place earn nothing.
-_Avoid_: meetings, social time
+**Showing up**:
+The Activity source for time kept with other people: timed events with a place on its chosen calendars, each worth its whole length once it ends, if a phone made a Check-in at it (ADR 0024). Events with no place earn nothing. Its kind and id in the code are `plans`, its name until 2026-12-23.
+_Avoid_: Plans (in the UI), meetings, social time
+
+**Busy time**:
+The calendars chosen for Trends, and what they give each Day: its events and its busy stretches. Nothing earns from them; they are separate from Showing up's calendars.
+_Avoid_: Calendars (as the card's name), calendar load
 
 **Check-in**:
-One location reading the phone takes when the user taps "Check in" on a Plans event while it runs. It counts if the phone is within 200 m of the nearest match for the event's place, plus the reading's accuracy. Location is never read in the background.
+One location reading the phone takes when the user taps "Check in" on a Showing up event while it runs. It counts if the phone is within 200 m of the nearest match for the event's place, plus the reading's accuracy. Location is never read in the background.
 _Avoid_: geofence, tracking, attendance
 
 **Task minutes**:

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Which calendars count toward each Day's calendar load (events and busy
+  // Busy time: which calendars count toward each Day's calendar load (events and busy
   // minutes, for Trends; nothing earns from them). Calendars are listed and
   // chosen on Android, grouped by account, each with its color. A calendar
   // is kept as its account and display name, which every device that syncs
@@ -73,7 +73,7 @@
 </script>
 
 <Sheet {onclose} label="calendars-h">
-  <h2 id="calendars-h">Calendars</h2>
+  <h2 id="calendars-h">Calendars for busy time</h2>
   <p class="lead">Each Day's events and busy time, for Trends. They don't earn Vouchers. Only when events start and end is sent: no titles, people, or places. All-day, declined, and free events don't count.</p>
 
   {#if here === undefined}
