@@ -351,13 +351,14 @@ fn a_list_that_drops_one_member_and_adds_another_drops_it_now_and_adds_at_mornin
     assert!(ledger.settings(at("2026-10-07T13:00-07:00")).sources["plans"].packages.is_empty());
     assert_eq!(ledger.settings(at("2026-10-08T06:00-07:00")).sources["plans"].packages, vec![b.clone()]);
 
-    // Both running, then Plans comes back waiting while Friends stays: a
-    // list sent after 06:00 with only Friends drops Plans now and keeps
-    // Friends running, not waiting another Day.
+    // Friends running and Plans waiting, as the sheet saw them before 06:00.
+    // Saved just after 06:00, when Plans has started, a list taking Friends
+    // out and keeping Plans drops Friends now and keeps Plans running, not
+    // waiting another Day.
     ledger.request(swap(vec![b.clone(), a.clone()]), at("2026-10-08T07:00-07:00"));
-    ledger.request(swap(vec![b.clone()]), at("2026-10-09T06:30-07:00"));
+    ledger.request(swap(vec![a.clone()]), at("2026-10-09T06:30-07:00"));
     assert!(ledger.pending(at("2026-10-09T06:30-07:00")).is_empty());
-    assert_eq!(ledger.settings(at("2026-10-09T06:30-07:00")).sources["plans"].packages, vec![b.clone()]);
+    assert_eq!(ledger.settings(at("2026-10-09T06:30-07:00")).sources["plans"].packages, vec![a.clone()]);
 }
 
 #[test]
