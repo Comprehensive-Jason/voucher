@@ -188,6 +188,10 @@ voucher-cli check                      # the manual Enforcer: UNLOCKED or BLOCKE
 
 `check` caches the last Unlock, so it keeps working when the Ledger is unreachable, until that Unlock runs out.
 
+## Supporting Voucher
+
+Voucher is free, and your data stays on your own Ledger: the project never hosts it, sees it, or charges to hold it, and the apps send nothing back ([ADR 0025](docs/adr/0025-your-data-stays-on-your-ledger.md)). If it helps you, you can support it through [GitHub Sponsors](https://github.com/sponsors/Comprehensive-Jason) or [Ko-fi](https://ko-fi.com/comprehensivejason).
+
 ## Licence
 
 AGPL-3.0 from 2026-10-19: anyone who runs a modified Voucher, Counterfoil, or Ledger as a service for others must publish their changes. Versions published before then stay available under GPL-3.0. See [LICENSE](LICENSE).
