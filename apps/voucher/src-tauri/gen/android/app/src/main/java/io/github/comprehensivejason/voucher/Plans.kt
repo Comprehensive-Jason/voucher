@@ -12,8 +12,6 @@ import android.net.Uri
 import android.provider.CalendarContract
 import org.json.JSONObject
 import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
 
 /**
@@ -22,8 +20,8 @@ import java.time.ZoneId
  * within reach of the place while they ran. When one starts, a notification
  * offers "Check in"; tapping it opens [PlanCheckInActivity], which takes one
  * location reading. Nothing tracks location in the background, and no
- * place, title, or position leaves the phone: the Ledger only hears the
- * Day's minutes of plans kept, as a running total like Focused time.
+ * place, title, or position leaves the phone: the Ledger hears only each
+ * kept plan's start, end, and [Event.ledgerId], and pays each id once.
  */
 object Plans {
     /** How far from the event's place a check-in still counts, in meters, before the reading's own accuracy. */
@@ -44,27 +42,30 @@ object Plans {
          * place (or time) needs a new check-in there.
          */
         val key get() = "$id@$begin@$end@${place.trim().lowercase().hashCode()}"
-        val minutes get() = ((end - begin) / 60_000).toInt()
+
+        /**
+         * The plan as the Ledger knows it: its start, end, and a hash of its
+         * place, the same on every device with the calendar, so a phone and
+         * a tablet that both checked in send one plan, and it pays once.
+         */
+        val ledgerId get() = "$begin-$end-${Integer.toHexString(place.trim().lowercase().hashCode())}"
     }
 
-    /**
-     * A Day's minutes of plans kept: those already counted for it, plus every
-     * checked-in occurrence not yet counted on any Day (`elsewhere` holds the
-     * other Days') that began in [from, to) and has ended by `now`. Counted
-     * ones stay counted when their event is edited or deleted later, so the
-     * total never shrinks and a later plan isn't spent making up the
-     * difference; and a plan counted on one Day never counts on another when
-     * a moved Curfew end shifts the Days' edges. Returns the total and the
-     * newly counted.
-     */
-    fun minutes(events: List<Event>, checked: Set<String>, counted: Map<String, Int>, elsewhere: Set<String>, from: Long, to: Long, now: Long): Pair<Int, Map<String, Int>> {
-        val fresh = events.filter { it.key in checked && it.key !in counted && it.key !in elsewhere && it.begin >= from && it.begin < to && it.end <= now }
-            .associate { it.key to it.minutes }
-        return (counted.values.sum() + fresh.values.sum()) to fresh
-    }
+    /** Checked-in plans that have ended and that the Ledger hasn't taken yet. */
+    fun due(events: List<Event>, checked: Set<String>, sent: Set<String>, now: Long): List<Event> =
+        events.filter { it.key in checked && it.end <= now && it.ledgerId !in sent }
 
-    /** Where yesterday and today meet for plans: the later of yesterday's own end and today's start. */
-    fun turn(yesterdayEnd: Long, todayStart: Long) = maxOf(yesterdayEnd, todayStart)
+    /** How far around the reading a place's name is looked up, in km. */
+    const val SEARCH_KM = 25.0
+    /** How many places the lookup may find for one name; the nearest is measured. */
+    const val SEARCH_RESULTS = 5
+
+    /** A box `km` around a point, as the place lookup takes it: south, west, north, east. */
+    fun near(lat: Double, lng: Double, km: Double): List<Double> {
+        val dLat = km / 111.0
+        val dLng = km / (111.0 * maxOf(Math.cos(Math.toRadians(lat)), 0.01))
+        return listOf((lat - dLat).coerceAtLeast(-90.0), (lng - dLng).coerceAtLeast(-180.0), (lat + dLat).coerceAtMost(90.0), (lng + dLng).coerceAtMost(180.0))
+    }
 
     /** Whether a reading `gapM` meters from the place, accurate to within `accuracyM`, checks in. */
     fun reaches(gapM: Float, accuracyM: Float): Boolean = accuracyM <= WORST_ACCURACY_M && gapM <= REACH_M + accuracyM
@@ -72,23 +73,18 @@ object Plans {
     fun locationGranted(ctx: Context): Boolean =
         ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** The switched-on Plans source: its id, the device that checks in, and its calendar. */
-    private data class Source(val id: String, val device: String, val calendar: Pair<String, String>)
+    /** The switched-on Plans source: its id and its calendar. */
+    private data class Source(val id: String, val calendar: Pair<String, String>)
 
-    /**
-     * The switched-on Plans source whose calendar this device chose, or null.
-     * Only that device offers check-ins and reports, so one device's own
-     * records decide which Day each plan counts on, and no plan is counted
-     * by two devices that saw the Days' edges differently (ADR 0024).
-     */
-    private fun source(ctx: Context, status: JSONObject?): Source? {
+    /** The switched-on Plans source with a calendar, or null. */
+    private fun source(status: JSONObject?): Source? {
         val sources = status?.optJSONObject("settings")?.optJSONObject("sources") ?: return null
         for (id in sources.keys()) {
             val s = sources.optJSONObject(id) ?: continue
             if (s.optString("kind") != "plans" || !s.optBoolean("on")) continue
-            // `cal:<device>|<account>|<name>`: device ids never hold a bar; calendar names may.
-            val parts = s.optJSONArray("packages")?.optString(0)?.removePrefix("cal:")?.split('|', limit = 3) ?: continue
-            if (parts.size == 3 && parts[0] == Store.deviceId(ctx)) return Source(id, parts[0], parts[1] to parts[2])
+            // `cal:<account>|<name>`: account names never hold a bar; calendar names may.
+            val parts = s.optJSONArray("packages")?.optString(0)?.removePrefix("cal:")?.split('|', limit = 2) ?: continue
+            if (parts.size == 2) return Source(id, parts[0] to parts[1])
         }
         return null
     }
@@ -130,7 +126,7 @@ object Plans {
                     val place = c.getString(7)?.trim().orEmpty()
                     if (place.isEmpty()) continue
                     val (begin, end) = c.getLong(1) to c.getLong(2)
-                    // A plan longer than a Day would end after its Day stopped taking reports.
+                    // The Ledger takes no plan longer than a day: it would end after its Day stopped taking reports.
                     if (end > begin && end - begin <= 86_400_000L) out.add(Event(c.getLong(0), begin, end, place))
                 }
             }
@@ -151,19 +147,15 @@ object Plans {
         prefs(ctx).edit().putStringSet("checked", kept).apply()
     }
 
-    /** Every counted occurrence, as (Day, key, minutes). */
-    private fun countedAll(ctx: Context): List<Triple<String, String, Int>> =
-        (prefs(ctx).getStringSet("counted", emptySet()) ?: emptySet()).mapNotNull {
-            val parts = it.split('|')
-            if (parts.size == 3) Triple(parts[0], parts[1], parts[2].toIntOrNull() ?: return@mapNotNull null) else null
-        }
+    /** Plans the Ledger has taken, as [Event.ledgerId]s. */
+    private fun sent(ctx: Context): Set<String> = prefs(ctx).getStringSet("sent", emptySet()) ?: emptySet()
 
-    /** Keeps what was counted for `day`, and lets go of Days too old to report. */
-    private fun setCounted(ctx: Context, day: String, fresh: Map<String, Int>) {
-        val oldest = LocalDate.parse(day).minusDays(KEPT_DAYS).toString()
-        val kept = (prefs(ctx).getStringSet("counted", emptySet()) ?: emptySet()).filter { it.substringBefore('|') >= oldest }.toMutableSet()
-        fresh.forEach { (key, minutes) -> kept.add("$day|$key|$minutes") }
-        prefs(ctx).edit().putStringSet("counted", kept).apply()
+    /** Keeps that the Ledger took a plan, and lets go of ones too old to send again. */
+    private fun setSent(ctx: Context, ids: Collection<String>) {
+        val oldest = TrustedClock.nowMillis(ctx) - KEPT_DAYS * 86_400_000L
+        val kept = sent(ctx).filter { (it.split('-').getOrNull(1)?.toLongOrNull() ?: 0L) >= oldest }.toMutableSet()
+        kept.addAll(ids)
+        prefs(ctx).edit().putStringSet("sent", kept).apply()
     }
 
     fun isCheckedIn(ctx: Context, key: String) = key in checkedIn(ctx)
@@ -175,7 +167,7 @@ object Plans {
      * notifications or location there is nothing to offer, so none is spent.
      */
     fun check(ctx: Context, status: JSONObject?) {
-        val cal = source(ctx, status)?.calendar ?: return
+        val cal = source(status)?.calendar ?: return
         if (!Permissions.notifications(ctx) || !locationGranted(ctx)) return
         val now = TrustedClock.nowMillis(ctx)
         if (now - checkedAt < CHECK_MS) return
@@ -214,28 +206,21 @@ object Plans {
     }
 
     /**
-     * Sends the Day's minutes of plans kept ([minutes]): every checked-in
-     * event that began in it and has ended. `from` (today) and `until`
-     * (yesterday) are where the two Days meet, the later of yesterday's own
-     * end and today's start, so a plan moved Curfew's end passed over still
-     * counts. Only the device that chose the calendar sends it.
-     * What it counts is kept before it is sent, so a reply lost after the
-     * Ledger took it is sent again as the same total.
+     * Sends each checked-in plan that has ended to the Ledger, one at a time
+     * as `POST /plan`. The Ledger picks its Day and pays each id once, so
+     * sending again, after a lost reply or from a second device, is safe.
      */
-    fun report(ctx: Context, conn: Connection, status: JSONObject, zone: ZoneId, end: LocalTime, day: String, from: Long? = null, until: Long? = null) {
-        val (id, _, cal) = source(ctx, status) ?: return
-        val dayStart = from ?: LocalDate.parse(day).atTime(end).atZone(zone).toInstant().toEpochMilli()
-        val dayEnd = LocalDate.parse(day).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
-        val to = until ?: dayEnd
+    fun report(ctx: Context, conn: Connection, status: JSONObject) {
+        val (id, cal) = source(status) ?: return
         val checked = checkedIn(ctx)
         if (checked.isEmpty()) return
-        val all = countedAll(ctx)
-        val counted = all.filter { it.first == day }.associate { it.second to it.third }
-        val elsewhere = all.filter { it.first != day }.map { it.second }.toSet()
-        val (total, fresh) = minutes(events(ctx, cal, dayStart - 86_400_000L, to), checked, counted, elsewhere, dayStart, to, TrustedClock.nowMillis(ctx))
-        if (total <= 0 || total <= Store.reported(ctx, id, day)) return
-        if (fresh.isNotEmpty()) setCounted(ctx, day, fresh)
-        val body = JSONObject().put("source", id).put("day", day).put("minutes", total)
-        if (runCatching { LedgerClient.post(conn, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, id, day, total)
+        val now = TrustedClock.nowMillis(ctx)
+        val taken = mutableListOf<String>()
+        for (e in due(events(ctx, cal, now - 3 * 86_400_000L, now), checked, sent(ctx), now)) {
+            val body = JSONObject().put("source", id).put("id", e.ledgerId)
+                .put("begin", Instant.ofEpochMilli(e.begin).toString()).put("end", Instant.ofEpochMilli(e.end).toString())
+            if (runCatching { LedgerClient.post(conn, "/plan", body) }.getOrNull() == 200) taken.add(e.ledgerId)
+        }
+        if (taken.isNotEmpty()) setSent(ctx, taken)
     }
 }

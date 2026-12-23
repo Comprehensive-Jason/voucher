@@ -638,6 +638,16 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 ),
             }
         }
+        // One kept plan, from the device that checked in to it (ADR 0024).
+        (Method::Post, "/plan") => match read_json::<KeptPlan>(&body) {
+            Some(p) => (200, json(&ledger.report_plan(&p.source, &p.id, p.begin, p.end, now))),
+            None => (
+                400,
+                json(&Message {
+                    message: "body is not a plan",
+                }),
+            ),
+        },
         // A new API token for a task source, from the app's Reconnect button.
         (Method::Post, "/token") => {
             let parsed = read_json::<NewToken>(&body);
@@ -1203,6 +1213,15 @@ struct Report {
     minutes: u32,
     #[serde(default)]
     title: Option<String>,
+}
+
+/// One kept plan: its id (the same on every device), start, and end.
+#[derive(serde::Deserialize)]
+struct KeptPlan {
+    source: String,
+    id: String,
+    begin: jiff::Timestamp,
+    end: jiff::Timestamp,
 }
 
 #[derive(serde::Deserialize)]

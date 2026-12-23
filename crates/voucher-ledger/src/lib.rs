@@ -332,7 +332,7 @@ pub enum SourceKind {
     /// Minutes of plans kept: timed events on one chosen calendar, counted
     /// in full once they end, if the phone checked in within reach of the
     /// event's place while it ran (ADR 0024). Its one member is the
-    /// calendar, `cal:<device>|<account>|<name>`. Checked in and reported only by that device.
+    /// calendar, `cal:<account>|<name>`. Each kept plan is reported once it ends, through `report_plan`.
     Plans,
 }
 
@@ -1200,6 +1200,12 @@ struct State {
     /// source deleted later never comes back.
     #[serde(default)]
     plans: bool,
+    /// Plans already paid, by the id their device gave them, with the Day
+    /// each counted on (ADR 0024). Each id pays once, ever, whichever device
+    /// sends it and however the Days' edges move. Kept a week: only today's
+    /// and yesterday's plans pay, so an older one sent again is refused anyway.
+    #[serde(default)]
+    plans_paid: BTreeMap<String, Date>,
     // `external_goals`, Samsung Health's goals as a phone reported them, was
     // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
     // it loads without it (serde skips unknown fields), and the next save
@@ -1246,6 +1252,7 @@ impl Ledger {
                 launcher_games: true,
                 windows_firefox: true,
                 plans: true,
+                plans_paid: BTreeMap::new(),
             },
             lists: BTreeMap::new(),
         }
@@ -1449,6 +1456,54 @@ impl Ledger {
     /// total, so a phone and a laptop both measuring Obsidian add up rather
     /// than overwrite each other.
     pub fn report_from(
+        &mut self,
+        device: &str,
+        source: &str,
+        day: Date,
+        minutes: u32,
+        title: Option<&str>,
+        now: Timestamp,
+    ) -> Credited {
+        // Plans come one at a time through `report_plan`, never as a total.
+        if self.state.settings.sources.get(source).is_some_and(|s| s.kind == SourceKind::Plans) {
+            return Credited { kept: 0, forfeited: 0 };
+        }
+        self.report_total(device, source, day, minutes, title, now)
+    }
+
+    /// One kept plan (ADR 0024): `id` is the device's name for it, the same
+    /// on every device that has the event; it ran from `begin` to `end`.
+    /// It counts on the Day it began, by the Ledger's own rules, and each id
+    /// pays once, ever, so neither a second device nor a moved Curfew end can
+    /// pay it twice or swallow it. Only a plan that has ended, began today or
+    /// yesterday, and lasted at most a day counts.
+    pub fn report_plan(&mut self, source: &str, id: &str, begin: Timestamp, end: Timestamp, now: Timestamp) -> Credited {
+        self.settle(now);
+        let nothing = Credited { kept: 0, forfeited: 0 };
+        let is_plans = self.state.settings.sources.get(source).is_some_and(|s| s.kind == SourceKind::Plans);
+        let length = end.as_second() - begin.as_second();
+        if !is_plans || id.is_empty() || length <= 0 || length > 24 * 3600 || end > now {
+            return nothing;
+        }
+        let key = format!("{source}:{id}");
+        if self.state.plans_paid.contains_key(&key) {
+            return nothing;
+        }
+        let today = day_of(&self.state.settings, now);
+        let day = day_of(&self.state.settings, begin);
+        if day != today && Some(day) != today.yesterday().ok() {
+            return nothing;
+        }
+        self.state.plans_paid.insert(key, day);
+        let oldest = days_before(today, 7);
+        self.state.plans_paid.retain(|_, d| *d >= oldest);
+        let before = self.state.days.get(&day).and_then(|s| s.reported.get(source)).copied().unwrap_or(0);
+        self.report_total("", source, day, before + (length / 60) as u32, None, now)
+    }
+
+    /// A running total of minutes for `source` on `day`, from `device`:
+    /// pays what it adds to the last one.
+    fn report_total(
         &mut self,
         device: &str,
         source: &str,

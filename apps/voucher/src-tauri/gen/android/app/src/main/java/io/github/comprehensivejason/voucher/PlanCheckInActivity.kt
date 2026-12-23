@@ -45,7 +45,8 @@ class PlanCheckInActivity : Activity() {
     /** When this attempt began: an older fix the provider hands back doesn't count. */
     private var startedAt = 0L
     private var hereDone = false
-    private var place: Address? = null
+    /** What the place's name found near the reading, each with coordinates. */
+    private var places: List<Address> = emptyList()
     private var placeDone = false
     private var answered = false
     private var started = false
@@ -98,11 +99,19 @@ class PlanCheckInActivity : Activity() {
         // One deadline for both halves: whatever hasn't answered by then counts as no answer.
         main.postDelayed({ hereDone = true; placeDone = true; judge() }, ATTEMPT_MS)
         read()
+    }
+
+    /**
+     * Looks the place's name up near the reading, so a chain's name finds
+     * the branch you're at rather than its best-known one.
+     */
+    private fun lookUp(loc: Location) {
+        val (south, west, north, east) = Plans.near(loc.latitude, loc.longitude, Plans.SEARCH_KM)
         runCatching {
-            Geocoder(this).getFromLocationName(event.place, 1, object : Geocoder.GeocodeListener {
+            Geocoder(this).getFromLocationName(event.place, Plans.SEARCH_RESULTS, south, west, north, east, object : Geocoder.GeocodeListener {
                 // Only a result with coordinates can be measured; reading one without them throws.
                 override fun onGeocode(addresses: MutableList<Address>) =
-                    main.post { if (!placeDone) { place = addresses.firstOrNull { it.hasLatitude() && it.hasLongitude() }; placeDone = true; judge() } }.let {}
+                    main.post { if (!placeDone) { places = addresses.filter { it.hasLatitude() && it.hasLongitude() }; placeDone = true; judge() } }.let {}
                 override fun onError(errorMessage: String?) = main.post { if (!placeDone) { placeDone = true; judge() } }.let {}
             })
         }.onFailure { placeDone = true; judge() }
@@ -114,19 +123,27 @@ class PlanCheckInActivity : Activity() {
         val provider = if (lm.hasProvider(LocationManager.FUSED_PROVIDER)) LocationManager.FUSED_PROVIDER else LocationManager.GPS_PROVIDER
         if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return done("Checking in needs precise location.", "no-permission")
         runCatching {
-            lm.getCurrentLocation(provider, cancel, mainExecutor) { loc -> if (!hereDone) { here = loc; readAt = loc?.let { TrustedClock.nowMillis(this) - it.elapsedRealtimeAgeMillis } ?: 0L; hereDone = true; judge() } }
-        }.onFailure { hereDone = true; judge() }
+            lm.getCurrentLocation(provider, cancel, mainExecutor) { loc ->
+                if (hereDone) return@getCurrentLocation
+                here = loc
+                readAt = loc?.let { TrustedClock.nowMillis(this) - it.elapsedRealtimeAgeMillis } ?: 0L
+                hereDone = true
+                if (loc == null) placeDone = true else lookUp(loc)
+                judge()
+            }
+        }.onFailure { hereDone = true; placeDone = true; judge() }
     }
 
     private fun judge() {
         if (!hereDone || !placeDone || answered) return
         val loc = here
-        val at = place
+        // The nearest of what the name found: the branch you're at, if it's there.
+        val at = loc?.let { l -> places.minByOrNull { a -> FloatArray(1).also { Location.distanceBetween(l.latitude, l.longitude, a.latitude, a.longitude, it) }[0] } }
         when {
             loc == null -> done("Couldn't get your location. Try again from the notification.", "no-reading")
             loc.isMock -> done("A simulated location can't check in.", "mock")
             loc.accuracy > Plans.WORST_ACCURACY_M -> done("Your location is too rough right now (within ${loc.accuracy.toInt()} m). Try again in a minute.", "rough")
-            at == null -> done("Couldn't find \"${event.place}\" on the map, so this plan can't check in.", "place-not-found")
+            at == null -> done("Couldn't find \"${event.place}\" near you, so this plan can't check in.", "place-not-found")
             readAt < startedAt - FIX_SLACK_MS -> done("Couldn't get a fresh location. Try again from the notification.", "stale")
             readAt < event.begin || readAt >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
             else -> {

@@ -140,16 +140,7 @@ object Enforcer {
                 if (settling && before != null) reportHealth(ctx, connection, before, beforeZone, beforeEnd, yesterday, until = dayStart)
                 reportSleep(ctx, connection, day)
                 Calendars.report(ctx, connection, status, zone, end, day)
-                // Yesterday and today meet at the later of yesterday's own end and today's
-                // start, so when Curfew's end moves, a plan between the two lands on the same
-                // Day on every device: from the Ledger's rules alone, never from what one
-                // device happened to report first.
-                val yesterdayEnd = LocalDate.parse(day).atTime(beforeEnd).atZone(beforeZone).toInstant().toEpochMilli()
-                val turn = Plans.turn(yesterdayEnd, dayStart)
-                Plans.report(ctx, connection, status, zone, end, day, from = turn)
-                // Yesterday's plans all through today, as the Ledger takes them: one that
-                // ran past the Day's turn, or one reported once the phone is back online.
-                Plans.report(ctx, connection, before ?: status, beforeZone, beforeEnd, yesterday, until = turn)
+                Plans.report(ctx, connection, status)
                 // Silences between check-ins show in the Log as Gaps, so a device whose
                 // blocking was switched off stops checking in.
                 if (decision.released || Permissions.blocking(ctx)) runCatching { LedgerClient.post(connection, "/check-in?device=${android.net.Uri.encode(Store.deviceId(ctx))}") }

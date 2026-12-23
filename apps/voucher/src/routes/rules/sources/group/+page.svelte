@@ -23,7 +23,7 @@
   import RuleSlider from "$lib/components/RuleSlider.svelte";
   import SiteField from "$lib/components/SiteField.svelte";
   import PlansCalendarSheet from "$lib/components/PlansCalendarSheet.svelte";
-  import { deviceId, locationGranted, onWindows, requestLocationAccess } from "$lib/device";
+  import { locationGranted, onWindows, requestLocationAccess } from "$lib/device";
   import { RATE_RANGE, SPARE, defaultColorOf, isSite, memberName, rateText, styleOf } from "$core/sources";
   import { wide } from "$core/wide.svelte";
   import { platformOf } from "$core/blocklists";
@@ -227,23 +227,21 @@
   // Plans: one calendar, and precise location on the phone that checks in.
   let pickingCalendar = $state(false);
   let located = $state<boolean | null>(null);
-  let thisDevice = $state("");
   /** The calendar Plans reads, or will from the morning: the newest member. */
   const plansCalendar = $derived(members.at(-1) ?? null);
-  /** A `cal:<device>|<account>|<name>` member as a row: its name, under its account and the device that checks in. */
+  /** A `cal:<account>|<name>` member as a row: its name, under its account. */
   const calendarRows = $derived(plansCalendar ? [{ key: plansCalendar, name: labelOf(plansCalendar), on: true, added: true,
-    note: (() => { const [dev, account] = plansCalendar.slice(4).split("|"); return dev === thisDevice ? `${account}, checks in on this device` : `${account}, checks in on ${dev}`; })(),
+    note: plansCalendar.slice(4).split("|")[0] ?? null,
     waiting: group?.packages.includes(plansCalendar) ? null : `Counts from ${morning}, ${until(queued!.at)}` }] : []);
   function pickCalendar(member: string, label: string) {
     pickingCalendar = false;
-    if (thisDevice && member !== plansCalendar) setMembers([member], { [member]: label });
+    if (member !== plansCalendar) setMembers([member], { [member]: label });
   }
   const back = () => goto("/rules/sources");
   onMount(() => {
     load();
     if (onWindows) return;
     // Android answers the location request in its own dialog: look again when the app is back.
-    deviceId().then((d) => (thisDevice = d));
     const look = () => locationGranted().then((g) => (located = g));
     look();
     const again = () => { if (document.visibilityState === "visible" && located === false) look(); };
@@ -320,7 +318,7 @@
           {:else if group.kind === "plans"}
             <EntryList title="Calendar" empty="No calendar yet" switches={false} onadd={plansCalendar ? undefined : () => (pickingCalendar = true)}
               rows={calendarRows} onremove={remove} />
-            <div class="footnote">Timed events with a place earn their length once they end, if the phone that chose the calendar checked in within 200 m while they ran. A notification there offers the check-in when one starts. Choosing a calendar: at {morning}. To change it, remove this one first.</div>
+            <div class="footnote">Timed events with a place earn their length once they end, if your phone checked in within 200 m while they ran. A notification offers the check-in when one starts. Choosing a calendar: at {morning}. To change it, remove this one first.</div>
             {#if !onWindows && located === false}
               <div class="notice">
                 <div class="ntext"><span class="cap">Precise location</span>Read once, when you tap Check in, and never sent anywhere. The place's address goes to the phone's map lookup.</div>
@@ -363,7 +361,7 @@
 <AddEntrySheets mode={adding} games={false} members={listed} {taken} counting onclose={() => (adding = null)} onapps={addApps} onsite={addSite} />
 
 {#if pickingCalendar}
-  <PlansCalendarSheet current={plansCalendar} device={thisDevice} {morning} onclose={() => (pickingCalendar = false)} onpick={pickCalendar} />
+  <PlansCalendarSheet current={plansCalendar} {morning} onclose={() => (pickingCalendar = false)} onpick={pickCalendar} />
 {/if}
 
 {#if coloring}

@@ -47,11 +47,11 @@ Time a chosen app, or a chosen site in a browser, spends in the foreground while
 _Avoid_: screen time, usage, time open
 
 **Plans**:
-The Activity source for time kept with other people: timed events with a place on one chosen calendar, each worth its whole length once it ends, if the phone that chose the calendar made a Check-in at it (ADR 0024). Events with no place earn nothing.
+The Activity source for time kept with other people: timed events with a place on one chosen calendar, each worth its whole length once it ends, if a phone made a Check-in at it (ADR 0024). Events with no place earn nothing.
 _Avoid_: meetings, social time
 
 **Check-in**:
-One location reading the phone takes when the user taps "Check in" on a Plans event while it runs. It counts if the phone is within 200 m of the event's place, plus the reading's accuracy. Location is never read in the background.
+One location reading the phone takes when the user taps "Check in" on a Plans event while it runs. It counts if the phone is within 200 m of the nearest match for the event's place, plus the reading's accuracy. Location is never read in the background.
 _Avoid_: geofence, tracking, attendance
 
 **Task minutes**:

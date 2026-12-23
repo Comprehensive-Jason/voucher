@@ -8,17 +8,15 @@
   import { deviceCalendars, requestCalendarAccess } from "$lib/device";
   import type { CalendarId, DeviceCalendars } from "$core/types";
 
-  let { current, device, morning, onclose, onpick }: {
+  let { current, morning, onclose, onpick }: {
     /** The calendar the source reads, or will from the morning, as a `cal:` member. */
     current: string | null;
-    /** This device: the one that will offer check-ins and report Plans. */
-    device: string;
     morning: string;
     onclose: () => void;
     onpick: (member: string, name: string) => void;
   } = $props();
 
-  const member = (c: CalendarId) => `cal:${device}|${c.account}|${c.name}`;
+  const member = (c: CalendarId) => `cal:${c.account}|${c.name}`;
   /** This device's calendars; undefined while asking, null off Android. */
   let here = $state<DeviceCalendars | null | undefined>(undefined);
   async function look() { here = await deviceCalendars(); }
@@ -46,7 +44,7 @@
 
 <Sheet {onclose} label="plans-cal-h">
   <h2 id="plans-cal-h">Plans calendar</h2>
-  <p class="lead">Timed events with a place on this calendar earn their length once they end, if this phone checked in there. Only this phone offers check-ins. A new calendar counts from {morning}.</p>
+  <p class="lead">Timed events with a place on this calendar earn their length once they end, if your phone checked in there. A new calendar counts from {morning}.</p>
 
   {#if here === undefined}
     <p class="empty">Looking for this device's calendars…</p>
