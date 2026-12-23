@@ -28,6 +28,71 @@ class SitesTest {
     }
 
     @Test
+    fun googlesOwnVideoPlayerCountsAsYouTube() {
+        // Google Search plays a YouTube video inside its own page and marks it with an `sv` fragment.
+        assertEquals("youtube.com", Sites.site(
+            "https://www.google.com/search?newwindow=1&sca_esv=4ab5f995c79f2126&udm=vids&q=minecraft&biw=384#ip=1&sv=CAUSGQoINGMxOWRmNTESC2xENGhNMFA3aEJJGAAgzeyr8ghSAggB",
+        ))
+        assertEquals("youtube.com", Sites.site("google.com/search?q=bowline+knot&udm=7#sv=CAUSGQoIZDFiNDNiOTgSC1JoUzloRkxRbnU4GAAgkfHAqwNSAggB"))
+        assertEquals("youtube.com", Sites.site("google.co.uk/search?q=knot#sv=CAUS"))
+        assertEquals("youtube.com", Sites.site("google.com.au/search?q=knot#sv=CAUS"))
+        assertEquals("youtube.com", Sites.site("google.de/search?q=knot#sv=CAUS"))
+        assertEquals("youtube.com", Sites.site("google.cat/search?q=knot#sv=CAUS"))
+        // Scheme, case, a port, userinfo, a trailing slash, and other fragment parameters around it.
+        assertEquals("youtube.com", Sites.site("HTTPS://user@WWW.GOOGLE.COM:443/Search/?q=a#ip=1&sv=CAUSGQ&x=1"))
+        assertEquals("youtube.com", Sites.site("google.com/search?q=a#sv=&ip=1&sv=CAUS"))
+    }
+
+    @Test
+    fun googleImagesViewerStaysGoogle() {
+        // Google Images uses the same `sv` parameter, with viewer kind 3 (seen in Chrome on a tablet).
+        assertEquals("google.com", Sites.site(
+            "google.com/search?q=bowline+knot&udm=2#sv=CAMSVxoyKhBlLUFpTmFGNXV5Sjh2bFRNMg5BaU5hRjV1eUo4dmxUTToOeWhFWHhTSTBkNUdKY00gBCoXCgFzEhBlLUFpTmFGNXV5Sjh2bFRNGAEwAUoECAEQAhgHIMaazc8CSggQAhgBIAIoAQ",
+        ))
+        // Lowercased base64 reads as another kind.
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=caus"))
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=CAU"))
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=%%%%"))
+        // Padding leaves a single byte to read.
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=CA=="))
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=CA==foo"))
+    }
+
+    @Test
+    fun aBlockedGoogleStaysBlockedWhileItsPlayerIsOpen() {
+        val player = "google.com/search?q=a#sv=CAUS"
+        assertEquals("youtube.com", Sites.blockingPage(player, listOf("youtube.com"), emptyList()))
+        assertEquals("google.com", Sites.blockingPage(player, listOf("google.com"), emptyList()))
+        assertNull(Sites.blockingPage(player, listOf("reddit.com"), emptyList()))
+        assertEquals("google.com", Sites.blockingPage("google.com/search?q=a", listOf("google.com"), emptyList()))
+        assertNull(Sites.blockingPage("google.com/search?q=a", listOf("youtube.com"), emptyList()))
+        assertNull(Sites.blockingPage("cats", listOf("youtube.com"), emptyList()))
+        assertNull(Sites.blockingPage(null, listOf("youtube.com"), emptyList()))
+        assertEquals("youtube.com", Sites.blockingPage(player, listOf("youtube.com", "google.com"), emptyList()))
+        assertEquals("google.com", Sites.blockingPage(player, listOf("google.com"), listOf("youtube.com")))
+        assertNull(Sites.blockingPage(player, listOf("com"), listOf("google.com", "youtube.com")))
+        assertEquals("google.co.uk", Sites.blockingPage("google.co.uk/search?q=a#sv=CAUS", listOf("google.co.uk"), emptyList()))
+    }
+
+    @Test
+    fun otherGooglePagesStayGoogle() {
+        assertEquals("google.com", Sites.site("google.com/search?q=bowline+knot+video&sei=0ZIra_q_FsnekPIP2vK5-Aw"))
+        assertEquals("google.com", Sites.site("google.com/search?q=knot#ip=1"))
+        assertEquals("google.com", Sites.site("google.com/search?q=knot#sv="))
+        assertEquals("google.com", Sites.site("google.com/search?q=knot&sv=CAUS"))
+        assertEquals("google.com", Sites.site("google.com/#sbfbu=1&pi="))
+        assertEquals("google.com", Sites.site("google.com/search?q=knot&sv=CAUS#ip=1"))
+        assertEquals("google.com", Sites.site("google.com/webhp#sv=CAUS"))
+        assertEquals("google.com", Sites.site("google.com/search/howsearchworks#sv=CAUS"))
+        assertEquals("google.com", Sites.site("google.com/search?q=a#foo=CAUS"))
+        assertEquals("docs.google.com", Sites.site("docs.google.com/document/d/abc#sv=CAUS"))
+        assertEquals("notgoogle.com", Sites.site("notgoogle.com/search#sv=CAUS"))
+        assertEquals("youtube.com", Sites.site("youtube.com/watch?v=abc"))
+        assertNull(Sites.site("cats"))
+        assertNull(Sites.site(null))
+    }
+
+    @Test
     fun domainCoversSubdomainsOnly() {
         assertEquals("youtube.com", Sites.match("m.youtube.com", listOf("youtube.com")))
         assertEquals("youtube.com", Sites.match("youtube.com", listOf("youtube.com")))

@@ -1,5 +1,7 @@
 package io.github.comprehensivejason.voucher
 
+import java.util.Base64
+
 /**
  * Site time: which site a browser showed, and when. The accessibility
  * service logs each change of host in a browser's address bar as a Mark; the
@@ -45,6 +47,60 @@ object Sites {
         val host = authority.trimEnd('.').removePrefix("www.")
         return host.takeIf { HOST.matches(it) }
     }
+
+    /**
+     * The site an address bar's text shows: its [host], except that a
+     * YouTube video Google Search plays inside its own results page counts
+     * as youtube.com. The page stays on google.com, and Google marks the
+     * player with an `sv` fragment parameter ("…/search?q=…#ip=1&sv=CAUS…"),
+     * gone again once the player closes.
+     */
+    fun site(text: String?): String? {
+        val raw = text ?: return null
+        val host = host(raw) ?: return null
+        return if (GOOGLE.matches(host) && googleVideo(raw)) "youtube.com" else host
+    }
+
+    /**
+     * The domain in `blocked` that blocks the page an address bar's text
+     * shows, or null: its [site] or, failing that, its own [host], so a
+     * blocked google.com stays blocked while Google's video player is open.
+     */
+    fun blockingPage(text: String?, blocked: Collection<String>, allowed: Collection<String>): String? {
+        val site = site(text) ?: return null
+        return blocking(site, blocked, allowed)
+            ?: host(text)?.takeIf { it != site }?.let { blocking(it, blocked, allowed) }
+    }
+
+    /**
+     * Whether a Google address shows Search's own video player. `sv` holds a
+     * protobuf in base64 whose first field is the viewer's kind: 5 for a
+     * video ("CAUS…"), 3 for Google Images ("CAMS…"), which uses the same
+     * parameter and isn't YouTube. Its case is kept, since base64 needs it.
+     */
+    private fun googleVideo(text: String): Boolean {
+        val t = text.trim().replaceFirst(SCHEME, "")
+        if ('#' !in t) return false
+        val path = t.substringBefore('#').substringBefore('?').substringAfter('/', "").trimEnd('/')
+        if (!path.equals("search", ignoreCase = true)) return false
+        return t.substringAfter('#').split('&').any { p ->
+            p.substringBefore('=').equals("sv", ignoreCase = true) && '=' in p && viewerKind(p.substringAfter('=')) == 5
+        }
+    }
+
+    /** The first field of an `sv` value, read from its first four base64 characters; null if it isn't one. */
+    private fun viewerKind(sv: String): Int? {
+        if (sv.length < 4) return null
+        val bytes = runCatching { Base64.getDecoder().decode(sv.take(4).replace('-', '+').replace('_', '/')) }.getOrNull()
+            ?: return null
+        // Field 1 as a varint is the tag byte 0x08, then the value.
+        return if (bytes.size >= 2 && bytes[0].toInt() == 0x08) bytes[1].toInt() else null
+    }
+
+    /** Google Search's own hosts: google.com, google.de, google.cat, google.co.uk, google.com.au. */
+    private val GOOGLE = Regex("""^google\.(com|cat|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$""")
+
+    private val SCHEME = Regex("""^[A-Za-z]+://""")
 
     /** The domain a group member names, or null for an app. */
     fun domain(member: String): String? = if (member.startsWith(PREFIX)) member.removePrefix(PREFIX) else null
