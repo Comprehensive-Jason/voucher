@@ -1,26 +1,35 @@
 <script lang="ts">
-  // Picks the one calendar the Plans source reads (ADR 0024). Its timed
+  // Picks the calendars the Plans source reads (ADR 0024). Their timed
   // events with a place earn once they end, if the phone checked in there.
   // Listed on Android, grouped by account; elsewhere the sheet says so.
+  // Ticks are sent together on Save: taking a calendar out applies now,
+  // adding one waits for the morning.
   // (`?calendars=pick` previews Android's list, `?calendars=ask` its request.)
   import { onMount } from "svelte";
   import Sheet from "$core/components/Sheet.svelte";
   import { deviceCalendars, requestCalendarAccess } from "$lib/device";
   import type { CalendarId, DeviceCalendars } from "$core/types";
 
-  let { current, morning, onclose, onpick }: {
-    /** The calendar the source reads, or will from the morning, as a `cal:` member. */
-    current: string | null;
+  let { chosen, morning, onclose, onsave }: {
+    /** The calendars the source reads, or will from the morning, as `cal:<account>|<name>` members. */
+    chosen: string[];
     morning: string;
     onclose: () => void;
-    onpick: (member: string, name: string) => void;
+    /** The whole new list, with a name for each calendar this device has. */
+    onsave: (members: string[], names: Record<string, string>) => Promise<unknown>;
   } = $props();
 
   const member = (c: CalendarId) => `cal:${c.account}|${c.name}`;
+  /** A member's calendar name: account names never hold a bar; calendar names may. */
+  const nameOf = (m: string) => m.slice(4).split("|").slice(1).join("|");
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   /** This device's calendars; undefined while asking, null off Android. */
   let here = $state<DeviceCalendars | null | undefined>(undefined);
+  let picked = $state(new Set<string>());
+  let saving = $state(false);
   async function look() { here = await deviceCalendars(); }
   onMount(() => {
+    picked = new Set(chosen);
     look();
     // Android answers the access request in its own dialog: look again when the app is back.
     const again = () => { if (document.visibilityState === "visible" && here && !here.granted) look(); };
@@ -40,16 +49,32 @@
     }
     return { byAccount: [...groups], twice };
   });
+  /** Chosen calendars this device doesn't list: they stay chosen, for the phone that has them. */
+  const elsewhere = $derived(here?.granted ? chosen.filter((m) => !here!.calendars.some((c) => member(c) === m)) : []);
+  const changed = $derived(picked.size !== chosen.length || chosen.some((m) => !picked.has(m)));
+
+  function toggle(m: string) {
+    const next = new Set(picked);
+    if (!next.delete(m)) next.add(m);
+    picked = next;
+  }
+  async function save() {
+    saving = true;
+    const names = Object.fromEntries((here?.granted ? here.calendars : []).map((c) => [member(c), c.name]));
+    // In the order they were chosen, new ones after.
+    await onsave([...chosen.filter((m) => picked.has(m)), ...[...picked].filter((m) => !chosen.includes(m))], names);
+    saving = false;
+  }
 </script>
 
 <Sheet {onclose} label="plans-cal-h">
-  <h2 id="plans-cal-h">Plans calendar</h2>
-  <p class="lead">Timed events with a place on this calendar earn their length once they end, if your phone checked in there. A new calendar counts from {morning}.</p>
+  <h2 id="plans-cal-h">Plans calendars</h2>
+  <p class="lead">Timed events with a place on these calendars earn their length once they end, if your phone checked in there. A new calendar counts from {morning}.</p>
 
   {#if here === undefined}
     <p class="empty">Looking for this device's calendars…</p>
   {:else if here === null}
-    <div class="notice"><div class="ntext"><span class="cap">Chosen on Android</span>Pick the calendar on the phone you carry to your plans.</div></div>
+    <div class="notice"><div class="ntext"><span class="cap">Chosen on Android</span>Pick the calendars on the phone you carry to your plans.</div></div>
   {:else if !here.granted}
     <div class="notice">
       <div class="ntext"><span class="cap">Calendar access</span>To list this device's calendars, Voucher needs to read them.</div>
@@ -58,21 +83,33 @@
   {:else}
     {#if !listed.byAccount.length}<p class="empty box">This device has no calendars</p>{/if}
     {#each listed.byAccount as [account, list] (account)}
-      <div class="group" role="radiogroup" aria-label={account}>
+      <div class="group" role="group" aria-label={account}>
         <span class="cap account ellip">{account}</span>
         {#each list as c (member(c))}
-          {@const on = current === member(c)}
+          {@const on = picked.has(member(c))}
           {@const shared = listed.twice.has(member(c))}
-          <button class="row pressdim" role="radio" aria-checked={on} disabled={shared} onclick={() => onpick(member(c), c.name)}>
+          <button class="row pressdim" role="checkbox" aria-checked={on} disabled={shared && !on} onclick={() => toggle(member(c))}>
             <span class="color" style="background: {c.color ?? 'var(--muted)'}"></span>
             <span class="name ellip">{c.name}{#if shared}<span class="note">Two calendars have this name. Rename one to choose it.</span>{/if}</span>
-            <span class="pick" class:on></span>
+            <span class="tick" class:on>
+              {#if on}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
+            </span>
           </button>
         {/each}
       </div>
     {/each}
+    {#if elsewhere.length}
+      <p class="foot">{plural(elsewhere.length, "chosen calendar")} ({elsewhere.map(nameOf).join(", ")}) {elsewhere.length === 1 ? "isn't" : "aren't"} on this device, so {elsewhere.length === 1 ? "it stays" : "they stay"} as chosen.</p>
+    {/if}
   {/if}
-  <button class="btn small done" onclick={onclose}>Done</button>
+  {#if here?.granted}
+    <div class="actions">
+      <button class="btn ghost" onclick={onclose}>Cancel</button>
+      <button class="btn primary" disabled={!changed || saving} onclick={save}>Save</button>
+    </div>
+  {:else}
+    <button class="btn small done" onclick={onclose}>Done</button>
+  {/if}
 </Sheet>
 
 <style>
@@ -84,7 +121,9 @@
   .name { flex: 1; min-width: 0; }
   .row:disabled { cursor: default; color: var(--muted); }
   .note { display: block; font: 400 13px var(--font); color: var(--muted); }
-  .pick { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); transition: border-color var(--t-quick), border-width var(--t-quick); }
-  .pick.on { border-color: var(--voucher); border-width: 7px; }
+  .tick { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; color: var(--voucher-on); transition: background-color var(--t-quick), border-color var(--t-quick); }
+  .tick.on { background: var(--voucher); border-color: var(--voucher); }
+  .foot { margin: 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
+  .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .done { align-self: center; min-width: 120px; }
 </style>

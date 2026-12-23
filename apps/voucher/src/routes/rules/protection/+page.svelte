@@ -5,7 +5,7 @@
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { ledger } from "$core/api";
-  import { deviceId, fixProtection, HEALTH_STEPS, healthGranted, onWindows, openHealthConnect, protection, protectionParts, requestHealth } from "$lib/device";
+  import { deviceId, fixProtection, HEALTH_STEPS, healthGranted, locationGranted, onWindows, openHealthConnect, protection, protectionParts, requestHealth, requestLocationAccess } from "$lib/device";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import { hhmm, until } from "$lib/rules";
   import type { Protection, Status } from "$core/types";
@@ -16,6 +16,8 @@
   let error = $state<string | null>(null);
   /** Health Connect access, for Workout, Steps, and sleep. Android only. */
   let health = $state<boolean | null>(null);
+  /** Precise location, for Plans check-ins. Android only. */
+  let located = $state<boolean | null>(null);
 
   const PARTS = protectionParts();
   const released = $derived(!!status?.settings.released_devices.includes(device));
@@ -23,7 +25,8 @@
 
   async function load() {
     try {
-      [guard, status, device, health] = await Promise.all([protection(), ledger<Status>("GET", "/status"), deviceId(), onWindows ? false : healthGranted()]);
+      [guard, status, device, health, located] = await Promise.all([protection(), ledger<Status>("GET", "/status"), deviceId(),
+        onWindows ? false : healthGranted(), onWindows ? false : locationGranted()]);
       error = null;
     } catch (e) { error = String(e); }
   }
@@ -43,7 +46,9 @@
     load();
     const recheck = () => document.visibilityState === "visible" && load();
     document.addEventListener("visibilitychange", recheck);
-    return () => document.removeEventListener("visibilitychange", recheck);
+    // Android answers the location request in a dialog over the app, which may not hide it.
+    const poll = setInterval(() => { if (!onWindows && located === false && document.visibilityState === "visible") locationGranted().then((g) => (located = g)); }, 2000);
+    return () => { document.removeEventListener("visibilitychange", recheck); clearInterval(poll); };
   });
 </script>
 
@@ -67,13 +72,21 @@
       </div>
     {/each}
     {#if !onWindows}
-      <!-- Not protection, but a permission like them, and the only place to grant it after setup. -->
+      <!-- Not protection, but permissions like them, gathered here to grant after setup. -->
       <div class="li">
         <span class="lt"><b>Health Connect</b><small>{health === false ? `Optional. For Workout, Steps, and each night's sleep. ${HEALTH_STEPS} No prompt? ` : "Optional. For Workout, Steps, and each night's sleep."}{#if health === false}<button class="link" onclick={openHealthConnect}>Open Health Connect</button>{/if}</small></span>
         {#if health}
           <span class="ok">On</span>
         {:else if health === false}
           <button class="btn small" onclick={() => requestHealth().then(load)}>Connect</button>
+        {/if}
+      </div>
+      <div class="li">
+        <span class="lt"><b>Precise location</b><small>Optional. For Plans check-ins: read once when you tap Check in, never in the background.</small></span>
+        {#if located}
+          <span class="ok">On</span>
+        {:else if located === false}
+          <button class="btn small" onclick={requestLocationAccess}>Allow</button>
         {/if}
       </div>
     {/if}

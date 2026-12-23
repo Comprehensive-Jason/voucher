@@ -15,8 +15,8 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * The Plans source (ADR 0024): timed events with a place on one chosen
- * calendar pay their whole length once they end, if this phone checked in
+ * The Plans source (ADR 0024): timed events with a place on its chosen
+ * calendars pay their whole length once they end, if this phone checked in
  * within reach of the place while they ran. When one starts, a notification
  * offers "Check in"; tapping it opens [PlanCheckInActivity], which takes one
  * location reading. Nothing tracks location in the background, and no
@@ -41,7 +41,17 @@ object Plans {
          * recurring plan checks in on its own, and a plan moved to another
          * place (or time) needs a new check-in there.
          */
-        val key get() = "$id@$begin@$end@${place.trim().lowercase().hashCode()}"
+        val key get() = "$id@$occurrence"
+
+        /**
+         * The occurrence without its event id: the same plan on two chosen
+         * calendars, or after the copy that stands for it changes, is still
+         * the plan checked in at. A stored [key] ends with it.
+         */
+        val occurrence get() = "$begin@$end@${place.trim().lowercase().hashCode()}"
+
+        /** Whether one of these stored [key]s checked in at this occurrence, from either calendar's copy. */
+        fun checkedIn(keys: Set<String>) = keys.any { it.substringAfter('@') == occurrence }
 
         /**
          * The plan as the Ledger knows it: its start, end, and a hash of its
@@ -53,7 +63,7 @@ object Plans {
 
     /** Checked-in plans that have ended and that the Ledger hasn't taken yet. */
     fun due(events: List<Event>, checked: Set<String>, sent: Set<String>, now: Long): List<Event> =
-        events.filter { it.key in checked && it.end <= now && it.ledgerId !in sent }
+        events.filter { it.checkedIn(checked) && it.end <= now && it.ledgerId !in sent }
 
     /** How far around the reading a place's name is looked up, in km. */
     const val SEARCH_KM = 25.0
@@ -76,8 +86,14 @@ object Plans {
     fun locationGranted(ctx: Context): Boolean =
         ctx.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
-    /** The switched-on Plans source: its id and its calendar. */
-    private data class Source(val id: String, val calendar: Pair<String, String>)
+    /** The switched-on Plans source: its id and its calendars, as (account, name). */
+    private data class Source(val id: String, val calendars: Set<Pair<String, String>>)
+
+    /** `cal:<account>|<name>` members as (account, name): account names never hold a bar; calendar names may. */
+    fun calendarsOf(members: List<String>): Set<Pair<String, String>> =
+        members.filter { it.startsWith("cal:") }.mapNotNull { m ->
+            m.removePrefix("cal:").split('|', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] }
+        }.toSet()
 
     /** The switched-on Plans source with a calendar, or null. */
     private fun source(status: JSONObject?): Source? {
@@ -85,26 +101,41 @@ object Plans {
         for (id in sources.keys()) {
             val s = sources.optJSONObject(id) ?: continue
             if (s.optString("kind") != "plans" || !s.optBoolean("on")) continue
-            // `cal:<account>|<name>`: account names never hold a bar; calendar names may.
-            val parts = s.optJSONArray("packages")?.optString(0)?.removePrefix("cal:")?.split('|', limit = 2) ?: continue
-            if (parts.size == 2) return Source(id, parts[0] to parts[1])
+            val list = s.optJSONArray("packages") ?: continue
+            val cals = calendarsOf((0 until list.length()).map { list.optString(it) })
+            if (cals.isNotEmpty()) return Source(id, cals)
         }
         return null
     }
 
-    /** Timed, not declined, not cancelled events with a place on that calendar, between two moments. */
-    private fun events(ctx: Context, cal: Pair<String, String>, from: Long, to: Long): List<Event> {
+    /**
+     * The device's calendar ids for those calendars. Two calendars with the
+     * same account and name can't be told apart, so neither earns.
+     */
+    fun chosenIds(rows: List<Triple<Long, String, String>>, cals: Set<Pair<String, String>>): Set<Long> =
+        rows.groupBy { it.second to it.third }.filter { (cal, same) -> cal in cals && same.size == 1 }.values.map { it[0].first }.toSet()
+
+    /**
+     * The same plan on two chosen calendars (an invite copied to both) is
+     * one plan, offered once: the copy with the lowest event id stands for
+     * it. A check-in at either copy counts ([Event.checkedIn]).
+     */
+    fun oncePerPlan(events: List<Event>): List<Event> =
+        events.sortedWith(compareBy({ it.begin }, { it.id })).distinctBy { it.ledgerId }
+
+    /** Timed, not declined, not cancelled events with a place on those calendars, between two moments. */
+    private fun events(ctx: Context, cals: Set<Pair<String, String>>, from: Long, to: Long): List<Event> {
         if (!Calendars.granted(ctx)) return emptyList()
-        val ids = mutableSetOf<Long>()
+        val rows = mutableListOf<Triple<Long, String, String>>()
         runCatching {
             ctx.contentResolver.query(
                 CalendarContract.Calendars.CONTENT_URI,
                 arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME),
                 null, null, null,
-            )?.use { c -> while (c.moveToNext()) if ((c.getString(1) ?: "") to (c.getString(2) ?: "") == cal) ids.add(c.getLong(0)) }
+            )?.use { c -> while (c.moveToNext()) rows.add(Triple(c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "")) }
         }
-        // Two calendars with the same account and name can't be told apart, so neither earns.
-        if (ids.size != 1) return emptyList()
+        val ids = chosenIds(rows, cals)
+        if (ids.isEmpty()) return emptyList()
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, from)
             ContentUris.appendId(it, to)
@@ -134,7 +165,7 @@ object Plans {
                 }
             }
         }
-        return out
+        return oncePerPlan(out)
     }
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("voucher_plans", Context.MODE_PRIVATE)
@@ -161,7 +192,7 @@ object Plans {
         prefs(ctx).edit().putStringSet("sent", kept).apply()
     }
 
-    fun isCheckedIn(ctx: Context, key: String) = key in checkedIn(ctx)
+    fun isCheckedIn(ctx: Context, e: Event) = e.checkedIn(checkedIn(ctx))
 
     /**
      * Offers a check-in for each Plans event running now that hasn't had one,
@@ -170,15 +201,15 @@ object Plans {
      * notifications or location there is nothing to offer, so none is spent.
      */
     fun check(ctx: Context, status: JSONObject?) {
-        val cal = source(status)?.calendar ?: return
+        val cals = source(status)?.calendars ?: return
         if (!Permissions.notifications(ctx) || !locationGranted(ctx)) return
         val now = TrustedClock.nowMillis(ctx)
         if (now - checkedAt < CHECK_MS) return
         checkedAt = now
-        for (e in events(ctx, cal, now - 86_400_000L, now + 60_000L)) {
-            if (now < e.begin || now >= e.end || isCheckedIn(ctx, e.key)) continue
+        for (e in events(ctx, cals, now - 86_400_000L, now + 60_000L)) {
+            if (now < e.begin || now >= e.end || isCheckedIn(ctx, e)) continue
             val day = Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault()).toLocalDate()
-            if (Store.once(ctx, "plan-offer-$day-${e.key}")) offer(ctx, e)
+            if (Store.once(ctx, "plan-offer-$day-${e.occurrence}")) offer(ctx, e)
         }
     }
 
@@ -214,12 +245,12 @@ object Plans {
      * sending again, after a lost reply or from a second device, is safe.
      */
     fun report(ctx: Context, conn: Connection, status: JSONObject) {
-        val (id, cal) = source(status) ?: return
+        val (id, cals) = source(status) ?: return
         val checked = checkedIn(ctx)
         if (checked.isEmpty()) return
         val now = TrustedClock.nowMillis(ctx)
         val taken = mutableListOf<String>()
-        for (e in due(events(ctx, cal, now - 3 * 86_400_000L, now), checked, sent(ctx), now)) {
+        for (e in due(events(ctx, cals, now - 3 * 86_400_000L, now), checked, sent(ctx), now)) {
             val body = JSONObject().put("source", id).put("id", e.ledgerId)
                 .put("begin", Instant.ofEpochMilli(e.begin).toString()).put("end", Instant.ofEpochMilli(e.end).toString())
             if (runCatching { LedgerClient.post(conn, "/plan", body) }.getOrNull() == 200) taken.add(e.ledgerId)

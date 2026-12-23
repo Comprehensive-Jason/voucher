@@ -394,6 +394,8 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
       group.packages = c.SourceApps!.packages;
       return "Now";
     }
+    // A list that also takes running members out takes them out now, and waits whole.
+    if (group) group.packages = group.packages.filter((p) => c.SourceApps!.packages.includes(p));
     pending = [...pending, [body as Record<string, unknown>, nextMorning()]];
     return { At: nextMorning() };
   }

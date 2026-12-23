@@ -75,4 +75,42 @@ class PlansTest {
         val (south, west, north, east) = Plans.near(Plans.rough(37.8716), Plans.rough(-122.2727), Plans.SEARCH_KM)
         assertTrue(south < 37.8716 && 37.8716 < north && west < -122.2727 && -122.2727 < east)
     }
+
+    @Test
+    fun everyChosenCalendarIsReadAndOtherMembersAreNot() {
+        val cals = Plans.calendarsOf(listOf("cal:me@example.com|Plans", "cal:me@example.com|Friends | Family", "site:example.com", "cal:broken"))
+        assertEquals(setOf("me@example.com" to "Plans", "me@example.com" to "Friends | Family"), cals)
+    }
+
+    @Test
+    fun eachChosenCalendarEarnsUnlessAnotherSharesItsName() {
+        val rows = listOf(
+            Triple(1L, "me@example.com", "Plans"),
+            Triple(2L, "me@example.com", "Friends"),
+            Triple(3L, "me@example.com", "Friends"),
+            Triple(4L, "other@example.com", "Plans"),
+            Triple(5L, "me@example.com", "Work"),
+        )
+        val cals = setOf("me@example.com" to "Plans", "me@example.com" to "Friends", "other@example.com" to "Plans")
+        assertEquals(setOf(1L, 4L), Plans.chosenIds(rows, cals))
+    }
+
+    @Test
+    fun aPlanOnTwoChosenCalendarsIsOnePlanWhicheverOrderTheyComeIn() {
+        val a = event(7, 10 * h, 2.0)
+        val b = event(3, 10 * h, 2.0)
+        val other = event(9, 14 * h, 1.0)
+        assertEquals(listOf(b, other), Plans.oncePerPlan(listOf(a, other, b)))
+        assertEquals(listOf(b, other), Plans.oncePerPlan(listOf(other, b, a)))
+    }
+
+    @Test
+    fun aCheckInAtOneCalendarsCopyCountsForTheOtherCopy() {
+        // Checked in at event 7; later the same plan also turns up as event 3 on another chosen calendar.
+        val checkedAt = event(7, 18 * h, 1.0)
+        val standsFor = event(3, 18 * h, 1.0, " 1 MAIN ST")
+        assertEquals(listOf(standsFor), Plans.due(listOf(standsFor), setOf(checkedAt.key), emptySet(), 20 * h))
+        // Another time is another plan.
+        assertEquals(emptyList<Plans.Event>(), Plans.due(listOf(event(3, 17 * h, 1.0)), setOf(checkedAt.key), emptySet(), 20 * h))
+    }
 }
