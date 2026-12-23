@@ -37,6 +37,34 @@ class SitesTest {
         assertEquals("youtube.com", Sites.site("google.co.uk/search?q=knot#sv=CAUS"))
         assertEquals("youtube.com", Sites.site("google.com.au/search?q=knot#sv=CAUS"))
         assertEquals("youtube.com", Sites.site("google.de/search?q=knot#sv=CAUS"))
+        assertEquals("youtube.com", Sites.site("google.cat/search?q=knot#sv=CAUS"))
+        // Scheme, case, a port, userinfo, a trailing slash, and other fragment parameters around it.
+        assertEquals("youtube.com", Sites.site("HTTPS://user@WWW.GOOGLE.COM:443/Search/?q=a#ip=1&sv=CAUSGQ&x=1"))
+        assertEquals("youtube.com", Sites.site("google.com/search?q=a#sv=&ip=1&sv=CAUS"))
+    }
+
+    @Test
+    fun googleImagesViewerStaysGoogle() {
+        // Google Images uses the same `sv` parameter, with viewer kind 3 (seen in Chrome on a tablet).
+        assertEquals("google.com", Sites.site(
+            "google.com/search?q=bowline+knot&udm=2#sv=CAMSVxoyKhBlLUFpTmFGNXV5Sjh2bFRNMg5BaU5hRjV1eUo4dmxUTToOeWhFWHhTSTBkNUdKY00gBCoXCgFzEhBlLUFpTmFGNXV5Sjh2bFRNGAEwAUoECAEQAhgHIMaazc8CSggQAhgBIAIoAQ",
+        ))
+        // Lowercased base64 reads as another kind.
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=caus"))
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=CAU"))
+        assertEquals("google.com", Sites.site("google.com/search?q=a#sv=%%%%"))
+    }
+
+    @Test
+    fun aBlockedGoogleStaysBlockedWhileItsPlayerIsOpen() {
+        val player = "google.com/search?q=a#sv=CAUS"
+        assertEquals("youtube.com", Sites.blockingPage(player, listOf("youtube.com"), emptyList()))
+        assertEquals("google.com", Sites.blockingPage(player, listOf("google.com"), emptyList()))
+        assertNull(Sites.blockingPage(player, listOf("reddit.com"), emptyList()))
+        assertEquals("google.com", Sites.blockingPage("google.com/search?q=a", listOf("google.com"), emptyList()))
+        assertNull(Sites.blockingPage("google.com/search?q=a", listOf("youtube.com"), emptyList()))
+        assertNull(Sites.blockingPage("cats", listOf("youtube.com"), emptyList()))
+        assertNull(Sites.blockingPage(null, listOf("youtube.com"), emptyList()))
     }
 
     @Test
@@ -46,6 +74,10 @@ class SitesTest {
         assertEquals("google.com", Sites.site("google.com/search?q=knot#sv="))
         assertEquals("google.com", Sites.site("google.com/search?q=knot&sv=CAUS"))
         assertEquals("google.com", Sites.site("google.com/#sbfbu=1&pi="))
+        assertEquals("google.com", Sites.site("google.com/search?q=knot&sv=CAUS#ip=1"))
+        assertEquals("google.com", Sites.site("google.com/webhp#sv=CAUS"))
+        assertEquals("google.com", Sites.site("google.com/search/howsearchworks#sv=CAUS"))
+        assertEquals("google.com", Sites.site("google.com/search?q=a#foo=CAUS"))
         assertEquals("docs.google.com", Sites.site("docs.google.com/document/d/abc#sv=CAUS"))
         assertEquals("notgoogle.com", Sites.site("notgoogle.com/search#sv=CAUS"))
         assertEquals("youtube.com", Sites.site("youtube.com/watch?v=abc"))
