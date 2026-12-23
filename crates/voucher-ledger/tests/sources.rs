@@ -777,7 +777,7 @@ fn plans_start_off_and_pay_checked_in_minutes_once_a_calendar_is_on() {
     assert_eq!(plans.earned, 4);
     let log = ledger.day(day, evening);
     // Each Voucher is logged with the minutes it stands for, as for Focus.
-    assert!(log.log.iter().all(|e| format!("{e:?}").contains("30 min of plans kept")), "{:?}", log.log);
+    assert!(log.log.iter().all(|e| format!("{e:?}").contains("30 min of showing up")), "{:?}", log.log);
 }
 
 /// A Ledger with Plans on, at noon on 2026-10-07.
@@ -891,12 +891,38 @@ fn a_ledger_saved_before_plans_gets_a_plans_source_switched_off_once() {
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let now = at("2026-10-07T10:00-07:00");
     let plans = ledger.settings(now).sources["plans"].clone();
-    assert_eq!((plans.name.as_str(), plans.kind, plans.on, plans.every), ("Plans", SourceKind::Plans, false, 30));
+    assert_eq!((plans.name.as_str(), plans.kind, plans.on, plans.every), ("Showing up", SourceKind::Plans, false, 30));
 
     // Deleted later, it doesn't come back on the next load.
     ledger.request(Change::DeleteSource("plans".into()), now);
     let mut again = Ledger::load(&ledger.save(), key()).unwrap();
     assert!(!again.settings(now).sources.contains_key("plans"));
+}
+
+#[test]
+fn a_plans_source_still_called_plans_is_renamed_showing_up_once() {
+    let mut ledger = fresh();
+    let now = at("2026-10-07T10:00-07:00");
+    // A second one, waiting for the morning, and a third the user named.
+    let plans = |name: &str| Source { name: name.into(), kind: SourceKind::Plans, ..group(name, &[]) };
+    ledger.request(Change::AddSource { id: "plans-2".into(), source: plans("Plans") }, now);
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    saved.as_object_mut().unwrap().remove("showing_up");
+    saved["settings"]["sources"]["plans"]["name"] = "Plans".into();
+    saved["settings"]["sources"]["dinners"] = serde_json::to_value(plans("Dinners")).unwrap();
+
+    let key = || SigningKey::from_bytes(&[7; 32]);
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    let sources = ledger.settings(now).sources.clone();
+    assert_eq!(sources["plans"].name, "Showing up");
+    assert_eq!(sources["dinners"].name, "Dinners");
+    let morning = at("2026-10-08T06:01-07:00");
+    assert_eq!(ledger.settings(morning).sources["plans-2"].name, "Showing up");
+
+    // "Plans" chosen again afterwards stays.
+    ledger.request(Change::RenameSource { id: "plans".into(), name: "Plans".into() }, morning);
+    let mut again = Ledger::load(&ledger.save(), key()).unwrap();
+    assert_eq!(again.settings(morning).sources["plans"].name, "Plans");
 }
 
 #[test]

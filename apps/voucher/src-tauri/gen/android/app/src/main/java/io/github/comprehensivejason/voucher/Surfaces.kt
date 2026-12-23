@@ -54,7 +54,7 @@ object Surfaces {
             description = "A tear or an answer from outside the app that the Ledger didn't confirm"
         })
         nm.createNotificationChannel(NotificationChannel(PLANS, "Plan check-ins", NotificationManager.IMPORTANCE_DEFAULT).apply {
-            description = "When a plan on your Plans calendar starts, a tap checks in so its time earns Vouchers"
+            description = "When a plan on your Showing up calendars starts, a tap checks in so its time earns Vouchers"
         })
     }
 

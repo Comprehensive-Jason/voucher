@@ -409,11 +409,16 @@ pub fn default_sources() -> BTreeMap<String, Source> {
     ])
 }
 
+/// The name the Plans source ships with. It was "Plans" until 2026-12-23,
+/// when Sources also gained a Busy time card for calendars, and a name for
+/// what it rewards read more clearly beside it.
+pub const PLANS_NAME: &str = "Showing up";
+
 /// The Plans source a Ledger starts with: off, with no calendar yet, paying
 /// as Tasks does, one Voucher per 30 minutes.
 fn plans_source() -> Source {
     Source {
-        name: "Plans".into(),
+        name: PLANS_NAME.into(),
         kind: SourceKind::Plans,
         on: false,
         every: TASK_MINUTES,
@@ -448,6 +453,27 @@ fn upgrade_plans(state: &mut State) {
         state.settings.sources.insert(id, plans_source());
     }
     state.plans = true;
+}
+
+/// Renames a Plans source still called by its old shipped name, "Plans", to
+/// [`PLANS_NAME`], once (2026-12-23), running or waiting to start. A name the
+/// user chose stays, and so does "Plans" chosen again after the upgrade.
+fn upgrade_showing_up(state: &mut State) {
+    if state.showing_up {
+        return;
+    }
+    let rename = |s: &mut Source| {
+        if s.kind == SourceKind::Plans && s.name == "Plans" {
+            s.name = PLANS_NAME.into();
+        }
+    };
+    state.settings.sources.values_mut().for_each(rename);
+    for (change, _) in &mut state.pending {
+        if let Change::AddSource { source, .. } = change {
+            rename(source);
+        }
+    }
+    state.showing_up = true;
 }
 
 /// Display names for the members Voucher ships with.
@@ -587,7 +613,7 @@ fn upgrade_sources(sources: &mut BTreeMap<String, Source>) {
                 "tasks" => "Tasks".into(),
                 "workout" => "Workout".into(),
                 "steps" => "Steps".into(),
-                "plans" => "Plans".into(),
+                "plans" => PLANS_NAME.into(),
                 "obsidian" => "Obsidian".into(),
                 "readwise" => "Readwise Reader".into(),
                 "moonreader" => "Moon+ Reader".into(),
@@ -1201,6 +1227,11 @@ struct State {
     /// source deleted later never comes back.
     #[serde(default)]
     plans: bool,
+    /// Whether a Plans source still named "Plans" has been renamed to
+    /// [`PLANS_NAME`] (2026-12-23). False in an older state.json, which
+    /// `load` upgrades once, so "Plans" chosen again later stays.
+    #[serde(default)]
+    showing_up: bool,
     /// Plans already paid, by the id their device gave them, with the Day
     /// each counted on (ADR 0024). Each id pays once, ever, whichever device
     /// sends it and however the Days' edges move. Kept a week: only today's
@@ -1253,6 +1284,7 @@ impl Ledger {
                 launcher_games: true,
                 windows_firefox: true,
                 plans: true,
+                showing_up: true,
                 plans_paid: BTreeMap::new(),
             },
             lists: BTreeMap::new(),
@@ -1301,6 +1333,7 @@ impl Ledger {
         upgrade_launcher_games(&mut state);
         upgrade_windows_firefox(&mut state);
         upgrade_plans(&mut state);
+        upgrade_showing_up(&mut state);
         upgrade_counted(&mut state);
         Ok(Ledger {
             key,
@@ -1559,7 +1592,7 @@ impl Ledger {
                 (Some(title), _) => title.to_string(),
                 (None, SourceKind::Workout) => format!("{n} zone min"),
                 (None, SourceKind::Steps) => format!("{n} steps"),
-                (None, SourceKind::Plans) => format!("{n} min of plans kept"),
+                (None, SourceKind::Plans) => format!("{n} min of showing up"),
                 (None, _) => format!("{n} min focused"),
             };
             (format!("{source}:{day}#{}", now.as_second()), label)

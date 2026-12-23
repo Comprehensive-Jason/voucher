@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Picks the calendars the Plans source reads (ADR 0024). Their timed
+  // Picks the calendars the Plans source (shown as Showing up) reads (ADR 0024). Their timed
   // events with a place earn once they end, if the phone checked in there.
   // Listed on Android, grouped by account; elsewhere the sheet says so.
   // Ticks are sent together on Save: taking a calendar out applies now,
@@ -68,7 +68,7 @@
 </script>
 
 <Sheet {onclose} label="plans-cal-h">
-  <h2 id="plans-cal-h">Plans calendars</h2>
+  <h2 id="plans-cal-h">Calendars for Showing up</h2>
   <p class="lead">Timed events with a place on these calendars earn their length once they end, if your phone checked in there. A new calendar counts from {morning}.</p>
 
   {#if here === undefined}
