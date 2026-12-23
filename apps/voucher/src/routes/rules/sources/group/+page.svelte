@@ -224,18 +224,21 @@
     } catch (e) { confirming = false; actionFailed(e, "Couldn't delete it: the Ledger said no."); load(); }
   }
 
-  // Plans: one calendar, and precise location on the phone that checks in.
+  // Plans: its calendars, and precise location on the phone that checks in.
   let pickingCalendar = $state(false);
   let located = $state<boolean | null>(null);
-  /** The calendar Plans reads, or will from the morning: the newest member. */
-  const plansCalendar = $derived(members.at(-1) ?? null);
-  /** A `cal:<account>|<name>` member as a row: its name, under its account. */
-  const calendarRows = $derived(plansCalendar ? [{ key: plansCalendar, name: labelOf(plansCalendar), on: true, added: true,
-    note: plansCalendar.slice(4).split("|")[0] ?? null,
-    waiting: group?.packages.includes(plansCalendar) ? null : `Counts from ${morning}, ${until(queued!.at)}` }] : []);
-  function pickCalendar(member: string, label: string) {
-    pickingCalendar = false;
-    if (member !== plansCalendar) setMembers([member], { [member]: label });
+  /** Each `cal:<account>|<name>` member as a row: its name, under its account. */
+  const calendarRows = $derived(members.map((m) => ({ key: m, name: labelOf(m), on: true, added: true,
+    note: m.slice(4).split("|")[0] ?? null,
+    waiting: group?.packages.includes(m) ? null : `Counts from ${morning}, ${until(queued!.at)}` })));
+  /** Saves the sheet's calendars. Sent with one still waiting to join, taking
+   *  one out would wait too, so the ones taken out go first, applying now. */
+  async function saveCalendars(next: string[], names: Record<string, string>) {
+    if (!group) return;
+    const out = group.packages.filter((m) => !next.includes(m));
+    const kept = group.packages.filter((m) => next.includes(m));
+    const ok = out.length && next.some((m) => !group.packages.includes(m)) ? await setMembers(kept) && await setMembers(next, names) : await setMembers(next, names);
+    if (ok) pickingCalendar = false;
   }
   const back = () => goto("/rules/sources");
   onMount(() => {
@@ -316,9 +319,9 @@
               ontoggle={(key, on) => on ? setMembers([...members, key], { todoist: "Todoist", clickup: "ClickUp" }) : remove(key)} />
             <div class="footnote">Switching a service off: now. On: at {morning}.</div>
           {:else if group.kind === "plans"}
-            <EntryList title="Calendar" empty="No calendar yet" switches={false} onadd={plansCalendar ? undefined : () => (pickingCalendar = true)}
+            <EntryList title="Calendars" empty="No calendars yet" switches={false} onadd={() => (pickingCalendar = true)}
               rows={calendarRows} onremove={remove} />
-            <div class="footnote">Timed events with a place earn their length once they end, if your phone checked in within 200 m while they ran. A notification offers the check-in when one starts. Choosing a calendar: at {morning}. To change it, remove this one first.</div>
+            <div class="footnote">Timed events with a place earn their length once they end, if your phone checked in within 200 m while they ran. A notification offers the check-in when one starts. Taking a calendar out: now. Adding one: at {morning}.</div>
             {#if !onWindows && located === false}
               <div class="notice">
                 <div class="ntext"><span class="cap">Precise location</span>Read once, when you tap Check in, and never sent anywhere. The place's address and your rough area (about 10 km) go to the phone's map lookup.</div>
@@ -361,7 +364,7 @@
 <AddEntrySheets mode={adding} games={false} members={listed} {taken} counting onclose={() => (adding = null)} onapps={addApps} onsite={addSite} />
 
 {#if pickingCalendar}
-  <PlansCalendarSheet current={plansCalendar} {morning} onclose={() => (pickingCalendar = false)} onpick={pickCalendar} />
+  <PlansCalendarSheet chosen={members} {morning} onclose={() => (pickingCalendar = false)} onsave={saveCalendars} />
 {/if}
 
 {#if coloring}

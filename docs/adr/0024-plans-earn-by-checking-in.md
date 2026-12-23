@@ -1,6 +1,6 @@
 # Plans earn by checking in
 
-Finished tasks earn Vouchers and kept plans with people earned nothing, so when the two competed for an evening the plan lost. Plans is an Activity source for that time: the timed events on one chosen calendar earn their whole length once they end, at one Voucher per 30 minutes by default, as Tasks does.
+Finished tasks earn Vouchers and kept plans with people earned nothing, so when the two competed for an evening the plan lost. Plans is an Activity source for that time: the timed events on its chosen calendars earn their whole length once they end, at one Voucher per 30 minutes by default, as Tasks does.
 
 Voucher's rule is that time is earned by work that can be checked, not granted on request, so a plan has to be shown to have happened. When a Plans event starts, the phone posts a "Check in?" notification. Tapping it opens a check-in that takes one location reading while it is in front, looks up the event's place with Android's geocoder, and checks in if the reading is within 200 m of the place, plus the reading's own accuracy. A reading rougher than 150 m, or one from a simulated location, doesn't count. A miss leaves the notification up, so it can be tried again while the plan runs.
 
@@ -18,7 +18,7 @@ A check-in belongs to one occurrence at one place: the event, its start and end,
 
 ## Consequences
 
-- One calendar, the source's one member, written `cal:<account>|<name>`. Choosing another is a new member, so it waits for the Morning boundary like any other.
+- One or more calendars, each a member of the source, written `cal:<account>|<name>`. Adding one waits for the Morning boundary like any other member; taking one out applies now. An event on two chosen calendars (an invite copied to both) has one id, so it is offered and paid once. (Until 2026-12-22 the source took one calendar.)
 - Only timed events with a place count: all-day, declined, and cancelled events, and events with no place (a video call), earn nothing.
 - Location is read only while a check-in is open, never in the background. No place, title, or position reaches the Ledger: only each plan's start, end, and id, whose place part is a hash.
 - An event made at the spot where the user already is would check in. The check is that a plan was where it said, not that it was planned ahead.

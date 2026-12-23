@@ -47,7 +47,7 @@ Time a chosen app, or a chosen site in a browser, spends in the foreground while
 _Avoid_: screen time, usage, time open
 
 **Plans**:
-The Activity source for time kept with other people: timed events with a place on one chosen calendar, each worth its whole length once it ends, if a phone made a Check-in at it (ADR 0024). Events with no place earn nothing.
+The Activity source for time kept with other people: timed events with a place on its chosen calendars, each worth its whole length once it ends, if a phone made a Check-in at it (ADR 0024). Events with no place earn nothing.
 _Avoid_: meetings, social time
 
 **Check-in**:

@@ -329,10 +329,10 @@ pub enum SourceKind {
     /// Steps walked, reported by the phone from Health Connect. A Steps
     /// source's rate counts steps, not minutes.
     Steps,
-    /// Minutes of plans kept: timed events on one chosen calendar, counted
+    /// Minutes of plans kept: timed events on its chosen calendars, counted
     /// in full once they end, if the phone checked in within reach of the
-    /// event's place while it ran (ADR 0024). Its one member is the
-    /// calendar, `cal:<account>|<name>`. Each kept plan is reported once it ends, through `report_plan`.
+    /// event's place while it ran (ADR 0024). Each member is a calendar,
+    /// `cal:<account>|<name>`. Each kept plan is reported once it ends, through `report_plan`.
     Plans,
 }
 
