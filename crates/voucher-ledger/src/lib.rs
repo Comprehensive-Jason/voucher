@@ -92,8 +92,9 @@ pub struct BlockedApp {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockedSite {
-    /// A domain, which covers its subdomains, or `list:<name>` for a
-    /// maintained list of domains such as `list:invidious`.
+    /// A domain, which covers its subdomains; `list:<name>` for a
+    /// maintained list of domains such as `list:invidious`; or
+    /// [`YOUTUBE_IN_SEARCH`], which Android's Enforcer matches itself.
     pub site: String,
     #[serde(default)]
     pub note: Option<String>,
@@ -187,6 +188,7 @@ pub fn premade_blocklist(id: &str) -> Option<Blocklist> {
             vec![
                 site("youtube.com", all),
                 site("youtu.be", None),
+                youtube_in_search(true),
                 site("list:invidious", maintained),
                 site("list:piped", maintained),
                 allow("music.youtube.com", Some("YouTube Music")),
@@ -529,6 +531,59 @@ fn windows_firefox() -> BlockedApp {
         on: true,
         added: false,
     }
+}
+
+/// YouTube videos a search engine plays inside its own results page,
+/// which stays on the engine's own host: Google's, DuckDuckGo's, and Yahoo's. Not a
+/// domain; Android's Enforcer tells these pages apart by their address.
+pub const YOUTUBE_IN_SEARCH: &str = "search:youtube";
+
+fn youtube_in_search(on: bool) -> BlockedSite {
+    BlockedSite {
+        site: YOUTUBE_IN_SEARCH.into(),
+        note: Some("Google, DuckDuckGo, and Yahoo, on Android".into()),
+        on,
+        added: false,
+        allowed: false,
+    }
+}
+
+/// How a site entry reads in a Marker, as the apps show it: maintained lists
+/// and YouTube in search results by name, a domain as itself.
+fn site_name(site: &str) -> &str {
+    match site {
+        "list:invidious" => "Invidious instances",
+        "list:piped" => "Piped instances",
+        YOUTUBE_IN_SEARCH => "YouTube in search results",
+        _ => site,
+    }
+}
+
+/// Puts YouTube in search results on the premade YouTube list
+/// (2026-12-23), after its domains, on where youtube.com is (off where it
+/// was taken off the list). Run once, on
+/// load: taking it off later stays off.
+fn upgrade_youtube_in_search(state: &mut State) {
+    if state.youtube_in_search {
+        return;
+    }
+    if let Some(list) = state.settings.blocklists.get_mut("youtube")
+        && list.premade
+        && !list.sites.iter().any(|s| s.site == YOUTUBE_IN_SEARCH)
+    {
+        let on = list
+            .sites
+            .iter()
+            .find(|s| s.site == "youtube.com" && !s.allowed)
+            .is_some_and(|s| s.on);
+        let at = list
+            .sites
+            .iter()
+            .position(|s| s.allowed || s.site.starts_with("list:"))
+            .unwrap_or(list.sites.len());
+        list.sites.insert(at, youtube_in_search(on));
+    }
+    state.youtube_in_search = true;
 }
 
 /// Puts Firefox for Windows on the premade Other browsers list (2026-12-21),
@@ -1255,6 +1310,10 @@ struct State {
     /// (2026-12-21). False in an older state.json, which `load` upgrades once.
     #[serde(default)]
     windows_firefox: bool,
+    /// Whether YouTube in search results is on the YouTube list
+    /// (2026-12-23). False in an older state.json, which `load` upgrades once.
+    #[serde(default)]
+    youtube_in_search: bool,
     /// Whether this Ledger has been given its Plans source (2026-12-22).
     /// False in an older state.json, which `load` upgrades once, so a Plans
     /// source deleted later never comes back.
@@ -1316,6 +1375,7 @@ impl Ledger {
                 task_minutes: true,
                 launcher_games: true,
                 windows_firefox: true,
+                youtube_in_search: true,
                 plans: true,
                 showing_up: true,
                 plans_paid: BTreeMap::new(),
@@ -1365,6 +1425,7 @@ impl Ledger {
         upgrade_tasks_to_minutes(&mut state);
         upgrade_launcher_games(&mut state);
         upgrade_windows_firefox(&mut state);
+        upgrade_youtube_in_search(&mut state);
         upgrade_plans(&mut state);
         upgrade_showing_up(&mut state);
         upgrade_counted(&mut state);
@@ -2965,7 +3026,7 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
         ),
         Change::BlockSite { list: l, site } => format!(
             "{} {} in {}",
-            site.site,
+            site_name(&site.site),
             match (site.allowed, site.on) {
                 (false, true) => "blocked",
                 (false, false) => "unblocked",
@@ -2982,7 +3043,7 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
                 .map_or(package.as_str(), |a| a.label.as_str());
             format!("{label} removed from {}", list(l))
         }
-        Change::RemoveSite { list: l, site } => format!("{site} removed from {}", list(l)),
+        Change::RemoveSite { list: l, site } => format!("{} removed from {}", site_name(site), list(l)),
         Change::ResetBlocklist(id) => format!("{} reset", list(id)),
         Change::DeleteBlocklist(id) => format!("Deleted blocklist {}", list(id)),
         Change::ReleaseDevice(d) => format!("{d} released"),

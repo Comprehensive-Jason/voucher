@@ -8,7 +8,7 @@
   import { goto } from "$app/navigation";
   import { inTauri, ledger } from "$core/api";
   import { appIcon, device, deviceUsage, tear, today } from "$lib/device";
-  import { blocklistColorOf, blocklistOf } from "$core/blocklists";
+  import { blocklistColorOf, blocklistOf, siteName } from "$core/blocklists";
   import VoucherStack from "$lib/components/VoucherStack.svelte";
   import { tileTint } from "$core/palette";
   import { styleOf, unitOf } from "$core/sources";
@@ -19,7 +19,8 @@
   const pkg = $derived(page.url.searchParams.get("pkg"));
   // Known when the app was opened from its icon; otherwise it is "This app".
   const named = $derived(page.url.searchParams.get("label"));
-  const label = $derived(named ?? "This app");
+  // A site arrives as its entry, which may need a name (YouTube in search results).
+  const label = $derived(named ? siteName(named) : "This app");
   let data = $state<Today | null>(null);
   let usage = $state<DeviceUsage | null>(null);
   let icon = $state<string | null>(null);
@@ -141,7 +142,7 @@
     <div class="head">
       <div class="appicon" style={!icon && named ? `background: ${tileColor(named)}` : ""}>
         {#if icon}<img src={icon} alt="" />
-        {:else if named}<span>{named.slice(0, 1)}</span>
+        {:else if named}<span>{label.slice(0, 1)}</span>
         {:else}<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6v12M15 6v12" /></svg>{/if}
       </div>
       <h1>{label} is paused</h1>
@@ -155,7 +156,7 @@
         <div class="cap">Opened while locked today</div>
         {#each usage.attempts.slice(0, 4) as a, i}
           <div class="row">
-            <div class="name ellip">{a.label}</div>
+            <div class="name ellip">{siteName(a.label)}</div>
             <div class="bar"><i style="width: {(a.count / most) * 100}%; background: {blocklistColorOf(a.label, blocklists)}"></i></div>
             <div class="mono n">{a.count}</div>
           </div>
@@ -185,8 +186,8 @@
     {#if error}<p class="error">{error}</p>{/if}
 
     <div class="foot">
-      <button class="btn wide" onclick={() => close(true)}>{named ? `Close ${named}` : "Close"}</button>
-      <div class="hint">{data?.bank === 0 ? "Come back when there is a Voucher to tear." : `${named ?? "It"} opens the moment the Voucher tears.`}</div>
+      <button class="btn wide" onclick={() => close(true)}>{named ? `Close ${label}` : "Close"}</button>
+      <div class="hint">{data?.bank === 0 ? "Come back when there is a Voucher to tear." : `${named ? label : "It"} opens the moment the Voucher tears.`}</div>
       <!-- Into Voucher itself, as Digital Wellbeing's pause offers its Settings.
            Nothing opens: the paused app is still paused under Voucher. -->
       <button class="btn wide ghost" onclick={leave}>Open Voucher</button>

@@ -37,7 +37,7 @@ export function summary(list: Blocklist): string {
   const parts: string[] = [];
   if (apps.length === 1) parts.push("App");
   else if (apps.length > 1) parts.push(`${apps.length} apps`);
-  if (sites.length) parts.push(sites[0].site + (sites.length > 1 ? ` +${sites.length - 1}` : ""));
+  if (sites.length) parts.push(siteName(sites[0].site) + (sites.length > 1 ? ` +${sites.length - 1}` : ""));
   if (viewers || list.sites.some((s) => s.on && s.site.startsWith("list:"))) parts.push("alternative viewers");
   if (!parts.length) return "Nothing blocked";
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")}${parts.length > 2 ? "," : ""} and ${parts.at(-1)}`;
@@ -47,10 +47,18 @@ export function summary(list: Blocklist): string {
 export const domainOf = (input: string) => input.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
 export const isDomain = (domain: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain);
 
-/** How a site entry reads: maintained lists get a name. */
+/** YouTube videos a search engine plays inside its own results page (Google's,
+ *  DuckDuckGo's, and Yahoo's), which Android tells apart by their address. Not a domain. */
+export const YOUTUBE_IN_SEARCH = "search:youtube";
+
+/** How a site entry reads: maintained lists and YouTube in search results get
+ *  a name. Anything else, such as a domain or an app's name, reads as itself. */
 export function siteName(site: string): string {
-  const lists: Record<string, string> = { "list:invidious": "Invidious instances", "list:piped": "Piped instances" };
-  return lists[site] ?? site;
+  // A Map, so an app named "constructor" or "toString" still reads as itself.
+  const named = new Map([
+    ["list:invidious", "Invidious instances"], ["list:piped", "Piped instances"], [YOUTUBE_IN_SEARCH, "YouTube in search results"],
+  ]);
+  return named.get(site) ?? site;
 }
 
 /** Colours new blocklists take in turn. None is the Curfew indigo, salmon, or gold. */
@@ -78,7 +86,7 @@ export function blocklistOf(name: string, blocklists: Record<string, Blocklist>)
   const key = name.toLowerCase();
   const lists = Object.entries(blocklists);
   const naming = (on: boolean) => lists.find(([, l]) => l.apps.some((a) => a.label.toLowerCase() === key && (!on || (a.on && l.on))))?.[0];
-  if (!isDomain(key)) return naming(true) ?? naming(false);
+  if (!isDomain(key) && key !== YOUTUBE_IN_SEARCH) return naming(true) ?? naming(false);
   return naming(true) ?? lists.find(([, l]) => l.on && listBlocks(l, key, true))?.[0] ?? naming(false) ?? lists.find(([, l]) => listBlocks(l, key))?.[0];
 }
 

@@ -31,7 +31,7 @@ fn status(unlock_ends: Option<&str>, released: &[&str]) -> serde_json::Value {
         },
         "blocked": {
             "apps": ["category:game", "category:launcher-game", "win:steam.exe", "com.instagram.android", "pwa:abcdefghijklmnopabcdefghijklmnop"],
-            "sites": ["youtube.com", "list:invidious", "inv.nadeko.net"],
+            "sites": ["youtube.com", "list:invidious", "search:youtube", "inv.nadeko.net", "video.example.org:8443"],
             "allowed_sites": ["music.youtube.com"]
         }
     })
@@ -48,7 +48,7 @@ fn without_an_unlock_distractions_are_blocked() {
 
     assert!(!d.allowed);
     assert_eq!(d.programs, vec!["steam.exe"]);
-    assert_eq!(d.sites, vec!["youtube.com", "inv.nadeko.net"]);
+    assert_eq!(d.sites, vec!["youtube.com", "inv.nadeko.net", "video.example.org:8443"]);
 }
 
 #[test]
@@ -207,7 +207,7 @@ fn a_ledger_without_allowed_sites_or_one_also_blocking_them_allows_none() {
     let d = decide(&s, &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
     assert!(d.allowed_sites.is_empty());
 
-    s["blocked"]["allowed_sites"] = json!(["youtube.com", "list:piped"]);
+    s["blocked"]["allowed_sites"] = json!(["youtube.com", "list:piped", "search:youtube"]);
     let d = decide(&s, &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
     assert!(d.allowed_sites.is_empty());
 }

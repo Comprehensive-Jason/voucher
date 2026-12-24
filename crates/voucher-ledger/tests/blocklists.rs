@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use ed25519_dalek::SigningKey;
 use jiff::{Timestamp, civil::time, tz::TimeZone};
 use voucher_ledger::{
-    BlockedApp, BlockedSite, Blocklist, Change, Effect, Ledger, Settings, default_blocklists,
-    default_sources,
+    BlockedApp, BlockedSite, Blocklist, Change, Effect, Ledger, Settings, YOUTUBE_IN_SEARCH,
+    default_blocklists, default_sources,
 };
 
 fn settings() -> Settings {
@@ -551,6 +551,53 @@ fn firefox_on_windows_joins_the_other_browsers_once() {
     apps.retain(|a| a["package"] != "win:firefox.exe");
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     assert!(!blocks(&mut ledger, NOON, "win:firefox.exe"));
+}
+
+#[test]
+fn youtube_in_search_results_joins_the_youtube_list_once() {
+    assert!(blocks(&mut fresh(), NOON, YOUTUBE_IN_SEARCH));
+
+    let key = || SigningKey::from_bytes(&[7; 32]);
+    let youtube_sites = |ledger: &Ledger| -> Vec<serde_json::Value> {
+        let saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+        saved["settings"]["blocklists"]["youtube"]["sites"].as_array().unwrap().clone()
+    };
+    // An older state.json: no entry, and youtube.com on, off, or taken off
+    // the list (None).
+    let older_with = |youtube_on: Option<bool>| {
+        let mut saved: serde_json::Value = serde_json::from_str(&fresh().save()).unwrap();
+        saved.as_object_mut().unwrap().remove("youtube_in_search");
+        let sites = saved["settings"]["blocklists"]["youtube"]["sites"].as_array_mut().unwrap();
+        sites.retain(|s| s["site"] != YOUTUBE_IN_SEARCH);
+        match youtube_on {
+            Some(on) => sites.iter_mut().filter(|s| s["site"] == "youtube.com").for_each(|s| s["on"] = on.into()),
+            None => sites.retain(|s| s["site"] != "youtube.com"),
+        }
+        Ledger::load(&saved.to_string(), key()).unwrap()
+    };
+    let older = |youtube_on: bool| older_with(Some(youtube_on));
+
+    let mut ledger = older(true);
+    assert!(blocks(&mut ledger, NOON, YOUTUBE_IN_SEARCH));
+    // After the list's domains, before its maintained lists and Allowed sites.
+    let order: Vec<_> = youtube_sites(&ledger).iter().map(|s| s["site"].as_str().unwrap().to_string()).collect();
+    assert_eq!(order[..4], ["youtube.com", "youtu.be", YOUTUBE_IN_SEARCH, "list:invidious"]);
+
+    // Off where youtube.com is off, so nothing new is blocked.
+    let mut ledger = older(false);
+    assert!(!blocks(&mut ledger, NOON, YOUTUBE_IN_SEARCH));
+    // Off where youtube.com was taken off the list, too.
+    let mut ledger = older_with(None);
+    assert!(youtube_sites(&ledger).iter().any(|s| s["site"] == YOUTUBE_IN_SEARCH));
+    assert!(!blocks(&mut ledger, NOON, YOUTUBE_IN_SEARCH));
+
+    // Once: taking it off later isn't undone by the next load.
+    let mut saved: serde_json::Value = serde_json::from_str(&older(true).save()).unwrap();
+    let sites = saved["settings"]["blocklists"]["youtube"]["sites"].as_array_mut().unwrap();
+    sites.retain(|s| s["site"] != YOUTUBE_IN_SEARCH);
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    assert!(!youtube_sites(&ledger).iter().any(|s| s["site"] == YOUTUBE_IN_SEARCH));
+    assert!(!blocks(&mut ledger, NOON, YOUTUBE_IN_SEARCH));
 }
 
 #[test]

@@ -101,12 +101,16 @@ pub fn decide(status: &Value, key: &VerifyingKey, device: &str, now: Timestamp) 
             }
         }
     }
+    // Only domains: a maintained list (`list:invidious`) arrives with its
+    // domains, and YouTube in search results (`search:youtube`) is Android's.
+    // A domain may carry a port (`video.example.org:8443`), so only these go.
+    let domain = |s: &&str| !s.starts_with("list:") && !s.starts_with("search:");
     let sites = status["blocked"]["sites"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .filter(|s| !s.starts_with("list:"))
+        .filter(domain)
         .map(String::from)
         .collect::<Vec<_>>();
     let allowed_sites = status["blocked"]["allowed_sites"]
@@ -114,7 +118,7 @@ pub fn decide(status: &Value, key: &VerifyingKey, device: &str, now: Timestamp) 
         .into_iter()
         .flatten()
         .filter_map(Value::as_str)
-        .filter(|s| !s.starts_with("list:") && !sites.iter().any(|b| b == s))
+        .filter(|s| domain(s) && !sites.iter().any(|b| b == s))
         .map(String::from)
         .collect();
     Decision {
