@@ -839,6 +839,13 @@ pub fn device_id() -> String {
     std::env::var("COMPUTERNAME").unwrap_or_else(|_| "windows".into())
 }
 
+/// A CSV as Excel reads it right: behind a UTF-8 byte order mark. Without
+/// one, a double-clicked file opens in the PC's older code page, which
+/// garbles every letter outside plain English.
+fn for_excel(csv: &str) -> String {
+    format!("\u{feff}{csv}")
+}
+
 /// The interface's `device` commands, answered on Windows.
 pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, String> {
     Ok(match command {
@@ -959,7 +966,7 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             let text = args["text"].as_str().ok_or("Nothing to save.")?;
             match shell::pick_save_path(owner, name)? {
                 Some(path) => {
-                    std::fs::write(&path, text).map_err(|e| format!("{} couldn't be saved: {e}", path.display()))?;
+                    std::fs::write(&path, for_excel(text)).map_err(|e| format!("{} couldn't be saved: {e}", path.display()))?;
                     json!(path.to_string_lossy())
                 }
                 None => Value::Null,
@@ -1109,6 +1116,13 @@ fn program_entries(processes: impl IntoIterator<Item = String>, owners: impl Int
 #[cfg(test)]
 mod tests {
     use super::{on_another_ledger, out_of_touch, site_in_title};
+
+    #[test]
+    fn a_saved_csv_starts_with_the_mark_excel_looks_for() {
+        let bytes = super::for_excel("day,reasons\n2026-10-07,Café 学习\n").into_bytes();
+        assert_eq!(bytes[..3], [0xEF, 0xBB, 0xBF]);
+        assert_eq!(&bytes[3..], "day,reasons\n2026-10-07,Café 学习\n".as_bytes());
+    }
 
     #[test]
     fn the_picker_lists_both_the_launcher_and_the_program_that_owns_the_window() {
