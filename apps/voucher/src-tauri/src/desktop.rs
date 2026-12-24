@@ -948,6 +948,23 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
                 None => Value::Null,
             }
         }
+        // An export (every Day as CSV) saved where the user picks in
+        // Windows' save dialog: the path it went to, or null when cancelled.
+        "saveCsv" => {
+            #[cfg(windows)]
+            let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
+            #[cfg(not(windows))]
+            let owner = None;
+            let name = args["name"].as_str().ok_or("No file name given.")?;
+            let text = args["text"].as_str().ok_or("Nothing to save.")?;
+            match shell::pick_save_path(owner, name)? {
+                Some(path) => {
+                    std::fs::write(&path, text).map_err(|e| format!("{} couldn't be saved: {e}", path.display()))?;
+                    json!(path.to_string_lossy())
+                }
+                None => Value::Null,
+            }
+        }
         // The shortcut that opens Voucher from anywhere: its keys and
         // whether it's on, and changing them.
         "openShortcut" => crate::hotkey::state(app),
