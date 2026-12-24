@@ -79,11 +79,14 @@
     // Rules sliding over the tablet's dashboard, or off it: the dashboard
     // holds still until the slide ends ($core/sheet.svelte.ts), so nothing on
     // it redraws during the slide. The safety net covers a slide that never
-    // reports its end.
-    if (wide.on && ((from === "/" && to?.startsWith("/rules")) || (from?.startsWith("/rules") && to === "/"))) sheet.start(ms("move") + 1500);
-    // Rules over Today slides as one layer (sheetSlide, below), not as a
+    // reports its end. It slides as one layer (sheetSlide, below), not as a
     // snapshot of the whole screen: the dashboard stays mounted under it, so
-    // only Rules moves, which the tablet animates without stalling.
+    // only Rules moves, which the tablet animates without stalling. That goes
+    // for its editors too, so they stop here rather than slide twice.
+    if (wide.on && ((from === "/" && to?.startsWith("/rules")) || (from?.startsWith("/rules") && to === "/"))) {
+      sheet.start(ms("move") + 1500);
+      return;
+    }
     const overRules = editor(to) && !editor(from) ? "up" : editor(from) && !editor(to) ? "down" : null;
     const direction = overRules;
     if (!direction || !document.startViewTransition) return;
