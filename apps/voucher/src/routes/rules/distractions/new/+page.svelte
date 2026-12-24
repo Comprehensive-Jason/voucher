@@ -7,7 +7,7 @@
   import { actionFailed } from "$core/toast.svelte";
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
-  import { ledger } from "$core/api";
+  import { ledger, statusNow } from "$core/api";
   import Tag from "$core/components/Tag.svelte";
   import EntryList from "$lib/components/EntryList.svelte";
   import AddEntrySheets from "$lib/components/AddEntrySheets.svelte";
@@ -32,13 +32,16 @@
   let color = $state(LIST_COLORS[0]);
   let picked = false;
   let morning = $state("06:00");
+  function take(status: Status) {
+    morning = hhmm(status.settings.morning_boundary);
+    const used = new Set(Object.values(status.settings.blocklists).map((l) => l.color.toLowerCase()));
+    if (!picked) color = LIST_COLORS.find((c) => !used.has(c.toLowerCase())) ?? LIST_COLORS[used.size % LIST_COLORS.length];
+  }
+  // Starts from the last status any screen fetched, so the color doesn't
+  // change halfway through the slide up (see statusNow).
+  { const cached = statusNow(); if (cached) take(cached); }
   onMount(async () => {
-    try {
-      const status = await ledger<Status>("GET", "/status");
-      morning = hhmm(status.settings.morning_boundary);
-      const used = new Set(Object.values(status.settings.blocklists).map((l) => l.color.toLowerCase()));
-      if (!picked) color = LIST_COLORS.find((c) => !used.has(c.toLowerCase())) ?? LIST_COLORS[used.size % LIST_COLORS.length];
-    } catch {}
+    try { take(await ledger<Status>("GET", "/status")); } catch {}
   });
   const addApps = (list: { package: string; label: string }[]) => {
     adding = null;

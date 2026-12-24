@@ -11,7 +11,7 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { ledger, premadeList } from "$core/api";
+  import { ledger, statusNow, premadeList } from "$core/api";
   import Tag from "$core/components/Tag.svelte";
   import EntryList from "$lib/components/EntryList.svelte";
   import AddEntrySheets from "$lib/components/AddEntrySheets.svelte";
@@ -26,8 +26,10 @@
   import type { BlockedSite, Blocklist, Status } from "$core/types";
 
   const id = page.url.searchParams.get("id") ?? "";
-  let status = $state<Status | null>(null);
-  let name = $state("");
+  // Starts from the last status any screen fetched, so the editor slides up
+  // fully drawn instead of empty until its own answer comes (see statusNow).
+  let status = $state<Status | null>(statusNow());
+  let name = $state(statusNow()?.settings.blocklists[id]?.name ?? "");
   let adding = $state<"app" | "site" | "allow" | null>(null);
   let error = $state<string | null>(null);
   let note = $state<string | null>(null);

@@ -13,7 +13,7 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { ledger } from "$core/api";
+  import { ledger, statusNow } from "$core/api";
   import EntryList from "$lib/components/EntryList.svelte";
   import AddEntrySheets from "$lib/components/AddEntrySheets.svelte";
   import AppPicker from "$lib/components/AppPicker.svelte";
@@ -88,19 +88,26 @@
     return out;
   });
 
+  /** Shows an answer from the Ledger. */
+  function take(s: Status) {
+    const first = !status;
+    status = s;
+    if (id && s.settings.sources[id]) name = s.settings.sources[id].name;
+    // A waiting new group fills the draft once; later loads leave edits alone.
+    if (first && waitingNew) {
+      const w = waitingNew.source;
+      name = w.name;
+      draftEvery = w.every;
+      draftColor = w.color ?? null;
+      draft = w.packages.map((p) => ({ package: p, label: w.labels?.[p] ?? memberName(p) }));
+    }
+  }
+  // Starts from the last status any screen fetched, so the editor slides up
+  // fully drawn instead of empty until its own answer comes (see statusNow).
+  { const cached = statusNow(); if (cached) take(cached); }
   async function load() {
     try {
-      const first = !status;
-      status = await ledger<Status>("GET", "/status");
-      if (id && status.settings.sources[id]) name = status.settings.sources[id].name;
-      // A waiting new group fills the draft once; later loads leave edits alone.
-      if (first && waitingNew) {
-        const s = waitingNew.source;
-        name = s.name;
-        draftEvery = s.every;
-        draftColor = s.color ?? null;
-        draft = s.packages.map((p) => ({ package: p, label: s.labels?.[p] ?? memberName(p) }));
-      }
+      take(await ledger<Status>("GET", "/status"));
       error = null;
     } catch (e) { error = String(e); }
   }
