@@ -22,6 +22,7 @@
   import AppPicker from "$lib/components/AppPicker.svelte";
   import ColorButton from "$lib/components/ColorButton.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
+  import { tabHref } from "$lib/components/RulesTabs.svelte";
   import ColorSheet from "$lib/components/ColorSheet.svelte";
   import RuleSlider from "$lib/components/RuleSlider.svelte";
   import SiteField from "$lib/components/SiteField.svelte";
@@ -231,7 +232,7 @@
       packages: draft.map((a) => a.package), labels: Object.fromEntries(draft.map((a) => [a.package, a.label])) };
     try {
       await ledger("POST", "/change", { AddSource: { id: key, source } });
-      goto("/rules/sources");
+      goto(tabHref("sources"));
     } catch (e) { actionFailed(e, "The Ledger turned this source down."); }
   }
   /** Drops a new group that hasn't started; only that waiting change, or none if the queue moved. */
@@ -255,7 +256,7 @@
   async function saveCalendars(next: string[], names: Record<string, string>) {
     if (await setMembers(next, names)) pickingCalendar = false;
   }
-  const back = () => goto("/rules/sources");
+  const back = () => goto(tabHref("sources"));
   onMount(() => untilFresh(load, () => fresh));
   onMount(() => {
     if (onWindows) return;
