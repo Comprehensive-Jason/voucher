@@ -1,7 +1,7 @@
 <script lang="ts">
   // One source group: its name, color, and what it counts (apps, and sites
-  // as `site:<domain>` members), or for Workout, its heart rate. With no `id` it makes a new group, sent to
-  // the Ledger on Save. On a wide screen, as in the blocklist editor, the
+  // as `site:<domain>` members), and for Workout its heart rate. With no
+  // `id` it makes a new group, sent to the Ledger on Save. On a wide screen, as in the blocklist editor, the
   // group, its Sites, and the installed apps sit side by side, so adding one
   // is a single tap. Taking an app or site out, renaming, or deleting applies
   // now; a new group, or a new app or site in one, waits for 06:00.
