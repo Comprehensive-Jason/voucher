@@ -13,6 +13,10 @@ class SitesTest {
         assertEquals("example.com", Sites.host("http://user@example.com:8080/a#b"))
         assertEquals("example.com", Sites.host(" example.com. "))
         assertEquals("192.168.1.1", Sites.host("192.168.1.1/admin"))
+        // An address inside the address, with the bar's scheme dropped.
+        assertEquals("reddit.com", Sites.host("reddit.com/r/x?link=https://youtube.com/watch"))
+        assertEquals("google.com", Sites.host("google.com/url?q=https://youtube.com"))
+        assertEquals("reddit.com", Sites.host("https://reddit.com/?u=ftp://a.b"))
     }
 
     @Test
@@ -25,6 +29,8 @@ class SitesTest {
         assertNull(Sites.host("brave://settings"))
         assertNull(Sites.host("about:blank"))
         assertNull(Sites.host("file:///sdcard/a.html"))
+        assertNull(Sites.host("chrome-extension://abc/page.html"))
+        assertNull(Sites.host("ftp://example.com/?u=https://a.b"))
     }
 
     @Test
@@ -59,19 +65,57 @@ class SitesTest {
     }
 
     @Test
-    fun aBlockedGoogleStaysBlockedWhileItsPlayerIsOpen() {
+    fun youTubeInSearchResultsIsBlockedByItsOwnEntry() {
+        val inSearch = Sites.IN_SEARCH
         val player = "google.com/search?q=a#sv=CAUS"
-        assertEquals("youtube.com", Sites.blockingPage(player, listOf("youtube.com"), emptyList()))
-        assertEquals("google.com", Sites.blockingPage(player, listOf("google.com"), emptyList()))
+        assertEquals(listOf(inSearch, "google.com"), Sites.keys(player))
+        assertEquals(inSearch, Sites.blockingPage(player, listOf(inSearch), emptyList()))
+        // youtube.com alone doesn't block it: the entry can be switched off on its own.
+        assertNull(Sites.blockingPage(player, listOf("youtube.com"), emptyList()))
         assertNull(Sites.blockingPage(player, listOf("reddit.com"), emptyList()))
-        assertEquals("google.com", Sites.blockingPage("google.com/search?q=a", listOf("google.com"), emptyList()))
-        assertNull(Sites.blockingPage("google.com/search?q=a", listOf("youtube.com"), emptyList()))
-        assertNull(Sites.blockingPage("cats", listOf("youtube.com"), emptyList()))
-        assertNull(Sites.blockingPage(null, listOf("youtube.com"), emptyList()))
-        assertEquals("youtube.com", Sites.blockingPage(player, listOf("youtube.com", "google.com"), emptyList()))
-        assertEquals("google.com", Sites.blockingPage(player, listOf("google.com"), listOf("youtube.com")))
-        assertNull(Sites.blockingPage(player, listOf("com"), listOf("google.com", "youtube.com")))
+        // A blocked google.com stays blocked while the player is open.
+        assertEquals("google.com", Sites.blockingPage(player, listOf("google.com"), emptyList()))
+        assertEquals(inSearch, Sites.blockingPage(player, listOf(inSearch, "google.com"), emptyList()))
         assertEquals("google.co.uk", Sites.blockingPage("google.co.uk/search?q=a#sv=CAUS", listOf("google.co.uk"), emptyList()))
+        // Without the player, the entry blocks nothing.
+        assertEquals(listOf("google.com"), Sites.keys("google.com/search?q=a"))
+        assertNull(Sites.blockingPage("google.com/search?q=a", listOf(inSearch, "youtube.com"), emptyList()))
+        assertNull(Sites.blockingPage("youtube.com/watch?v=abc", listOf(inSearch), emptyList()))
+        assertNull(Sites.blockingPage("search/youtube", listOf(inSearch), emptyList()))
+        assertNull(Sites.blockingPage("cats", listOf(inSearch), emptyList()))
+        assertNull(Sites.blockingPage(null, listOf(inSearch), emptyList()))
+        assertEquals(emptyList<String>(), Sites.keys(null))
+    }
+
+    @Test
+    fun duckDuckGosOwnVideoPlayerCountsAsYouTube() {
+        // Seen in Brave: opening a video in DuckDuckGo's Videos tab names it in `iai`, through Watch Here.
+        val player = "duckduckgo.com/?q=minecraft&ia=videos&iax=videos&iai=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DD_uzxHeRiec"
+        assertEquals("youtube.com", Sites.site(player))
+        assertEquals(listOf(Sites.IN_SEARCH, "duckduckgo.com"), Sites.keys(player))
+        assertEquals(Sites.IN_SEARCH, Sites.blockingPage(player, listOf(Sites.IN_SEARCH), emptyList()))
+        assertEquals("duckduckgo.com", Sites.blockingPage(player, listOf("duckduckgo.com"), emptyList()))
+        assertEquals("youtube.com", Sites.site("https://www.duckduckgo.com/?IAI=https://m.youtube.com/watch?v=abc&q=a"))
+        assertEquals("youtube.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2Fyoutu.be%2Fabc#x"))
+        assertEquals("youtube.com", Sites.site("duckduckgo.com?q=a&iai=youtube.com%2Fwatch%3Fv%3Dabc"))
+    }
+
+    @Test
+    fun otherDuckDuckGoPagesStayDuckDuckGo() {
+        // Images opens a picture with the same parameter, holding the picture's address.
+        assertEquals("duckduckgo.com", Sites.site(
+            "duckduckgo.com/?q=minecraft&ia=images&iax=images&iai=https%3A%2F%2Fpisces.bbystatic.com%2Fimage2%2FBestBuy_US%2Fimages%2Fproducts%2Fefef5225-e016-4499-8788-08eaf2abb584.jpg",
+        ))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=minecraft&ia=videos&iax=videos"))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2Fvimeo.com%2F1"))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2Fnotyoutube.com%2Fwatch"))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai="))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai"))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai=%E0%A4%A"))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a#iai=https://youtube.com/watch"))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/settings?iai=https://youtube.com/watch"))
+        assertEquals("html.duckduckgo.com", Sites.site("html.duckduckgo.com/?iai=https://youtube.com/watch"))
+        assertEquals("google.com", Sites.site("google.com/?iai=https://youtube.com/watch"))
     }
 
     @Test

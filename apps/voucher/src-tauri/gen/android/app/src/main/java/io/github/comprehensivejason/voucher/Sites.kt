@@ -1,5 +1,6 @@
 package io.github.comprehensivejason.voucher
 
+import java.net.URLDecoder
 import java.util.Base64
 
 /**
@@ -32,10 +33,10 @@ object Sites {
     fun host(text: String?): String? {
         var t = text?.trim()?.lowercase() ?: return null
         if (t.isEmpty() || t.any { it.isWhitespace() }) return null
-        val scheme = t.indexOf("://")
-        if (scheme >= 0) {
-            if (t.substring(0, scheme) !in setOf("http", "https")) return null
-            t = t.substring(scheme + 3)
+        // A scheme only at the start: a "://" further on is inside the address ("…?u=https://…").
+        SCHEME.find(t)?.let { scheme ->
+            if (scheme.value.removeSuffix("://") !in setOf("http", "https")) return null
+            t = t.substring(scheme.value.length)
         }
         var authority = t.substringBefore('/').substringBefore('?').substringBefore('#').substringAfterLast('@')
         // A port goes; any other colon means a scheme without slashes ("about:blank").
@@ -49,27 +50,66 @@ object Sites {
     }
 
     /**
-     * The site an address bar's text shows: its [host], except that a
-     * YouTube video Google Search plays inside its own results page counts
-     * as youtube.com. The page stays on google.com, and Google marks the
-     * player with an `sv` fragment parameter ("…/search?q=…#ip=1&sv=CAUS…"),
-     * gone again once the player closes.
+     * The entry that blocks YouTube videos a search engine plays inside its
+     * own results page, which stays on the engine's own host.
+     */
+    const val IN_SEARCH = "search:youtube"
+
+    /**
+     * The site an address bar's text shows, for site time: its [host],
+     * except that a YouTube video played inside search results ([inSearch])
+     * counts as youtube.com, since that is what is being watched.
      */
     fun site(text: String?): String? {
         val raw = text ?: return null
         val host = host(raw) ?: return null
-        return if (GOOGLE.matches(host) && googleVideo(raw)) "youtube.com" else host
+        return if (inSearch(raw, host)) "youtube.com" else host
     }
 
     /**
-     * The domain in `blocked` that blocks the page an address bar's text
-     * shows, or null: its [site] or, failing that, its own [host], so a
-     * blocked google.com stays blocked while Google's video player is open.
+     * What may block the page an address bar's text shows, most specific
+     * first: [IN_SEARCH] while a search engine plays YouTube in its results,
+     * then the page's own [host], so a blocked google.com stays blocked
+     * while the player is open.
      */
-    fun blockingPage(text: String?, blocked: Collection<String>, allowed: Collection<String>): String? {
-        val site = site(text) ?: return null
-        return blocking(site, blocked, allowed)
-            ?: host(text)?.takeIf { it != site }?.let { blocking(it, blocked, allowed) }
+    fun keys(text: String?): List<String> {
+        val raw = text ?: return emptyList()
+        val host = host(raw) ?: return emptyList()
+        return if (inSearch(raw, host)) listOf(IN_SEARCH, host) else listOf(host)
+    }
+
+    /** The entry in `blocked` that blocks the page an address bar's text shows, or null: the first of its [keys] blocked. */
+    fun blockingPage(text: String?, blocked: Collection<String>, allowed: Collection<String>): String? =
+        keys(text).firstNotNullOfOrNull { blocking(it, blocked, allowed) }
+
+    /**
+     * Whether a search engine is playing a YouTube video inside its own
+     * results page. Google marks its player with an `sv` fragment parameter
+     * ("…/search?q=…#ip=1&sv=CAUS…"); DuckDuckGo names the video in an `iai`
+     * query parameter ("/?q=…&ia=videos&iai=https%3A%2F%2Fwww.youtube.com%2Fwatch…").
+     * Both are gone again once the player closes.
+     */
+    private fun inSearch(text: String, host: String): Boolean = when {
+        GOOGLE.matches(host) -> googleVideo(text)
+        host == "duckduckgo.com" -> duckVideo(text)
+        else -> false
+    }
+
+    /**
+     * Whether a DuckDuckGo address has a YouTube video open. Images opens
+     * its pictures with the same `iai` parameter, holding the picture's
+     * address, so only one on YouTube counts.
+     */
+    private fun duckVideo(text: String): Boolean {
+        val t = text.trim().replaceFirst(SCHEME, "")
+        val path = t.substringBefore('#').substringBefore('?').substringAfter('/', "").trimEnd('/')
+        if (path.isNotEmpty()) return false
+        return t.substringBefore('#').substringAfter('?', "").split('&').any { p ->
+            if (!p.substringBefore('=').equals("iai", ignoreCase = true) || '=' !in p) return@any false
+            val video = runCatching { URLDecoder.decode(p.substringAfter('='), Charsets.UTF_8) }.getOrNull()
+            val on = host(video) ?: return@any false
+            matches(on, "youtube.com") || matches(on, "youtu.be")
+        }
     }
 
     /**
@@ -100,7 +140,7 @@ object Sites {
     /** Google Search's own hosts: google.com, google.de, google.cat, google.co.uk, google.com.au. */
     private val GOOGLE = Regex("""^google\.(com|cat|[a-z]{2}|co\.[a-z]{2}|com\.[a-z]{2})$""")
 
-    private val SCHEME = Regex("""^[A-Za-z]+://""")
+    private val SCHEME = Regex("""^[A-Za-z][A-Za-z0-9+.-]*://""")
 
     /** The domain a group member names, or null for an app. */
     fun domain(member: String): String? = if (member.startsWith(PREFIX)) member.removePrefix(PREFIX) else null

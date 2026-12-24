@@ -28,7 +28,9 @@ import android.view.accessibility.AccessibilityWindowInfo
  *   site is left (Back, or the preview's Close; in a browser without focus,
  *   its new tab page) and the blocked screen opens; any other change of host
  *   in the browser in front is logged for site time (see Sites). A YouTube
- *   video Google Search plays inside its own page counts as youtube.com.
+ *   video Google or DuckDuckGo plays inside its own results is blocked by
+ *   its own entry, "YouTube in search results", and counts as youtube.com
+ *   for site time.
  * - **Its own settings:** once Voucher has seen all four of its permissions
  *   on (see [Store.armed]), Voucher's App info, its
  *   Accessibility page, and its device admin page send you home with a note
@@ -51,8 +53,8 @@ class VoucherAccessibilityService : AccessibilityService() {
     private val readLater = Runnable { readPending = false; readAddressBar() }
     /** The host last logged per browser, so only changes are written. */
     private val shown = mutableMapOf<String, String?>()
-    /** Each browser's last unblocked page's own host, when [shown] names another site for it (Google's video player). */
-    private val underneath = mutableMapOf<String, String?>()
+    /** What may block each browser's last unblocked page ([Sites.keys]), for when its bar is hidden. */
+    private val page = mutableMapOf<String, List<String>>()
 
     /** When each site was last blocked, so one opening isn't counted twice. */
     private val blockedAt = HashMap<String, Long>()
@@ -465,15 +467,14 @@ class VoucherAccessibilityService : AccessibilityService() {
             if (blocked != null) {
                 log(pkg, null)
                 leaveSite(pkg, blocked, close)
-            } else log(pkg, host, Sites.host(text))
+            } else log(pkg, host, Sites.keys(text))
             return
         }
         // No bar, as in full-screen video: the page, and so the host, is
         // unchanged. One that became blocked while it played (an Unlock
         // ended) is left all the same.
         val bar = addressBar(root, pkg) ?: run {
-            val blocked = shown[pkg]?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
-                ?: underneath[pkg]?.let { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
+            val blocked = page[pkg]?.firstNotNullOfOrNull { Sites.blocking(it, Store.enforcedSites(this), Store.allowedSites(this)) }
             if (blocked != null) {
                 log(pkg, null)
                 leaveSite(pkg, blocked)
@@ -491,7 +492,7 @@ class VoucherAccessibilityService : AccessibilityService() {
             leaveSite(pkg, blocked)
             return
         }
-        log(pkg, host, Sites.host(text))
+        log(pkg, host, Sites.keys(text))
     }
 
     /**
@@ -583,8 +584,8 @@ class VoucherAccessibilityService : AccessibilityService() {
         return origin to sheet.findAccessibilityNodeInfosByViewId("$pkg:id/close").firstOrNull()
     }
 
-    private fun log(pkg: String, host: String?, own: String? = host) {
-        underneath[pkg] = own?.takeIf { it != host }
+    private fun log(pkg: String, host: String?, keys: List<String> = listOfNotNull(host)) {
+        page[pkg] = keys
         if (pkg in shown && shown[pkg] == host) return
         shown[pkg] = host
         Store.addSiteMark(this, pkg, System.currentTimeMillis(), host)
@@ -596,7 +597,7 @@ class VoucherAccessibilityService : AccessibilityService() {
         for (pkg in Sites.BROWSERS) {
             Store.addSiteMark(this, pkg, now, null)
             shown[pkg] = null
-            underneath[pkg] = null
+            page.remove(pkg)
         }
     }
 
