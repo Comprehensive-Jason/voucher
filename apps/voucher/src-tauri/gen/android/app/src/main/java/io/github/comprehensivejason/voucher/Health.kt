@@ -84,9 +84,9 @@ object Health {
 
     /** The epoch minutes a session from `start` to `end` touches between `from` and `until`. */
     internal fun minutesOf(start: Instant, end: Instant, from: Instant, until: Instant): LongRange {
-        val a = maxOf(start, from).epochSecond
-        val b = minOf(end, until).epochSecond
-        return if (b <= a) LongRange.EMPTY else (a / 60)..((b - 1) / 60)
+        val a = maxOf(start, from)
+        val b = minOf(end, until)
+        return if (!a.isBefore(b)) LongRange.EMPTY else (a.epochSecond / 60)..(b.minusNanos(1).epochSecond / 60)
     }
 
     /**
@@ -97,7 +97,8 @@ object Health {
         val client = client(ctx) ?: return null
         val heart = has(ctx, setOf(HEART))
         val exercise = has(ctx, setOf(EXERCISE))
-        if (!heart && !exercise) return null
+        // A Day the Ledger's clock has begun before the phone's has nothing yet.
+        if ((!heart && !exercise) || !from.isBefore(until)) return null
         val range = TimeRangeFilter.between(from, until)
         val perMinute = if (!heart) emptyMap() else runCatching {
             runBlocking {

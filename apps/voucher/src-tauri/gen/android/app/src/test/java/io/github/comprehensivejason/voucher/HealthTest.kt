@@ -45,5 +45,7 @@ class HealthTest {
         assertEquals(0, Health.minutesOf(t("2026-12-23T13:00:00Z"), t("2026-12-23T13:30:00Z"), from, until).count())
         // A session ending part-way through a minute still touches it.
         assertEquals(2, Health.minutesOf(t("2026-12-23T15:00:00Z"), t("2026-12-23T15:01:30Z"), from, until).count())
+        assertEquals(2, Health.minutesOf(t("2026-12-23T15:00:00Z"), t("2026-12-23T15:01:00.500Z"), from, until).count())
+        assertEquals(1, Health.minutesOf(t("2026-12-23T15:00:00Z"), t("2026-12-23T15:01:00Z"), from, until).count())
     }
 }
