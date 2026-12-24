@@ -145,9 +145,7 @@ fn main() {
     save(&ledger.lock().unwrap(), &state_path);
 
     let config = Arc::new(config);
-    let (poll_config, poll_ledger, poll_state_path) =
-        (Arc::clone(&config), Arc::clone(&ledger), state_path.clone());
-    thread::spawn(move || poll_forever(&poll_config, &poll_ledger, &poll_state_path));
+    poll_services(&config, &ledger, &state_path);
     let lists_path = config.data_dir.join("lists.json");
     if let Ok(saved) = fs::read_to_string(&lists_path)
         && let Ok(lists) = serde_json::from_str(&saved)
@@ -1563,72 +1561,115 @@ fn restrict_to_owner(path: &Path) {
 #[cfg(not(unix))]
 fn restrict_to_owner(_path: &Path) {}
 
-/// How often to check the task managers while someone is looking, so a task
+/// How often to check each task manager while someone is looking, so a task
 /// done there shows here soon after. Todoist allows 1,000 requests in 15
-/// minutes and ClickUp 100 in one; this is about 120 and 12.
-const WATCHED_POLL: Duration = Duration::from_secs(15);
+/// minutes and ClickUp 100 in one; a check takes two of each (time blocks,
+/// then completions) plus one per newly done Todoist task, so about 360 and
+/// 24.
+const WATCHED_POLL: Duration = Duration::from_secs(5);
 
-fn poll_forever(config: &Config, ledger: &Mutex<Ledger>, state_path: &Path) {
+/// One task manager's check (see `poll_todoist`).
+type Check = fn(&Config, &TimeZone, Timestamp, &dyn Fn(&str, Timestamp) -> bool) -> Polled;
+
+/// Starts checking each task manager on a thread of its own, so a slow or
+/// failing one never holds up the other.
+fn poll_services(config: &Arc<Config>, ledger: &Arc<Mutex<Ledger>>, state_path: &Path) {
+    for (source, check) in [
+        ("todoist", poll_todoist as Check),
+        ("clickup", poll_clickup as Check),
+    ] {
+        let (config, ledger, state_path) = (
+            Arc::clone(config),
+            Arc::clone(ledger),
+            state_path.to_path_buf(),
+        );
+        thread::spawn(move || poll_forever(source, check, &config, &ledger, &state_path));
+    }
+}
+
+fn poll_forever(
+    source: &str,
+    check: Check,
+    config: &Config,
+    ledger: &Mutex<Ledger>,
+    state_path: &Path,
+) {
+    let wait = Duration::from_secs(config.poll_minutes * 60);
     loop {
         let started = Instant::now();
-        let mut trouble = false;
         let now = Timestamp::now();
         let zone = ledger.lock().unwrap().settings(now).time_zone.clone();
         let would_earn =
             |task: &str, at: Timestamp| ledger.lock().unwrap().would_earn(task, at, now);
-        let mut completions = Vec::new();
-        let mut blocks = Vec::new();
-        for (source, polled) in [
-            ("todoist", poll_todoist(config, &zone, now, &would_earn)),
-            ("clickup", poll_clickup(config, &zone, now)),
-        ] {
-            match polled {
-                Ok(found) => {
-                    completions.extend(found.completions);
-                    blocks.extend(found.blocks.map(|b| (source, b)));
-                    note_poll(source, &Ok(()));
+        let trouble = match check(config, &zone, now, &would_earn) {
+            Ok(found) => {
+                note_poll(source, &Ok(()));
+                take(source, found, ledger, state_path);
+                false
+            }
+            Err(error) => {
+                // Said once, not at every check until it's put right.
+                if note_poll(source, &Err(describe_poll_error(error.as_ref()))) {
+                    eprintln!("{source}: {error}");
                 }
-                Err(error) => {
-                    trouble |= !error.is::<NotConnected>();
-                    // Said once, not at every check until it's put right.
-                    if note_poll(source, &Err(describe_poll_error(error.as_ref()))) {
-                        eprintln!("{source}: {error}");
-                    }
-                }
+                !error.is::<NotConnected>()
             }
+        };
+        wait_for_next_check(&HELD, started, wait, WATCHED_POLL, trouble);
+    }
+}
+
+/// Records what one check found.
+fn take(source: &str, found: Found, ledger: &Mutex<Ledger>, state_path: &Path) {
+    let mut ledger = ledger.lock().unwrap();
+    // The check took a while, and the Day may have turned meanwhile.
+    let now = Timestamp::now();
+    let mut changed = false;
+    // Completions first, so a block whose task was just done is marked
+    // done before its task drops out of the planned ones.
+    if !found.completions.is_empty() {
+        let credited = ledger.record(&found.completions, now);
+        if credited.kept + credited.forfeited > 0 {
+            eprintln!(
+                "credited {} Vouchers, forfeited {}",
+                credited.kept, credited.forfeited
+            );
         }
-        let mut ledger = ledger.lock().unwrap();
-        // The polls took a while, and the Day may have turned meanwhile.
-        let now = Timestamp::now();
-        let mut changed = false;
-        // Completions first, so a block whose task was just done is marked
-        // done before its task drops out of the planned ones.
-        if !completions.is_empty() {
-            let credited = ledger.record(&completions, now);
-            if credited.kept + credited.forfeited > 0 {
-                eprintln!(
-                    "credited {} Vouchers, forfeited {}",
-                    credited.kept, credited.forfeited
-                );
-            }
-            changed = true;
+        changed = true;
+    }
+    if let Some((seen, covers)) = found.blocks {
+        changed |= ledger.plan(source, &seen, covers, now);
+    }
+    if changed {
+        save(&ledger, state_path);
+    }
+}
+
+/// Waits until the next check is due: `watched_every` after this one started
+/// while someone is looking, at once if someone starts looking after that,
+/// and otherwise once `wait` is up. A service having trouble is left alone
+/// for the whole `wait`.
+fn wait_for_next_check(
+    held: &held::Held,
+    started: Instant,
+    wait: Duration,
+    watched_every: Duration,
+    trouble: bool,
+) {
+    loop {
+        let left = wait.saturating_sub(started.elapsed());
+        if left.is_zero() {
+            return;
         }
-        for (source, (seen, covers)) in blocks {
-            changed |= ledger.plan(source, &seen, covers, now);
+        if trouble {
+            thread::sleep(left);
+            return;
         }
-        if changed {
-            save(&ledger, state_path);
+        if held.watched() {
+            thread::sleep(watched_every.saturating_sub(started.elapsed()).min(left));
+            return;
         }
-        drop(ledger);
-        // A service having trouble is left alone for the whole wait.
-        let wait = Duration::from_secs(config.poll_minutes * 60);
-        loop {
-            let left = wait.saturating_sub(started.elapsed());
-            thread::sleep(left.min(WATCHED_POLL));
-            if started.elapsed() >= wait || (!trouble && HELD.watched()) {
-                break;
-            }
-        }
+        held.until_watched(left);
     }
 }
 
@@ -1809,22 +1850,47 @@ fn todoist_blocks(
     }
 }
 
-fn poll_clickup(config: &Config, zone: &TimeZone, now: Timestamp) -> Polled {
-    let token = read_token(&config.clickup_token_file)?;
-    // Without configured IDs, use the token's own user and first workspace.
+/// The ClickUp user and Workspace last found from a token, kept so each check
+/// doesn't look them up again: (token, user, Workspace).
+static CLICKUP_IDS: Mutex<Option<(String, u64, String)>> = Mutex::new(None);
+
+/// The configured ClickUp user and Workspace, or else the token's own user
+/// and first Workspace.
+fn clickup_ids(config: &Config, token: &str) -> Result<(u64, String), Box<dyn std::error::Error>> {
+    if let (Some(user), Some(team)) = (config.clickup_user_id, &config.clickup_team_id) {
+        return Ok((user, team.clone()));
+    }
+    if let Some((known, user, team)) = &*CLICKUP_IDS.lock().unwrap()
+        && known == token
+    {
+        return Ok((*user, team.clone()));
+    }
     let user_id = match config.clickup_user_id {
         Some(id) => id,
-        None => clickup_get(&token, "user")?["user"]["id"]
+        None => clickup_get(token, "user")?["user"]["id"]
             .as_u64()
             .ok_or("no user id")?,
     };
     let team_id = match &config.clickup_team_id {
         Some(id) => id.clone(),
-        None => clickup_get(&token, "team")?["teams"][0]["id"]
+        None => clickup_get(token, "team")?["teams"][0]["id"]
             .as_str()
             .ok_or("no workspace")?
             .to_string(),
     };
+    *CLICKUP_IDS.lock().unwrap() = Some((token.to_string(), user_id, team_id.clone()));
+    Ok((user_id, team_id))
+}
+
+/// Like `poll_todoist`, though ClickUp's completions carry their own minutes.
+fn poll_clickup(
+    config: &Config,
+    zone: &TimeZone,
+    now: Timestamp,
+    _would_earn: &dyn Fn(&str, Timestamp) -> bool,
+) -> Polled {
+    let token = read_token(&config.clickup_token_file)?;
+    let (user_id, team_id) = clickup_ids(config, &token)?;
     let since_ms = now.checked_sub(LOOK_BACK)?.as_millisecond().to_string();
     // Time blocks before completions, as for Todoist.
     let blocks = match clickup_blocks(&token, &team_id, user_id, zone, now) {
@@ -1906,6 +1972,57 @@ fn clickup_tasks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const SHORT: Duration = Duration::from_millis(200);
+
+    fn time_waited(held: &held::Held, wait: Duration, trouble: bool) -> Duration {
+        let started = Instant::now();
+        wait_for_next_check(held, started, wait, SHORT, trouble);
+        started.elapsed()
+    }
+
+    #[test]
+    fn unwatched_checks_wait_the_whole_wait() {
+        let waited = time_waited(&held::Held::new(), Duration::from_millis(600), false);
+        assert!(waited >= Duration::from_millis(600), "{waited:?}");
+    }
+
+    #[test]
+    fn watched_checks_come_quickly() {
+        let held = held::Held::new();
+        held.watch_now();
+        let waited = time_waited(&held, Duration::from_secs(30), false);
+        assert!(
+            waited >= SHORT && waited < Duration::from_secs(5),
+            "{waited:?}"
+        );
+    }
+
+    #[test]
+    fn someone_starting_to_watch_brings_the_next_check() {
+        let held = std::sync::Arc::new(held::Held::new());
+        let watcher = {
+            let held = std::sync::Arc::clone(&held);
+            thread::spawn(move || {
+                thread::sleep(Duration::from_millis(400));
+                held.watch_now();
+            })
+        };
+        let waited = time_waited(&held, Duration::from_secs(30), false);
+        watcher.join().unwrap();
+        assert!(
+            waited >= Duration::from_millis(400) && waited < Duration::from_secs(5),
+            "{waited:?}"
+        );
+    }
+
+    #[test]
+    fn a_service_in_trouble_waits_the_whole_wait_even_watched() {
+        let held = held::Held::new();
+        held.watch_now();
+        let waited = time_waited(&held, Duration::from_millis(800), true);
+        assert!(waited >= Duration::from_millis(800), "{waited:?}");
+    }
 
     #[test]
     fn a_silent_service_times_out() {
