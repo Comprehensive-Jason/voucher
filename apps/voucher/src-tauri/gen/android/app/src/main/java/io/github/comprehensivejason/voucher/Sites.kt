@@ -112,10 +112,10 @@ object Sites {
             if (!p.substringBefore('=').equals(key, ignoreCase = true) || '=' !in p) return@any false
             val video = runCatching { URLDecoder.decode(p.substringAfter('='), Charsets.UTF_8) }.getOrNull()
                 ?: return@any false
-            // Only its scheme and authority: the rest may hold spaces, which host() refuses.
+            // Only its authority, without any user part: the rest may hold spaces, which host() refuses.
             val head = SCHEME.find(video)?.value.orEmpty()
-            val site = host(head + video.substring(head.length).takeWhile { it !in "/?#\\" && !it.isWhitespace() })
-                ?: return@any false
+            val authority = video.substring(head.length).removePrefix("//").takeWhile { it !in "/?#\\" }.substringAfterLast('@')
+            val site = host(head + authority) ?: return@any false
             matches(site, "youtube.com") || matches(site, "youtu.be")
         }
     }

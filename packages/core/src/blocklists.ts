@@ -47,8 +47,8 @@ export function summary(list: Blocklist): string {
 export const domainOf = (input: string) => input.trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
 export const isDomain = (domain: string) => /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(domain);
 
-/** YouTube videos a search engine plays inside its own results page (Google's
- *  and DuckDuckGo's), which Android tells apart by their address. Not a domain. */
+/** YouTube videos a search engine plays inside its own results page (Google's,
+ *  DuckDuckGo's, and Yahoo's), which Android tells apart by their address. Not a domain. */
 export const YOUTUBE_IN_SEARCH = "search:youtube";
 
 /** How a site entry reads: maintained lists and YouTube in search results get

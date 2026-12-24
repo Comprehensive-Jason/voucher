@@ -534,7 +534,7 @@ fn windows_firefox() -> BlockedApp {
 }
 
 /// YouTube videos a search engine plays inside its own results page,
-/// which stays on the engine's own host: Google's and DuckDuckGo's. Not a
+/// which stays on the engine's own host: Google's, DuckDuckGo's, and Yahoo's. Not a
 /// domain; Android's Enforcer tells these pages apart by their address.
 pub const YOUTUBE_IN_SEARCH: &str = "search:youtube";
 
