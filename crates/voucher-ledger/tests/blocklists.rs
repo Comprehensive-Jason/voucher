@@ -240,10 +240,19 @@ fn a_maximum_heart_rate_from_an_older_app_sets_the_workout_heart_rate_it_implies
     // 77% of 210 is 161.7: higher than 150, so it applies now.
     assert_eq!(ledger.request(Change::MaxHeartRate(210), at(NOON)), Effect::Now);
     let workout = &ledger.settings(at(NOON)).sources["workout"];
-    assert_eq!((workout.max_heart_rate, workout.workout_heart_rate), (Some(210), Some(162)));
+    assert_eq!((workout.max_heart_rate, workout.workout_heart_rate), (None, Some(162)));
     // 77% of 190 is 146: lower, so it waits.
     assert!(matches!(ledger.request(Change::MaxHeartRate(190), at(NOON)), Effect::At(_)));
     assert_eq!(ledger.settings(at(NEXT_MORNING)).sources["workout"].workout_heart_rate, Some(146));
+}
+
+#[test]
+fn a_higher_workout_heart_rate_cancels_a_lower_maximum_an_older_app_left_waiting() {
+    let mut ledger = fresh();
+
+    assert!(matches!(ledger.request(Change::MaxHeartRate(180), at(NOON)), Effect::At(_)));
+    assert_eq!(ledger.request(Change::WorkoutHeartRate(155), at(NOON)), Effect::Now);
+    assert_eq!(ledger.settings(at(NEXT_MORNING)).sources["workout"].workout_heart_rate, Some(155));
 }
 
 #[test]
@@ -260,6 +269,8 @@ fn a_ledger_saved_with_a_maximum_heart_rate_loads_with_the_workout_heart_rate_it
     let rate = |ledger: &mut Ledger, moment| ledger.settings(at(moment)).sources["workout"].workout_heart_rate;
     assert_eq!(rate(&mut ledger, "2026-10-11T12:00-07:00"), Some(152));
     assert_eq!(rate(&mut ledger, "2026-10-12T07:00-07:00"), Some(139));
+    // Older phones keep the maximum they had.
+    assert_eq!(ledger.settings(at("2026-10-12T07:00-07:00")).sources["workout"].max_heart_rate, Some(198));
 
     // Saved and loaded again, it keeps its own.
     let mut again = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();

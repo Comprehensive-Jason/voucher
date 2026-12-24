@@ -307,8 +307,9 @@ pub struct Source {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub labels: BTreeMap<String, String>,
     /// Workout only, before 2026-12-23: the maximum heart rate zone minutes
-    /// were measured against. Only Voucher 0.1.43 and older still read it;
-    /// it became [`Source::workout_heart_rate`].
+    /// were measured against. Only Voucher 0.1.43 and older still read it,
+    /// and it no longer changes, so nothing loosens their rule early; it
+    /// became [`Source::workout_heart_rate`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_heart_rate: Option<u32>,
     /// Workout only: the heart rate a minute must average to count as one
@@ -831,9 +832,9 @@ pub enum Change {
         labels: BTreeMap<String, String>,
     },
     /// Before 2026-12-23: the maximum heart rate Workout zone minutes were
-    /// measured against. Still taken from Voucher 0.1.43 and older, and set
-    /// as the Workout heart rate it implies (see [`workout_rate_from_max`]).
-    /// Lower makes zone minutes easier, so it is a Loosening.
+    /// measured against. Still taken from Voucher 0.1.43 and older, as the
+    /// `WorkoutHeartRate` it implies (see [`workout_rate_from_max`]), so it
+    /// is never what waits.
     MaxHeartRate(u32),
     /// The heart rate a minute must average to count as a Workout zone
     /// minute. Lower makes zone minutes easier, so it is a Loosening.
@@ -2352,6 +2353,10 @@ impl Ledger {
     /// for the next Morning boundary, however urgently they are wanted.
     pub fn request(&mut self, mut change: Change, now: Timestamp) -> Effect {
         self.settle(now);
+        // One setting, one kind of change, so a newer request replaces an older one.
+        if let Change::MaxHeartRate(bpm) = change {
+            change = Change::WorkoutHeartRate(workout_rate_from_max(bpm));
+        }
         if let Change::DeleteSource(id) = &change {
             // A deleted source's waiting changes have nothing left to change.
             self.state
@@ -3262,7 +3267,6 @@ fn apply_to(settings: &mut Settings, change: Change) {
         }
         Change::MaxHeartRate(bpm) => {
             if let Some(workout) = settings.sources.get_mut("workout") {
-                workout.max_heart_rate = Some(bpm);
                 workout.workout_heart_rate = Some(workout_rate_from_max(bpm));
             }
         }

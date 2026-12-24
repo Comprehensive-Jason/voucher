@@ -39,6 +39,7 @@ object Health {
      */
     private const val HISTORY = HealthPermission.PERMISSION_READ_HEALTH_DATA_HISTORY
     private val HEART = HealthPermission.getReadPermission(HeartRateRecord::class)
+    private val EXERCISE = HealthPermission.getReadPermission(ExerciseSessionRecord::class)
     private val STEPS = HealthPermission.getReadPermission(StepsRecord::class)
     private val SLEEP = HealthPermission.getReadPermission(SleepSessionRecord::class)
     /** Stages that are time awake, taken off a session's minutes asleep. */
@@ -67,8 +68,8 @@ object Health {
 
     data class Workout(val zoneMinutes: Int, val title: String?)
 
-    /** Logged sessions of these kinds earn only by heart rate: a walk is Steps'. */
-    private val NOT_WORKOUTS = setOf(ExerciseSessionRecord.EXERCISE_TYPE_WALKING)
+    /** Whether a logged session of this kind counts in full: a walk earns only by heart rate, as it's Steps'. */
+    internal fun isWorkout(exerciseType: Int): Boolean = exerciseType != ExerciseSessionRecord.EXERCISE_TYPE_WALKING
 
     /**
      * How many minutes count: each one (by epoch minute) whose heart rate
@@ -88,13 +89,18 @@ object Health {
         return if (b <= a) LongRange.EMPTY else (a / 60)..((b - 1) / 60)
     }
 
-    /** Zone minutes from `from` to `until`, and the name of the latest workout, or null without access. */
+    /**
+     * Zone minutes from `from` to `until`, and the name of the latest workout, or null
+     * without access to either heart rate or workouts. Each counts without the other.
+     */
     fun since(ctx: Context, from: Instant, workoutHeartRate: Int, until: Instant): Workout? {
         val client = client(ctx) ?: return null
-        if (!has(ctx, setOf(HEART))) return null
-        return runCatching {
+        val heart = has(ctx, setOf(HEART))
+        val exercise = has(ctx, setOf(EXERCISE))
+        if (!heart && !exercise) return null
+        val range = TimeRangeFilter.between(from, until)
+        val perMinute = if (!heart) emptyMap() else runCatching {
             runBlocking {
-                val range = TimeRangeFilter.between(from, until)
                 // A long workout Day is more records than one page holds.
                 val beats = mutableListOf<HeartRateRecord.Sample>()
                 var page: String? = null
@@ -105,18 +111,23 @@ object Health {
                     reply.records.forEach { r -> r.samples.filterTo(beats) { !it.time.isBefore(from) && it.time.isBefore(until) } }
                     page = reply.pageToken
                 } while (page != null)
-                val perMinute = beats.groupBy { it.time.epochSecond / 60 }.mapValues { (_, s) -> s.map { it.beatsPerMinute }.average() }
-                val sessions = mutableListOf<ExerciseSessionRecord>()
-                page = null
+                beats.groupBy { it.time.epochSecond / 60 }.mapValues { (_, s) -> s.map { it.beatsPerMinute }.average() }
+            }
+        }.getOrNull() ?: return null
+        val sessions = if (!exercise) emptyList() else runCatching {
+            runBlocking {
+                val out = mutableListOf<ExerciseSessionRecord>()
+                var page: String? = null
                 do {
                     val reply = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = page))
-                    reply.records.filterTo(sessions) { it.exerciseType !in NOT_WORKOUTS }
+                    reply.records.filterTo(out) { isWorkout(it.exerciseType) }
                     page = reply.pageToken
                 } while (page != null)
-                val zone = zoneMinutes(perMinute, workoutHeartRate, sessions.map { minutesOf(it.startTime, it.endTime, from, until) })
-                Workout(zone, sessions.maxByOrNull { it.startTime }?.title)
+                out
             }
-        }.getOrNull()
+        }.getOrNull() ?: return null
+        val zone = zoneMinutes(perMinute, workoutHeartRate, sessions.map { minutesOf(it.startTime, it.endTime, from, until) })
+        return Workout(zone, sessions.maxByOrNull { it.startTime }?.title)
     }
 
     /** Steps from `from` to `until`, from every app writing to Health Connect, or null without access. */

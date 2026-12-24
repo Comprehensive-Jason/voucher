@@ -1,6 +1,9 @@
 package io.github.comprehensivejason.voucher
 
+import androidx.health.connect.client.records.ExerciseSessionRecord
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 
@@ -9,15 +12,17 @@ class HealthTest {
     private fun minute(s: String) = t(s).epochSecond / 60
 
     @Test
-    fun aBriskWalkUnderTheWorkoutHeartRateCountsNothing() {
-        val walk = (0L until 30L).associate { minute("2026-12-23T23:30:00Z") + it to 128.0 }
-        assertEquals(0, Health.zoneMinutes(walk, 150, emptyList()))
+    fun eachMinuteAtTheWorkoutHeartRateCountsOnceHoweverHard() {
+        // A brisk walk at 128 counts nothing; 150 and 175 count one each.
+        val minutes = mapOf(1L to 128.0, 2L to 149.9, 3L to 150.0, 4L to 175.0)
+        assertEquals(2, Health.zoneMinutes(minutes, 150, emptyList()))
     }
 
     @Test
-    fun eachMinuteAtTheWorkoutHeartRateCountsOnceHoweverHard() {
-        val run = mapOf(1L to 149.9, 2L to 150.0, 3L to 175.0)
-        assertEquals(2, Health.zoneMinutes(run, 150, emptyList()))
+    fun aLoggedWalkIsNotAWorkoutButALiftOrARunIs() {
+        assertFalse(Health.isWorkout(ExerciseSessionRecord.EXERCISE_TYPE_WALKING))
+        assertTrue(Health.isWorkout(ExerciseSessionRecord.EXERCISE_TYPE_STRENGTH_TRAINING))
+        assertTrue(Health.isWorkout(ExerciseSessionRecord.EXERCISE_TYPE_RUNNING))
     }
 
     @Test
