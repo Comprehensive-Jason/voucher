@@ -1,7 +1,7 @@
 //! Small pieces of the Windows shell: reading a shortcut (.lnk), the
-//! open-file dialog for picking a program, the app id Windows groups a
-//! window under on the taskbar, and a program's FileDescription from its
-//! version resource. Elsewhere each answers None.
+//! open-file dialog for picking a program, the save dialog for an export,
+//! the app id Windows groups a window under on the taskbar, and a program's
+//! FileDescription from its version resource. Elsewhere each answers None.
 
 use std::path::PathBuf;
 
@@ -15,7 +15,7 @@ pub struct Shortcut {
 }
 
 #[cfg(windows)]
-pub use windows_shell::{file_description, model_id_of_window, pick_program, read_shortcut};
+pub use windows_shell::{file_description, model_id_of_window, pick_program, pick_save_path, read_shortcut};
 #[cfg(all(windows, test))]
 pub use windows_shell::write_shortcut;
 
@@ -26,6 +26,11 @@ pub fn read_shortcut(_path: &std::path::Path) -> Option<Shortcut> {
 
 #[cfg(not(windows))]
 pub fn pick_program(_owner: Option<isize>, _start: Option<&std::path::Path>) -> Option<PathBuf> {
+    None
+}
+
+#[cfg(not(windows))]
+pub fn pick_save_path(_owner: Option<isize>, _name: &str) -> Option<PathBuf> {
     None
 }
 
@@ -62,9 +67,10 @@ mod windows_shell {
                 CoTaskMemFree, CoUninitialize, IPersistFile, STGM_READ,
             },
             UI::Shell::{
-                Common::COMDLG_FILTERSPEC, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS, FileOpenDialog,
-                IFileOpenDialog, IShellItem, IShellLinkW, PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow},
-                SHCreateItemFromParsingName, SIGDN_FILESYSPATH, ShellLink,
+                Common::COMDLG_FILTERSPEC, FOLDERID_Downloads, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, FOS_NODEREFERENCELINKS,
+                FOS_OVERWRITEPROMPT, FOS_STRICTFILETYPES, FileOpenDialog, FileSaveDialog, IFileOpenDialog, IFileSaveDialog,
+                IShellItem, IShellLinkW, KF_FLAG_DEFAULT, PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow},
+                SHCreateItemFromParsingName, SHGetKnownFolderItem, SIGDN_FILESYSPATH, ShellLink,
             },
         },
         core::{HSTRING, Interface, w},
@@ -128,6 +134,40 @@ mod windows_shell {
                     if let Ok(folder) = SHCreateItemFromParsingName::<_, _, IShellItem>(&HSTRING::from(start.as_os_str()), None) {
                         let _ = dialog.SetDefaultFolder(&folder);
                     }
+                }
+                // Cancelling is an error here, and so is a closed owner.
+                dialog.Show(owner.map(|w| HWND(w as _))).ok()?;
+                let chosen = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
+                let path = chosen.to_string().ok();
+                CoTaskMemFree(Some(chosen.0 as _));
+                path.map(PathBuf::from)
+            }
+        })
+        .join()
+        .ok()
+        .flatten()
+    }
+
+    /// Windows' save dialog for a CSV file, over `owner`, suggesting `name`
+    /// in Downloads the first time (after that Windows opens the folder last
+    /// saved to). It asks before replacing a file. The path chosen, or None
+    /// when cancelled. Runs on a thread of its own, as `pick_program` does.
+    pub fn pick_save_path(owner: Option<isize>, name: &str) -> Option<PathBuf> {
+        let name = HSTRING::from(name);
+        std::thread::spawn(move || {
+            let _com = Com::enter(COINIT_APARTMENTTHREADED);
+            let dialog: IFileSaveDialog = unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER) }.ok()?;
+            let types = [COMDLG_FILTERSPEC { pszName: w!("CSV file"), pszSpec: w!("*.csv") }];
+            unsafe {
+                dialog.SetFileTypes(&types).ok()?;
+                dialog.SetDefaultExtension(w!("csv")).ok()?;
+                dialog
+                    .SetOptions(dialog.GetOptions().ok()? | FOS_OVERWRITEPROMPT | FOS_STRICTFILETYPES | FOS_FORCEFILESYSTEM)
+                    .ok()?;
+                dialog.SetTitle(w!("Save every Day as CSV")).ok()?;
+                dialog.SetFileName(&name).ok()?;
+                if let Ok(downloads) = SHGetKnownFolderItem::<IShellItem>(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None) {
+                    let _ = dialog.SetDefaultFolder(&downloads);
                 }
                 // Cancelling is an error here, and so is a closed owner.
                 dialog.Show(owner.map(|w| HWND(w as _))).ok()?;

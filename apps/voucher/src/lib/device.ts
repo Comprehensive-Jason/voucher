@@ -103,20 +103,24 @@ function sampleToday(): Today {
 /**
  * Every Day as CSV from the Ledger (`GET /export/days.csv`), handed to
  * Android's share sheet on the phone and tablet (Obsidian, Drive, a file
- * manager) or saved as a file elsewhere. The same URL works with curl and
- * the access code, for scripts.
+ * manager), saved where the user picks in Windows' save dialog on a PC, or
+ * downloaded in a plain browser. The same URL works with curl and the access
+ * code, for scripts. Answers the file's path when it was saved on a PC, and
+ * null otherwise (shared, downloaded, or the save dialog cancelled).
  */
-export async function exportDays(): Promise<void> {
+export async function exportDays(): Promise<string | null> {
   const csv = await ledger<string>("GET", "/export/days.csv");
   const name = `voucher-days-${new Date().toISOString().slice(0, 10)}.csv`;
   if (inTauri && /android/i.test(navigator.userAgent)) {
     await device("share", { title: name, text: csv });
-    return;
+    return null;
   }
+  if (inTauri) return device<string | null>("saveCsv", { name, text: csv });
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return null;
 }
 
 function sampleColors(): Record<string, string> {

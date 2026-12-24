@@ -40,11 +40,21 @@
   }
   onDestroy(hide);
 
+  /** Where the last export was saved on a PC, shown under the row for a
+   *  minute so a save is never silent. */
+  let savedTo = $state<string | null>(null);
+  let savedTimer: ReturnType<typeof setTimeout> | undefined;
   async function exportCsv() {
     exporting = true;
-    try { await exportDays(); } catch (e) { actionFailed(e, "The export didn't download."); }
+    savedTo = null;
+    clearTimeout(savedTimer);
+    try {
+      savedTo = await exportDays();
+      if (savedTo) savedTimer = setTimeout(() => (savedTo = null), SHOWN_MS);
+    } catch (e) { actionFailed(e, "The export didn't save."); }
     exporting = false;
   }
+  onDestroy(() => clearTimeout(savedTimer));
 </script>
 
 <RulesColumn title="Extras" column={heading}>
@@ -58,7 +68,11 @@
   <RulesCard row onclick={exportCsv} disabled={exporting}>
     <span class="rowtext">
       <span class="rowname">Export every Day (CSV)</span>
-      <span class="rowsub">{exporting ? "Exporting…" : "One row per Day since the first, for a spreadsheet"}</span>
+      {#if savedTo}
+        <span class="rowsub shown">Saved to {savedTo}</span>
+      {:else}
+        <span class="rowsub">{exporting ? "Exporting…" : "One row per Day since the first, for a spreadsheet"}</span>
+      {/if}
     </span>
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14" /></svg>
   </RulesCard>
