@@ -105,8 +105,9 @@ function sampleToday(): Today {
  * Android's share sheet on the phone and tablet (Obsidian, Drive, a file
  * manager), saved where the user picks in Windows' save dialog on a PC, or
  * downloaded in a plain browser. The same URL works with curl and the access
- * code, for scripts. Answers the file's path when it was saved on a PC, and
- * null otherwise (shared, downloaded, or the save dialog cancelled).
+ * code, for scripts; the file saved on a PC differs only in starting with a
+ * byte order mark, for Excel. Answers the file's path when it was saved on a
+ * PC, and null otherwise (shared, downloaded, or the save dialog cancelled).
  */
 export async function exportDays(): Promise<string | null> {
   const csv = await ledger<string>("GET", "/export/days.csv");
