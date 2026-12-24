@@ -1562,34 +1562,66 @@ fn restrict_to_owner(path: &Path) {
 fn restrict_to_owner(_path: &Path) {}
 
 /// How often to check each task manager while someone is looking, so a task
-/// done there shows here soon after. Todoist allows 1,000 requests in 15
-/// minutes and ClickUp 100 in one; a check takes two of each (time blocks,
-/// then completions) plus one per newly done Todoist task, so about 360 and
-/// 24.
+/// done there shows here soon after. A check usually takes two requests
+/// (time blocks, then completions), and more for each extra page or newly
+/// done Todoist task; then the next waits longer (see `TODOIST_SPACING`).
 const WATCHED_POLL: Duration = Duration::from_secs(5);
+
+/// The least time a check waits per request it made, to keep each service
+/// under about 40% of its rate limit, with the rest left for other tools on
+/// the same account. Todoist allows 1,000 requests in 15 minutes, for the
+/// user across every app, so 400 there; ClickUp allows 100 a minute for
+/// the token, so 40.
+const TODOIST_SPACING: Duration = Duration::from_millis(2250);
+const CLICKUP_SPACING: Duration = Duration::from_millis(1500);
 
 /// One task manager's check (see `poll_todoist`).
 type Check = fn(&Config, &TimeZone, Timestamp, &dyn Fn(&str, Timestamp) -> bool) -> Polled;
 
+thread_local! {
+    /// Requests this thread has sent to a task manager: each service checks
+    /// on a thread of its own, so this counts that service's alone.
+    static REQUESTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+trait CallCounted {
+    /// `call`, counted in `REQUESTS`.
+    fn call_counted(self) -> Result<ureq::http::Response<ureq::Body>, ureq::Error>;
+}
+
+impl CallCounted for ureq::RequestBuilder<ureq::typestate::WithoutBody> {
+    fn call_counted(self) -> Result<ureq::http::Response<ureq::Body>, ureq::Error> {
+        REQUESTS.with(|n| n.set(n.get() + 1));
+        self.call()
+    }
+}
+
+/// How long after a check started the next may start while someone is
+/// looking, for one that made `requests` requests.
+fn watched_every(spacing: Duration, requests: u32) -> Duration {
+    WATCHED_POLL.max(spacing * requests)
+}
+
 /// Starts checking each task manager on a thread of its own, so a slow or
 /// failing one never holds up the other.
 fn poll_services(config: &Arc<Config>, ledger: &Arc<Mutex<Ledger>>, state_path: &Path) {
-    for (source, check) in [
-        ("todoist", poll_todoist as Check),
-        ("clickup", poll_clickup as Check),
+    for (source, check, spacing) in [
+        ("todoist", poll_todoist as Check, TODOIST_SPACING),
+        ("clickup", poll_clickup as Check, CLICKUP_SPACING),
     ] {
         let (config, ledger, state_path) = (
             Arc::clone(config),
             Arc::clone(ledger),
             state_path.to_path_buf(),
         );
-        thread::spawn(move || poll_forever(source, check, &config, &ledger, &state_path));
+        thread::spawn(move || poll_forever(source, check, spacing, &config, &ledger, &state_path));
     }
 }
 
 fn poll_forever(
     source: &str,
     check: Check,
+    spacing: Duration,
     config: &Config,
     ledger: &Mutex<Ledger>,
     state_path: &Path,
@@ -1597,6 +1629,7 @@ fn poll_forever(
     let wait = Duration::from_secs(config.poll_minutes * 60);
     loop {
         let started = Instant::now();
+        REQUESTS.with(|n| n.set(0));
         let now = Timestamp::now();
         let zone = ledger.lock().unwrap().settings(now).time_zone.clone();
         let would_earn =
@@ -1615,7 +1648,8 @@ fn poll_forever(
                 !error.is::<NotConnected>()
             }
         };
-        wait_for_next_check(&HELD, started, wait, WATCHED_POLL, trouble);
+        let every = watched_every(spacing, REQUESTS.with(|n| n.get()));
+        wait_for_next_check(&HELD, started, wait, every, trouble);
     }
 }
 
@@ -1624,7 +1658,9 @@ fn take(source: &str, found: Found, ledger: &Mutex<Ledger>, state_path: &Path) {
     let mut ledger = ledger.lock().unwrap();
     // The check took a while, and the Day may have turned meanwhile.
     let now = Timestamp::now();
-    let mut changed = false;
+    // Each check sees three days of completions again, so most change
+    // nothing, and those aren't written.
+    let before = ledger.save();
     // Completions first, so a block whose task was just done is marked
     // done before its task drops out of the planned ones.
     if !found.completions.is_empty() {
@@ -1635,12 +1671,11 @@ fn take(source: &str, found: Found, ledger: &Mutex<Ledger>, state_path: &Path) {
                 credited.kept, credited.forfeited
             );
         }
-        changed = true;
     }
     if let Some((seen, covers)) = found.blocks {
-        changed |= ledger.plan(source, &seen, covers, now);
+        ledger.plan(source, &seen, covers, now);
     }
-    if changed {
+    if ledger.save() != before {
         save(&ledger, state_path);
     }
 }
@@ -1712,7 +1747,7 @@ fn clickup_get(token: &str, path: &str) -> Result<serde_json::Value, Box<dyn std
     let body = AGENT
         .get(format!("https://api.clickup.com/api/v2/{path}"))
         .header("Authorization", token)
-        .call()?
+        .call_counted()?
         .body_mut()
         .read_to_string()?;
     Ok(serde_json::from_str(&body)?)
@@ -1757,7 +1792,7 @@ fn poll_todoist(
         if let Some(cursor) = &cursor {
             request = request.query("cursor", cursor);
         }
-        let page = request.call()?.body_mut().read_to_string()?;
+        let page = request.call_counted()?.body_mut().read_to_string()?;
         completions.extend(todoist::completions(&page, &excluded)?);
         cursor = serde_json::from_str::<serde_json::Value>(&page)?["next_cursor"]
             .as_str()
@@ -1799,7 +1834,7 @@ fn todoist_minutes(token: &str, id: &str) -> Result<u32, Box<dyn std::error::Err
     let response = AGENT
         .get(format!("https://api.todoist.com/api/v1/tasks/{id}"))
         .header("Authorization", format!("Bearer {token}"))
-        .call();
+        .call_counted();
     match response {
         Ok(mut response) => Ok(todoist::minutes(&response.body_mut().read_to_string()?)?),
         Err(ureq::Error::StatusCode(404)) => Ok(0),
@@ -1839,7 +1874,7 @@ fn todoist_blocks(
         if let Some(cursor) = &cursor {
             request = request.query("cursor", cursor);
         }
-        let page = request.call()?.body_mut().read_to_string()?;
+        let page = request.call_counted()?.body_mut().read_to_string()?;
         blocks.extend(todoist::scheduled(&page, excluded, zone)?);
         cursor = serde_json::from_str::<serde_json::Value>(&page)?["next_cursor"]
             .as_str()
@@ -1891,18 +1926,22 @@ fn poll_clickup(
 ) -> Polled {
     let token = read_token(&config.clickup_token_file)?;
     let (user_id, team_id) = clickup_ids(config, &token)?;
+    // Looked up again next time, in case the token lost that Workspace.
+    let forget_ids = || *CLICKUP_IDS.lock().unwrap() = None;
     let since_ms = now.checked_sub(LOOK_BACK)?.as_millisecond().to_string();
     // Time blocks before completions, as for Todoist.
     let blocks = match clickup_blocks(&token, &team_id, user_id, zone, now) {
         Ok(found) => Some(found),
         Err(error) => {
+            forget_ids();
             eprintln!("clickup time blocks: {error}");
             None
         }
     };
     let mut completions = Vec::new();
     let done = [("include_closed", "true"), ("date_done_gt", &since_ms)];
-    for page in clickup_tasks(&token, &team_id, user_id, &done)? {
+    let pages = clickup_tasks(&token, &team_id, user_id, &done).inspect_err(|_| forget_ids())?;
+    for page in pages {
         completions.extend(clickup::completions(&page, user_id)?);
     }
     Ok(Found {
@@ -1956,7 +1995,7 @@ fn clickup_tasks(
         for (key, value) in filters {
             request = request.query(*key, *value);
         }
-        let body = request.call()?.body_mut().read_to_string()?;
+        let body = request.call_counted()?.body_mut().read_to_string()?;
         // ClickUp returns up to 100 tasks per page; a shorter page is the last.
         let on_page = serde_json::from_str::<serde_json::Value>(&body)?["tasks"]
             .as_array()
@@ -2001,6 +2040,8 @@ mod tests {
     #[test]
     fn someone_starting_to_watch_brings_the_next_check() {
         let held = std::sync::Arc::new(held::Held::new());
+        // Started before the watcher, so it can't have waited less than it slept.
+        let started = Instant::now();
         let watcher = {
             let held = std::sync::Arc::clone(&held);
             thread::spawn(move || {
@@ -2008,12 +2049,32 @@ mod tests {
                 held.watch_now();
             })
         };
-        let waited = time_waited(&held, Duration::from_secs(30), false);
+        wait_for_next_check(&held, started, Duration::from_secs(30), SHORT, false);
+        let waited = started.elapsed();
         watcher.join().unwrap();
         assert!(
             waited >= Duration::from_millis(400) && waited < Duration::from_secs(5),
             "{waited:?}"
         );
+    }
+
+    #[test]
+    fn checks_that_take_more_requests_space_out() {
+        assert_eq!(watched_every(TODOIST_SPACING, 2), WATCHED_POLL);
+        assert_eq!(watched_every(CLICKUP_SPACING, 2), WATCHED_POLL);
+        assert_eq!(
+            watched_every(TODOIST_SPACING, 6),
+            Duration::from_millis(13_500)
+        );
+        // At most 400 Todoist requests in 15 minutes, and 40 ClickUp ones in one,
+        // however many each check takes.
+        for requests in 1..50u128 {
+            let n = u32::try_from(requests).unwrap();
+            let todoist = watched_every(TODOIST_SPACING, n).as_millis();
+            let clickup = watched_every(CLICKUP_SPACING, n).as_millis();
+            assert!(requests * 900_000 <= 400 * todoist, "{requests}");
+            assert!(requests * 60_000 <= 40 * clickup, "{requests}");
+        }
     }
 
     #[test]
