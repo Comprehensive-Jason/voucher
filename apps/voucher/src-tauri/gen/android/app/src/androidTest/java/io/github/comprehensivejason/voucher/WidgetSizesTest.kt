@@ -1,10 +1,13 @@
 package io.github.comprehensivejason.voucher
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
+import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -214,6 +217,42 @@ class WidgetSizesTest {
         // RemoteViews refuses more than 16 sizes; this is the call updateAll makes
         // for a launcher that doesn't report a widget's sizes.
         RemoteViews(VoucherWidget.FALLBACK.associateWith { VoucherWidget.build(ctx, states.getValue("locked"), VoucherWidget.fitFor(it.width, it.height)) })
+    }
+
+    /** After a restart a launcher shows the provider's initial layout as it is,
+     *  with nothing filled in, until Voucher first draws the widget. It has to
+     *  look finished on its own: dim everywhere, with no white boxes, and its
+     *  mark whole at every size. */
+    @Test
+    fun loadingLooksFinishedAtEverySize() {
+        val info = AppWidgetManager.getInstance(ctx).installedProviders.single { it.provider == ComponentName(ctx, VoucherWidget::class.java) }
+        for ((w, h) in listOf(32 to 32, 40 to 40, 40 to 600, 400 to 40, 110 to 110, 270 to 230, 520 to 1000)) {
+            var view: View? = null
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                val v = LayoutInflater.from(ctx).inflate(info.initialLayout, FrameLayout(ctx), false)
+                val wp = (w * density).roundToInt(); val hp = (h * density).roundToInt()
+                v.measure(View.MeasureSpec.makeMeasureSpec(wp, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hp, View.MeasureSpec.EXACTLY))
+                v.layout(0, 0, wp, hp)
+                view = v
+            }
+            val b = bitmap(view!!)
+            val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
+            // The mark's pixels: inside the widget's padding and centered, so none of it is cut off.
+            var bright = false; var left = b.width; var right = -1
+            // A few colors make up the whole widget, so each is judged once.
+            val seen = HashMap<Int, Float>()
+            for (i in px.indices) {
+                val c = px[i]
+                if (Color.alpha(c) < 255) continue
+                val lum = seen.getOrPut(c) { Color.luminance(c) }
+                if (lum > 0.1f) bright = true
+                if (lum > 0.03f) { val x = i % b.width; left = minOf(left, x); right = maxOf(right, x) }
+            }
+            assertTrue("${w}x$h has something bright", !bright)
+            assertTrue("${w}x$h shows no mark", right >= 0)
+            right = b.width - 1 - right
+            assertTrue("${w}x$h cuts the mark off", left >= (7 * density).toInt() && kotlin.math.abs(left - right) <= 2)
+        }
     }
 
     /** A launcher applies an update onto the views of the last one when the
