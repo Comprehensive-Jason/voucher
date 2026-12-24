@@ -174,3 +174,25 @@ fn a_silence_on_the_days_the_clocks_change_keeps_its_hours() {
     let spring = &day("2027-03-14").silent["tablet"];
     assert_eq!((spring[12], spring[13], spring[14], spring[15]), (0, 60, 60, 0));
 }
+
+#[test]
+fn a_site_marker_names_entries_that_are_not_domains() {
+    let mut ledger = set_up();
+    let entry = |site: &str| voucher_ledger::BlockedSite {
+        site: site.into(),
+        note: None,
+        on: true,
+        added: false,
+        allowed: false,
+    };
+    ledger.request(
+        Change::BlockSite { list: "youtube".into(), site: entry(voucher_ledger::YOUTUBE_IN_SEARCH) },
+        at("2026-10-01T10:00-07:00"),
+    );
+    ledger.request(
+        Change::BlockSite { list: "youtube".into(), site: entry("list:piped") },
+        at("2026-10-01T11:00-07:00"),
+    );
+    let texts: Vec<_> = ledger.markers().iter().map(|m| m.text.as_str()).collect();
+    assert_eq!(texts, ["YouTube in search results blocked in YouTube", "Piped instances blocked in YouTube"]);
+}

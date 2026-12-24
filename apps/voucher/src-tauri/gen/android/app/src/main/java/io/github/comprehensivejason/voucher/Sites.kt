@@ -46,7 +46,8 @@ object Sites {
             authority = authority.substringBefore(':')
         }
         val host = authority.trimEnd('.').removePrefix("www.")
-        return host.takeIf { HOST.matches(it) }
+        // No real host is longer (DNS caps it at 253), and the check spares HOST's regex a very long text.
+        return host.takeIf { it.length <= 253 && HOST.matches(it) }
     }
 
     /**
@@ -86,29 +87,36 @@ object Sites {
      * Whether a search engine is playing a YouTube video inside its own
      * results page. Google marks its player with an `sv` fragment parameter
      * ("…/search?q=…#ip=1&sv=CAUS…"); DuckDuckGo names the video in an `iai`
-     * query parameter ("/?q=…&ia=videos&iai=https%3A%2F%2Fwww.youtube.com%2Fwatch…").
-     * Both are gone again once the player closes.
+     * query parameter ("/?q=…&ia=videos&iai=https%3A%2F%2Fwww.youtube.com%2Fwatch…"),
+     * and Yahoo's video search in `rurl` ("/search/video?p=…&rurl=https%3A%2F%2Fwww.youtube.com…").
+     * All are gone again once the player closes.
      */
     private fun inSearch(text: String, host: String): Boolean = when {
         GOOGLE.matches(host) -> googleVideo(text)
-        host == "duckduckgo.com" -> duckVideo(text)
+        host == "duckduckgo.com" -> namesYouTube(text, "", "iai")
+        matches(host, "video.search.yahoo.com") -> namesYouTube(text, "search/video", "rurl")
         else -> false
     }
 
     /**
-     * Whether a DuckDuckGo address has a YouTube video open. Images opens
-     * its pictures with the same `iai` parameter, holding the picture's
-     * address, so only one on YouTube counts.
+     * Whether an address on `path` has a query parameter `key` holding a
+     * YouTube video's address. DuckDuckGo Images opens its pictures with
+     * the same `iai` parameter, holding the picture's address, so only one
+     * on YouTube counts.
      */
-    private fun duckVideo(text: String): Boolean {
+    private fun namesYouTube(text: String, path: String, key: String): Boolean {
         val t = text.trim().replaceFirst(SCHEME, "")
-        val path = t.substringBefore('#').substringBefore('?').substringAfter('/', "").trimEnd('/')
-        if (path.isNotEmpty()) return false
+        val on = t.substringBefore('#').substringBefore('?').substringAfter('/', "").trimEnd('/')
+        if (!on.equals(path, ignoreCase = true)) return false
         return t.substringBefore('#').substringAfter('?', "").split('&').any { p ->
-            if (!p.substringBefore('=').equals("iai", ignoreCase = true) || '=' !in p) return@any false
+            if (!p.substringBefore('=').equals(key, ignoreCase = true) || '=' !in p) return@any false
             val video = runCatching { URLDecoder.decode(p.substringAfter('='), Charsets.UTF_8) }.getOrNull()
-            val on = host(video) ?: return@any false
-            matches(on, "youtube.com") || matches(on, "youtu.be")
+                ?: return@any false
+            // Only its scheme and authority: the rest may hold spaces, which host() refuses.
+            val head = SCHEME.find(video)?.value.orEmpty()
+            val site = host(head + video.substring(head.length).takeWhile { it !in "/?#\\" && !it.isWhitespace() })
+                ?: return@any false
+            matches(site, "youtube.com") || matches(site, "youtu.be")
         }
     }
 

@@ -54,10 +54,11 @@ export const YOUTUBE_IN_SEARCH = "search:youtube";
 /** How a site entry reads: maintained lists and YouTube in search results get
  *  a name. Anything else, such as a domain or an app's name, reads as itself. */
 export function siteName(site: string): string {
-  const named: Record<string, string> = {
-    "list:invidious": "Invidious instances", "list:piped": "Piped instances", [YOUTUBE_IN_SEARCH]: "YouTube in search results",
-  };
-  return named[site] ?? site;
+  // A Map, so an app named "constructor" or "toString" still reads as itself.
+  const named = new Map([
+    ["list:invidious", "Invidious instances"], ["list:piped", "Piped instances"], [YOUTUBE_IN_SEARCH, "YouTube in search results"],
+  ]);
+  return named.get(site) ?? site;
 }
 
 /** Colours new blocklists take in turn. None is the Curfew indigo, salmon, or gold. */

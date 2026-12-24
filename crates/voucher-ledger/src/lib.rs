@@ -541,15 +541,27 @@ pub const YOUTUBE_IN_SEARCH: &str = "search:youtube";
 fn youtube_in_search(on: bool) -> BlockedSite {
     BlockedSite {
         site: YOUTUBE_IN_SEARCH.into(),
-        note: Some("Google and DuckDuckGo, on Android".into()),
+        note: Some("Google, DuckDuckGo, and Yahoo, on Android".into()),
         on,
         added: false,
         allowed: false,
     }
 }
 
+/// How a site entry reads in a Marker, as the apps show it: maintained lists
+/// and YouTube in search results by name, a domain as itself.
+fn site_name(site: &str) -> &str {
+    match site {
+        "list:invidious" => "Invidious instances",
+        "list:piped" => "Piped instances",
+        YOUTUBE_IN_SEARCH => "YouTube in search results",
+        _ => site,
+    }
+}
+
 /// Puts YouTube in search results on the premade YouTube list
-/// (2026-12-23), after its domains, on where youtube.com is. Run once, on
+/// (2026-12-23), after its domains, on where youtube.com is (off where it
+/// was taken off the list). Run once, on
 /// load: taking it off later stays off.
 fn upgrade_youtube_in_search(state: &mut State) {
     if state.youtube_in_search {
@@ -563,7 +575,7 @@ fn upgrade_youtube_in_search(state: &mut State) {
             .sites
             .iter()
             .find(|s| s.site == "youtube.com" && !s.allowed)
-            .is_none_or(|s| s.on);
+            .is_some_and(|s| s.on);
         let at = list
             .sites
             .iter()
@@ -3014,7 +3026,7 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
         ),
         Change::BlockSite { list: l, site } => format!(
             "{} {} in {}",
-            site.site,
+            site_name(&site.site),
             match (site.allowed, site.on) {
                 (false, true) => "blocked",
                 (false, false) => "unblocked",
@@ -3031,7 +3043,7 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
                 .map_or(package.as_str(), |a| a.label.as_str());
             format!("{label} removed from {}", list(l))
         }
-        Change::RemoveSite { list: l, site } => format!("{site} removed from {}", list(l)),
+        Change::RemoveSite { list: l, site } => format!("{} removed from {}", site_name(site), list(l)),
         Change::ResetBlocklist(id) => format!("{} reset", list(id)),
         Change::DeleteBlocklist(id) => format!("Deleted blocklist {}", list(id)),
         Change::ReleaseDevice(d) => format!("{d} released"),

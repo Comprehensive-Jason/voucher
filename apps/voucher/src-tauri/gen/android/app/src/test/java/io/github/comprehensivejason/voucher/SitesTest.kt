@@ -98,6 +98,23 @@ class SitesTest {
         assertEquals("youtube.com", Sites.site("https://www.duckduckgo.com/?IAI=https://m.youtube.com/watch?v=abc&q=a"))
         assertEquals("youtube.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2Fyoutu.be%2Fabc#x"))
         assertEquals("youtube.com", Sites.site("duckduckgo.com?q=a&iai=youtube.com%2Fwatch%3Fv%3Dabc"))
+        // A space later in the video's address doesn't hide it.
+        assertEquals("youtube.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3Dabc%26foo%3Da%20b"))
+        assertEquals("youtube.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2Fyoutube.com%3A443%2Fwatch"))
+    }
+
+    @Test
+    fun yahoosVideoPlayerCountsAsYouTube() {
+        // Seen in Brave: Yahoo's video search plays the video in its results and names it in `rurl`.
+        val player = "video.search.yahoo.com/search/video?fr=mcafee&p=minecraft&rurl=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3DD_uzxHeRiec&type=E210US0G0"
+        assertEquals("youtube.com", Sites.site(player))
+        assertEquals(listOf(Sites.IN_SEARCH, "video.search.yahoo.com"), Sites.keys(player))
+        assertEquals("yahoo.com", Sites.blockingPage(player, listOf("yahoo.com"), emptyList()))
+        assertEquals("youtube.com", Sites.site("https://uk.video.search.yahoo.com/search/video?p=a&rurl=https%3A%2F%2Fm.youtube.com%2Fwatch"))
+        assertEquals("video.search.yahoo.com", Sites.site("video.search.yahoo.com/search/video?p=minecraft"))
+        assertEquals("video.search.yahoo.com", Sites.site("video.search.yahoo.com/search/video?p=a&rurl=https%3A%2F%2Fwww.dailymotion.com%2Fvideo%2Fx1"))
+        assertEquals("search.yahoo.com", Sites.site("search.yahoo.com/search?p=a&rurl=https%3A%2F%2Fwww.youtube.com%2Fwatch"))
+        assertEquals("video.search.yahoo.com", Sites.site("video.search.yahoo.com/?rurl=https%3A%2F%2Fwww.youtube.com%2Fwatch"))
     }
 
     @Test
@@ -109,6 +126,8 @@ class SitesTest {
         assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=minecraft&ia=videos&iax=videos"))
         assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2Fvimeo.com%2F1"))
         assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2Fnotyoutube.com%2Fwatch"))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2Fevil.com%5C%40youtube.com%2F"))
+        assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai=https%3A%2F%2F" + "a.".repeat(5000) + "youtube.com"))
         assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai="))
         assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai"))
         assertEquals("duckduckgo.com", Sites.site("duckduckgo.com/?q=a&iai=%E0%A4%A"))

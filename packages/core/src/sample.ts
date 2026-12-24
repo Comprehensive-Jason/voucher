@@ -232,7 +232,7 @@ const settings = {
     youtube: { name: "YouTube", color: swatch("Deep rose"), premade: true, on: true,
       apps: [app("com.google.android.youtube", "YouTube"), app("org.schabi.newpipe", "NewPipe", "Alternative viewer"),
         app("com.github.libretube", "LibreTube", "Alternative viewer")],
-      sites: [site("youtube.com", "All subdomains"), site("youtu.be"), site("search:youtube", "Google and DuckDuckGo, on Android"),
+      sites: [site("youtube.com", "All subdomains"), site("youtu.be"), site("search:youtube", "Google, DuckDuckGo, and Yahoo, on Android"),
         site("list:invidious", "Known public instances, kept up to date"), site("list:piped", "Known public instances, kept up to date"),
         site("music.youtube.com", "YouTube Music", false, true)] },
     reddit: { name: "Reddit", color: swatch("Orange"), premade: true, on: true,

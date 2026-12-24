@@ -103,7 +103,8 @@ pub fn decide(status: &Value, key: &VerifyingKey, device: &str, now: Timestamp) 
     }
     // Only domains: a maintained list (`list:invidious`) arrives with its
     // domains, and YouTube in search results (`search:youtube`) is Android's.
-    let domain = |s: &&str| !s.contains(':');
+    // A domain may carry a port (`video.example.org:8443`), so only these go.
+    let domain = |s: &&str| !s.starts_with("list:") && !s.starts_with("search:");
     let sites = status["blocked"]["sites"]
         .as_array()
         .into_iter()

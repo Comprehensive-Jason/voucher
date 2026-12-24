@@ -562,17 +562,20 @@ fn youtube_in_search_results_joins_the_youtube_list_once() {
         let saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
         saved["settings"]["blocklists"]["youtube"]["sites"].as_array().unwrap().clone()
     };
-    // An older state.json: no entry, and youtube.com on or off.
-    let older = |youtube_on: bool| {
+    // An older state.json: no entry, and youtube.com on, off, or taken off
+    // the list (None).
+    let older_with = |youtube_on: Option<bool>| {
         let mut saved: serde_json::Value = serde_json::from_str(&fresh().save()).unwrap();
         saved.as_object_mut().unwrap().remove("youtube_in_search");
         let sites = saved["settings"]["blocklists"]["youtube"]["sites"].as_array_mut().unwrap();
         sites.retain(|s| s["site"] != YOUTUBE_IN_SEARCH);
-        for s in sites.iter_mut().filter(|s| s["site"] == "youtube.com") {
-            s["on"] = youtube_on.into();
+        match youtube_on {
+            Some(on) => sites.iter_mut().filter(|s| s["site"] == "youtube.com").for_each(|s| s["on"] = on.into()),
+            None => sites.retain(|s| s["site"] != "youtube.com"),
         }
         Ledger::load(&saved.to_string(), key()).unwrap()
     };
+    let older = |youtube_on: bool| older_with(Some(youtube_on));
 
     let mut ledger = older(true);
     assert!(blocks(&mut ledger, NOON, YOUTUBE_IN_SEARCH));
@@ -582,6 +585,10 @@ fn youtube_in_search_results_joins_the_youtube_list_once() {
 
     // Off where youtube.com is off, so nothing new is blocked.
     let mut ledger = older(false);
+    assert!(!blocks(&mut ledger, NOON, YOUTUBE_IN_SEARCH));
+    // Off where youtube.com was taken off the list, too.
+    let mut ledger = older_with(None);
+    assert!(youtube_sites(&ledger).iter().any(|s| s["site"] == YOUTUBE_IN_SEARCH));
     assert!(!blocks(&mut ledger, NOON, YOUTUBE_IN_SEARCH));
 
     // Once: taking it off later isn't undone by the next load.
