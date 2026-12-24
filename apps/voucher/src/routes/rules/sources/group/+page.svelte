@@ -14,6 +14,9 @@
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
   import { ledger, statusNow } from "$core/api";
+  import LedgerNotice from "$core/components/LedgerNotice.svelte";
+  import { LEDGER_NOTICE } from "$lib/notices";
+  import { untilFresh } from "$lib/untilFresh";
   import EntryList from "$lib/components/EntryList.svelte";
   import AddEntrySheets from "$lib/components/AddEntrySheets.svelte";
   import AppPicker from "$lib/components/AppPicker.svelte";
@@ -189,11 +192,19 @@
   // still waiting to start, gets a number. A name with no Latin letters or
   // digits (中文) gets a plain one.
   const newId = $derived(name.trim() ? name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "source" : "");
+  /** Save is on its way: a second tap could pick a second id for the same group. */
+  let saving = $state(false);
   async function save() {
+    if (saving) return;
+    saving = true;
+    try { await sendDraft(); } finally { saving = false; }
+  }
+  async function sendDraft() {
     // A new group's id is picked against the Ledger's own answer, never the
     // copy this page opened with, which may miss a group added since.
     if (!fresh) await load();
-    if (!fresh || !status || !newId || !draft.length) return;
+    if (!fresh) { actionFailed(error, "Couldn't save: the Ledger didn't answer."); return; }
+    if (!status || !newId || !draft.length) return;
     // Sent after it started (06:00 passed) or after it was deleted elsewhere,
     // the Ledger would take it as another new source: one ignored, or one
     // brought back. So look again first; the page then shows what's there.
@@ -245,8 +256,8 @@
     if (await setMembers(next, names)) pickingCalendar = false;
   }
   const back = () => goto("/rules/sources");
+  onMount(() => untilFresh(load, () => fresh));
   onMount(() => {
-    load();
     if (onWindows) return;
     // Android answers the location request in its own dialog: look again when the app is back.
     const look = () => locationGranted().then((g) => (located = g));
@@ -261,6 +272,7 @@
 <main class:split class:solo={wide.on && !split}>
   <PageHeader title={id ? "Edit source" : "New source"} back={back} backLabel="Back to Sources" />
   {#if error && !shownByNotice(error)}<p class="error">{error}</p>{/if}
+  <LedgerNotice {...LEDGER_NOTICE} />
 
   {#if !id || group || waitingNew}
     <div class="panes" inert={!fresh && !!id}>
@@ -297,7 +309,7 @@
           {#if waitingNew}
             <div class="footnote">Not counting yet. It starts at {morning}, {until(waitingNew.at)}, with what you save here.</div>
             <div class="actions">
-              <button class="btn primary wide" disabled={!newId || !draft.length} onclick={save}>Save changes</button>
+              <button class="btn primary wide" disabled={saving || !newId || !draft.length} onclick={save}>Save changes</button>
               {#if confirming}
                 <button class="btn wide danger" onclick={cancelWaiting}>Delete {waitingNew.source.name} now</button>
                 <div class="footnote">It never starts. Adding it back later waits for {morning}.</div>
@@ -307,7 +319,7 @@
             </div>
           {:else}
             <div class="footnote">Time in these apps and sites adds up. A new source counts from {morning}.</div>
-            <button class="btn primary wide save" disabled={!newId || !draft.length} onclick={save}>Save source</button>
+            <button class="btn primary wide save" disabled={saving || !newId || !draft.length} onclick={save}>Save source</button>
           {/if}
         {:else if group}
           {#if group.kind === "focus"}

@@ -13,6 +13,9 @@
   import { goto } from "$app/navigation";
   import { ledger, statusNow, premadeList } from "$core/api";
   import Tag from "$core/components/Tag.svelte";
+  import LedgerNotice from "$core/components/LedgerNotice.svelte";
+  import { LEDGER_NOTICE } from "$lib/notices";
+  import { untilFresh } from "$lib/untilFresh";
   import EntryList from "$lib/components/EntryList.svelte";
   import AddEntrySheets from "$lib/components/AddEntrySheets.svelte";
   import AppPicker from "$lib/components/AppPicker.svelte";
@@ -126,7 +129,7 @@
     else send({ BlockSite: { list: id, site: { ...s, on } } });
   }
 
-  onMount(load);
+  onMount(() => untilFresh(load, () => fresh));
 </script>
 
 <main class:split={wide.on}>
@@ -134,6 +137,7 @@
     {#if list}<Tag premade={list.premade} />{/if}
   </PageHeader>
   {#if error && !shownByNotice(error)}<p class="error">{error}</p>{/if}
+  <LedgerNotice {...LEDGER_NOTICE} />
 
   {#if list}
     <div class="panes" inert={!fresh}>
