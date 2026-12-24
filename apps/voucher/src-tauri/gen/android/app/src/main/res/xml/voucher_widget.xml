@@ -7,5 +7,5 @@
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen"
     android:updatePeriodMillis="0"
-    android:initialLayout="@layout/widget_column"
+    android:initialLayout="@layout/widget_loading"
     android:description="@string/widget_description" />

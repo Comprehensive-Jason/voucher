@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the launcher shows until VoucherWidget.kt first draws the widget, as after
+     a restart: the widget's card with a dim V mark. Android inflates it as it is, at
+     whatever size the widget has, so it can't be one of the layouts VoucherWidget.kt
+     fills in: those are white boxes until it colors them. The mark shrinks to fit a
+     one-cell widget. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:padding="8dp">
+    <ImageView android:id="@+id/loading_mark" android:layout_width="match_parent" android:layout_height="match_parent"
+        android:src="@drawable/widget_loading_mark" android:scaleType="centerInside" android:tint="#3A3F45" android:importantForAccessibility="no" />
+</FrameLayout>
