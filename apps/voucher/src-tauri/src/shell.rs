@@ -30,8 +30,8 @@ pub fn pick_program(_owner: Option<isize>, _start: Option<&std::path::Path>) -> 
 }
 
 #[cfg(not(windows))]
-pub fn pick_save_path(_owner: Option<isize>, _name: &str) -> Option<PathBuf> {
-    None
+pub fn pick_save_path(_owner: Option<isize>, _name: &str) -> Result<Option<PathBuf>, String> {
+    Err("Saving a file this way is only on Windows.".into())
 }
 
 #[cfg(not(windows))]
@@ -57,7 +57,7 @@ mod windows_shell {
 
     use windows::{
         Win32::{
-            Foundation::HWND,
+            Foundation::{ERROR_CANCELLED, HWND},
             Storage::{
                 EnhancedStorage::PKEY_AppUserModel_ID,
                 FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW},
@@ -73,7 +73,7 @@ mod windows_shell {
                 SHCreateItemFromParsingName, SHGetKnownFolderItem, SIGDN_FILESYSPATH, ShellLink,
             },
         },
-        core::{HSTRING, Interface, w},
+        core::{GUID, HSTRING, Interface, w},
     };
 
     use super::{Shortcut, text};
@@ -122,6 +122,7 @@ mod windows_shell {
         std::thread::spawn(move || {
             let _com = Com::enter(COINIT_APARTMENTTHREADED);
             let dialog: IFileOpenDialog = unsafe { CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER) }.ok()?;
+            unsafe { dialog.SetClientGuid(&PICK_PROGRAM_DIALOG) }.ok()?;
             let types = [
                 COMDLG_FILTERSPEC { pszName: w!("Programs and shortcuts"), pszSpec: w!("*.exe;*.lnk") },
                 COMDLG_FILTERSPEC { pszName: w!("All files"), pszSpec: w!("*.*") },
@@ -148,38 +149,46 @@ mod windows_shell {
         .flatten()
     }
 
+    /// Each dialog's own identity, so Windows remembers a separate last
+    /// folder for each: an export doesn't move "Add a program" out of the
+    /// Start Menu, and adding a program doesn't send exports there.
+    const PICK_PROGRAM_DIALOG: GUID = GUID::from_u128(0xe8845139_e549_4db7_a9d3_022f2297fbd0);
+    const SAVE_CSV_DIALOG: GUID = GUID::from_u128(0xf37ec933_9aa0_4c50_a6dd_a1b3f56b12e9);
+
     /// Windows' save dialog for a CSV file, over `owner`, suggesting `name`
     /// in Downloads the first time (after that Windows opens the folder last
-    /// saved to). It asks before replacing a file. The path chosen, or None
-    /// when cancelled. Runs on a thread of its own, as `pick_program` does.
-    pub fn pick_save_path(owner: Option<isize>, name: &str) -> Option<PathBuf> {
+    /// saved to). It asks before replacing a file. The path chosen, None
+    /// when cancelled, or why the dialog failed. Runs on a thread of its
+    /// own, as `pick_program` does.
+    pub fn pick_save_path(owner: Option<isize>, name: &str) -> Result<Option<PathBuf>, String> {
         let name = HSTRING::from(name);
-        std::thread::spawn(move || {
+        let shown = std::thread::spawn(move || -> windows::core::Result<Option<PathBuf>> {
             let _com = Com::enter(COINIT_APARTMENTTHREADED);
-            let dialog: IFileSaveDialog = unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER) }.ok()?;
+            let dialog: IFileSaveDialog = unsafe { CoCreateInstance(&FileSaveDialog, None, CLSCTX_INPROC_SERVER) }?;
             let types = [COMDLG_FILTERSPEC { pszName: w!("CSV file"), pszSpec: w!("*.csv") }];
             unsafe {
-                dialog.SetFileTypes(&types).ok()?;
-                dialog.SetDefaultExtension(w!("csv")).ok()?;
-                dialog
-                    .SetOptions(dialog.GetOptions().ok()? | FOS_OVERWRITEPROMPT | FOS_STRICTFILETYPES | FOS_FORCEFILESYSTEM)
-                    .ok()?;
-                dialog.SetTitle(w!("Save every Day as CSV")).ok()?;
-                dialog.SetFileName(&name).ok()?;
+                dialog.SetClientGuid(&SAVE_CSV_DIALOG)?;
+                dialog.SetFileTypes(&types)?;
+                dialog.SetDefaultExtension(w!("csv"))?;
+                dialog.SetOptions(dialog.GetOptions()? | FOS_OVERWRITEPROMPT | FOS_STRICTFILETYPES | FOS_FORCEFILESYSTEM)?;
+                dialog.SetTitle(w!("Save every Day as CSV"))?;
+                dialog.SetFileName(&name)?;
                 if let Ok(downloads) = SHGetKnownFolderItem::<IShellItem>(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None) {
                     let _ = dialog.SetDefaultFolder(&downloads);
                 }
-                // Cancelling is an error here, and so is a closed owner.
-                dialog.Show(owner.map(|w| HWND(w as _))).ok()?;
-                let chosen = dialog.GetResult().ok()?.GetDisplayName(SIGDN_FILESYSPATH).ok()?;
-                let path = chosen.to_string().ok();
+                match dialog.Show(owner.map(|w| HWND(w as _))) {
+                    Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => return Ok(None),
+                    shown => shown?,
+                }
+                let chosen = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+                let path = chosen.to_string();
                 CoTaskMemFree(Some(chosen.0 as _));
-                path.map(PathBuf::from)
+                Ok(Some(PathBuf::from(path?)))
             }
         })
         .join()
-        .ok()
-        .flatten()
+        .map_err(|_| "Windows' save dialog stopped unexpectedly.".to_string())?;
+        shown.map_err(|e| format!("Windows' save dialog didn't open: {}", e.message()))
     }
 
     /// The app id Windows groups a window under (its AppUserModelID), when

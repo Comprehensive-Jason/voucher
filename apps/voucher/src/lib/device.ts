@@ -115,7 +115,7 @@ export async function exportDays(): Promise<string | null> {
     await device("share", { title: name, text: csv });
     return null;
   }
-  if (inTauri) return device<string | null>("saveCsv", { name, text: csv });
+  if (inTauri && onWindows) return device<string | null>("saveCsv", { name, text: csv });
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: name });
   a.click();

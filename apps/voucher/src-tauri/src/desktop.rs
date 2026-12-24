@@ -957,7 +957,7 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             let owner = None;
             let name = args["name"].as_str().ok_or("No file name given.")?;
             let text = args["text"].as_str().ok_or("Nothing to save.")?;
-            match shell::pick_save_path(owner, name) {
+            match shell::pick_save_path(owner, name)? {
                 Some(path) => {
                     std::fs::write(&path, text).map_err(|e| format!("{} couldn't be saved: {e}", path.display()))?;
                     json!(path.to_string_lossy())
