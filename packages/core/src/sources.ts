@@ -82,6 +82,9 @@ export function needsToken(problem: string | undefined): boolean {
   return problem === "sign-in expired" || problem === "not connected";
 }
 
+/** The Workout heart rate a Ledger uses until one is set (DEFAULT_WORKOUT_HEART_RATE in the Ledger). */
+export const DEFAULT_WORKOUT_HEART_RATE = 150;
+
 /** How far each kind of source's rate can go: minutes or steps per Voucher. */
 export const RATE_RANGE: Record<SourceKind, { min: number; max: number; step: number }> = {
   // Up to 150: a Ledger that paid one Voucher per 5 tasks converts to 5 x 30.

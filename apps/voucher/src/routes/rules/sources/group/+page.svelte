@@ -1,6 +1,6 @@
 <script lang="ts">
   // One source group: its name, color, and what it counts (apps, and sites
-  // as `site:<domain>` members). With no `id` it makes a new group, sent to
+  // as `site:<domain>` members), or for Workout, its heart rate. With no `id` it makes a new group, sent to
   // the Ledger on Save. On a wide screen, as in the blocklist editor, the
   // group, its Sites, and the installed apps sit side by side, so adding one
   // is a single tap. Taking an app or site out, renaming, or deleting applies
@@ -25,6 +25,7 @@
   import { tabHref } from "$lib/components/RulesTabs.svelte";
   import ColorSheet from "$lib/components/ColorSheet.svelte";
   import RuleSlider from "$lib/components/RuleSlider.svelte";
+  import WorkoutHeartRate from "$lib/components/WorkoutHeartRate.svelte";
   import SiteField from "$lib/components/SiteField.svelte";
   import PlansCalendarSheet from "$lib/components/PlansCalendarSheet.svelte";
   import { locationGranted, onWindows, requestLocationAccess } from "$lib/device";
@@ -301,6 +302,7 @@
               pending={waitingRate?.every ?? null} onchange={setRate} />
           </div>
           {#if waitingRate}<div class="waiting">{rateText(kind, waitingRate.every)} at {morning}, {until(waitingRate.at)}</div>{/if}
+          {#if group?.kind === "workout" && status}<WorkoutHeartRate {status} onchange={(bpm) => send({ WorkoutHeartRate: bpm })} />{/if}
         </div>
 
         {#if drafting}
