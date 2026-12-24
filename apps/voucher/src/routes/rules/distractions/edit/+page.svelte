@@ -11,8 +11,11 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { ledger, premadeList } from "$core/api";
+  import { ledger, statusNow, premadeList } from "$core/api";
   import Tag from "$core/components/Tag.svelte";
+  import LedgerNotice from "$core/components/LedgerNotice.svelte";
+  import { LEDGER_NOTICE } from "$lib/notices";
+  import { untilFresh } from "$lib/untilFresh";
   import EntryList from "$lib/components/EntryList.svelte";
   import AddEntrySheets from "$lib/components/AddEntrySheets.svelte";
   import AppPicker from "$lib/components/AppPicker.svelte";
@@ -26,8 +29,12 @@
   import type { BlockedSite, Blocklist, Status } from "$core/types";
 
   const id = page.url.searchParams.get("id") ?? "";
-  let status = $state<Status | null>(null);
-  let name = $state("");
+  // Starts from the last status any screen fetched, so the editor slides up
+  // fully drawn instead of empty until its own answer comes (see statusNow).
+  // It takes no taps until that answer, so nothing is changed from an old copy.
+  let status = $state<Status | null>(statusNow());
+  let fresh = $state(false);
+  let name = $state(statusNow()?.settings.blocklists[id]?.name ?? "");
   let adding = $state<"app" | "site" | "allow" | null>(null);
   let error = $state<string | null>(null);
   let note = $state<string | null>(null);
@@ -73,6 +80,7 @@
     try {
       status = await ledger<Status>("GET", "/status");
       name = status.settings.blocklists[id]?.name ?? "";
+      fresh = true;
       error = null;
       if (status.settings.blocklists[id]?.premade && !shipped) shipped = await premadeList(id);
     } catch (e) { error = String(e); }
@@ -121,7 +129,7 @@
     else send({ BlockSite: { list: id, site: { ...s, on } } });
   }
 
-  onMount(load);
+  onMount(() => untilFresh(load, () => fresh));
 </script>
 
 <main class:split={wide.on}>
@@ -129,9 +137,10 @@
     {#if list}<Tag premade={list.premade} />{/if}
   </PageHeader>
   {#if error && !shownByNotice(error)}<p class="error">{error}</p>{/if}
+  <LedgerNotice {...LEDGER_NOTICE} />
 
   {#if list}
-    <div class="panes">
+    <div class="panes" inert={!fresh}>
       <div class="pane">
         <label class="field">
           <span class="cap">Name</span>
