@@ -164,7 +164,7 @@ In the app, Rules, Sources, Reconnect takes a Todoist or ClickUp API token and s
 | `VOUCHER_TIME_ZONE` or `TZ` | Time zone for a new Ledger's Days and Curfew | the machine's |
 | `VOUCHER_ACCESS_CODE` | Use this access code instead of `access.code` | created on first run |
 | `VOUCHER_COACH_CODE` | A second, narrower code instead of `access.coach.code` (see below) | none |
-| `VOUCHER_POLL_MINUTES` | How often to check Todoist and ClickUp | `5` |
+| `VOUCHER_POLL_MINUTES` | How often to check Todoist and ClickUp while no app is open (every 5 seconds while one is) | `5` |
 | `VOUCHER_TODOIST_EXCLUDED_PROJECTS` | Comma-separated project IDs that never earn (Leisure) | none |
 | `VOUCHER_TODOIST_TOKEN_FILE`, `VOUCHER_CLICKUP_TOKEN_FILE` | Where the API tokens are kept | `todoist.token`, `clickup.token` in the data folder |
 | `VOUCHER_CLICKUP_TEAM_ID`, `VOUCHER_CLICKUP_USER_ID` | Which ClickUp Workspace and user | found from the token |

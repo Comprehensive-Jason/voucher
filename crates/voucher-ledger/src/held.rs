@@ -27,9 +27,14 @@ struct Inside {
     last: Option<Instant>,
 }
 
+/// How long after a request was last held someone still counts as watching.
+const WATCHED_FOR: Duration = Duration::from_secs(60);
+
 pub struct Held {
     inside: Mutex<Inside>,
     woken: Condvar,
+    /// Woken whenever a request is held, for those waiting for someone to watch.
+    watching: Condvar,
 }
 
 impl Held {
@@ -40,6 +45,7 @@ impl Held {
                 last: None,
             }),
             woken: Condvar::new(),
+            watching: Condvar::new(),
         }
     }
 
@@ -47,12 +53,24 @@ impl Held {
         self.inside.lock().unwrap()
     }
 
+    /// Notes that someone is watching now.
+    fn seen(&self, inside: &mut Inside, now: Instant) {
+        inside.last = Some(now);
+        self.watching.notify_all();
+    }
+
+    /// As if a request had just been held.
+    #[cfg(test)]
+    pub fn watch_now(&self) {
+        self.seen(&mut self.inside(), Instant::now());
+    }
+
     /// Holds a request until the Ledger moves on from `revision`, or for
     /// `wait`. Gives it back, to be answered now, when too many are held.
     pub fn hold(&self, request: Request, revision: String, wait: Duration) -> Option<Request> {
         let now = Instant::now();
         let mut inside = self.inside();
-        inside.last = Some(now);
+        self.seen(&mut inside, now);
         if inside.waiting.len() >= MOST {
             return Some(request);
         }
@@ -107,8 +125,54 @@ impl Held {
     /// Whether a request has been held in the last minute: someone has
     /// Voucher, or a phone showing its Bank, in front of them.
     pub fn watched(&self) -> bool {
-        self.inside()
-            .last
-            .is_some_and(|at| at.elapsed() < Duration::from_secs(60))
+        is_watched(&self.inside())
+    }
+
+    /// Waits up to `timeout` for someone to be watching; says whether they are.
+    pub fn until_watched(&self, timeout: Duration) -> bool {
+        let inside = self.inside();
+        let (inside, _) = self
+            .watching
+            .wait_timeout_while(inside, timeout, |inside| !is_watched(inside))
+            .unwrap();
+        is_watched(&inside)
+    }
+}
+
+fn is_watched(inside: &Inside) -> bool {
+    inside.last.is_some_and(|at| at.elapsed() < WATCHED_FOR)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{sync::Arc, thread};
+
+    #[test]
+    fn nobody_watching_waits_out_the_timeout() {
+        let held = Held::new();
+        let started = Instant::now();
+        assert!(!held.until_watched(Duration::from_millis(100)));
+        assert!(started.elapsed() >= Duration::from_millis(100));
+    }
+
+    #[test]
+    fn someone_starting_to_watch_ends_the_wait() {
+        let held = Arc::new(Held::new());
+        let waiter = {
+            let held = Arc::clone(&held);
+            thread::spawn(move || {
+                let started = Instant::now();
+                (
+                    held.until_watched(Duration::from_secs(20)),
+                    started.elapsed(),
+                )
+            })
+        };
+        thread::sleep(Duration::from_millis(100));
+        held.watch_now();
+        let (watched, waited) = waiter.join().unwrap();
+        assert!(watched);
+        assert!(waited < Duration::from_secs(5), "{waited:?}");
     }
 }
