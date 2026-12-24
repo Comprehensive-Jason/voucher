@@ -17,6 +17,7 @@
   import TokenSheet from "../components/TokenSheet.svelte";
   import ColorSheet from "../components/ColorSheet.svelte";
   import CalendarSheet from "../components/CalendarSheet.svelte";
+  import WorkoutHeartRate from "../components/WorkoutHeartRate.svelte";
   import { RATE_RANGE, compareSources, defaultColorOf, memberName, needsToken, rateText, serviceOf, styleOf } from "$core/sources";
   import { hhmm, until } from "../rules";
   import { andList, tokenAction, tokenPending, type TokenNeed } from "../tokens.svelte";
@@ -90,11 +91,6 @@
   function pendingFor(id: string): { on: boolean; every: number; at: string } | null {
     const hit = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
     return hit ? { ...(hit[0] as any).Source, at: hit[1] } : null;
-  }
-  /** A lower Workout heart rate waiting for the morning. */
-  function waitingHeartRate(): { bpm: number; at: string } | null {
-    const hit = [...(status?.pending ?? [])].reverse().find(([c]) => "WorkoutHeartRate" in c);
-    return hit ? { bpm: Number(hit[0].WorkoutHeartRate), at: hit[1] } : null;
   }
   /** The task services in this group that need a new token (not one just saved here), and why. */
   const brokenServices = (s: Source): TokenNeed[] => s.kind === "tasks"
@@ -174,21 +170,7 @@
               pending={waiting && waiting.on ? waiting.every : null} onchange={(v) => set(id, true, v)} />
           </div>
         {/if}
-        {#if s.kind === "workout" && s.on}
-          {@const hr = s.workout_heart_rate ?? 150}
-          {@const hrWaiting = waitingHeartRate()}
-          <!-- The buttons step from a lower rate already waiting, so tapping − again lowers it further. -->
-          {@const from = hrWaiting?.bpm ?? hr}
-          <div class="hr">
-            <span class="hrlabel">Workout heart rate</span>
-            <button class="iconbtn small" aria-label="Lower Workout heart rate" onclick={() => workoutHeartRate(from - 1)}>−</button>
-            <span class="mono hrval">{hr}</span>
-            <button class="iconbtn small" aria-label="Higher Workout heart rate" onclick={() => workoutHeartRate(from + 1)}>+</button>
-          </div>
-          {#if hrWaiting}
-            <div class="waiting">Workout heart rate {hrWaiting.bpm} at {hhmm(status.settings.morning_boundary)}, {until(hrWaiting.at)}</div>
-          {/if}
-        {/if}
+        {#if s.kind === "workout" && s.on}<WorkoutHeartRate {status} onchange={workoutHeartRate} />{/if}
         {#if waiting}
           <div class="waiting">{waiting.on ? (s.on ? `${rate(s.kind, waiting.every)}` : "On") : "Off"} at {hhmm(status.settings.morning_boundary)}, {until(waiting.at)}</div>
         {/if}
@@ -261,10 +243,6 @@
   .rate { display: grid; grid-template-columns: minmax(110px, max-content) 1fr; gap: 12px; align-items: center; }
   .rtext { font-size: 13px; font-weight: 700; white-space: nowrap; }
   .rtext.preview { color: var(--muted); }
-  .hr { display: flex; align-items: center; gap: 10px; font-size: 13px; }
-  .hrlabel { flex: 1; color: var(--muted); }
-  .hrval { min-width: 36px; text-align: center; font-weight: 700; }
-  .hr .iconbtn { font: 700 16px var(--font); }
   .waiting { font-size: 12px; color: var(--goal); }
   /* The shared .btn, as a link. */
   .calicon { flex: none; }
