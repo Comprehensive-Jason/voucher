@@ -7,7 +7,6 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -22,6 +21,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -229,7 +229,7 @@ class WidgetSizesTest {
         for ((w, h) in listOf(32 to 32, 40 to 40, 40 to 600, 400 to 40, 110 to 110, 270 to 230, 520 to 1000)) {
             var view: View? = null
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                val v = LayoutInflater.from(ctx).inflate(info.initialLayout, FrameLayout(ctx), false)
+                val v = RemoteViews(ctx.packageName, info.initialLayout).apply(ctx, FrameLayout(ctx))
                 val wp = (w * density).roundToInt(); val hp = (h * density).roundToInt()
                 v.measure(View.MeasureSpec.makeMeasureSpec(wp, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(hp, View.MeasureSpec.EXACTLY))
                 v.layout(0, 0, wp, hp)
@@ -237,21 +237,25 @@ class WidgetSizesTest {
             }
             val b = bitmap(view!!)
             val px = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }
-            // The mark's pixels: inside the widget's padding and centered, so none of it is cut off.
-            var bright = false; var left = b.width; var right = -1
-            // A few colors make up the whole widget, so each is judged once.
-            val seen = HashMap<Int, Float>()
+            var bright = false
+            var left = b.width; var right = -1; var top = b.height; var bottom = -1
+            var last = 0; var lum = 0f  // most pixels match the one before, so luminance is worked out only on a change
             for (i in px.indices) {
                 val c = px[i]
                 if (Color.alpha(c) < 255) continue
-                val lum = seen.getOrPut(c) { Color.luminance(c) }
+                if (c != last) { last = c; lum = Color.luminance(c) }
                 if (lum > 0.1f) bright = true
-                if (lum > 0.03f) { val x = i % b.width; left = minOf(left, x); right = maxOf(right, x) }
+                if (lum > 0.03f) {
+                    val x = i % b.width; val y = i / b.width
+                    left = minOf(left, x); right = maxOf(right, x); top = minOf(top, y); bottom = maxOf(bottom, y)
+                }
             }
             assertTrue("${w}x$h has something bright", !bright)
-            assertTrue("${w}x$h shows no mark", right >= 0)
-            right = b.width - 1 - right
-            assertTrue("${w}x$h cuts the mark off", left >= (7 * density).toInt() && kotlin.math.abs(left - right) <= 2)
+            // The V mark (22 of its 24 across, 14 of its 22 down) in the 8 dp padding, 44 dp at most: a cut one measures short.
+            val side = minOf(44, w - 16, h - 16) * density
+            val wide = right - left + 1; val high = bottom - top + 1
+            assertTrue("${w}x$h: the mark is ${wide}x$high px of a $side px square", abs(wide - side * 22 / 24) <= 3 && abs(high - side * 14 / 22) <= 3)
+            assertTrue("${w}x$h: the mark is off center", abs(left - (b.width - 1 - right)) <= 2 && abs(top - (b.height - 1 - bottom)) <= 2)
         }
     }
 
