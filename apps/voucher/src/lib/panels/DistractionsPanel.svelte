@@ -5,7 +5,7 @@
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { sheet } from "$core/sheet.svelte";
-  import { ledger, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
+  import { ledger, premadeList, premadeNow, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
   import Switch from "$core/components/Switch.svelte";
   import RulesColumn from "../components/RulesColumn.svelte";
   import RulesCard from "../components/RulesCard.svelte";
@@ -25,6 +25,12 @@
 
   async function load() {
     try { { const s = await ledger<Status>("GET", "/status"); if (!sameAnswer(s, status)) status = s; } error = null; } catch (e) { error = String(e); }
+    // A list with a Reset waiting opens showing what it will change, so have
+    // the shipped list ready before it's tapped.
+    for (const [c] of status?.pending ?? []) {
+      const id = (c as any).ResetBlocklist;
+      if (id && !premadeNow(id)) premadeList(id);
+    }
   }
   async function toggle(id: string, on: boolean) {
     try {

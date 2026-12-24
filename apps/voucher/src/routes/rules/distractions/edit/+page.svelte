@@ -11,7 +11,7 @@
   import { onMount } from "svelte";
   import { page } from "$app/state";
   import { goto } from "$app/navigation";
-  import { ledger, statusNow, premadeList } from "$core/api";
+  import { ledger, premadeList, premadeNow, statusNow } from "$core/api";
   import Tag from "$core/components/Tag.svelte";
   import LedgerNotice from "$core/components/LedgerNotice.svelte";
   import { LEDGER_NOTICE } from "$lib/notices";
@@ -41,7 +41,15 @@
   let coloring = $state(false);
   let confirming = $state(false);
   /** The list as shipped, for Reset; null until loaded, or from an older Ledger. */
-  let shipped = $state<Blocklist | null>(null);
+  let shipped = $state<Blocklist | null>(premadeNow(id));
+  /** Asked for it since this editor opened: once is enough, as it only changes with the Ledger's version. */
+  let askedShipped = false;
+  async function loadShipped() {
+    if (askedShipped || !list?.premade) return;
+    askedShipped = true;
+    const answer = await premadeList(id);
+    if (answer) shipped = answer; else askedShipped = false;
+  }
 
   const list = $derived(status?.settings.blocklists[id] ?? null);
   const morning = $derived(status ? hhmm(status.settings.morning_boundary) : "06:00");
@@ -77,12 +85,14 @@
   }
 
   async function load() {
+    // Beside the status, not after it, when the saved copy already says it's premade.
+    loadShipped();
     try {
       status = await ledger<Status>("GET", "/status");
       name = status.settings.blocklists[id]?.name ?? "";
       fresh = true;
       error = null;
-      if (status.settings.blocklists[id]?.premade && !shipped) shipped = await premadeList(id);
+      loadShipped();
     } catch (e) { error = String(e); }
   }
   /** Sends one change; its effect, or null if the Ledger turned it down. */

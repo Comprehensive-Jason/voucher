@@ -128,10 +128,14 @@ export async function ledger<T>(method: "GET" | "POST", path: string, body?: unk
   return reply;
 }
 
+/** The premade blocklists fetched so far, for a screen to start from (see statusNow). */
+const lastPremade: Record<string, Blocklist> = {};
+export const premadeNow = (id: string): Blocklist | null => lastPremade[id] ?? null;
+
 /** A premade blocklist as shipped, so Reset can say what it would change.
  *  Null from a Ledger too old to answer. */
 export async function premadeList(id: string): Promise<Blocklist | null> {
-  try { return await ledger<Blocklist>("GET", `/premade?id=${encodeURIComponent(id)}`); } catch { return null; }
+  try { return (lastPremade[id] = await ledger<Blocklist>("GET", `/premade?id=${encodeURIComponent(id)}`)); } catch { return null; }
 }
 
 /** The sample Ledger's answer, with `?fault=token` turning Todoist's token down. */

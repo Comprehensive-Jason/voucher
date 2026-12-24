@@ -4,36 +4,42 @@
   import { shownByNotice } from "$core/health.svelte";
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
-  import { ledger } from "$core/api";
-  import { deviceCalendars, deviceId, fixProtection, HEALTH_STEPS, healthGranted, locationGranted, onWindows, openHealthConnect, protection, protectionParts, requestCalendarAccess, requestHealth, requestLocationAccess } from "$lib/device";
+  import { ledger, statusNow } from "$core/api";
+  import { type DeviceAccess, deviceAccess, deviceAccessNow, fixProtection, HEALTH_STEPS, onWindows, openHealthConnect, protection, protectionNow, protectionParts, requestCalendarAccess, requestHealth, requestLocationAccess } from "$lib/device";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import { hhmm, until } from "$lib/rules";
   import type { Protection, Status } from "$core/types";
 
-  let guard = $state<Protection | null>(null);
-  let status = $state<Status | null>(null);
-  let device = $state("");
+  // Starts from the last look any screen took, so the page slides up fully
+  // drawn (see statusNow). Its buttons are safe on an old copy: each names
+  // only this device or a system screen.
+  let guard = $state<Protection | null>(protectionNow());
+  /** The parts have been looked at: until then none is called on or off. */
+  let checked = $state(protectionNow() !== null);
+  let status = $state<Status | null>(statusNow());
+  let access = $state<DeviceAccess | null>(deviceAccessNow());
   let error = $state<string | null>(null);
+  const device = $derived(access?.device ?? "");
   /** Health Connect access, for Workout, Steps, and sleep. Android only. */
-  let health = $state<boolean | null>(null);
+  const health = $derived(access?.health ?? null);
   /** Calendar access, for Showing up and Trends' busy time. Android only. */
-  let calendars = $state<boolean | null>(null);
+  const calendars = $derived(access?.calendars ?? null);
   /** Precise location, for Showing up check-ins. Android only. */
-  let located = $state<boolean | null>(null);
-  /** Null where calendars can't be read at all (a browser preview), so no button shows. */
-  const calendarGranted = () => deviceCalendars().then((c) => c?.granted ?? null);
+  const located = $derived(access?.located ?? null);
 
   const PARTS = protectionParts();
   const released = $derived(!!status?.settings.released_devices.includes(device));
   const releasing = $derived([...(status?.pending ?? [])].reverse().find(([c]) => (c as any).ReleaseDevice === device) ?? null);
 
+  const lookAccess = async () => { access = await deviceAccess(); };
+  /** Looks at everything at once: what's on this device shows as soon as it's
+   *  known, even when the Ledger can't be reached. */
   async function load() {
-    // This device's permissions first, so they show even when the Ledger can't be reached.
-    if (!onWindows) [health, calendars, located] = await Promise.all([healthGranted(), calendarGranted(), locationGranted()]);
-    try {
-      [guard, status, device] = await Promise.all([protection(), ledger<Status>("GET", "/status"), deviceId()]);
-      error = null;
-    } catch (e) { error = String(e); }
+    await Promise.all([
+      protection().then((g) => { guard = g; checked = true; }),
+      lookAccess(),
+      ledger<Status>("GET", "/status").then((s) => { status = s; error = null; }, (e) => { error = String(e); }),
+    ]);
   }
   /** Windows: connects the guard through the administrator prompt, then looks again. */
   let connecting = $state(false);
@@ -54,8 +60,7 @@
     // Android answers the calendar and location requests in a dialog over the app, which may not hide it.
     const poll = setInterval(() => {
       if (onWindows || document.visibilityState !== "visible") return;
-      if (calendars === false) calendarGranted().then((g) => (calendars = g));
-      if (located === false) locationGranted().then((g) => (located = g));
+      if (calendars === false || located === false) lookAccess();
     }, 2000);
     return () => { document.removeEventListener("visibilitychange", recheck); clearInterval(poll); };
   });
@@ -71,6 +76,8 @@
         <span class="lt"><b>{p.name}</b><small>{p.what}</small></span>
         {#if guard?.[p.part]}
           <span class="ok">On</span>
+        {:else if !checked}
+          <!-- Not known yet: a "Turn on" here would call a part that's on off. -->
         {:else if p.part === "blocking" && onWindows && guard?.unconnected}
           <button class="btn small primary" disabled={connecting} onclick={connectGuard}>{connecting ? "Connecting" : "Connect"}</button>
         {:else if p.part === "blocking" && onWindows}
@@ -115,7 +122,7 @@
     <div class="card"><p>On Windows an administrator can stop any service, the guard included. If you use this PC as an administrator, stopping the guard can't be prevented, only seen: it shows in the Log as a Gap. Using Windows from a standard account, with a separate administrator account, makes it hold.</p></div>
   {/if}
 
-  {#if status}
+  {#if status && access}
     <div class="cap">This device · <span class="mono">{device}</span></div>
     <div class="card">
       {#if released}

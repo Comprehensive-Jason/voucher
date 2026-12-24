@@ -261,6 +261,22 @@ export async function deviceId(): Promise<string> {
   try { return await device<string>("deviceId"); } catch { return "unknown-device"; }
 }
 
+/** What else Protection shows about this device: its name, and the Android
+ *  permissions beside the protection parts (null on Windows, and `calendars`
+ *  wherever calendars can't be read at all). */
+export interface DeviceAccess { device: string; health: boolean | null; calendars: boolean | null; located: boolean | null }
+
+/** The last look, for Protection to start from (see protectionNow). */
+let lastAccess: DeviceAccess | null = null;
+export const deviceAccessNow = () => lastAccess;
+
+/** Looks at this device's name and permissions. */
+export async function deviceAccess(): Promise<DeviceAccess> {
+  const [device, health, calendars, located] = await Promise.all([deviceId(), ...(onWindows ? [null, null, null] as const
+    : [healthGranted(), deviceCalendars().then((c) => c?.granted ?? null), locationGranted()] as const)]);
+  return (lastAccess = { device, health, calendars, located });
+}
+
 /** An installed app's icon as a data URL, or null. */
 export async function appIcon(pkg: string): Promise<string | null> {
   if (!inTauri) return null;

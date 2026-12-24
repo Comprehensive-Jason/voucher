@@ -7,13 +7,16 @@
   import { goto } from "$app/navigation";
   import { onMount } from "svelte";
   import { ledger } from "$core/api";
-  import { device } from "$lib/device";
+  import { device, deviceAccess, protection } from "$lib/device";
   import { hhmm } from "$lib/rules";
   import type { Status } from "$core/types";
 
   let morning = $state("06:00");
 
   onMount(() => {
+    // Ready for Protection, so it opens drawn.
+    protection();
+    deviceAccess();
     ledger<Status>("GET", "/status").then((s) => (morning = hhmm(s.settings.morning_boundary))).catch(() => {});
   });
 </script>
