@@ -336,8 +336,11 @@ object Enforcer {
         val to = until?.let { Instant.ofEpochMilli(it) } ?: Instant.now()
         val workout = sources.optJSONObject("workout")
         if (workout != null && workout.optBoolean("on")) {
-            val maxHeartRate = workout.optInt("max_heart_rate").takeIf { it > 0 } ?: DEFAULT_MAX_HEART_RATE
-            Health.since(ctx, java.time.Instant.ofEpochMilli(dayStart), maxHeartRate, to)?.let { w ->
+            // A Ledger from before the Workout heart rate has only a maximum: its 77% line.
+            val rate = workout.optInt("workout_heart_rate").takeIf { it > 0 }
+                ?: workout.optInt("max_heart_rate").takeIf { it > 0 }?.let { (it * 77 + 50) / 100 }
+                ?: DEFAULT_WORKOUT_HEART_RATE
+            Health.since(ctx, java.time.Instant.ofEpochMilli(dayStart), rate, to)?.let { w ->
                 if (w.zoneMinutes > Store.reported(ctx, "workout", day)) {
                     val body = JSONObject().put("source", "workout").put("day", day).put("minutes", w.zoneMinutes)
                         .put("device", Store.deviceId(ctx))
@@ -899,8 +902,8 @@ object Enforcer {
     private var unanswered: Tear? = null
     private const val UNANSWERED_MS = 120_000L
 
-    /** Used until the Workout source carries your own maximum heart rate. */
-    private const val DEFAULT_MAX_HEART_RATE = 195
+    /** Used until the Workout source carries a Workout heart rate, as the Ledger's default. */
+    private const val DEFAULT_WORKOUT_HEART_RATE = 150
 
     /** Chromium browsers that read a managed URLBlocklist, every release channel. */
     private val BROWSERS = listOf(

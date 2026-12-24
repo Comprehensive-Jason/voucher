@@ -41,6 +41,7 @@ export function describe([change]: Pending, s: Settings): string {
       return `${sourceName(v.id)} counts ${count(apps, "app")}${sites ? ` and ${count(sites, "site")}` : ""}`;
     }
     case "MaxHeartRate": return `Maximum heart rate ${v}`;
+    case "WorkoutHeartRate": return `Workout heart rate ${v}`;
     // Switching a list on, or adding an Allowed site, can wait too: an Allowed site opens something.
     case "BlocklistOn": return `${s.blocklists[v.id]?.name ?? v.id} blocklist ${v.on ? "on" : "off"}`;
     case "BlockApp": return `${v.app.label} ${v.app.on ? "blocked" : "off"} in ${s.blocklists[v.list]?.name ?? v.list}`;

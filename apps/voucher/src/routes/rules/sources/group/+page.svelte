@@ -318,7 +318,7 @@
               </div>
             {/if}
           {:else}
-            <div class="footnote">{group.kind === "workout" ? "Heart rate zone minutes" : "Steps"} from Health Connect, reported by your phone.</div>
+            <div class="footnote">{group.kind === "workout" ? "Minutes at your Workout heart rate or more, and every minute of a logged workout that isn't a walk," : "Steps"} from Health Connect, reported by your phone.</div>
           {/if}
           {#if note}<div class="footnote">{note}</div>{/if}
 
