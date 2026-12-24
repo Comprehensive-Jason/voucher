@@ -88,13 +88,19 @@
     return out;
   });
 
+  /** The Ledger has answered since this editor opened. Until then it shows
+   *  the last status any screen fetched (statusNow), so it slides up fully
+   *  drawn, but an existing or waiting group takes no taps: a change made
+   *  from that copy could undo one made since, as Save and the member list
+   *  send whole lists. A new group stays live, so its name field keeps focus. */
+  let fresh = $state(false);
   /** Shows an answer from the Ledger. */
   function take(s: Status) {
-    const first = !status;
     status = s;
     if (id && s.settings.sources[id]) name = s.settings.sources[id].name;
-    // A waiting new group fills the draft once; later loads leave edits alone.
-    if (first && waitingNew) {
+    // A waiting new group fills the draft from each copy until the Ledger's
+    // own answer; later loads leave edits alone.
+    if (!fresh && waitingNew) {
       const w = waitingNew.source;
       name = w.name;
       draftEvery = w.every;
@@ -102,12 +108,11 @@
       draft = w.packages.map((p) => ({ package: p, label: w.labels?.[p] ?? memberName(p) }));
     }
   }
-  // Starts from the last status any screen fetched, so the editor slides up
-  // fully drawn instead of empty until its own answer comes (see statusNow).
   { const cached = statusNow(); if (cached) take(cached); }
   async function load() {
     try {
       take(await ledger<Status>("GET", "/status"));
+      fresh = true;
       error = null;
     } catch (e) { error = String(e); }
   }
@@ -185,7 +190,10 @@
   // digits (中文) gets a plain one.
   const newId = $derived(name.trim() ? name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "source" : "");
   async function save() {
-    if (!status || !newId || !draft.length) return;
+    // A new group's id is picked against the Ledger's own answer, never the
+    // copy this page opened with, which may miss a group added since.
+    if (!fresh) await load();
+    if (!fresh || !status || !newId || !draft.length) return;
     // Sent after it started (06:00 passed) or after it was deleted elsewhere,
     // the Ledger would take it as another new source: one ignored, or one
     // brought back. So look again first; the page then shows what's there.
@@ -255,7 +263,7 @@
   {#if error && !shownByNotice(error)}<p class="error">{error}</p>{/if}
 
   {#if !id || group || waitingNew}
-    <div class="panes">
+    <div class="panes" inert={!fresh && !!id}>
       <div class="pane">
         <label class="field">
           <span class="cap">Name</span>
