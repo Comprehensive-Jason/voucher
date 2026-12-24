@@ -14,6 +14,7 @@
   import AppPicker from "$lib/components/AppPicker.svelte";
   import ColorButton from "$lib/components/ColorButton.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
+  import { tabHref } from "$lib/components/RulesTabs.svelte";
   import ColorSheet from "$lib/components/ColorSheet.svelte";
   import SiteField from "$lib/components/SiteField.svelte";
   import { wide } from "$core/wide.svelte";
@@ -64,13 +65,13 @@
       let key = id, n = 2;
       while (taken.has(key)) key = `${id}-${n++}`;
       await ledger("POST", "/change", { NewBlocklist: { id: key, list: { name: name.trim(), color, premade: false, on: true, apps, sites } } });
-      goto("/rules/distractions");
+      goto(tabHref("distractions"));
     } catch (e) { actionFailed(e, "The Ledger turned this blocklist down."); }
   }
 </script>
 
 <main class:split={wide.on}>
-  <PageHeader title="New blocklist" back="/rules/distractions" backLabel="Back to Distractions">
+  <PageHeader title="New blocklist" back={tabHref("distractions")} backLabel="Back to Distractions">
     <Tag premade={false} />
   </PageHeader>
 

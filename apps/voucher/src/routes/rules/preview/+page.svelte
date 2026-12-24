@@ -10,6 +10,7 @@
   import { styleOf, unitOf } from "$core/sources";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
+  import { tabHref } from "$lib/components/RulesTabs.svelte";
   import { wide } from "$core/wide.svelte";
   import type { Today } from "$core/types";
 
@@ -116,7 +117,7 @@
 </script>
 
 <main class:wide={wide.on}>
-  <PageHeader title="Wallpaper and watch" back={wide.on ? "/rules" : "/rules/extras"} backLabel="Back to Rules" />
+  <PageHeader title="Wallpaper and watch" back={tabHref("extras")} backLabel="Back to Rules" />
   <div class="states">
     <ZoomSwitch label="State" options={[{ id: "now", label: "Now" }, { id: "curfew", label: "Curfew" }, { id: "empty", label: "Empty Bank" }, { id: "full", label: "Full Bank" }]} value={trying} onchange={(v) => (trying = v as State)} />
   </div>

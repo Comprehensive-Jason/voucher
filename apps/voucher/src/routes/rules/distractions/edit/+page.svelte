@@ -21,6 +21,7 @@
   import AppPicker from "$lib/components/AppPicker.svelte";
   import ColorButton from "$lib/components/ColorButton.svelte";
   import PageHeader from "$lib/components/PageHeader.svelte";
+  import { tabHref } from "$lib/components/RulesTabs.svelte";
   import ColorSheet from "$lib/components/ColorSheet.svelte";
   import SiteField from "$lib/components/SiteField.svelte";
   import { wide } from "$core/wide.svelte";
@@ -98,7 +99,7 @@
   async function remove() {
     const effect = await send({ DeleteBlocklist: id });
     confirming = false;
-    if (effect === "Now") goto("/rules/distractions");
+    if (effect === "Now") goto(tabHref("distractions"));
   }
   async function reset() {
     await send({ ResetBlocklist: id });
@@ -133,7 +134,7 @@
 </script>
 
 <main class:split={wide.on}>
-  <PageHeader title="Edit blocklist" back="/rules/distractions" backLabel="Back to Distractions">
+  <PageHeader title="Edit blocklist" back={tabHref("distractions")} backLabel="Back to Distractions">
     {#if list}<Tag premade={list.premade} />{/if}
   </PageHeader>
   {#if error && !shownByNotice(error)}<p class="error">{error}</p>{/if}

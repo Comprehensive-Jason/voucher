@@ -1,4 +1,6 @@
 <script lang="ts" module>
+  import { wide } from "$core/wide.svelte";
+
   export type RulesTab = "limits" | "sources" | "distractions" | "extras";
   const TABS: { id: RulesTab; label: string; href: string }[] = [
     { id: "limits", label: "Limits", href: "/rules" },
@@ -9,6 +11,13 @@
   /** The tab a path shows, or null for Rules pages that aren't tabs (editors, Protection). */
   export function tabOf(path: string): RulesTab | null {
     return TABS.find((t) => t.href === path.replace(/\/$/, ""))?.id ?? null;
+  }
+  /** Where to go to show a tab: its own page on the phone, and Rules itself
+   *  on a wide screen, where every panel shares one page. A phone tab's page
+   *  on a wide screen draws its panel alone for a frame and then moves on to
+   *  Rules, which cuts short the slide an editor leaves by. */
+  export function tabHref(id: RulesTab): string {
+    return wide.on ? "/rules" : TABS.find((t) => t.id === id)!.href;
   }
   /** Where the tab `way` along from the one at `path` is (Left and Right on
    *  the phone), or null at either end or off the tabs. */
