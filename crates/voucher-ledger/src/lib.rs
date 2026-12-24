@@ -306,10 +306,16 @@ pub struct Source {
     /// Each member's display name, such as "Moon+ Reader Pro".
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub labels: BTreeMap<String, String>,
-    /// Workout only: the maximum heart rate zone minutes are measured
-    /// against. The phone uses 195 when this is unset.
+    /// Workout only, before 2026-12-23: the maximum heart rate zone minutes
+    /// were measured against. Only Voucher 0.1.43 and older still read it;
+    /// it became [`Source::workout_heart_rate`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub max_heart_rate: Option<u32>,
+    /// Workout only: the heart rate a minute must average to count as one
+    /// zone minute, so running counts and a brisk walk (Steps' job) doesn't.
+    /// Every Workout source has one once loaded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workout_heart_rate: Option<u32>,
     /// The colour the apps draw this source in, "#rrggbb"; unset means the
     /// app's own default for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -349,6 +355,7 @@ pub fn default_sources() -> BTreeMap<String, Source> {
             .filter_map(|p| Some((p.to_string(), known_label(p)?.to_string())))
             .collect(),
         max_heart_rate: None,
+        workout_heart_rate: None,
         color: None,
     };
     BTreeMap::from([
@@ -363,7 +370,10 @@ pub fn default_sources() -> BTreeMap<String, Source> {
         ),
         (
             "workout".into(),
-            source("Workout", SourceKind::Workout, 15, &[]),
+            Source {
+                workout_heart_rate: Some(DEFAULT_WORKOUT_HEART_RATE),
+                ..source("Workout", SourceKind::Workout, 15, &[])
+            },
         ),
         (
             "obsidian".into(),
@@ -425,6 +435,7 @@ fn plans_source() -> Source {
         packages: Vec::new(),
         labels: BTreeMap::new(),
         max_heart_rate: None,
+        workout_heart_rate: None,
         color: None,
     }
 }
@@ -453,6 +464,20 @@ fn upgrade_plans(state: &mut State) {
         state.settings.sources.insert(id, plans_source());
     }
     state.plans = true;
+}
+
+/// Gives a Workout source without a Workout heart rate one (2026-12-23):
+/// the old vigorous line of the maximum heart rate it had, or the default.
+/// Before, a minute counted from 64% of the maximum, which a brisk walk
+/// reaches; Steps already pays for walking.
+fn upgrade_workout_heart_rate(source: &mut Source) {
+    if source.kind == SourceKind::Workout && source.workout_heart_rate.is_none() {
+        source.workout_heart_rate = Some(
+            source
+                .max_heart_rate
+                .map_or(DEFAULT_WORKOUT_HEART_RATE, workout_rate_from_max),
+        );
+    }
 }
 
 /// Renames a Plans source still called by its old shipped name, "Plans", to
@@ -596,6 +621,7 @@ fn upgrade_sources(sources: &mut BTreeMap<String, Source>) {
                 packages: members.iter().map(|(id, _)| id.clone()).collect(),
                 labels: BTreeMap::new(),
                 max_heart_rate: None,
+                workout_heart_rate: None,
                 color: services.iter().find_map(|(_, s)| s.color.clone()),
             },
         );
@@ -804,9 +830,14 @@ pub enum Change {
         #[serde(default)]
         labels: BTreeMap<String, String>,
     },
-    /// The maximum heart rate Workout zone minutes are measured against.
+    /// Before 2026-12-23: the maximum heart rate Workout zone minutes were
+    /// measured against. Still taken from Voucher 0.1.43 and older, and set
+    /// as the Workout heart rate it implies (see [`workout_rate_from_max`]).
     /// Lower makes zone minutes easier, so it is a Loosening.
     MaxHeartRate(u32),
+    /// The heart rate a minute must average to count as a Workout zone
+    /// minute. Lower makes zone minutes easier, so it is a Loosening.
+    WorkoutHeartRate(u32),
     /// Whether work done during Curfew earns. Switching it on is a
     /// Loosening (more ways to earn); switching it off applies at once.
     EarnInCurfew(bool),
@@ -1336,6 +1367,13 @@ impl Ledger {
         upgrade_plans(&mut state);
         upgrade_showing_up(&mut state);
         upgrade_counted(&mut state);
+        state.settings.sources.values_mut().for_each(upgrade_workout_heart_rate);
+        // A lower maximum still waiting becomes the Workout heart rate it implies.
+        for (change, _) in &mut state.pending {
+            if let Change::MaxHeartRate(bpm) = *change {
+                *change = Change::WorkoutHeartRate(workout_rate_from_max(bpm));
+            }
+        }
         Ok(Ledger {
             key,
             state,
@@ -1352,6 +1390,16 @@ impl Ledger {
     /// Vouchers currently held.
     pub fn bank(&self) -> u32 {
         self.state.bank
+    }
+
+    /// The Workout heart rate in force: the Workout source's, or the default.
+    fn workout_heart_rate(&self) -> u32 {
+        self.state
+            .settings
+            .sources
+            .get("workout")
+            .and_then(|s| s.workout_heart_rate)
+            .unwrap_or(DEFAULT_WORKOUT_HEART_RATE)
     }
 
     /// The settings in force right now.
@@ -1570,9 +1618,26 @@ impl Ledger {
         } else {
             format!("{source}@{device}")
         };
-        let before = score.reported.insert(key.clone(), minutes).unwrap_or(0);
+        // Health Connect's data belongs to the account, not the device: a
+        // phone and a tablet both reading one watch report the same minutes
+        // and steps, so for those only the highest total pays. Focus devices
+        // each measure their own screen, so theirs add up.
+        let shared = matches!(kind, SourceKind::Workout | SourceKind::Steps);
+        let others = format!("{source}@");
+        let before = if shared {
+            score
+                .reported
+                .iter()
+                .filter(|(k, _)| *k == source || k.starts_with(&others))
+                .map(|(_, &n)| n)
+                .max()
+                .unwrap_or(0)
+        } else {
+            score.reported.get(&key).copied().unwrap_or(0)
+        };
+        let own = score.reported.get(&key).copied().unwrap_or(0);
+        score.reported.insert(key, own.max(minutes));
         if minutes <= before {
-            score.reported.insert(key, before);
             return nothing;
         }
         // Minutes reported during Curfew with earning off there are taken
@@ -2450,15 +2515,8 @@ impl Ledger {
                     .iter()
                     .any(|p| !old.is_some_and(|old| old.contains(p)))
             }
-            Change::MaxHeartRate(bpm) => {
-                let current = self
-                    .state
-                    .settings
-                    .sources
-                    .get("workout")
-                    .and_then(|s| s.max_heart_rate);
-                bpm < current.unwrap_or(DEFAULT_MAX_HEART_RATE)
-            }
+            Change::MaxHeartRate(bpm) => workout_rate_from_max(bpm) < self.workout_heart_rate(),
+            Change::WorkoutHeartRate(bpm) => bpm < self.workout_heart_rate(),
             // Blocklist changes: try it on a copy and see if anything stops being blocked.
             ref blocklist_change => {
                 let mut after = self.state.settings.clone();
@@ -2888,7 +2946,8 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
         ),
         Change::DeleteSource(id) => format!("Removed source {}", source(id)),
         Change::SourceApps { id, .. } => format!("{} apps changed", source(id)),
-        Change::MaxHeartRate(bpm) => format!("Max heart rate {bpm}"),
+        Change::MaxHeartRate(bpm) => format!("Workout heart rate {}", workout_rate_from_max(*bpm)),
+        Change::WorkoutHeartRate(bpm) => format!("Workout heart rate {bpm}"),
         Change::NewBlocklist { list: l, .. } => format!("New blocklist {}", l.name),
         Change::BlocklistOn { id, on } => {
             format!("{} {}", list(id), if *on { "on" } else { "off" })
@@ -2934,8 +2993,19 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
 /// checks in every minute, so this allows for a restart or a short outage.
 const GAP_MINUTES: i64 = 10;
 
-/// What the phone assumes when the Workout source has no maximum heart rate.
+/// What Voucher 0.1.43 and older assume when the Workout source has no
+/// maximum heart rate.
 pub const DEFAULT_MAX_HEART_RATE: u32 = 195;
+
+/// A new Workout source's Workout heart rate: 77% of 195, the old vigorous
+/// line, which running clears and a brisk walk doesn't.
+pub const DEFAULT_WORKOUT_HEART_RATE: u32 = 150;
+
+/// The Workout heart rate a maximum heart rate implies: its old vigorous
+/// line, 77%, rounded to the nearest beat.
+pub fn workout_rate_from_max(max: u32) -> u32 {
+    (max * 77 + 50) / 100
+}
 
 /// `packages` without any that another source already has: one app's or
 /// site's time must never earn twice.
@@ -3039,7 +3109,7 @@ fn source_changed(change: &Change) -> Option<&str> {
         | Change::SourceApps { id, .. }
         | Change::SourceColor { id, .. }
         | Change::DeleteSource(id) => Some(id),
-        Change::MaxHeartRate(_) => Some("workout"),
+        Change::MaxHeartRate(_) | Change::WorkoutHeartRate(_) => Some("workout"),
         _ => None,
     }
 }
@@ -3088,6 +3158,7 @@ fn apply_to(settings: &mut Settings, change: Change) {
         Change::AddSource { id, mut source } => {
             if !settings.sources.contains_key(&id) {
                 source.packages = unclaimed(settings, &id, source.packages);
+                upgrade_workout_heart_rate(&mut source);
                 settings.sources.insert(id, source);
             }
         }
@@ -3192,6 +3263,12 @@ fn apply_to(settings: &mut Settings, change: Change) {
         Change::MaxHeartRate(bpm) => {
             if let Some(workout) = settings.sources.get_mut("workout") {
                 workout.max_heart_rate = Some(bpm);
+                workout.workout_heart_rate = Some(workout_rate_from_max(bpm));
+            }
+        }
+        Change::WorkoutHeartRate(bpm) => {
+            if let Some(workout) = settings.sources.get_mut("workout") {
+                workout.workout_heart_rate = Some(bpm);
             }
         }
     }

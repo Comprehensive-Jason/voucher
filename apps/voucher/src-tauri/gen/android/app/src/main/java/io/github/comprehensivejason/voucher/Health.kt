@@ -16,10 +16,11 @@ import kotlinx.coroutines.runBlocking
 import java.time.Instant
 
 /**
- * Workout zone minutes, steps, and sleep from Health Connect. For zone minutes each
- * minute's heart rate is averaged; a moderate minute (64% of maximum heart
- * rate or more) counts 1, a vigorous one (77% or more) counts 2, as Google
- * Fit's Heart Points do. Each needs only its own permissions. Sleep goes to
+ * Workout zone minutes, steps, and sleep from Health Connect. A zone minute is
+ * one whose heart rate averages the Workout heart rate or more, or one inside
+ * a logged workout that isn't a walk: running clears the heart rate, lifting
+ * often doesn't, and walking is for Steps to pay. Each counts once. Each needs
+ * only its own permissions. Sleep goes to
  * the Ledger as sessions (start, end, minutes asleep, the app that wrote
  * them) for each Day's sleep figure; it earns nothing.
  */
@@ -66,8 +67,29 @@ object Health {
 
     data class Workout(val zoneMinutes: Int, val title: String?)
 
+    /** Logged sessions of these kinds earn only by heart rate: a walk is Steps'. */
+    private val NOT_WORKOUTS = setOf(ExerciseSessionRecord.EXERCISE_TYPE_WALKING)
+
+    /**
+     * How many minutes count: each one (by epoch minute) whose heart rate
+     * averages `workoutHeartRate` or more, and each one a session in
+     * `sessions` covers, once however many say so.
+     */
+    internal fun zoneMinutes(perMinute: Map<Long, Double>, workoutHeartRate: Int, sessions: List<LongRange>): Int {
+        val counted = perMinute.filterValues { it >= workoutHeartRate }.keys.toMutableSet()
+        sessions.forEach { counted.addAll(it) }
+        return counted.size
+    }
+
+    /** The epoch minutes a session from `start` to `end` touches between `from` and `until`. */
+    internal fun minutesOf(start: Instant, end: Instant, from: Instant, until: Instant): LongRange {
+        val a = maxOf(start, from).epochSecond
+        val b = minOf(end, until).epochSecond
+        return if (b <= a) LongRange.EMPTY else (a / 60)..((b - 1) / 60)
+    }
+
     /** Zone minutes from `from` to `until`, and the name of the latest workout, or null without access. */
-    fun since(ctx: Context, from: Instant, maxHeartRate: Int, until: Instant): Workout? {
+    fun since(ctx: Context, from: Instant, workoutHeartRate: Int, until: Instant): Workout? {
         val client = client(ctx) ?: return null
         if (!has(ctx, setOf(HEART))) return null
         return runCatching {
@@ -84,16 +106,15 @@ object Health {
                     page = reply.pageToken
                 } while (page != null)
                 val perMinute = beats.groupBy { it.time.epochSecond / 60 }.mapValues { (_, s) -> s.map { it.beatsPerMinute }.average() }
-                val zone = perMinute.values.sumOf { bpm ->
-                    when {
-                        bpm >= 0.77 * maxHeartRate -> 2
-                        bpm >= 0.64 * maxHeartRate -> 1
-                        else -> 0
-                    }.toInt()
-                }
-                val title = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range)).records
-                    .maxByOrNull { it.startTime }?.title
-                Workout(zone, title)
+                val sessions = mutableListOf<ExerciseSessionRecord>()
+                page = null
+                do {
+                    val reply = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = page))
+                    reply.records.filterTo(sessions) { it.exerciseType !in NOT_WORKOUTS }
+                    page = reply.pageToken
+                } while (page != null)
+                val zone = zoneMinutes(perMinute, workoutHeartRate, sessions.map { minutesOf(it.startTime, it.endTime, from, until) })
+                Workout(zone, sessions.maxByOrNull { it.startTime }?.title)
             }
         }.getOrNull()
     }

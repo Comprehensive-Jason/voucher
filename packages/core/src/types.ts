@@ -349,7 +349,8 @@ export interface Source {
   every: number;
   packages: string[];
   labels?: Record<string, string>;
-  max_heart_rate?: number;
+  /** Workout only: the heart rate a minute must average to count. */
+  workout_heart_rate?: number;
   color?: string;
 }
 

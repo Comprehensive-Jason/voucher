@@ -302,6 +302,28 @@ fn each_device_reports_its_own_running_total_and_they_add_up() {
 }
 
 #[test]
+fn a_phone_and_a_tablet_reading_one_watch_pay_its_workout_and_steps_once() {
+    let mut ledger = fresh();
+    let day = "2026-10-07".parse().unwrap();
+    let noon = at("2026-10-07T12:00-07:00");
+    ledger.setup(vec![Change::Source { id: "steps".into(), on: true, every: 2000 }], false, noon);
+
+    // Both see the same 19 zone minutes and 4,100 steps from Health Connect.
+    for (device, moment) in [("phone", "2026-10-07T16:00-07:00"), ("tablet", "2026-10-07T16:05-07:00")] {
+        ledger.report_from(device, "workout", day, 19, None, at(moment));
+        ledger.report_from(device, "steps", day, 4100, None, at(moment));
+    }
+    // The tablet syncs a later walk first; the phone catches up to the same total.
+    ledger.report_from("tablet", "steps", day, 6200, None, at("2026-10-07T17:00-07:00"));
+    ledger.report_from("phone", "steps", day, 6200, None, at("2026-10-07T17:05-07:00"));
+
+    let today = ledger.today(at("2026-10-07T17:10-07:00"));
+    let source = |id: &str| today.sources.iter().find(|s| s.id == id).map(|s| (s.earned, s.progress)).unwrap();
+    assert_eq!(source("workout"), (1, 4));
+    assert_eq!(source("steps"), (3, 200));
+}
+
+#[test]
 fn adding_an_app_to_a_source_waits_for_morning_and_removing_one_applies_now() {
     let mut ledger = fresh();
     let more = vec![
@@ -417,6 +439,7 @@ fn group(name: &str, packages: &[&str]) -> Source {
         packages: packages.iter().map(|p| p.to_string()).collect(),
         labels: BTreeMap::new(),
         max_heart_rate: None,
+        workout_heart_rate: None,
         color: None,
     }
 }

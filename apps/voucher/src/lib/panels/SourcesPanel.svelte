@@ -76,7 +76,7 @@
 
   /** "Readwise Reader, Moon+ Reader Pro +1": what a group counts. */
   function members(s: Source): string {
-    if (s.kind === "workout") return "Heart rate zones";
+    if (s.kind === "workout") return "Heart rate and workouts";
     if (s.kind === "steps") return "Health Connect";
     if (s.kind === "plans" && !s.packages.length) return "No calendars yet";
     const names = [...new Set(s.packages.map((p) => memberName(p, s.labels)))];
@@ -91,10 +91,10 @@
     const hit = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
     return hit ? { ...(hit[0] as any).Source, at: hit[1] } : null;
   }
-  /** A lower maximum heart rate waiting for the morning. */
+  /** A lower Workout heart rate waiting for the morning. */
   function waitingHeartRate(): { bpm: number; at: string } | null {
-    const hit = [...(status?.pending ?? [])].reverse().find(([c]) => "MaxHeartRate" in c);
-    return hit ? { bpm: Number(hit[0].MaxHeartRate), at: hit[1] } : null;
+    const hit = [...(status?.pending ?? [])].reverse().find(([c]) => "WorkoutHeartRate" in c);
+    return hit ? { bpm: Number(hit[0].WorkoutHeartRate), at: hit[1] } : null;
   }
   /** The task services in this group that need a new token (not one just saved here), and why. */
   const brokenServices = (s: Source): TokenNeed[] => s.kind === "tasks"
@@ -126,9 +126,9 @@
     } catch (e) { actionFailed(e, "The Ledger turned this change down."); return false; }
   }
   /** Higher is stricter and applies now; lower waits for 06:00. */
-  async function maxHeartRate(bpm: number) {
+  async function workoutHeartRate(bpm: number) {
     try {
-      const effect = await ledger<"Now" | { At: string }>("POST", "/change", { MaxHeartRate: bpm });
+      const effect = await ledger<"Now" | { At: string }>("POST", "/change", { WorkoutHeartRate: bpm });
       note = effect === "Now" ? "Applied now." : `Waits for ${hhmm(status!.settings.morning_boundary)}.`;
       await load();
     } catch (e) { actionFailed(e, "The Ledger turned this change down."); }
@@ -175,18 +175,18 @@
           </div>
         {/if}
         {#if s.kind === "workout" && s.on}
-          {@const hr = s.max_heart_rate ?? 195}
+          {@const hr = s.workout_heart_rate ?? 150}
           {@const hrWaiting = waitingHeartRate()}
           <!-- The buttons step from a lower rate already waiting, so tapping − again lowers it further. -->
           {@const from = hrWaiting?.bpm ?? hr}
           <div class="hr">
-            <span class="hrlabel">Max heart rate</span>
-            <button class="iconbtn small" aria-label="Lower maximum heart rate" onclick={() => maxHeartRate(from - 1)}>−</button>
+            <span class="hrlabel">Workout heart rate</span>
+            <button class="iconbtn small" aria-label="Lower Workout heart rate" onclick={() => workoutHeartRate(from - 1)}>−</button>
             <span class="mono hrval">{hr}</span>
-            <button class="iconbtn small" aria-label="Higher maximum heart rate" onclick={() => maxHeartRate(from + 1)}>+</button>
+            <button class="iconbtn small" aria-label="Higher Workout heart rate" onclick={() => workoutHeartRate(from + 1)}>+</button>
           </div>
           {#if hrWaiting}
-            <div class="waiting">Max heart rate {hrWaiting.bpm} at {hhmm(status.settings.morning_boundary)}, {until(hrWaiting.at)}</div>
+            <div class="waiting">Workout heart rate {hrWaiting.bpm} at {hhmm(status.settings.morning_boundary)}, {until(hrWaiting.at)}</div>
           {/if}
         {/if}
         {#if waiting}
