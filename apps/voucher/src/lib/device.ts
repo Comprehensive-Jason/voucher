@@ -4,7 +4,7 @@
 // plain browser each answers with sample data. Ledger requests themselves
 // are in $core/api.ts, which every app shares.
 import { invoke } from "@tauri-apps/api/core";
-import { inTauri, ledger, watched } from "$core/api";
+import { forgetPremade, inTauri, ledger, watched } from "$core/api";
 import { rememberSources } from "$core/colors.svelte";
 import { noteSuccess } from "$core/health.svelte";
 import { sampleLedger } from "$core/sample";
@@ -152,14 +152,30 @@ export async function deviceUsage(): Promise<DeviceUsage | null> {
   }
 }
 
+/** Wraps a look at this device, keeping its last answer in `now`. Looks can
+ *  overlap (a poll, coming back to the app, a button), so one that started
+ *  earlier but answers later gives the newer answer instead of its own. */
+function newestLook<T>(look: () => Promise<T>) {
+  let asked = 0, shown = 0;
+  let last: T | null = null;
+  return {
+    now: () => last,
+    ask: async (): Promise<T> => {
+      const mine = ++asked;
+      const answer = await look();
+      if (mine < shown) return last as T;
+      shown = mine;
+      return (last = answer);
+    },
+  };
+}
+
+const protectionLook = newestLook(checkProtection);
 /** The last protection check, for a screen to start from (see statusNow). */
-let lastProtection: Protection | null = null;
-export const protectionNow = () => lastProtection;
+export const protectionNow = protectionLook.now;
 
 /** The phone's protection parts. Null outside Android. */
-export async function protection(): Promise<Protection | null> {
-  return (lastProtection = await checkProtection());
-}
+export const protection = protectionLook.ask;
 async function checkProtection(): Promise<Protection | null> {
   if (!inTauri) {
     const p = new URLSearchParams(location.search).get("protection");
@@ -227,7 +243,9 @@ export async function accessCode(): Promise<string | null> {
 /** Connects this device to a Ledger; returns its key's first characters. */
 export async function connect(url: string, code: string): Promise<string> {
   if (!inTauri) return "AbCd1234";
-  return invoke<string>("connect", { url, code: code.trim() || null });
+  const start = await invoke<string>("connect", { url, code: code.trim() || null });
+  forgetPremade(); // this Ledger may ship other lists than the last one
+  return start;
 }
 
 /** What to switch on in Health Connect's prompt. Background access is needed
@@ -266,15 +284,15 @@ export async function deviceId(): Promise<string> {
  *  wherever calendars can't be read at all). */
 export interface DeviceAccess { device: string; health: boolean | null; calendars: boolean | null; located: boolean | null }
 
+const accessLook = newestLook(checkAccess);
 /** The last look, for Protection to start from (see protectionNow). */
-let lastAccess: DeviceAccess | null = null;
-export const deviceAccessNow = () => lastAccess;
-
+export const deviceAccessNow = accessLook.now;
 /** Looks at this device's name and permissions. */
-export async function deviceAccess(): Promise<DeviceAccess> {
+export const deviceAccess = accessLook.ask;
+async function checkAccess(): Promise<DeviceAccess> {
   const [device, health, calendars, located] = await Promise.all([deviceId(), ...(onWindows ? [null, null, null] as const
     : [healthGranted(), deviceCalendars().then((c) => c?.granted ?? null), locationGranted()] as const)]);
-  return (lastAccess = { device, health, calendars, located });
+  return { device, health, calendars, located };
 }
 
 /** An installed app's icon as a data URL, or null. */

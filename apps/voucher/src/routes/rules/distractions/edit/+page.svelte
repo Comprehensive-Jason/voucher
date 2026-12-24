@@ -47,8 +47,9 @@
   async function loadShipped() {
     if (askedShipped || !list?.premade) return;
     askedShipped = true;
-    const answer = await premadeList(id);
-    if (answer) shipped = answer; else askedShipped = false;
+    // Null when it can't be fetched, so an old copy never says what Reset does.
+    shipped = await premadeList(id);
+    if (!shipped) askedShipped = false;
   }
 
   const list = $derived(status?.settings.blocklists[id] ?? null);

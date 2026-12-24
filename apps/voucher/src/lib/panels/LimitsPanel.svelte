@@ -7,7 +7,7 @@
   import { onMount } from "svelte";
   import { sheet } from "$core/sheet.svelte";
   import { ledger, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
-  import { deviceAccess, missingProtection, onWindows, protection, protectionNow } from "$lib/device";
+  import { deviceAccess, deviceAccessNow, missingProtection, onWindows, protection, protectionNow } from "$lib/device";
   import RulesNotices from "../components/RulesNotices.svelte";
   import RulesColumn from "../components/RulesColumn.svelte";
   import RulesCard from "../components/RulesCard.svelte";
@@ -83,7 +83,7 @@
   onMount(() => {
     // Fresh answers once the page has slid in ($core/sheet.svelte.ts).
     // The Protection page is opened from here, so its permissions are looked at too, ready for it.
-    const cancel = sheet.afterSlide(() => { deviceAccess(); load().then(async () => { guard = await protection(); }); });
+    const cancel = sheet.afterSlide(() => { if (!deviceAccessNow()) deviceAccess(); load().then(async () => { guard = await protection(); }); });
     // A change made anywhere on Rules shows here at once.
     window.addEventListener(RULES_CHANGED, load);
     return () => { cancel(); window.removeEventListener(RULES_CHANGED, load); };

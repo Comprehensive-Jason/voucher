@@ -5,7 +5,7 @@
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { ledger, statusNow } from "$core/api";
-  import { type DeviceAccess, deviceAccess, deviceAccessNow, fixProtection, HEALTH_STEPS, onWindows, openHealthConnect, protection, protectionNow, protectionParts, requestCalendarAccess, requestHealth, requestLocationAccess } from "$lib/device";
+  import { type DeviceAccess, deviceAccess, deviceAccessNow, deviceCalendars, fixProtection, HEALTH_STEPS, locationGranted, onWindows, openHealthConnect, protection, protectionNow, protectionParts, requestCalendarAccess, requestHealth, requestLocationAccess } from "$lib/device";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import { hhmm, until } from "$lib/rules";
   import type { Protection, Status } from "$core/types";
@@ -32,13 +32,23 @@
   const releasing = $derived([...(status?.pending ?? [])].reverse().find(([c]) => (c as any).ReleaseDevice === device) ?? null);
 
   const lookAccess = async () => { access = await deviceAccess(); };
+  let asked = 0;
+  /** Only the latest status shows: an earlier request answering late would
+   *  bring back a release cancelled since. */
+  async function loadStatus() {
+    const mine = ++asked;
+    try {
+      const s = await ledger<Status>("GET", "/status");
+      if (mine === asked) { status = s; error = null; }
+    } catch (e) { if (mine === asked) error = String(e); }
+  }
   /** Looks at everything at once: what's on this device shows as soon as it's
    *  known, even when the Ledger can't be reached. */
   async function load() {
     await Promise.all([
       protection().then((g) => { guard = g; checked = true; }),
       lookAccess(),
-      ledger<Status>("GET", "/status").then((s) => { status = s; error = null; }, (e) => { error = String(e); }),
+      loadStatus(),
     ]);
   }
   /** Windows: connects the guard through the administrator prompt, then looks again. */
@@ -60,7 +70,9 @@
     // Android answers the calendar and location requests in a dialog over the app, which may not hide it.
     const poll = setInterval(() => {
       if (onWindows || document.visibilityState !== "visible") return;
-      if (calendars === false || located === false) lookAccess();
+      // Only what's missing is asked again, and the rest once it's granted.
+      if (calendars === false) deviceCalendars().then((c) => { if (c?.granted) lookAccess(); });
+      if (located === false) locationGranted().then((g) => { if (g) lookAccess(); });
     }, 2000);
     return () => { document.removeEventListener("visibilitychange", recheck); clearInterval(poll); };
   });
