@@ -188,6 +188,10 @@ object Store {
     fun askedDay(ctx: Context): String? = prefs(ctx).getString("asked_day", null)
     fun setAskedDay(ctx: Context, day: String?) = prefs(ctx).edit().putString("asked_day", day).apply()
 
+    /** Whether the last moment notification sent was "Bank full". */
+    fun fullShown(ctx: Context): Boolean = prefs(ctx).getBoolean("full_shown", false)
+    fun setFullShown(ctx: Context, shown: Boolean) = prefs(ctx).edit().putBoolean("full_shown", shown).apply()
+
     /** One-shot markers, such as which moment notifications were already sent. */
     fun once(ctx: Context, key: String): Boolean {
         val p = prefs(ctx)

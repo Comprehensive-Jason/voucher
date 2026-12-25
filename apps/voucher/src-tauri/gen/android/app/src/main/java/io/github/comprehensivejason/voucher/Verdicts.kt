@@ -15,7 +15,8 @@ import org.json.JSONObject
  * is judged ("ready", with the words the app's templates gave its verdict)
  * gets a notification once on this device, with Keep it, Go back, and Open.
  * Go back asks the Ledger to undo the change, which for a tightening is a
- * loosening, so it waits for the morning like any other. Nothing else in
+ * loosening, so it waits for the morning like any other. Answered in
+ * Insights instead, here or on another device, it's cleared. Nothing else in
  * Insights pushes.
  */
 object Verdicts {
@@ -46,6 +47,17 @@ object Verdicts {
             if (!Store.once(ctx, "experiment-verdict-$id")) continue
             post(ctx, id, verdict)
         }
+    }
+
+    /** Clears the verdict of each Experiment the Ledger's status no longer has open: it was answered in the app or on another device. */
+    fun clearEnded(ctx: Context, status: JSONObject) {
+        // An older Ledger doesn't list them, so it can't say one has ended.
+        val list = status.optJSONArray("experiments") ?: return
+        val open = (0 until list.length()).mapNotNull { list.optJSONObject(it)?.optInt("id") }.toSet()
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.activeNotifications
+            .filter { it.notification.channelId == CHANNEL && it.id - BASE_ID !in open }
+            .forEach { nm.cancel(it.id) }
     }
 
     private fun post(ctx: Context, id: Int, verdict: JSONObject) {
