@@ -19,11 +19,12 @@ import java.time.format.DateTimeFormatter
  * The Plans source (ADR 0024): timed events with a place on its chosen
  * calendars pay from the check-in to their end, once they end, if this phone
  * checked in within reach of the place. Ten minutes before one starts, a
- * notification offers "Check in"; a check-in by the start pays the whole
- * plan, and a later one only the time left. Tapping it opens
- * [PlanCheckInActivity], which takes one location reading. Nothing tracks location in the background, and no
- * place, title, or position leaves the phone: the Ledger hears only each
- * kept plan's start, end, check-in time, and [Event.ledgerId], and pays each id once.
+ * notification offers a check-in: one by the start pays the whole plan, and
+ * a later one only the time left. Tapping it opens [PlanCheckInActivity],
+ * which takes one location reading. Nothing tracks location in the
+ * background, and no place, title, or position leaves the phone: the Ledger
+ * hears only each kept plan's start, end, check-in time, and
+ * [Event.ledgerId], and pays each id once.
  */
 object Plans {
     /** How far from the event's place a check-in still counts, in meters, before the reading's own accuracy. */
@@ -252,10 +253,14 @@ object Plans {
             .putExtra(PlanCheckInActivity.END, e.end)
             .putExtra(PlanCheckInActivity.PLACE, e.place)
         val tap = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text = "Check in at ${e.place} by ${clock(e.begin)} to earn all of it. After that, only the time left counts."
+        // The deadline is the title, since a long place cuts the text short. Offered after
+        // the plan began (the phone was off, say), it can't be on time any more.
+        val onTime = TrustedClock.nowMillis(ctx) < e.begin
+        val title = if (onTime) "Check in by ${clock(e.begin)}" else "Check in now"
+        val text = "${e.place}. " + if (onTime) "On time earns all of it; late, only the time left." else "It earns the time left until ${clock(e.end)}."
         val n = Notification.Builder(ctx, Surfaces.PLANS)
             .setSmallIcon(R.drawable.ic_voucher)
-            .setContentTitle("Check in?")
+            .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(tap)
