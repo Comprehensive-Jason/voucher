@@ -24,6 +24,7 @@
   import MarkerChips from "$core/components/MarkerChips.svelte";
   import { answerVerdict, dayNow } from "$core/notes.svelte";
   import { storage } from "$core/storage";
+  import { applyNow } from "$lib/device";
   import type { DayTotal, Verdict } from "$core/types";
 
   let { curfewActive }: { curfewActive: boolean } = $props();
@@ -73,7 +74,8 @@
   function answer(v: Verdict) {
     kept = v;
     step = "markers";
-    answerVerdict(day, v).catch(() => { /* the phone's notification can still take it */ });
+    // Kept, the phone clears its notification asking the same thing; if not, that one can still take it.
+    answerVerdict(day, v).then(applyNow, () => {});
   }
   const LABEL: Record<Verdict, string> = { yes: "Yes", mostly: "Mostly", no: "No" };
 </script>

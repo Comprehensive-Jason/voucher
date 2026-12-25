@@ -215,6 +215,7 @@ object Enforcer {
         if (decision.released) letGo(ctx) else block(ctx, decision)
         VoucherAccessibilityService.recheck()
         Surfaces.refresh(ctx, decision)
+        fresh?.let { Questions.clearAnswered(ctx, it) }
         return Applied(decision, connection, fresh != null)
     }
 

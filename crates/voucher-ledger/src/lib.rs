@@ -1024,6 +1024,9 @@ pub struct DaySummary {
     /// Time blocks planned in a task manager that start in this Day, oldest
     /// first, with how their minutes went (see `planned`).
     pub planned: Vec<Planned>,
+    /// The answer to the Curfew question. In `/status`, it tells each phone
+    /// to clear its notification asking it, wherever the answer was given.
+    pub verdict: Option<Verdict>,
 }
 
 /// One source's standing for a Day.
@@ -2105,6 +2108,7 @@ impl Ledger {
         let usage = usage_of(&score);
         DaySummary {
             day,
+            verdict: self.state.verdicts.get(&day).copied(),
             sources,
             usage,
             usage_lists: score.usage_lists.clone(),
