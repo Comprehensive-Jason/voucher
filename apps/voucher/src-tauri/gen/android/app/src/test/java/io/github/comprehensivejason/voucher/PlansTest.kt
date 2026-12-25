@@ -33,7 +33,7 @@ class PlansTest {
         val dinner = event(1, 18 * h, 1.0)
         val coffee = event(2, 21 * h, 0.5)
         val lunch = event(3, 12 * h, 1.0)
-        val checked = setOf(dinner.key, coffee.key)
+        val checked = setOf(dinner.checkIn(18 * h), coffee.checkIn(21 * h))
         // At 20:00 dinner has ended; coffee hasn't begun; lunch was never checked in.
         assertEquals(listOf(dinner), Plans.due(listOf(dinner, coffee, lunch), checked, emptySet(), 20 * h))
         // Once the Ledger took dinner, only coffee is left, after it ends.
@@ -55,7 +55,7 @@ class PlansTest {
     fun aPlanMovedToAnotherPlaceNeedsANewCheckIn() {
         val there = event(1, 18 * h, 1.0, "1 Main St")
         val moved = there.copy(place = "9 Elm St")
-        assertEquals(emptyList<Plans.Event>(), Plans.due(listOf(moved), setOf(there.key), emptySet(), 20 * h))
+        assertEquals(emptyList<Plans.Event>(), Plans.due(listOf(moved), setOf(there.checkIn(18 * h)), emptySet(), 20 * h))
     }
 
     @Test
@@ -109,8 +109,39 @@ class PlansTest {
         // Checked in at event 7; later the same plan also turns up as event 3 on another chosen calendar.
         val checkedAt = event(7, 18 * h, 1.0)
         val standsFor = event(3, 18 * h, 1.0, " 1 MAIN ST")
-        assertEquals(listOf(standsFor), Plans.due(listOf(standsFor), setOf(checkedAt.key), emptySet(), 20 * h))
+        assertEquals(listOf(standsFor), Plans.due(listOf(standsFor), setOf(checkedAt.checkIn(18 * h)), emptySet(), 20 * h))
         // Another time is another plan.
-        assertEquals(emptyList<Plans.Event>(), Plans.due(listOf(event(3, 17 * h, 1.0)), setOf(checkedAt.key), emptySet(), 20 * h))
+        assertEquals(emptyList<Plans.Event>(), Plans.due(listOf(event(3, 17 * h, 1.0)), setOf(checkedAt.checkIn(18 * h)), emptySet(), 20 * h))
+    }
+
+    private val min = 60_000L
+
+    @Test
+    fun aCheckInOpensTenMinutesBeforeThePlanAndClosesWhenItEnds() {
+        val dinner = event(1, 18 * h, 1.0)
+        assertFalse(dinner.open(18 * h - 10 * min - 1))
+        assertTrue(dinner.open(18 * h - 10 * min))
+        assertTrue(dinner.open(19 * h - 1))
+        assertFalse(dinner.open(19 * h))
+    }
+
+    @Test
+    fun aPlanCountsFromTheCheckInUnlessItWasByTheStart() {
+        val dinner = event(1, 18 * h, 1.0)
+        assertEquals(18 * h, dinner.countsFrom(18 * h - 10 * min))
+        // Still 18:00 on the clock.
+        assertEquals(18 * h, dinner.countsFrom(18 * h + 59_000))
+        assertEquals(18 * h + min, dinner.countsFrom(18 * h + min))
+        assertEquals(18 * h + 25 * min, dinner.countsFrom(18 * h + 25 * min + 30_000))
+    }
+
+    @Test
+    fun aStoredCheckInKeepsItsTimeAndTheEarliestCounts() {
+        val dinner = event(7, 18 * h, 1.0)
+        val copy = event(3, 18 * h, 1.0)
+        assertEquals(null, dinner.checkedInAt(emptySet()))
+        assertEquals(18 * h + 5 * min, dinner.checkedInAt(setOf(dinner.checkIn(18 * h + 9 * min), copy.checkIn(18 * h + 5 * min))))
+        // Stored before check-ins kept their time.
+        assertEquals(18 * h, dinner.checkedInAt(setOf(dinner.key)))
     }
 }

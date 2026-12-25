@@ -774,7 +774,7 @@ fn plans_start_off_and_pay_checked_in_minutes_once_a_calendar_is_on() {
     assert_eq!((plans.kind, plans.on, plans.every), (SourceKind::Plans, false, 30));
     assert!(plans.packages.is_empty());
     // Off: a plan reported now earns nothing.
-    ledger.report_plan("plans", "lunch", at("2026-10-07T10:30-07:00"), at("2026-10-07T11:30-07:00"), noon);
+    ledger.report_plan("plans", "lunch", at("2026-10-07T10:30-07:00"), at("2026-10-07T11:30-07:00"), None, noon);
     assert_eq!(ledger.bank(), 0);
 
     ledger.setup(
@@ -793,7 +793,7 @@ fn plans_start_off_and_pay_checked_in_minutes_once_a_calendar_is_on() {
 
     // A two-hour dinner the phone checked in to ends and is reported.
     let evening = at("2026-10-07T21:00-07:00");
-    ledger.report_plan("plans", "dinner", at("2026-10-07T18:30-07:00"), at("2026-10-07T20:30-07:00"), evening);
+    ledger.report_plan("plans", "dinner", at("2026-10-07T18:30-07:00"), at("2026-10-07T20:30-07:00"), None, evening);
     assert_eq!(ledger.bank(), 4);
     let today = ledger.today(evening);
     let plans = today.sources.iter().find(|s| s.id == "plans").unwrap();
@@ -821,14 +821,14 @@ fn with_plans() -> Ledger {
 fn a_plan_pays_once_whichever_device_sends_it_and_however_often() {
     let mut ledger = with_plans();
     let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"));
-    ledger.report_plan("plans", "p1", begin, end, at("2026-10-07T19:05-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:05-07:00"));
     assert_eq!(ledger.bank(), 2);
     // The tablet checked in too; the phone resends after a lost reply.
-    ledger.report_plan("plans", "p1", begin, end, at("2026-10-07T19:10-07:00"));
-    ledger.report_plan("plans", "p1", begin, end, at("2026-10-08T07:00-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:10-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-08T07:00-07:00"));
     assert_eq!(ledger.bank(), 2);
     // A second plan adds to the first: 60 + 45 minutes is 3 Vouchers.
-    ledger.report_plan("plans", "p2", at("2026-10-07T20:00-07:00"), at("2026-10-07T20:45-07:00"), at("2026-10-07T21:00-07:00"));
+    ledger.report_plan("plans", "p2", at("2026-10-07T20:00-07:00"), at("2026-10-07T20:45-07:00"), None, at("2026-10-07T21:00-07:00"));
     assert_eq!(ledger.bank(), 3);
 }
 
@@ -837,7 +837,7 @@ fn a_plan_paid_before_curfews_end_moved_doesnt_pay_again_on_the_other_day() {
     let mut ledger = with_plans();
     // 05:05 to 05:35 on 2026-10-08 belongs to 2026-10-07, whose Day runs to 06:00.
     let (begin, end) = (at("2026-10-08T05:05-07:00"), at("2026-10-08T05:35-07:00"));
-    ledger.report_plan("plans", "early", begin, end, at("2026-10-08T05:40-07:00"));
+    ledger.report_plan("plans", "early", begin, end, None, at("2026-10-08T05:40-07:00"));
     assert_eq!(ledger.bank(), 1);
     let on = |l: &mut Ledger, day: &str| l.history(3, at("2026-10-08T05:40-07:00")).iter().find(|d| d.day.to_string() == day).and_then(|d| d.by_source.get("plans").copied());
     assert_eq!(on(&mut ledger, "2026-10-07"), Some(1));
@@ -845,9 +845,57 @@ fn a_plan_paid_before_curfews_end_moved_doesnt_pay_again_on_the_other_day() {
     ledger.request(Change::Curfew { start: time(22, 0, 0, 0), end: time(5, 0, 0, 0) }, at("2026-10-08T05:45-07:00"));
     let later = at("2026-10-09T05:30-07:00");
     assert_eq!(ledger.settings(later).curfew_end, time(5, 0, 0, 0));
-    ledger.report_plan("plans", "early", begin, end, at("2026-10-08T12:00-07:00"));
-    ledger.report_plan("plans", "early", begin, end, later);
+    ledger.report_plan("plans", "early", begin, end, None, at("2026-10-08T12:00-07:00"));
+    ledger.report_plan("plans", "early", begin, end, None, later);
     assert_eq!(ledger.bank(), 1);
+}
+
+#[test]
+fn a_late_check_in_pays_only_from_then_to_the_end() {
+    let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T20:00-07:00"));
+    let after = at("2026-10-07T20:05-07:00");
+    let paid = |checked_in: &str| {
+        let mut ledger = with_plans();
+        ledger.report_plan("plans", "p1", begin, end, Some(at(checked_in)), after);
+        ledger.bank()
+    };
+    // Up to ten minutes early, or as it starts: the whole two hours, and no more.
+    assert_eq!(paid("2026-10-07T17:50-07:00"), 4);
+    assert_eq!(paid("2026-10-07T18:00-07:00"), 4);
+    // No grace: 119 minutes are 3 Vouchers, and the last 25 are none.
+    assert_eq!(paid("2026-10-07T18:01-07:00"), 3);
+    assert_eq!(paid("2026-10-07T19:00-07:00"), 2);
+    assert_eq!(paid("2026-10-07T19:35-07:00"), 0);
+    // Never after it ended.
+    assert_eq!(paid("2026-10-07T20:00-07:00"), 0);
+}
+
+#[test]
+fn the_earliest_check_in_counts_whichever_device_reports_first() {
+    let mut ledger = with_plans();
+    let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T20:00-07:00"));
+    let (on_time, late) = (Some(at("2026-10-07T17:55-07:00")), Some(at("2026-10-07T19:00-07:00")));
+    ledger.report_plan("plans", "p1", begin, end, late, at("2026-10-07T20:01-07:00"));
+    assert_eq!(ledger.bank(), 2);
+    // The other device's earlier check-in adds what the late one missed, once, across a restart.
+    let mut ledger = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    ledger.report_plan("plans", "p1", begin, end, on_time, at("2026-10-07T20:02-07:00"));
+    assert_eq!(ledger.bank(), 4);
+    ledger.report_plan("plans", "p1", begin, end, on_time, at("2026-10-07T20:03-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, late, at("2026-10-07T20:04-07:00"));
+    assert_eq!(ledger.bank(), 4);
+}
+
+#[test]
+fn a_plan_paid_before_minutes_were_kept_is_never_added_to() {
+    let mut ledger = with_plans();
+    let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T20:00-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-07T20:01-07:00"));
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    saved.as_object_mut().unwrap().remove("plans_minutes");
+    let mut older = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    older.report_plan("plans", "p1", begin, end, None, at("2026-10-07T20:05-07:00"));
+    assert_eq!(older.bank(), 4);
 }
 
 #[test]
@@ -855,13 +903,13 @@ fn only_an_ended_recent_plan_of_a_day_or_less_on_a_plans_source_counts() {
     let mut ledger = with_plans();
     let now = at("2026-10-07T20:00-07:00");
     // Not over yet.
-    ledger.report_plan("plans", "a", at("2026-10-07T19:00-07:00"), at("2026-10-07T21:00-07:00"), now);
+    ledger.report_plan("plans", "a", at("2026-10-07T19:00-07:00"), at("2026-10-07T21:00-07:00"), None, now);
     // Longer than a day.
-    ledger.report_plan("plans", "b", at("2026-10-05T19:00-07:00"), at("2026-10-07T19:00-07:00"), now);
+    ledger.report_plan("plans", "b", at("2026-10-05T19:00-07:00"), at("2026-10-07T19:00-07:00"), None, now);
     // Began two Days ago.
-    ledger.report_plan("plans", "c", at("2026-10-06T05:00-07:00"), at("2026-10-06T06:30-07:00"), now);
+    ledger.report_plan("plans", "c", at("2026-10-06T05:00-07:00"), at("2026-10-06T06:30-07:00"), None, now);
     // Not a Plans source.
-    ledger.report_plan("obsidian", "d", at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"), now);
+    ledger.report_plan("obsidian", "d", at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"), None, now);
     // A running total for Plans, as other sources send, is refused.
     ledger.report("plans", "2026-10-07".parse().unwrap(), 120, None, now);
     assert_eq!(ledger.bank(), 0);
@@ -871,16 +919,16 @@ fn only_an_ended_recent_plan_of_a_day_or_less_on_a_plans_source_counts() {
 fn paid_plans_survive_a_restart_and_an_older_ledger_loads_without_them() {
     let mut ledger = with_plans();
     let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"));
-    ledger.report_plan("plans", "p1", begin, end, at("2026-10-07T19:05-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:05-07:00"));
     let key = || SigningKey::from_bytes(&[7; 32]);
     let mut reloaded = Ledger::load(&ledger.save(), key()).unwrap();
-    reloaded.report_plan("plans", "p1", begin, end, at("2026-10-07T19:10-07:00"));
+    reloaded.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:10-07:00"));
     assert_eq!(reloaded.bank(), 2);
 
     let mut saved: serde_json::Value = serde_json::from_str(&with_plans().save()).unwrap();
     saved.as_object_mut().unwrap().remove("plans_paid");
     let mut older = Ledger::load(&saved.to_string(), key()).unwrap();
-    older.report_plan("plans", "p1", begin, end, at("2026-10-07T19:05-07:00"));
+    older.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:05-07:00"));
     assert_eq!(older.bank(), 2);
 }
 
@@ -978,11 +1026,11 @@ fn an_older_ledger_with_its_own_plans_group_keeps_it_and_plans_takes_a_spare_id(
 fn a_paid_plan_doesnt_pay_again_under_a_plans_source_made_later() {
     let mut ledger = with_plans();
     let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"));
-    ledger.report_plan("plans", "p1", begin, end, at("2026-10-07T19:05-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:05-07:00"));
     assert_eq!(ledger.bank(), 2);
     let mut other = ledger.settings(at("2026-10-07T19:05-07:00")).sources["plans"].clone();
     other.on = true;
     ledger.setup(vec![Change::AddSource { id: "plans-2".into(), source: other }], false, at("2026-10-07T19:06-07:00"));
-    ledger.report_plan("plans-2", "p1", begin, end, at("2026-10-07T19:10-07:00"));
+    ledger.report_plan("plans-2", "p1", begin, end, None, at("2026-10-07T19:10-07:00"));
     assert_eq!(ledger.bank(), 2);
 }

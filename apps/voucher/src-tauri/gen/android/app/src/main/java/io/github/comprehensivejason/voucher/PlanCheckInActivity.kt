@@ -15,9 +15,6 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import android.widget.Toast
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 
 /**
  * One check-in for one Plans event (ADR 0024), opened from its notification.
@@ -40,7 +37,7 @@ class PlanCheckInActivity : Activity() {
     private lateinit var event: Plans.Event
     private val main = Handler(Looper.getMainLooper())
     private var here: Location? = null
-    /** When the reading came, by the trusted clock: it must fall inside the plan, however long the place lookup takes. */
+    /** When the reading came, by the trusted clock: it must fall while the check-in is open, however long the place lookup takes, and the plan pays from it. */
     private var readAt = 0L
     /** When this attempt began, on the clock fixes carry: a fix from before it doesn't count. */
     private var startedNanos = 0L
@@ -158,15 +155,18 @@ class PlanCheckInActivity : Activity() {
             loc.isMock -> done("A simulated location can't check in.", "mock")
             loc.accuracy > Plans.WORST_ACCURACY_M -> done("Your location is too rough right now (within ${loc.accuracy.toInt()} m). Try again in a minute.", "rough")
             at == null -> done("Couldn't find \"${event.place}\" near you, so this plan can't check in.", "place-not-found")
-            readAt < event.begin || readAt >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
+            readAt < event.begin - Plans.EARLY_MS -> done("Check-in opens at ${Plans.clock(event.begin - Plans.EARLY_MS)}.", "early")
+            readAt >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
             else -> {
                 val gap = FloatArray(1)
                 Location.distanceBetween(loc.latitude, loc.longitude, at.latitude, at.longitude, gap)
                 if (Plans.reaches(gap[0], loc.accuracy)) {
-                    Plans.checkIn(this, event.key)
+                    Plans.checkIn(this, event, readAt)
                     Plans.dismiss(this, event)
-                    val ends = Instant.ofEpochMilli(event.end).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
-                    done("Checked in. It earns its ${(event.end - event.begin) / 60_000} min when it ends at $ends.", "checked-in")
+                    val from = event.countsFrom(readAt)
+                    val late = (from - event.begin) / 60_000
+                    val earns = "${(event.end - from) / 60_000} min when it ends at ${Plans.clock(event.end)}"
+                    done(if (late > 0) "Checked in $late min late. It earns the last $earns." else "Checked in on time. It earns all $earns.", "checked-in")
                 } else {
                     done("You're ${distance(gap[0])} from ${event.place}, so this didn't check in.", "too-far")
                 }

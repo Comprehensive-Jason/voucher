@@ -340,7 +340,7 @@
           {:else if group.kind === "plans"}
             <EntryList title="Calendars" empty="No calendars yet" switches={false} onadd={() => (pickingCalendar = true)}
               rows={calendarRows} onremove={remove} />
-            <div class="footnote">Timed events with a place earn their length once they end, if your phone checked in within 200 m while they ran. A notification offers the check-in when one starts. Taking a calendar out: now. Adding one: at {morning}.</div>
+            <div class="footnote">Timed events with a place earn once they end, if your phone checked in within 200 m. A notification offers the check-in 10 minutes before. Check in by the start to earn all of it; later, only the time left counts. Taking a calendar out: now. Adding one: at {morning}.</div>
             {#if !onWindows && located === false}
               <div class="notice">
                 <div class="ntext"><span class="cap">Precise location</span>Read once, when you tap Check in, and never sent anywhere. The place's address and your rough area (about 10 km) go to the phone's map lookup.</div>

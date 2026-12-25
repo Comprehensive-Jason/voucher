@@ -339,8 +339,8 @@ pub enum SourceKind {
     /// source's rate counts steps, not minutes.
     Steps,
     /// Minutes of plans kept: timed events on its chosen calendars, counted
-    /// in full once they end, if the phone checked in within reach of the
-    /// event's place while it ran (ADR 0024). Each member is a calendar,
+    /// once they end from the check-in on (in full if it was on time), if the
+    /// phone checked in within reach of the event's place (ADR 0024). Each member is a calendar,
     /// `cal:<account>|<name>`. Each kept plan is reported once it ends, through `report_plan`.
     Plans,
 }
@@ -1333,6 +1333,11 @@ struct State {
     /// and yesterday's plans pay, so an older one sent again is refused anyway.
     #[serde(default)]
     plans_paid: BTreeMap<String, Date>,
+    /// The minutes each plan in `plans_paid` paid for, so an earlier check-in
+    /// from a second device adds only what the first one missed. An id paid
+    /// before 2026-12-25 has none here, and is never added to.
+    #[serde(default)]
+    plans_minutes: BTreeMap<String, u32>,
     // `external_goals`, Samsung Health's goals as a phone reported them, was
     // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
     // it loads without it (serde skips unknown fields), and the next save
@@ -1382,6 +1387,7 @@ impl Ledger {
                 plans: true,
                 showing_up: true,
                 plans_paid: BTreeMap::new(),
+                plans_minutes: BTreeMap::new(),
             },
             lists: BTreeMap::new(),
         }
@@ -1623,11 +1629,23 @@ impl Ledger {
 
     /// One kept plan (ADR 0024): `id` is the device's name for it, the same
     /// on every device that has the event; it ran from `begin` to `end`.
-    /// It counts on the Day it began, by the Ledger's own rules, and each id
-    /// pays once, ever, so neither a second device nor a moved Curfew end can
-    /// pay it twice or swallow it. Only a plan that has ended, began today or
+    /// It pays from `checked_in` to its end, so arriving late costs the part
+    /// missed; checked in by `begin`, or with no time given (a device older
+    /// than 2026-12-25), it pays in full. It counts on the Day it began, by
+    /// the Ledger's own rules, and each id's minutes pay once, ever, so
+    /// neither a second device nor a moved Curfew end can pay it twice or
+    /// swallow it; an earlier check-in from a second device adds the minutes
+    /// the first one missed. Only a plan that has ended, began today or
     /// yesterday, and lasted at most a day counts.
-    pub fn report_plan(&mut self, source: &str, id: &str, begin: Timestamp, end: Timestamp, now: Timestamp) -> Credited {
+    pub fn report_plan(
+        &mut self,
+        source: &str,
+        id: &str,
+        begin: Timestamp,
+        end: Timestamp,
+        checked_in: Option<Timestamp>,
+        now: Timestamp,
+    ) -> Credited {
         self.settle(now);
         let nothing = Credited { kept: 0, forfeited: 0 };
         let is_plans = self.state.settings.sources.get(source).is_some_and(|s| s.kind == SourceKind::Plans);
@@ -1637,19 +1655,30 @@ impl Ledger {
         }
         // By id alone: a plan paid once never pays again, even under a Plans source made later.
         let key = id.to_string();
-        if self.state.plans_paid.contains_key(&key) {
+        let from = checked_in.unwrap_or(begin).max(begin);
+        let minutes = ((end.as_second() - from.as_second()).max(0) / 60) as u32;
+        let first = self.state.plans_paid.get(&key).copied();
+        let paid = match first {
+            Some(_) => self.state.plans_minutes.get(&key).copied().unwrap_or(u32::MAX),
+            None => 0,
+        };
+        if minutes <= paid {
             return nothing;
         }
         let today = day_of(&self.state.settings, now);
-        let day = day_of(&self.state.settings, begin);
+        // A plan already paid stays on the Day it was paid on.
+        let day = first.unwrap_or_else(|| day_of(&self.state.settings, begin));
         if day != today && Some(day) != today.yesterday().ok() {
             return nothing;
         }
-        self.state.plans_paid.insert(key, day);
+        self.state.plans_paid.insert(key.clone(), day);
+        self.state.plans_minutes.insert(key, minutes);
         let oldest = days_before(today, 7);
         self.state.plans_paid.retain(|_, d| *d >= oldest);
+        let kept = &self.state.plans_paid;
+        self.state.plans_minutes.retain(|id, _| kept.contains_key(id));
         let before = self.state.days.get(&day).and_then(|s| s.reported.get(source)).copied().unwrap_or(0);
-        self.report_total("", source, day, before + (length / 60) as u32, None, now)
+        self.report_total("", source, day, before + (minutes - paid), None, now)
     }
 
     /// A running total of minutes for `source` on `day`, from `device`:
