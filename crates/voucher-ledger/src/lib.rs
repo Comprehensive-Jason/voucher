@@ -1335,7 +1335,8 @@ struct State {
     plans_paid: BTreeMap<String, Date>,
     /// The minutes each plan in `plans_paid` paid for, so an earlier check-in
     /// from a second device adds only what the first one missed. An id paid
-    /// before 2026-12-25 has none here, and is never added to.
+    /// before 2026-12-25, or first reported in an unpaid Curfew, has none
+    /// here, and is never added to.
     #[serde(default)]
     plans_minutes: BTreeMap<String, u32>,
     // `external_goals`, Samsung Health's goals as a phone reported them, was
@@ -1672,7 +1673,12 @@ impl Ledger {
             return nothing;
         }
         self.state.plans_paid.insert(key.clone(), day);
-        self.state.plans_minutes.insert(key, minutes);
+        // Reported in an unpaid Curfew, it pays nothing and is never added to.
+        if self.curfew_unpaid(now) {
+            self.state.plans_minutes.remove(&key);
+        } else {
+            self.state.plans_minutes.insert(key, minutes);
+        }
         let oldest = days_before(today, 7);
         self.state.plans_paid.retain(|_, d| *d >= oldest);
         let kept = &self.state.plans_paid;

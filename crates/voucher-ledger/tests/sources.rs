@@ -887,6 +887,16 @@ fn the_earliest_check_in_counts_whichever_device_reports_first() {
 }
 
 #[test]
+fn a_plan_first_reported_in_unpaid_curfew_isnt_paid_by_another_device_in_the_morning() {
+    let mut ledger = with_plans();
+    ledger.request(Change::EarnInCurfew(false), at("2026-10-07T12:01-07:00"));
+    let (begin, end) = (at("2026-10-07T21:00-07:00"), at("2026-10-07T23:00-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, Some(at("2026-10-07T21:30-07:00")), at("2026-10-07T23:05-07:00"));
+    ledger.report_plan("plans", "p1", begin, end, Some(begin), at("2026-10-08T07:00-07:00"));
+    assert_eq!(ledger.bank(), 0);
+}
+
+#[test]
 fn a_plan_paid_before_minutes_were_kept_is_never_added_to() {
     let mut ledger = with_plans();
     let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T20:00-07:00"));
