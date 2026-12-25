@@ -184,6 +184,10 @@ object Store {
     }
     private val DATE = Regex("""\d{4}-\d{2}-\d{2}""")
 
+    /** The Day whose Curfew question is in a notification still waiting for an answer. */
+    fun askedDay(ctx: Context): String? = prefs(ctx).getString("asked_day", null)
+    fun setAskedDay(ctx: Context, day: String?) = prefs(ctx).edit().putString("asked_day", day).apply()
+
     /** One-shot markers, such as which moment notifications were already sent. */
     fun once(ctx: Context, key: String): Boolean {
         val p = prefs(ctx)

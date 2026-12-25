@@ -46,7 +46,8 @@ export async function nextToday(revision: string): Promise<Today | null> {
 
 /** Has the phone apply the Ledger's latest answer now (a no-op on a PC and
  *  in the browser preview), so an app a tear unlocked opens at once rather
- *  than being blocked until the Enforcer's next pass, up to 30 seconds on. */
+ *  than being blocked until the Enforcer's next pass, up to 30 seconds on,
+ *  and an answered Curfew question's notification clears at once too. */
 export function applyNow(): void {
   if (inTauri) device("refresh").catch(() => {});
 }

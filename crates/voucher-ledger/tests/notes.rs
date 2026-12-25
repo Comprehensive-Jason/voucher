@@ -106,8 +106,11 @@ fn the_curfew_question_takes_the_last_week_only() {
     let history = ledger.history(7, now);
     assert_eq!(history.last().unwrap().verdict, Some(Verdict::Mostly));
     assert_eq!(history[0].verdict, Some(Verdict::No));
+    // Today's own answer is in the status too, so every phone can clear its question.
+    assert_eq!(ledger.today(now).verdict, Some(Verdict::Mostly));
     assert!(ledger.set_verdict(date(2026, 10, 9), None, now));
     assert_eq!(ledger.history(1, now)[0].verdict, None);
+    assert_eq!(ledger.today(now).verdict, None);
 }
 
 #[test]

@@ -89,6 +89,8 @@ export interface DaySummary {
   usage_lists?: Record<string, string>;
   /** Markers that fall in this Day, oldest first. */
   markers?: Marker[];
+  /** The Day's answer to the Curfew question; absent from older Ledgers. */
+  verdict?: Verdict | null;
   /** Minutes in each clock hour each device was silent (not enforcing). */
   silent?: Record<string, number[]>;
   /** The night that ended on this Day's morning; absent from older Ledgers. */

@@ -17,6 +17,7 @@ import org.json.JSONObject
  * Curfew question turns its notification into the optional "Anything new
  * today?", whose "Add a Marker" opens the app on the Curfew sheet's Marker
  * chips (it doesn't fit beside the three answers). Swiping it away skips it.
+ * Answered in the app instead, here or on another device, it's cleared.
  */
 object Questions {
     private const val CHANNEL = "questions"
@@ -57,6 +58,22 @@ object Questions {
         }.start()
     }
 
+    /** Clears the Curfew question once the Ledger's status has its Day's answer, given in the app or on another device. */
+    fun clearAnswered(ctx: Context, status: JSONObject) {
+        val day = answeredDay(status) ?: return
+        synchronized(this) {
+            if (Store.askedDay(ctx) != day) return
+            Store.setAskedDay(ctx, null)
+            ctx.getSystemService(NotificationManager::class.java).cancel(VERDICT_ID)
+        }
+    }
+
+    /** The Ledger's current Day if its Curfew question has an answer; null if not, or from an older Ledger, which doesn't say. */
+    private fun answeredDay(status: JSONObject): String? {
+        val today = status.optJSONObject("today") ?: return null
+        return if (today.isNull("verdict")) null else today.optString("day").ifEmpty { null }
+    }
+
     /** The Curfew question; [failed] when the Ledger didn't confirm an answer ([refused] when it turned it down), so it's asked again. */
     private fun postVerdict(ctx: Context, day: String, failed: Boolean = false, refused: Boolean = false) {
         channel(ctx)
@@ -79,7 +96,10 @@ object Questions {
             val pi = PendingIntent.getBroadcast(ctx, 10 + i, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             b.addAction(Notification.Action.Builder(null, label, pi).build())
         }
-        ctx.getSystemService(NotificationManager::class.java).notify(VERDICT_ID, b.build())
+        synchronized(this) {
+            Store.setAskedDay(ctx, day)
+            ctx.getSystemService(NotificationManager::class.java).notify(VERDICT_ID, b.build())
+        }
     }
 
     /**
@@ -132,6 +152,9 @@ object Questions {
         when (intent.action) {
             VERDICT -> {
                 val day = intent.getStringExtra("day") ?: return
+                // From here this answer decides what the notification becomes, so the
+                // status it changes doesn't clear the "Anything new today?" that follows.
+                synchronized(this) { Store.setAskedDay(ctx, null) }
                 val code = runCatching { LedgerClient.post(c, "/verdict", JSONObject().put("day", day).put("verdict", answer)) }.getOrNull()
                 // "Kept" only once the Ledger kept it; otherwise the question stays.
                 if (code == 200) askMarker(ctx) else postVerdict(ctx, day, failed = true, refused = code != null && code in 400..499)
