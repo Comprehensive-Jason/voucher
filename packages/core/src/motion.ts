@@ -160,26 +160,25 @@ export function revealFrame(frame: HTMLElement, row = false) {
   function apply(nextOpen: boolean, animate: boolean) {
     if (nextOpen === open) return;
     open = nextOpen;
-    const duration = animate ? ms("base") : 0;
+    const baseDuration = animate ? ms("base") : 0;
 
     if (isRow) {
       const floor = rowFloor();
       if (floor === null) return;
-      const from = getComputedStyle(frame).marginTop;
+      const fromVal = parseFloat(getComputedStyle(frame).marginTop) || 0;
       anim?.cancel();
       anim = undefined;
-      if (open) {
-        clearMargins();
-        if (duration > 0 && parseFloat(from) !== 0) {
-          anim = frame.animate([{ marginTop: from, marginBottom: from }, { marginTop: "0px", marginBottom: "0px" }], { duration, easing: EASE.outCubic });
-        }
-      } else {
-        const extra = Math.max(0, frame.getBoundingClientRect().height - floor);
-        const to = extra > 0 ? `${-extra / 2}px` : "0px";
-        frame.style.marginTop = frame.style.marginBottom = to;
-        if (duration > 0 && from !== to) {
-          anim = frame.animate([{ marginTop: from, marginBottom: from }, { marginTop: to, marginBottom: to }], { duration, easing: EASE.outCubic });
-        }
+      const extra = Math.max(0, frame.getBoundingClientRect().height - floor);
+      const span = extra / 2;
+      const toVal = open ? 0 : -span;
+      clearMargins();
+      if (!open && toVal !== 0) frame.style.marginTop = frame.style.marginBottom = `${toVal}px`;
+      const dur = baseDuration && span > 0 ? baseDuration * Math.min(1, Math.abs(toVal - fromVal) / span) : baseDuration;
+      if (dur > 0 && Math.abs(toVal - fromVal) > 0.01) {
+        anim = frame.animate(
+          [{ marginTop: `${fromVal}px`, marginBottom: `${fromVal}px` }, { marginTop: `${toVal}px`, marginBottom: `${toVal}px` }],
+          { duration: dur, easing: EASE.outCubic },
+        );
       }
       return;
     }
@@ -191,14 +190,18 @@ export function revealFrame(frame: HTMLElement, row = false) {
       clearMargins();
       return;
     }
-    const from = getComputedStyle(frame)[g.side];
+    // Sum both vertical margins so a collapse applied to marginBottom on cold start
+    // (before siblings mount above the frame) transfers smoothly onto marginTop.
+    const cs = getComputedStyle(frame);
+    const fromVal = (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0);
     anim?.cancel();
     anim = undefined;
     clearMargins();
-    const to = open ? "0px" : `${-g.gap}px`;
-    if (!open) frame.style[g.side] = to;
-    if (duration > 0 && from !== to) {
-      anim = frame.animate([{ [g.side]: from }, { [g.side]: to }], { duration, easing: EASE.outCubic });
+    const toVal = open ? 0 : -g.gap;
+    if (!open) frame.style[g.side] = `${toVal}px`;
+    const dur = baseDuration ? baseDuration * Math.min(1, Math.abs(toVal - fromVal) / g.gap) : 0;
+    if (dur > 0 && Math.abs(toVal - fromVal) > 0.01) {
+      anim = frame.animate([{ [g.side]: `${fromVal}px` }, { [g.side]: `${toVal}px` }], { duration: dur, easing: EASE.outCubic });
     }
   }
 
