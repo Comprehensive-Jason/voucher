@@ -1,5 +1,5 @@
 // Plain-language descriptions of the Ledger's settings changes.
-import type { Pending, Settings } from "$core/types";
+import type { Pending, Settings, Status } from "$core/types";
 import { siteName } from "$core/blocklists";
 import { isSite, memberName, styleOf, unitOf } from "$core/sources";
 import { minute } from "./minute.svelte";
@@ -60,6 +60,11 @@ export function describe([change]: Pending, s: Settings): string {
     default: return kind;
   }
 }
+
+/** "Apply now" or "Apply at 06:00": when a confirmed change takes effect. In
+ *  the grace period after setup, every change applies at once. */
+export const applyLabel = (waits: boolean, status: Status) =>
+  waits && !status.grace_until ? `Apply at ${hhmm(status.settings.morning_boundary)}` : "Apply now";
 
 /** The value a pending change of `kind` will set, if one is waiting. */
 export function pendingValue(pending: Pending[], kind: string): any {

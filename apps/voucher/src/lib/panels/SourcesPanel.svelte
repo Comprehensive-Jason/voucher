@@ -2,7 +2,8 @@
   // Rules, Sources: what earns Vouchers, and how fast. Every source is a group
   // with one counter: Tasks, Workout, Steps, and named groups of apps whose
   // time adds up. Switching a source off or slowing it applies now; switching
-  // on, speeding up, or adding waits for 06:00. Under them, Busy time:
+  // on, speeding up, or adding waits for 06:00. A rate bar moved is applied
+  // only once confirmed, as in Limits. Under them, Busy time:
   // which calendars count toward each Day's events and busy time (for
   // Trends, never for earning), chosen in CalendarSheet.
   import { shownByNotice } from "$core/health.svelte";
@@ -10,6 +11,7 @@
   import { onMount } from "svelte";
   import { sheet } from "$core/sheet.svelte";
   import { ledger, plannedToday, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
+  import ApplyRow from "../components/ApplyRow.svelte";
   import RuleSlider from "../components/RuleSlider.svelte";
   import Switch from "$core/components/Switch.svelte";
   import RulesColumn from "../components/RulesColumn.svelte";
@@ -19,7 +21,7 @@
   import CalendarSheet from "../components/CalendarSheet.svelte";
   import WorkoutHeartRate from "../components/WorkoutHeartRate.svelte";
   import { RATE_RANGE, compareSources, defaultColorOf, memberName, needsToken, rateText, serviceOf, styleOf } from "$core/sources";
-  import { hhmm, until } from "../rules";
+  import { applyLabel, hhmm, until } from "../rules";
   import { andList, tokenAction, tokenPending, type TokenNeed } from "../tokens.svelte";
   import type { Source, SourceKind, Status } from "$core/types";
 
@@ -41,6 +43,8 @@
     : "No calendars chosen. Each Day's events and busy time, for Trends");
   /** The rate a source's knob is snapped to while dragging, shown greyed. */
   let ratePreview = $state<Record<string, number | null>>({});
+  /** The rate each source's knob was let go on, shown greyed until it's applied or dropped. */
+  let chosen = $state<Record<string, number | null>>({});
   async function setColor(id: string, color: string | null) {
     coloring = null;
     try { await ledger("POST", "/change", { SourceColor: { id, color } }); await load(); } catch (e) { actionFailed(e, "The Ledger turned this color down.", colorDot); }
@@ -121,6 +125,20 @@
       return true;
     } catch (e) { actionFailed(e, "The Ledger turned this change down."); return false; }
   }
+  /** Sends a confirmed rate. The choice stays put if the Ledger didn't take
+   *  it, as does a bar moved again meanwhile. */
+  async function applyRate(id: string) {
+    const v = chosen[id];
+    if (v != null && await set(id, true, v) && chosen[id] === v) chosen[id] = null;
+  }
+  // A choice that wouldn't change anything any more is dropped, as is one for a source switched off or deleted.
+  $effect(() => {
+    for (const [id, v] of Object.entries(chosen)) {
+      if (v == null) continue;
+      const s = status?.settings.sources[id], waiting = pendingFor(id);
+      if (!s?.on || v === (waiting?.on ? waiting.every : s.every)) chosen[id] = null;
+    }
+  });
   /** Higher is stricter and applies now; lower waits for 06:00. */
   async function workoutHeartRate(bpm: number) {
     try {
@@ -165,10 +183,13 @@
         </div>
         {#if s.on && (s.kind !== "tasks" || broken.length < s.packages.length)}
           <div class="rate">
-            <div class="mono rtext" class:preview={ratePreview[id] != null && ratePreview[id] !== s.every}>{rate(s.kind, ratePreview[id] ?? s.every)}</div>
+            <div class="mono rtext" class:preview={(ratePreview[id] ?? chosen[id] ?? s.every) !== s.every}>{rate(s.kind, ratePreview[id] ?? chosen[id] ?? s.every)}</div>
             <RuleSlider small strict="right" label="{style.name}: to earn a Voucher" {...RANGE[s.kind]} value={s.every} onpreview={(v) => (ratePreview[id] = v)}
-              pending={waiting && waiting.on ? waiting.every : null} onchange={(v) => set(id, true, v)} />
+              pending={waiting && waiting.on ? waiting.every : null} chosen={chosen[id]} onchoose={(v) => (chosen[id] = v)} />
           </div>
+          {#if chosen[id] != null}
+            <ApplyRow label={applyLabel(chosen[id] < s.every, status)} onapply={() => applyRate(id)} oncancel={() => (chosen[id] = null)} />
+          {/if}
         {/if}
         {#if s.kind === "workout" && s.on}<WorkoutHeartRate {status} onchange={workoutHeartRate} />{/if}
         {#if waiting}
