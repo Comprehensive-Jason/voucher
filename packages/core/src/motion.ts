@@ -77,5 +77,10 @@ export function motionVars(): string {
 export function reveal(node: Element, { axis = "y" as "x" | "y", duration = ms("base") } = {}) {
   if (axis === "x") return { duration, easing: easeOut, css: (t: number) => `opacity: ${t}; transform: scale(${0.96 + 0.04 * t})` };
   const s = slide(node, { axis, duration, easing: easeOut });
-  return { ...s, css: (t: number, u: number) => `${s.css?.(t, u) ?? ""}; opacity: ${t}` };
+  // The gap a flex column leaves beside it closes with it: left alone, the
+  // gap would go all at once with the node, a jump at the end.
+  const parent = node.parentElement, column = parent && getComputedStyle(parent);
+  const gap = column && column.display.endsWith("flex") && column.flexDirection === "column" && parent.childElementCount > 1 ? parseFloat(column.rowGap) || 0 : 0;
+  const margin = parseFloat(getComputedStyle(node).marginBottom) || 0;
+  return { ...s, css: (t: number, u: number) => `${s.css?.(t, u) ?? ""}; opacity: ${t}; margin-bottom: ${margin * t - gap * u}px` };
 }
