@@ -63,5 +63,7 @@ windows = { version = "0.62.2", features = [
     "Win32_UI_Shell_Common",
     "Win32_UI_Shell_PropertiesSystem",
 ] }
+# Suspending a hidden window's page. The version wry uses, so there is only one.
+webview2-com = "0.39.1"
 # Program icons for app lists, as PNG.
 png = "0.18.1"
