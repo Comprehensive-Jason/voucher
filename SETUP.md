@@ -59,19 +59,23 @@ docker cp "$(docker compose ps -q ledger)":/data/access.code - | tar -xO
 
 Give the person three things: the address `http://<address>:8787`, the access code, and the first 8 characters of the public key. Tell them to store the code in their password manager. Keep the code out of any file you write.
 
-**Done when** the person confirms they have saved the code.
+Then have them open `http://<address>:8787/key` in the browser of the phone or PC they'll set up first. It shows the public key, which proves the device can reach the Ledger before anything is installed.
+
+**Done when** the person has saved the code and seen the key on that device.
 
 ### 6. Devices
 
 Do one device at a time, a phone or tablet first. Walk the person through README, "Installing on Android" or "Installing on Windows", and Voucher's own Setup, which has five steps:
 
 1. **Welcome.**
-2. **Ledger.** They enter the address and the code. Voucher then shows **Connected** and the first characters of the Ledger's key: have them compare those with step 5.
-3. **Protection.** On Android, four permissions, each with a **Grant** button. On Windows, one administrator prompt. They tap every one themselves. If the Accessibility switch is greyed out, README's "Allow restricted settings" step fixes it.
-4. **Sources.** They switch on what earns a Voucher. For Todoist or ClickUp, they tap **Connect** beside it and paste an API token themselves; the app says where to find one. The token goes straight to the Ledger and never needs to pass through you.
-5. **Blocklists.** They pick what stays paused and check the limits: how long an Unlock lasts, and when Curfew starts and ends. Then they tap **Start Voucher**.
+2. **Ledger.** They enter the address (the screen mentions Tailscale, but a LAN address works too) and the code. Voucher then shows **Connected** and the first characters of the Ledger's key: have them compare those with step 5.
+3. **Protection.** On Android, four permissions, each with a **Grant** button. On Windows, one administrator prompt. They tap every one themselves. Tell them what to expect on Android:
+   - An app installed from a browser download is restricted at first. They tap Voucher under Accessibility once, close Android's "denied access" message, and then follow README's "Allow restricted settings" step; its ⋮ menu appears only after that first try.
+   - Android warns that Voucher gets "full control of your device". It says that about every Accessibility service. README, "Installing on Android", says what Voucher uses it for.
+4. **Sources.** They switch on what earns a Voucher, and off what they won't use: Workout and Steps need Health Connect, and Focused time counts only the apps listed there. For Todoist or ClickUp, they tap **Connect** beside it and paste an API token themselves; the app says where to find one. The token goes straight to the Ledger and never needs to pass through you. Tasks earn by their duration, so in Todoist they should give tasks one.
+5. **Blocklists.** Every list starts switched on. They switch off what they don't want paused, such as "Other browsers" if their main browser isn't Chrome or Brave, and check the limits: how long an Unlock lasts, and when Curfew starts and ends. Then they tap **Start Voucher**.
 
-Tell them before they tap **Start Voucher**: for two days every change still applies at once, so they can adjust things. After that, anything that loosens a rule waits for the next morning. That includes releasing a device to uninstall Voucher, so point them to README's section on leaving too.
+Tell them before they tap **Start Voucher**: for two days every change still applies at once, so they can adjust things, or leave. After that, anything that loosens a rule waits for the next morning. To leave, they release the device in Rules, Protection, and then uninstall Voucher; uninstalling without that is blocked on Android.
 
 A second device joins the same Ledger with the same address and code, and sees the rules already set. For a Galaxy Watch, follow README, "The Galaxy Watch app", after its phone works.
 
@@ -81,7 +85,7 @@ If an Android device is connected to this computer over USB or wireless debuggin
 
 ### 7. Backups and updates
 
-The data folder holds the Bank, the history, the API tokens, and `signing.key`. Losing it means starting over and reconnecting every device. Ask the person where backups should go, preferably another machine or drive, and schedule a daily copy that only they can read, such as:
+The data folder holds the Bank, the history, the API tokens, and `signing.key`. Losing it means starting over and reconnecting every device. Ask the person where backups should go, preferably another machine or drive (check that it really is one), and schedule a daily copy that only they can read, such as:
 
 ```sh
 docker cp "$(docker compose ps -q ledger)":/data <backup-folder>

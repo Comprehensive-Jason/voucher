@@ -48,11 +48,11 @@ Voucher needs Android 13 or later and a Ledger reachable over Tailscale. It bloc
    - **Usage access**, for Focused time, Distraction minutes, and All apps.
    - **Keep running:** leaving Voucher out of battery optimization, so One UI doesn't stop its blocking.
    - Health Connect is optional, for workouts, steps, and sleep. When connecting it, allow background and past data access too.
-4. Pick sources, blocklists, and starting limits. Until "Start Voucher", changes apply at once; after it, anything that loosens a rule waits for 06:00, and Voucher's App info, its Accessibility switch, its device admin page, and Uninstall send you home.
+4. Pick sources, blocklists, and starting limits. Until two days after "Start Voucher", every change applies at once; then anything that loosens a rule waits for 06:00. From "Start Voucher" on, Voucher's App info, its Accessibility switch, its device admin page, and Uninstall send you home.
 
 Switching the Accessibility service off (in safe mode, say) stops blocking; it can't be prevented, but the Ledger shows it as a Gap. Safe mode is also the way out if Voucher ever misbehaves: it turns off every downloaded app.
 
-To leave, release the device in Rules, Protection. Like any Loosening it waits for 06:00; then Voucher stops blocking and guarding, gives up device admin, and can be switched off and uninstalled.
+To leave, release the device in Rules, Protection. Like any Loosening it waits for 06:00 (or happens at once in the first two days); then Voucher stops blocking and guarding, gives up device admin, and can be switched off and uninstalled.
 
 ## The Galaxy Watch app
 
@@ -159,7 +159,7 @@ Download `voucher-ledger` for your platform from the [releases](https://github.c
 
 On first run the Ledger creates `signing.key` (readable only by its owner), `public.key`, and an access code in `access.code`, and prints the code. Every device asks for the Ledger's address and that code when it connects. `signing.key` never leaves the server.
 
-In the app, Rules, Sources, Reconnect takes a Todoist or ClickUp API token and stores it on the Ledger.
+In the app, Setup's Sources step takes a Todoist or ClickUp API token and stores it on the Ledger; later, so does Rules, Sources.
 
 ### Settings
 
