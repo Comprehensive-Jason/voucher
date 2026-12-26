@@ -83,7 +83,11 @@ pub fn show_blocked(query: String) {
 /// Hides a window now; it is destroyed soon after unless it's shown again.
 pub fn dismiss(app: &AppHandle, label: &'static str) {
     if let Some(window) = app.get_webview_window(label) {
-        let _ = window.hide();
+        if label == "main" {
+            plainly(&window, false);
+        } else {
+            let _ = window.hide();
+        }
         ask(Ask::Dismissed(label));
     }
 }
@@ -198,11 +202,15 @@ impl Screens {
                 if let Some(route) = route {
                     let _ = main.eval(format!("window.location.assign({})", json!(route)));
                 }
+                plainly(&main, true);
                 main
             }
-            None => self.make_main(route)?,
+            None => {
+                let main = self.make_main(route)?;
+                main.show()?;
+                main
+            }
         };
-        main.show()?;
         main.unminimize()?;
         main.set_focus()
     }
@@ -433,6 +441,26 @@ fn fitted(area: &PhysicalRect<i32, u32>, inner: PhysicalSize<u32>, frame: Physic
         from.y + spare(room.height, size.height, frame.height),
     );
     (position, size)
+}
+
+/// Shows or hides the main window without tao, which shows a maximized one
+/// twice: it blinked blank just after it was back. Always both ways, so tao
+/// goes on taking it for shown, and leaves showing it to this.
+#[cfg(windows)]
+fn plainly(window: &WebviewWindow, shown: bool) {
+    use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOW, ShowWindow};
+    let main = window.clone();
+    // On the event loop, in order with what else is asked of the window.
+    let _ = window.run_on_main_thread(move || {
+        if let Ok(hwnd) = main.hwnd() {
+            let _ = unsafe { ShowWindow(hwnd, if shown { SW_SHOW } else { SW_HIDE }) };
+        }
+    });
+}
+
+#[cfg(not(windows))]
+fn plainly(window: &WebviewWindow, shown: bool) {
+    let _ = if shown { window.show() } else { window.hide() };
 }
 
 /// A window as a number, as `desktop::foreground_window` gives it.
