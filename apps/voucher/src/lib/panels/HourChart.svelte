@@ -80,10 +80,7 @@
   $effect(() => {
     const el = zoom === "day" ? scroller : periodScroller;
     if (!el || typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => {
-      widths.delete(el);
-      widths.set(el, pageWidth(el));
-    });
+    const ro = new ResizeObserver(() => refit(el));
     ro.observe(el);
     // Scrolling the chart by hand takes over from a slide to a Day picked
     // elsewhere. Only what scrolls it: not a tap, or scrolling the page over it.
@@ -479,6 +476,23 @@
     if (index < 0) index = want < days[0] ? 0 : days.length - 1;
     if (!slideTo(scroller, days, index, null)) onToday = index >= days.length - 1;
   }
+  /** Keeps a scroller's page width. When it changes (a window resized, a tablet
+   *  turned), the same scroll offset is another page, many Days off far back,
+   *  so the chart is put back on the page it was on, or was sliding to. */
+  function refit(el: HTMLElement) {
+    const was = widths.get(el);
+    widths.delete(el);
+    const w = pageWidth(el);
+    widths.set(el, w);
+    if (was === undefined || !w || was === w) return;
+    const day = zoom === "day", list = day ? days : pages;
+    let index = landingIn(list);
+    if (index < 0) index = day ? shown : page;
+    if (restsOn(el, index)) return;
+    landing = { on: index >= list.length - 1 ? null : list[index], pick: landing ? landing.pick : periodPick };
+    if (day) onToday = index >= list.length - 1;
+    el.scrollLeft = index * w;
+  }
   /** Whether a scroller is on page `index`, not just passing it. */
   const restsOn = (el: HTMLElement, index: number) => Math.abs(el.scrollLeft - index * pageWidth(el)) < 2;
   /** A scroll ended. One to a Day picked elsewhere that was cut short (a busy
@@ -487,10 +501,7 @@
   function settled() {
     const el = zoom === "day" ? scroller : periodScroller;
     if (!el) return;
-    // Read afresh: a resize scrolls to the same page at its new width before
-    // the width kept for it changes, which would read as another page.
-    widths.delete(el);
-    widths.set(el, pageWidth(el));
+    refit(el);
     if (zoom === "day") onScroll(); else onPeriodScroll();
     moving = false;
     if (landing) {
