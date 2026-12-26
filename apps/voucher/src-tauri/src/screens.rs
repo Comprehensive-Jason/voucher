@@ -94,7 +94,7 @@ pub fn dismiss(app: &AppHandle, label: &'static str) {
 pub fn start(app: AppHandle) {
     let (asks, asked) = mpsc::channel();
     if ASKS.set(asks).is_ok() {
-        let screens = Screens { app, away: HashMap::new(), dead: HashSet::new(), tray_shown: None };
+        let screens = Screens { app, away: HashMap::new(), dead: HashSet::new(), tray_shown: None, #[cfg(windows)] resting: None };
         thread::spawn(move || screens.run(asked));
     }
 }
@@ -112,6 +112,9 @@ struct Screens {
     dead: HashSet<&'static str>,
     /// When the tray pop-up last appeared.
     tray_shown: Option<Instant>,
+    /// Held while Voucher is only in the tray (see `resting`).
+    #[cfg(windows)]
+    resting: Option<std::os::windows::io::OwnedHandle>,
 }
 
 impl Screens {
@@ -122,6 +125,7 @@ impl Screens {
                     Ok(ask) => ask,
                     Err(RecvTimeoutError::Timeout) => {
                         self.suspend_settled();
+                        self.note_resting();
                         continue;
                     }
                     Err(RecvTimeoutError::Disconnected) => return,
@@ -131,6 +135,7 @@ impl Screens {
                     Err(_) => return,
                 },
             };
+            self.note_in_use();
             let shown = match ask {
                 Ask::Main(route) => self.main(route),
                 Ask::Tray { icon, clicked } => self.tray(icon, clicked),
@@ -148,7 +153,8 @@ impl Screens {
                 }
                 Ask::Restored => {
                     self.away.remove("main");
-                    Ok(())
+                    // The taskbar brought back a window with nothing to draw.
+                    if self.dead.contains("main") { self.main(None) } else { Ok(()) }
                 }
                 Ask::Died(label) => {
                     self.dead.insert(label);
@@ -158,8 +164,31 @@ impl Screens {
             if let Err(e) = shown {
                 eprintln!("voucher: couldn't show a window: {e}");
             }
+            self.note_resting();
         }
     }
+
+    /// Tells the guard, once no window is on screen and every page has had
+    /// its time to settle, that Voucher is only in the tray and an update may
+    /// close it. The guard can't see windows, only that a browser is running.
+    #[cfg(windows)]
+    fn note_resting(&mut self) {
+        let shown = |label: &&str| self.app.get_webview_window(label).is_some_and(|window| window.is_visible().unwrap_or(true));
+        if self.resting.is_none() && self.away.is_empty() && !["main", "tray", "blocked"].iter().any(shown) {
+            self.resting = resting();
+        }
+    }
+
+    /// Until noted otherwise, a window may be open.
+    #[cfg(windows)]
+    fn note_in_use(&mut self) {
+        self.resting = None;
+    }
+
+    #[cfg(not(windows))]
+    fn note_resting(&mut self) {}
+    #[cfg(not(windows))]
+    fn note_in_use(&mut self) {}
 
     /// Notes that a window was hidden.
     fn put_away(&mut self, label: &'static str) {
@@ -201,18 +230,24 @@ impl Screens {
             }
         };
         main.unminimize()?;
-        // It was closed on a screen that has since been unplugged.
-        if !self.on_a_screen(&main) {
-            let maximized = main.is_maximized().unwrap_or(false);
-            if maximized {
-                main.unmaximize()?;
-            }
-            fit(&main);
-            if maximized {
-                main.maximize()?;
-            }
-        }
+        self.keep_on_a_screen(&main)?;
         main.set_focus()
+    }
+
+    /// Moves a window closed on a screen that has since been unplugged.
+    fn keep_on_a_screen(&self, window: &WebviewWindow) -> tauri::Result<()> {
+        if self.on_a_screen(window) {
+            return Ok(());
+        }
+        let maximized = window.is_maximized().unwrap_or(false);
+        if maximized {
+            window.unmaximize()?;
+        }
+        fit(window);
+        if maximized {
+            window.maximize()?;
+        }
+        Ok(())
     }
 
     fn make_main(&mut self, route: Option<String>) -> tauri::Result<WebviewWindow> {
@@ -237,7 +272,8 @@ impl Screens {
                 let Some(main) = app.get_webview_window("main") else { return };
                 let now = main.is_minimized().unwrap_or(false);
                 let was = minimized.swap(now, Ordering::Relaxed);
-                if !now {
+                // Hidden, it can still be resized, by a change of scaling.
+                if !now && main.is_visible().unwrap_or(true) {
                     memory::wake(&main);
                 }
                 // Asked once each way, not on every step of a resize.
@@ -325,6 +361,7 @@ impl Screens {
         if let Some(blocked) = self.bring_back("blocked") {
             let _ = blocked.eval(format!("window.location.assign({})", json!(route)));
             blocked.show()?;
+            self.keep_on_a_screen(&blocked)?;
             return blocked.set_focus();
         }
         let blocked = WebviewWindowBuilder::new(&self.app, "blocked", app_url(route))
@@ -338,6 +375,13 @@ impl Screens {
             .additional_browser_args(BROWSER_ARGS)
             .build()?;
         self.made("blocked", &blocked);
+        let app = self.app.clone();
+        blocked.on_window_event(move |event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                dismiss(&app, "blocked");
+            }
+        });
         Ok(())
     }
 
@@ -439,6 +483,24 @@ fn own_window(window: &WebviewWindow) -> Option<isize> {
 #[cfg(not(windows))]
 fn own_window(_window: &WebviewWindow) -> Option<isize> {
     None
+}
+
+/// The mark the guard looks for: Voucher in this session is only in the tray.
+/// It goes when the handle is closed, or Voucher ends however it ends.
+#[cfg(windows)]
+fn resting() -> Option<std::os::windows::io::OwnedHandle> {
+    use std::os::windows::io::{FromRawHandle, OwnedHandle};
+    use windows::{
+        Win32::System::{RemoteDesktop::ProcessIdToSessionId, Threading::CreateMutexW},
+        core::HSTRING,
+    };
+    let mut session = 0;
+    // SAFETY: a plain out-parameter call, and a handle that is only owned here.
+    unsafe {
+        ProcessIdToSessionId(std::process::id(), &mut session).ok()?;
+        let mark = CreateMutexW(None, false, &HSTRING::from(voucher_protocol::resting_mark(session))).ok()?;
+        Some(OwnedHandle::from_raw_handle(mark.0))
+    }
 }
 
 fn app_url(route: String) -> WebviewUrl {

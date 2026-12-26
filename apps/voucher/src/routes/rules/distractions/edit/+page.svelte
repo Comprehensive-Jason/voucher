@@ -141,7 +141,7 @@
     else send({ BlockSite: { list: id, site: { ...s, on } } });
   }
 
-  onMount(() => untilFresh(load, () => fresh));
+  onMount(() => untilFresh(load, () => fresh, () => (fresh = false)));
 </script>
 
 <main class:split={wide.on}>

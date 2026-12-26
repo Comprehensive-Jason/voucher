@@ -272,7 +272,8 @@
     if (await setMembers(next, names)) pickingCalendar = false;
   }
   const back = () => goto(tabHref("sources"));
-  onMount(() => untilFresh(load, () => fresh));
+  // A draft is kept as it was left: it holds edits not sent yet, and Save looks again first.
+  onMount(() => untilFresh(load, () => fresh, () => { if (!drafting) fresh = false; }));
   onMount(() => {
     if (onWindows) return;
     // Android answers the location request in its own dialog: look again when the app is back.
