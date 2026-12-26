@@ -232,8 +232,10 @@
   /* The whole height above the tab bar. */
   main { height: 100%; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); }
   .error { margin: 20px; color: var(--goal); }
-  /* The cards' side margins, so the notice doesn't run to the screen's edges. */
-  .notice-room { padding: 12px 16px; }
+  /* The cards' side margins, so the notice doesn't run to the screen's edges.
+     Margins sit on the notice itself so reveal() folds them away smoothly. */
+  .notice-room { display: flex; flex-direction: column; }
+  .notice-room > :global(*) { margin: 12px 16px; }
   /* Nothing to say: no room. */
   .notice-room:empty { display: none; }
   .strip { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; scroll-snap-type: x mandatory; }

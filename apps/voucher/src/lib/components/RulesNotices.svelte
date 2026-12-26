@@ -19,7 +19,7 @@
   import TasksNotice from "./TasksNotice.svelte";
   import UpdateNotice from "./UpdateNotice.svelte";
   import type { Protection } from "$core/types";
-  import { reveal } from "$core/motion";
+  import { reveal, revealFrame } from "$core/motion";
   import { POLL_MS } from "../live.svelte";
   import ScrollCue from "$core/components/ScrollCue.svelte";
 
@@ -57,7 +57,7 @@
      Protection off, tasks not counting, then the grace period (everything
      applies at once), then Loosenings waiting for the morning, then a
      Windows update. -->
-<div class="noticeframe" class:row>
+<div class="noticeframe" class:row use:revealFrame={row}>
 <div class="notices" class:row bind:this={list}>
   <LedgerNotice {...LEDGER_NOTICE} {axis} />
   <SetupNotice {axis} />
@@ -83,7 +83,6 @@
   /* Stacked, they keep their height; the dashboard's Today column caps it,
      and there they scroll, under "N below" (lib/Home.svelte). */
   .noticeframe { position: relative; display: flex; flex-direction: column; min-height: 0; }
-  .noticeframe:not(:has(.notices > *)) { display: none; }
   .notices { position: relative; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
   .notices::-webkit-scrollbar { display: none; }
   .shieldline { display: inline-flex; align-items: center; gap: 6px; }
