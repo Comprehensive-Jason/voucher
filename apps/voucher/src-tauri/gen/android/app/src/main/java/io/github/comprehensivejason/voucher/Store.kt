@@ -188,6 +188,14 @@ object Store {
     fun askedDay(ctx: Context): String? = prefs(ctx).getString("asked_day", null)
     fun setAskedDay(ctx: Context, day: String?) = prefs(ctx).edit().putString("asked_day", day).apply()
 
+    /** The "Why now?" answers the Ledger last listed, oldest first (see [WhyNow.top]). */
+    fun reasonsGiven(ctx: Context): List<String> {
+        val arr = runCatching { JSONArray(prefs(ctx).getString("reasons_given", "[]")) }.getOrNull() ?: return emptyList()
+        return (0 until arr.length()).map { arr.getString(it) }
+    }
+    fun setReasonsGiven(ctx: Context, given: List<String>) =
+        prefs(ctx).edit().putString("reasons_given", JSONArray(given).toString()).apply()
+
     /** Whether the last moment notification sent was "Bank full". */
     fun fullShown(ctx: Context): Boolean = prefs(ctx).getBoolean("full_shown", false)
     fun setFullShown(ctx: Context, shown: Boolean) = prefs(ctx).edit().putBoolean("full_shown", shown).apply()

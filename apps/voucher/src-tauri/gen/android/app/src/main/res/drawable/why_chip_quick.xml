@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- why_chip without its insets: the collapsed row has no height to spare. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?android:attr/colorControlHighlight">
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/why_chip" />
+            <corners android:radius="20dp" />
+        </shape>
+    </item>
+</ripple>

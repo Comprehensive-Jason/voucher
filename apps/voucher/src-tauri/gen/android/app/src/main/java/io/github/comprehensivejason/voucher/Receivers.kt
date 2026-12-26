@@ -35,14 +35,14 @@ class ActionReceiver : BroadcastReceiver() {
         if (intent.action != TEAR) return
         val pending = goAsync()
         Thread {
-            try {
-                // A plain no shows on the card the tear redrew; only a missing answer is news.
-                when (Enforcer.tear(context)) {
-                    true -> Questions.askReason(context)
-                    false -> {}
-                    null -> Surfaces.tearFailed(context)
-                }
-            } finally { pending.finish() }
+            // Finished before asking: the question can wait on the Ledger, and Android gives a receiver only 10 seconds.
+            val torn = try { Enforcer.tear(context) } finally { pending.finish() }
+            // A plain no shows on the card the tear redrew; only a missing answer is news.
+            when (torn) {
+                true -> Questions.askReason(context)
+                false -> {}
+                null -> Surfaces.tearFailed(context)
+            }
         }.start()
     }
 

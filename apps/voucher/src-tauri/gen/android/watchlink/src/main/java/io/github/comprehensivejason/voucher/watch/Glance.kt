@@ -110,7 +110,7 @@ data class Glance(
         /** The phone's answer to TEAR when the Ledger Redeemed one. */
         const val TORN = "torn"
 
-        /** The watch's answers to "Why now?", row by row: the phone's notification's three, and Waiting, which has no room there. */
+        /** The watch's answers to "Why now?", row by row: the four that fit. */
         val REASON_ROWS = listOf(listOf("Bored", "Tired"), listOf("Avoiding a task"), listOf("Waiting"))
         val REASONS = REASON_ROWS.flatten()
 

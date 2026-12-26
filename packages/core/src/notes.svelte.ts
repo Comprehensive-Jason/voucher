@@ -84,7 +84,7 @@ export const dayNow = () => dayOfMoment(new Date().toISOString());
 /** Life events offered as one-tap Markers (after the Curfew question, for now); "Other…" takes any text. */
 export const MARKER_CHOICES = ["New medication or dose", "Sick", "Travel", "Exam or deadline", "New term"];
 
-/** The reasons offered after an Unlock; the phone's notification offers the first three. */
+/** The reasons offered after an Unlock; the phone's notification offers the same ones (WhyNow.kt). */
 export const REASONS = ["Bored", "Avoiding a task", "Tired", "Waiting", "Anxious", "Urgent", "Habit"];
 
 /** Records why the Unlock just now happened. */
