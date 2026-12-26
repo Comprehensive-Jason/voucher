@@ -81,10 +81,10 @@
     // Alt+Left and the like belong to the window, not the slider.
     if (!to || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    const d = drag ?? target;
+    const d = drag ?? { ...resting, [knob]: target[knob] };
     // Keep at least 30 minutes of Curfew, start before end.
-    const p = knob === "start" ? Math.min(pos(d.end) - STEP, Math.max(0, to(pos(d.start))))
-      : Math.min(SPAN, Math.max(pos(d.start) + STEP, to(pos(d.end))));
+    const p = knob === "start" ? Math.min(pos(d.end) - STEP, pos(target.end) - STEP, Math.max(0, to(pos(d.start))))
+      : Math.min(SPAN, Math.max(pos(d.start) + STEP, pos(target.start) + STEP, to(pos(d.end))));
     which = knob;
     drag = { ...d, [knob]: (FROM + p) % 1440 };
     onpreview?.(drag);

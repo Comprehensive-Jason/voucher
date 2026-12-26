@@ -66,12 +66,28 @@
   let curfewChosen = $state<{ start: number | null; end: number | null }>({ start: null, end: null });
   let applying = $state(false);
 
-  /** Runs a confirmed change; what was chosen stays put if the Ledger didn't take it. */
-  async function apply(send: () => Promise<boolean>, clear: () => void) {
+  /** Sends a confirmed change. What was chosen stays put if the Ledger
+   *  didn't take it, as does a bar moved again meanwhile. */
+  async function apply(send: () => Promise<unknown>) {
     if (applying) return;
     applying = true;
-    try { if (await send()) clear(); } finally { applying = false; }
+    try { await send(); } finally { applying = false; }
   }
+  async function applyLimit(kind: keyof typeof chosen) {
+    const v = chosen[kind];
+    if (await change({ [kind]: v }) && chosen[kind] === v) chosen[kind] = null;
+  }
+
+  // A choice that wouldn't change anything any more is dropped: the rule got
+  // there by itself, or what it would have cleared is no longer waiting.
+  $effect(() => {
+    if (!status) return;
+    const s = status.settings;
+    const limits = [["UnlockMinutes", s.unlock_minutes], ["BankLimit", s.bank_limit], ["DailyGoal", s.daily_goal]] as const;
+    for (const [kind, value] of limits) if (chosen[kind] === (pendingValue(status.pending, kind) ?? value)) chosen[kind] = null;
+    if (curfewChosen.start === (curfewPending?.start ?? minutesOf(s.curfew_start))) curfewChosen.start = null;
+    if (curfewChosen.end === (curfewPending?.end ?? minutesOf(s.curfew_end))) curfewChosen.end = null;
+  });
 
   /** A bar at the foot of the screen opens its buttons below the edge: brings them up. */
   const intoView = (e: Event) => (e.currentTarget as HTMLElement).scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
@@ -85,34 +101,46 @@
   const along = (m: number) => (m - 18 * 60 + 1440) % 1440;
 
   /** What applying the chosen knobs asks for. A knob not moved keeps the
-   *  place a waiting change already gives it, so neither is lost. */
+   *  place a waiting change already gives it, so neither is lost, unless the
+   *  two would cross: then Curfew becomes what the knobs show. */
   const curfewPlan = $derived.by(() => {
     if (!status || (curfewChosen.start === null && curfewChosen.end === null)) return null;
     const now = { start: minutesOf(status.settings.curfew_start), end: minutesOf(status.settings.curfew_end) };
-    const to = { start: curfewChosen.start ?? curfewPending?.start ?? now.start, end: curfewChosen.end ?? curfewPending?.end ?? now.end };
+    const crossed = (c: { start: number; end: number }) => along(c.start) >= along(c.end);
+    const shown = { start: curfewChosen.start ?? now.start, end: curfewChosen.end ?? now.end };
+    const merged = { start: curfewChosen.start ?? curfewPending?.start ?? now.start, end: curfewChosen.end ?? curfewPending?.end ?? now.end };
+    const to = crossed(merged) ? shown : merged;
     /** `to`'s widened knobs alone, which can apply now. */
     const wide = { start: along(to.start) < along(now.start) ? to.start : now.start, end: along(to.end) > along(now.end) ? to.end : now.end };
-    // Which of the knobs moved here narrow Curfew, so wait.
-    const waits = [curfewChosen.start !== null && along(to.start) > along(now.start), curfewChosen.end !== null && along(to.end) < along(now.end)].filter(Boolean).length;
-    const moved = [curfewChosen.start, curfewChosen.end].filter((m) => m !== null).length;
+    const waits = wide.start !== to.start || wide.end !== to.end;
+    // Of the knobs moved here, whether one widens Curfew and one narrows it.
+    const widened = along(shown.start) < along(now.start) || along(shown.end) > along(now.end);
+    const narrowed = along(shown.start) > along(now.start) || along(shown.end) < along(now.end);
     return {
       to, wide,
-      split: (wide.start !== now.start || wide.end !== now.end) && (wide.start !== to.start || wide.end !== to.end),
-      // Rules changed elsewhere since can leave the two knobs crossed.
-      valid: along(to.start) < along(to.end),
-      label: waits && waits < moved && !status.grace_until ? `Apply now and at ${hhmm(status.settings.morning_boundary)}` : applyLabel(waits > 0),
+      split: !status.grace_until && waits && (wide.start !== now.start || wide.end !== now.end),
+      // Rules changed elsewhere since can leave even the knobs shown crossed.
+      valid: !crossed(to),
+      label: widened && narrowed && !status.grace_until ? `Apply now and at ${hhmm(status.settings.morning_boundary)}` : applyLabel(waits && !widened),
     };
   });
 
   /** Sends the chosen Curfew. One request that both widens and narrows would
    *  wait as a whole, and a widening clears what waits, so the widened part
    *  goes first on its own and the rest is asked for after it. */
-  async function applyCurfew(): Promise<boolean> {
+  async function applyCurfew() {
     const p = curfewPlan;
-    if (!p?.valid) return false;
+    if (!p?.valid) return;
+    const asked = { ...curfewChosen };
     const send = (c: { start: number; end: number }, then = "") => change({ Curfew: { start: timeOf(c.start), end: timeOf(c.end) } }, then);
-    if (!p.split) return send(p.to);
-    return (await send(p.wide)) && send(p.to, "Widened now. The rest waits");
+    /** Leaves a knob at `rest`, unless it was moved again meanwhile. */
+    const leave = (rest: { start: number | null; end: number | null }) => {
+      for (const k of ["start", "end"] as const) if (curfewChosen[k] === asked[k] || curfewChosen[k] === null) curfewChosen[k] = rest[k];
+    };
+    if (p.split && !(await send(p.wide))) return;
+    if (await send(p.to, p.split ? "Widened now. The rest waits" : "")) leave({ start: null, end: null });
+    // The widened part applied and cleared what waited: the rest is still there to ask for again.
+    else if (p.split) leave({ start: p.to.start === p.wide.start ? null : p.to.start, end: p.to.end === p.wide.end ? null : p.to.end });
   }
 
   onMount(() => {
@@ -134,10 +162,10 @@
   const clockOf = (m: number) => hhmm(timeOf(m));
 </script>
 
-{#snippet confirm(label: string, send: () => Promise<boolean>, clear: () => void, valid = true)}
+{#snippet confirm(label: string, send: () => Promise<unknown>, clear: () => void, valid = true)}
   <div class="confirm" transition:reveal onintroend={intoView}>
     <button class="btn small" disabled={applying} onclick={clear}>Cancel</button>
-    <button class="btn small primary" disabled={applying || !valid} onclick={() => apply(send, clear)}>{label}</button>
+    <button class="btn small primary" disabled={applying || !valid} onclick={() => apply(send)}>{label}</button>
   </div>
 {/snippet}
 
@@ -155,7 +183,7 @@
         chosen={chosen.UnlockMinutes} onchoose={(v) => (chosen.UnlockMinutes = v)} />
       <div class="ends"><span>Shorter: now</span><span>Longer: at {hhmm(s.morning_boundary)}</span></div>
       {#if chosen.UnlockMinutes !== null}
-        {@render confirm(applyLabel(chosen.UnlockMinutes > s.unlock_minutes), () => change({ UnlockMinutes: chosen.UnlockMinutes }), () => (chosen.UnlockMinutes = null))}
+        {@render confirm(applyLabel(chosen.UnlockMinutes > s.unlock_minutes), () => applyLimit("UnlockMinutes"), () => (chosen.UnlockMinutes = null))}
       {/if}
     </RulesCard>
 
@@ -165,7 +193,7 @@
         chosen={chosen.BankLimit} onchoose={(v) => (chosen.BankLimit = v)} />
       <div class="ends"><span>Lower: now</span><span>Higher: at {hhmm(s.morning_boundary)}</span></div>
       {#if chosen.BankLimit !== null}
-        {@render confirm(applyLabel(chosen.BankLimit > s.bank_limit), () => change({ BankLimit: chosen.BankLimit }), () => (chosen.BankLimit = null))}
+        {@render confirm(applyLabel(chosen.BankLimit > s.bank_limit), () => applyLimit("BankLimit"), () => (chosen.BankLimit = null))}
       {/if}
     </RulesCard>
 
@@ -175,7 +203,7 @@
         chosen={chosen.DailyGoal} onchoose={(v) => (chosen.DailyGoal = v)} />
       <div class="ends"><span>Doesn't change access</span><span>Applies tomorrow</span></div>
       {#if chosen.DailyGoal !== null}
-        {@render confirm(status.grace_until ? "Apply now" : "Apply tomorrow", () => change({ DailyGoal: chosen.DailyGoal }), () => (chosen.DailyGoal = null))}
+        {@render confirm(status.grace_until ? "Apply now" : "Apply tomorrow", () => applyLimit("DailyGoal"), () => (chosen.DailyGoal = null))}
       {/if}
     </RulesCard>
 
