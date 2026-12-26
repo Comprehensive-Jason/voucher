@@ -13,12 +13,12 @@
   import RulesColumn from "../components/RulesColumn.svelte";
   import RulesCard from "../components/RulesCard.svelte";
   import { NOTICES_IN_HEADER } from "../notices";
+  import ApplyRow from "../components/ApplyRow.svelte";
   import RuleSlider from "../components/RuleSlider.svelte";
   import CurfewSlider from "../components/CurfewSlider.svelte";
   import Switch from "$core/components/Switch.svelte";
-  import { hhmm, minutesOf, pendingValue, timeOf, until } from "../rules";
+  import { applyLabel, hhmm, minutesOf, pendingValue, timeOf, until } from "../rules";
   import { clock } from "$core/time";
-  import { reduced, reveal } from "$core/motion";
   import type { Protection, Status } from "$core/types";
 
   let status = $state<Status | null>(statusNow());
@@ -64,15 +64,11 @@
   // Tightening applies at once but takes until the morning to undo.
   let chosen = $state<{ UnlockMinutes: number | null; BankLimit: number | null; DailyGoal: number | null }>({ UnlockMinutes: null, BankLimit: null, DailyGoal: null });
   let curfewChosen = $state<{ start: number | null; end: number | null }>({ start: null, end: null });
-  let applying = $state(false);
+  /** Whether a Curfew change, which can take two requests, is being sent. */
+  let sendingCurfew = $state(false);
 
   /** Sends a confirmed change. What was chosen stays put if the Ledger
    *  didn't take it, as does a bar moved again meanwhile. */
-  async function apply(send: () => Promise<unknown>) {
-    if (applying) return;
-    applying = true;
-    try { await send(); } finally { applying = false; }
-  }
   async function applyLimit(kind: keyof typeof chosen) {
     const v = chosen[kind];
     if (await change({ [kind]: v }) && chosen[kind] === v) chosen[kind] = null;
@@ -88,14 +84,6 @@
     if (curfewChosen.start === (curfewPending?.start ?? minutesOf(s.curfew_start))) curfewChosen.start = null;
     if (curfewChosen.end === (curfewPending?.end ?? minutesOf(s.curfew_end))) curfewChosen.end = null;
   });
-
-  /** A bar at the foot of the screen opens its buttons below the edge: brings them up. */
-  const intoView = (e: Event) => (e.currentTarget as HTMLElement).scrollIntoView({ block: "nearest", behavior: reduced() ? "auto" : "smooth" });
-
-  /** "Apply now" or "Apply at 06:00": when a change to what's chosen takes effect. */
-  function applyLabel(waits: boolean): string {
-    return waits && !status?.grace_until ? `Apply at ${hhmm(status!.settings.morning_boundary)}` : "Apply now";
-  }
 
   // Minutes since 18:00 on the slider's track, so a knob past midnight still sorts after one before it.
   const along = (m: number) => (m - 18 * 60 + 1440) % 1440;
@@ -121,7 +109,7 @@
       split: !status.grace_until && waits && (wide.start !== now.start || wide.end !== now.end),
       // Rules changed elsewhere since can leave even the knobs shown crossed.
       valid: !crossed(to),
-      label: widened && narrowed && !status.grace_until ? `Now and at ${hhmm(status.settings.morning_boundary)}` : applyLabel(waits && !widened),
+      label: widened && narrowed && !status.grace_until ? `Now and at ${hhmm(status.settings.morning_boundary)}` : applyLabel(waits && !widened, status),
     };
   });
 
@@ -137,10 +125,13 @@
     const leave = (rest: { start: number | null; end: number | null }) => {
       for (const k of ["start", "end"] as const) if (curfewChosen[k] === asked[k] || curfewChosen[k] === null) curfewChosen[k] = rest[k];
     };
-    if (p.split && !(await send(p.wide))) return;
-    if (await send(p.to, p.split ? "Widened now. The rest waits" : "")) leave({ start: null, end: null });
-    // The widened part applied and cleared what waited: the rest is still there to ask for again.
-    else if (p.split) leave({ start: p.to.start === p.wide.start ? null : p.to.start, end: p.to.end === p.wide.end ? null : p.to.end });
+    sendingCurfew = true;
+    try {
+      if (p.split && !(await send(p.wide))) return;
+      if (await send(p.to, p.split ? "Widened now. The rest waits" : "")) leave({ start: null, end: null });
+      // The widened part applied and cleared what waited: the rest is still there to ask for again.
+      else if (p.split) leave({ start: p.to.start === p.wide.start ? null : p.to.start, end: p.to.end === p.wide.end ? null : p.to.end });
+    } finally { sendingCurfew = false; }
   }
 
   onMount(() => {
@@ -162,13 +153,6 @@
   const clockOf = (m: number) => hhmm(timeOf(m));
 </script>
 
-{#snippet confirm(label: string, send: () => Promise<unknown>, clear: () => void, valid = true)}
-  <div class="confirm" transition:reveal onintroend={intoView}>
-    <button class="btn small" disabled={applying} onclick={clear}>Cancel</button>
-    <button class="btn small primary" disabled={applying || !valid} onclick={() => apply(send)}>{label}</button>
-  </div>
-{/snippet}
-
 <RulesColumn title="Limits" column={heading}>
 
   {#if error && !shownByNotice(error)}<p class="error">{error}</p>{/if}
@@ -183,7 +167,7 @@
         chosen={chosen.UnlockMinutes} onchoose={(v) => (chosen.UnlockMinutes = v)} />
       <div class="ends"><span>Shorter: now</span><span>Longer: at {hhmm(s.morning_boundary)}</span></div>
       {#if chosen.UnlockMinutes !== null}
-        {@render confirm(applyLabel(chosen.UnlockMinutes > s.unlock_minutes), () => applyLimit("UnlockMinutes"), () => (chosen.UnlockMinutes = null))}
+        <ApplyRow label={applyLabel(chosen.UnlockMinutes > s.unlock_minutes, status)} onapply={() => applyLimit("UnlockMinutes")} oncancel={() => (chosen.UnlockMinutes = null)} />
       {/if}
     </RulesCard>
 
@@ -193,7 +177,7 @@
         chosen={chosen.BankLimit} onchoose={(v) => (chosen.BankLimit = v)} />
       <div class="ends"><span>Lower: now</span><span>Higher: at {hhmm(s.morning_boundary)}</span></div>
       {#if chosen.BankLimit !== null}
-        {@render confirm(applyLabel(chosen.BankLimit > s.bank_limit), () => applyLimit("BankLimit"), () => (chosen.BankLimit = null))}
+        <ApplyRow label={applyLabel(chosen.BankLimit > s.bank_limit, status)} onapply={() => applyLimit("BankLimit")} oncancel={() => (chosen.BankLimit = null)} />
       {/if}
     </RulesCard>
 
@@ -203,7 +187,7 @@
         chosen={chosen.DailyGoal} onchoose={(v) => (chosen.DailyGoal = v)} />
       <div class="ends"><span>Doesn't change access</span><span>Applies tomorrow</span></div>
       {#if chosen.DailyGoal !== null}
-        {@render confirm(status.grace_until ? "Apply now" : "Apply tomorrow", () => applyLimit("DailyGoal"), () => (chosen.DailyGoal = null))}
+        <ApplyRow label={status.grace_until ? "Apply now" : "Apply tomorrow"} onapply={() => applyLimit("DailyGoal")} oncancel={() => (chosen.DailyGoal = null)} />
       {/if}
     </RulesCard>
 
@@ -216,7 +200,7 @@
       <div class="hours mono"><span>18</span><span>20</span><span>22</span><span>00</span><span>02</span><span>04</span><span>06</span><span>08</span><span>10</span></div>
       <div class="ends"><span>Wider: now</span><span>Narrower: at {hhmm(s.morning_boundary)}</span></div>
       {#if curfewPlan}
-        {@render confirm(curfewPlan.label, applyCurfew, () => (curfewChosen = { start: null, end: null }), curfewPlan.valid)}
+        <ApplyRow label={curfewPlan.label} disabled={!curfewPlan.valid || sendingCurfew} onapply={applyCurfew} oncancel={() => (curfewChosen = { start: null, end: null })} />
       {/if}
       {@const earns = s.earn_in_curfew ?? true}
       <div class="earn">
@@ -251,10 +235,6 @@
   /* A value dragged to, not yet set. */
   .val.preview { color: var(--muted); }
   .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
-  /* What a moved bar asks before anything changes. */
-  .confirm { display: flex; gap: 8px; scroll-margin-bottom: 14px; }
-  /* It fills the row, so the padding only matters in the narrowest column (a 1000px window). */
-  .confirm .primary { flex: 1; padding: 0 4px; }
   /* Curfew's hours read as a chart axis, small and dim. */
   .hours { display: flex; justify-content: space-between; font-size: var(--axis-size); color: var(--faint); }
   /* Whether work in Curfew earns: a switch row under Curfew's slider, set off by a rule. */

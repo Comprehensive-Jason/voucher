@@ -4,7 +4,8 @@
   // `id` it makes a new group, sent to the Ledger on Save. On a wide screen, as in the blocklist editor, the
   // group, its Sites, and the installed apps sit side by side, so adding one
   // is a single tap. Taking an app or site out, renaming, or deleting applies
-  // now; a new group, or a new app or site in one, waits for 06:00.
+  // now; a new group, or a new app or site in one, waits for 06:00. A running
+  // group's rate bar is applied only once confirmed; a new one's goes with Save.
   // A new group still waiting for 06:00 opens as a draft: Save sends it
   // again under the same id, which replaces the waiting one (it still starts
   // at 06:00), and Delete cancels it.
@@ -24,6 +25,7 @@
   import PageHeader from "$lib/components/PageHeader.svelte";
   import { tabHref } from "$lib/components/RulesTabs.svelte";
   import ColorSheet from "$lib/components/ColorSheet.svelte";
+  import ApplyRow from "$lib/components/ApplyRow.svelte";
   import RuleSlider from "$lib/components/RuleSlider.svelte";
   import WorkoutHeartRate from "$lib/components/WorkoutHeartRate.svelte";
   import SiteField from "$lib/components/SiteField.svelte";
@@ -32,7 +34,7 @@
   import { RATE_RANGE, SPARE, defaultColorOf, isSite, memberName, rateText, styleOf } from "$core/sources";
   import { wide } from "$core/wide.svelte";
   import { platformOf } from "$core/blocklists";
-  import { hhmm, until } from "$lib/rules";
+  import { applyLabel, hhmm, until } from "$lib/rules";
   import type { Source, Status } from "$core/types";
 
   const id = page.url.searchParams.get("id");
@@ -46,6 +48,8 @@
   /** A new group's rate, and the rate a knob is snapped to while dragging. */
   let draftEvery = $state(30);
   let ratePreview = $state<number | null>(null);
+  /** The rate a running group's knob was let go on, shown greyed until it's applied or dropped. */
+  let rateChosen = $state<number | null>(null);
   /** A new group's color, once picked here. */
   let draftColor = $state<string | null>(null);
   /** A new group's apps and sites (`site:<domain>`), before Save. */
@@ -158,14 +162,24 @@
     const hit = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
     return hit && (hit[0] as any).Source.on ? { every: (hit[0] as any).Source.every as number, at: hit[1] } : null;
   });
-  function setRate(v: number) {
-    if (!group) draftEvery = v;
-    else {
-      // A switch-on still waiting stays asked for: the rate goes with it.
-      const waiting = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
-      return send({ Source: { id, on: waiting ? (waiting[0] as any).Source.on : group.on, every: v } });
-    }
+  function chooseRate(v: number | null) {
+    if (group) rateChosen = v;
+    else if (v !== null) draftEvery = v;
   }
+  /** Whether the group is asked to be on: a switch-on still waiting stays asked for, so a new rate goes with it. */
+  const askedOn = $derived.by(() => {
+    const waiting = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
+    return waiting ? !!(waiting[0] as any).Source.on : !!group?.on;
+  });
+  /** Sends the confirmed rate. The choice stays put if the Ledger didn't
+   *  take it, as does a bar moved again meanwhile. */
+  async function applyRate() {
+    const v = rateChosen;
+    if (v === null) return;
+    if (await send({ Source: { id, on: askedOn, every: v } }) && rateChosen === v) rateChosen = null;
+  }
+  // A choice that wouldn't change anything any more is dropped.
+  $effect(() => { if (rateChosen === (waitingRate?.every ?? every)) rateChosen = null; });
 
   /** Sites and the app picker sit beside the group on a wide screen; sources that aren't apps have neither. */
   const split = $derived(wide.on && (drafting || group?.kind === "focus"));
@@ -297,10 +311,13 @@
         <div class="ratecard">
           <span class="cap">To earn a Voucher</span>
           <div class="rate">
-            <div class="mono rtext" class:preview={ratePreview != null && ratePreview !== every}>{rateText(kind, ratePreview ?? every)}</div>
+            <div class="mono rtext" class:preview={(ratePreview ?? rateChosen ?? every) !== every}>{rateText(kind, ratePreview ?? rateChosen ?? every)}</div>
             <RuleSlider small strict="right" label="To earn a Voucher" {...RATE_RANGE[kind]} value={every} onpreview={(v) => (ratePreview = v)}
-              pending={waitingRate?.every ?? null} onchange={setRate} />
+              pending={waitingRate?.every ?? null} chosen={rateChosen} onchoose={chooseRate} />
           </div>
+          {#if rateChosen !== null && group && status}
+            <ApplyRow label={applyLabel(askedOn && (!group.on || rateChosen < group.every), status)} onapply={applyRate} oncancel={() => (rateChosen = null)} />
+          {/if}
           {#if waitingRate}<div class="waiting">{rateText(kind, waitingRate.every)} at {morning}, {until(waitingRate.at)}</div>{/if}
           {#if group?.kind === "workout" && status}<WorkoutHeartRate {status} onchange={(bpm) => send({ WorkoutHeartRate: bpm })} />{/if}
         </div>
