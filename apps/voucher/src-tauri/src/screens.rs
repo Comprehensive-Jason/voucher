@@ -15,6 +15,7 @@ use std::{
     path::PathBuf,
     sync::{
         Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
@@ -52,6 +53,8 @@ enum Ask {
     Dismissed(&'static str),
     /// The main window was minimized.
     Minimized,
+    /// The main window is back from being minimized.
+    Restored,
 }
 
 static ASKS: OnceLock<Sender<Ask>> = OnceLock::new();
@@ -110,9 +113,9 @@ struct Was {
 
 struct Screens {
     app: AppHandle,
-    /// The hidden or minimized windows still to be suspended, and since when.
+    /// The hidden or minimized windows still to be suspended, and when to.
     away: HashMap<&'static str, Instant>,
-    /// The hidden windows, and when each was dismissed.
+    /// The hidden windows, and when to destroy each.
     dismissed: HashMap<&'static str, Instant>,
     main_was: Option<Was>,
     /// When the tray pop-up last appeared.
@@ -139,11 +142,10 @@ impl Screens {
             };
             let shown = match ask {
                 Ask::Main(route) => self.main(route).map(|()| {
-                    // The pop-up that opened it isn't needed again soon. After
-                    // the main window, so there is always one: without any,
-                    // WebView2 quits, and would have to start again.
-                    if self.dismissed.contains_key("tray") {
-                        self.destroy("tray");
+                    // The pop-up that opened it isn't needed again soon, but
+                    // may still be sending the tear made just before.
+                    if let Some(due) = self.dismissed.get_mut("tray") {
+                        *due = (*due).min(Instant::now() + SETTLE);
                     }
                 }),
                 Ask::Tray { icon, clicked } => self.tray(icon, clicked),
@@ -153,7 +155,14 @@ impl Screens {
                     Ok(())
                 }
                 Ask::Minimized => {
-                    self.away.insert("main", Instant::now());
+                    // Unless it was opened again before this was read.
+                    if self.app.get_webview_window("main").is_some_and(|main| main.is_minimized().unwrap_or(false)) {
+                        self.away.insert("main", Instant::now() + SETTLE);
+                    }
+                    Ok(())
+                }
+                Ask::Restored => {
+                    self.away.remove("main");
                     Ok(())
                 }
             };
@@ -168,8 +177,8 @@ impl Screens {
     fn put_away(&mut self, label: &'static str) {
         if self.app.get_webview_window(label).is_some() {
             let now = Instant::now();
-            self.away.insert(label, now);
-            self.dismissed.insert(label, now);
+            self.away.insert(label, now + SETTLE);
+            self.dismissed.insert(label, now + KEEP);
         }
     }
 
@@ -208,6 +217,7 @@ impl Screens {
         let main = WebviewWindowBuilder::from_config(&self.app, &config)?.additional_browser_args(BROWSER_ARGS).build()?;
         // Closing it keeps Voucher running in the tray.
         let app = self.app.clone();
+        let minimized = AtomicBool::new(false);
         main.on_window_event(move |event| match event {
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
@@ -217,10 +227,14 @@ impl Screens {
             // without asking here, so its page is woken at once.
             WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
                 let Some(main) = app.get_webview_window("main") else { return };
-                if main.is_minimized().unwrap_or(false) {
-                    ask(Ask::Minimized);
-                } else {
+                let now = main.is_minimized().unwrap_or(false);
+                let was = minimized.swap(now, Ordering::Relaxed);
+                if !now {
                     memory::wake(&main);
+                }
+                // Asked once each way, not on every step of a resize.
+                if now != was {
+                    ask(if now { Ask::Minimized } else { Ask::Restored });
                 }
             }
             _ => {}
@@ -335,18 +349,18 @@ impl Screens {
         Ok(())
     }
 
-    /// Suspends every window hidden or minimized more than `SETTLE` ago.
+    /// Suspends every hidden or minimized window that is due.
     fn suspend_settled(&mut self) {
-        for label in take_due(&mut self.away, SETTLE, Instant::now()) {
+        for label in take_due(&mut self.away, Instant::now()) {
             if let Some(window) = self.app.get_webview_window(label) {
                 memory::suspend(&window);
             }
         }
     }
 
-    /// Destroys every window dismissed more than `KEEP` ago.
+    /// Destroys every dismissed window that is due.
     fn destroy_dismissed(&mut self) {
-        for label in take_due(&mut self.dismissed, KEEP, Instant::now()) {
+        for label in take_due(&mut self.dismissed, Instant::now()) {
             self.destroy(label);
         }
     }
@@ -379,16 +393,14 @@ impl Screens {
 
 /// When a window is next due to be suspended or destroyed, if any is.
 fn next_due(away: &HashMap<&'static str, Instant>, dismissed: &HashMap<&'static str, Instant>) -> Option<Instant> {
-    let suspend = away.values().map(|at| *at + SETTLE);
-    let destroy = dismissed.values().map(|at| *at + KEEP);
-    suspend.chain(destroy).min()
+    away.values().chain(dismissed.values()).min().copied()
 }
 
-/// Takes out the windows put away at least `after` before `now`.
-fn take_due(since: &mut HashMap<&'static str, Instant>, after: Duration, now: Instant) -> Vec<&'static str> {
-    let due: Vec<&'static str> = since.iter().filter(|(_, at)| now.saturating_duration_since(**at) >= after).map(|(label, _)| *label).collect();
+/// Takes out the windows due by `now`.
+fn take_due(windows: &mut HashMap<&'static str, Instant>, now: Instant) -> Vec<&'static str> {
+    let due: Vec<&'static str> = windows.iter().filter(|(_, at)| **at <= now).map(|(label, _)| *label).collect();
     for label in &due {
-        since.remove(label);
+        windows.remove(label);
     }
     due
 }
@@ -510,12 +522,12 @@ mod memory {
                 if let Ok(page) = page.cast::<ICoreWebView2_3>() {
                     let _ = page.Resume();
                 }
-                // After resuming: a suspended page ignores it.
-                if let Ok(page) = page.cast::<ICoreWebView2_19>() {
-                    let _ = page.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
-                }
             }
             let _ = controller.SetIsVisible(true);
+            // Last, since a page still suspended ignores it.
+            if let Ok(page) = controller.CoreWebView2().and_then(|page| page.cast::<ICoreWebView2_19>()) {
+                let _ = page.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
+            }
             // Restored from the taskbar, the window may have been given the
             // keyboard while its page couldn't take it.
             if frame(&controller) == Some(GetForegroundWindow()) {
@@ -576,22 +588,13 @@ mod tests {
     #[test]
     fn a_window_is_suspended_before_it_is_destroyed() {
         let hidden = Instant::now();
-        let mut away = HashMap::from([("main", hidden)]);
-        let mut dismissed = HashMap::from([("main", hidden)]);
+        let mut away = HashMap::from([("main", hidden + SETTLE)]);
+        let mut dismissed = HashMap::from([("main", hidden + KEEP)]);
         assert_eq!(next_due(&away, &dismissed), Some(hidden + SETTLE));
-        assert_eq!(take_due(&mut away, SETTLE, hidden + SETTLE), ["main"]);
+        assert_eq!(take_due(&mut away, hidden + SETTLE), ["main"]);
+        assert!(take_due(&mut dismissed, hidden + SETTLE).is_empty());
         assert_eq!(next_due(&away, &dismissed), Some(hidden + KEEP));
-        assert_eq!(take_due(&mut dismissed, KEEP, hidden + KEEP), ["main"]);
-        assert_eq!(next_due(&away, &dismissed), None);
-    }
-
-    #[test]
-    fn a_minimized_window_is_suspended_and_never_destroyed() {
-        let minimized = Instant::now();
-        let mut away = HashMap::from([("main", minimized)]);
-        let mut dismissed = HashMap::new();
-        assert_eq!(take_due(&mut away, SETTLE, minimized + SETTLE), ["main"]);
-        assert!(take_due(&mut dismissed, KEEP, minimized + KEEP).is_empty());
+        assert_eq!(take_due(&mut dismissed, hidden + KEEP), ["main"]);
         assert_eq!(next_due(&away, &dismissed), None);
     }
 
@@ -600,9 +603,9 @@ mod tests {
         let first = Instant::now();
         let second = first + Duration::from_secs(5);
         let mut dismissed = HashMap::from([("tray", first), ("blocked", second)]);
-        assert!(take_due(&mut dismissed, KEEP, first + KEEP - Duration::from_millis(1)).is_empty());
-        assert_eq!(take_due(&mut dismissed, KEEP, first + KEEP), ["tray"]);
-        assert_eq!(next_due(&HashMap::new(), &dismissed), Some(second + KEEP));
+        assert!(take_due(&mut dismissed, first - Duration::from_millis(1)).is_empty());
+        assert_eq!(take_due(&mut dismissed, first), ["tray"]);
+        assert_eq!(next_due(&HashMap::new(), &dismissed), Some(second));
     }
 
     #[test]
