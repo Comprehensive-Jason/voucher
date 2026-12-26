@@ -2,7 +2,8 @@
 //! paused" one. Each is a WebView2, and even one hidden window keeps eight
 //! browser processes and over 100 MB in memory. So a window is made when
 //! it's asked for, hidden when it's dismissed, and destroyed a minute later,
-//! and Voucher in the tray has none.
+//! and Voucher in the tray has none. A window that is hidden or minimized has
+//! its page suspended meanwhile, and gives most of its memory back.
 //!
 //! One thread makes, shows, and destroys them all, in the order asked. The
 //! event loop and the interface's commands only ask, so they never wait for
@@ -14,6 +15,7 @@ use std::{
     path::PathBuf,
     sync::{
         Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, RecvTimeoutError, Sender},
     },
     thread,
@@ -29,6 +31,17 @@ use tauri::{
 /// How long a dismissed window is kept, so opening it again soon is instant.
 const KEEP: Duration = Duration::from_secs(60);
 
+/// How long a hidden or minimized window's page runs on before it is
+/// suspended. A change can take two requests to the Ledger (cancel, then add
+/// again), and one suspended between them would lose the second. It also
+/// means a window put away for a moment comes back with nothing to wake.
+const SETTLE: Duration = Duration::from_secs(10);
+
+/// What every window passes WebView2. They share one browser, so a window
+/// passing anything else would fail to open. Giving any replaces wry's own,
+/// so the first part repeats those; the rest has the windows share renderers.
+const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=2";
+
 enum Ask {
     /// The main window, at a route if given.
     Main(Option<String>),
@@ -38,6 +51,10 @@ enum Ask {
     Blocked { query: String },
     /// A window was hidden.
     Dismissed(&'static str),
+    /// The main window was minimized.
+    Minimized,
+    /// The main window is back from being minimized.
+    Restored,
 }
 
 static ASKS: OnceLock<Sender<Ask>> = OnceLock::new();
@@ -75,7 +92,7 @@ pub fn dismiss(app: &AppHandle, label: &'static str) {
 pub fn start(app: AppHandle) {
     let (asks, asked) = mpsc::channel();
     if ASKS.set(asks).is_ok() {
-        let screens = Screens { app, dismissed: HashMap::new(), main_was: None, tray_shown: None };
+        let screens = Screens { app, away: HashMap::new(), dismissed: HashMap::new(), main_was: None, tray_shown: None };
         thread::spawn(move || screens.run(asked));
     }
 }
@@ -96,7 +113,9 @@ struct Was {
 
 struct Screens {
     app: AppHandle,
-    /// The hidden windows, and when each was dismissed.
+    /// The hidden or minimized windows still to be suspended, and when to.
+    away: HashMap<&'static str, Instant>,
+    /// The hidden windows, and when to destroy each.
     dismissed: HashMap<&'static str, Instant>,
     main_was: Option<Was>,
     /// When the tray pop-up last appeared.
@@ -106,10 +125,11 @@ struct Screens {
 impl Screens {
     fn run(mut self, asked: Receiver<Ask>) {
         loop {
-            let ask = match self.dismissed.values().min() {
-                Some(at) => match asked.recv_timeout((*at + KEEP).saturating_duration_since(Instant::now())) {
+            let ask = match next_due(&self.away, &self.dismissed) {
+                Some(at) => match asked.recv_timeout(at.saturating_duration_since(Instant::now())) {
                     Ok(ask) => ask,
                     Err(RecvTimeoutError::Timeout) => {
+                        self.suspend_settled();
                         self.destroy_dismissed();
                         continue;
                     }
@@ -121,11 +141,28 @@ impl Screens {
                 },
             };
             let shown = match ask {
-                Ask::Main(route) => self.main(route),
+                Ask::Main(route) => self.main(route).map(|()| {
+                    // The pop-up that opened it isn't needed again soon, but
+                    // may still be sending the tear made just before.
+                    if let Some(due) = self.dismissed.get_mut("tray") {
+                        *due = (*due).min(Instant::now() + SETTLE);
+                    }
+                }),
                 Ask::Tray { icon, clicked } => self.tray(icon, clicked),
                 Ask::Blocked { query } => self.blocked(&query),
                 Ask::Dismissed(label) => {
-                    self.dismissed.insert(label, Instant::now());
+                    self.put_away(label);
+                    Ok(())
+                }
+                Ask::Minimized => {
+                    // Unless it was opened again before this was read.
+                    if self.app.get_webview_window("main").is_some_and(|main| main.is_minimized().unwrap_or(false)) {
+                        self.away.insert("main", Instant::now() + SETTLE);
+                    }
+                    Ok(())
+                }
+                Ask::Restored => {
+                    self.away.remove("main");
                     Ok(())
                 }
             };
@@ -135,9 +172,28 @@ impl Screens {
         }
     }
 
+    /// Notes that a window was hidden, unless it is already gone: losing
+    /// focus can hide the pop-up again just as it's destroyed.
+    fn put_away(&mut self, label: &'static str) {
+        if self.app.get_webview_window(label).is_some() {
+            let now = Instant::now();
+            self.away.insert(label, now + SETTLE);
+            self.dismissed.insert(label, now + KEEP);
+        }
+    }
+
+    /// A window about to be shown again, its page running. Before anything
+    /// else is asked of it, a new route included.
+    fn bring_back(&mut self, label: &'static str) -> Option<WebviewWindow> {
+        self.away.remove(label);
+        self.dismissed.remove(label);
+        let window = self.app.get_webview_window(label)?;
+        memory::wake(&window);
+        Some(window)
+    }
+
     fn main(&mut self, route: Option<String>) -> tauri::Result<()> {
-        self.dismissed.remove("main");
-        let main = match self.app.get_webview_window("main") {
+        let main = match self.bring_back("main") {
             Some(main) => {
                 if let Some(route) = route {
                     let _ = main.eval(format!("window.location.assign({})", json!(route)));
@@ -158,14 +214,30 @@ impl Screens {
         if let Some(route) = route.or_else(|| was.as_ref().and_then(|w| w.route.clone())) {
             config.url = app_url(route);
         }
-        let main = WebviewWindowBuilder::from_config(&self.app, &config)?.build()?;
+        let main = WebviewWindowBuilder::from_config(&self.app, &config)?.additional_browser_args(BROWSER_ARGS).build()?;
         // Closing it keeps Voucher running in the tray.
         let app = self.app.clone();
-        main.on_window_event(move |event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        let minimized = AtomicBool::new(false);
+        main.on_window_event(move |event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 dismiss(&app, "main");
             }
+            // Minimized, or back from it: the taskbar restores the window
+            // without asking here, so its page is woken at once.
+            WindowEvent::Resized(_) | WindowEvent::Focused(true) => {
+                let Some(main) = app.get_webview_window("main") else { return };
+                let now = main.is_minimized().unwrap_or(false);
+                let was = minimized.swap(now, Ordering::Relaxed);
+                if !now {
+                    memory::wake(&main);
+                }
+                // Asked once each way, not on every step of a resize.
+                if now != was {
+                    ask(if now { Ask::Minimized } else { Ask::Restored });
+                }
+            }
+            _ => {}
         });
         // Unless the screen it was on is gone.
         let position = was.as_ref().and_then(|was| was.position).filter(|position| self.on_a_screen(*position));
@@ -204,10 +276,9 @@ impl Screens {
         if self.tray_shown.is_some_and(|shown| clicked < shown) {
             return Ok(());
         }
-        let existing = self.app.get_webview_window("tray");
-        if let Some(tray) = existing.as_ref().filter(|tray| tray.is_visible().unwrap_or(false)) {
+        if let Some(tray) = self.app.get_webview_window("tray").filter(|tray| tray.is_visible().unwrap_or(false)) {
             tray.hide()?;
-            self.dismissed.insert("tray", Instant::now());
+            self.put_away("tray");
             return Ok(());
         }
         // Taken, so only the click that closed it is swallowed, not a quick reopen after.
@@ -215,8 +286,7 @@ impl Screens {
         if hidden.is_some_and(|at| clicked.saturating_duration_since(at) < Duration::from_millis(500)) {
             return Ok(());
         }
-        self.dismissed.remove("tray");
-        let tray = match existing {
+        let tray = match self.bring_back("tray") {
             Some(tray) => tray,
             None => {
                 let tray = WebviewWindowBuilder::new(&self.app, "tray", app_url("/tray".into()))
@@ -228,6 +298,7 @@ impl Screens {
                     .always_on_top(true)
                     .visible(false)
                     .background_color(self.background())
+                    .additional_browser_args(BROWSER_ARGS)
                     .build()?;
                 let app = self.app.clone();
                 let own = own_window(&tray);
@@ -259,9 +330,8 @@ impl Screens {
     }
 
     fn blocked(&mut self, query: &str) -> tauri::Result<()> {
-        self.dismissed.remove("blocked");
         let route = format!("/pc-blocked?{query}");
-        if let Some(blocked) = self.app.get_webview_window("blocked") {
+        if let Some(blocked) = self.bring_back("blocked") {
             let _ = blocked.eval(format!("window.location.assign({})", json!(route)));
             blocked.show()?;
             return blocked.set_focus();
@@ -274,29 +344,44 @@ impl Screens {
             .center()
             .focused(true)
             .background_color(self.background())
+            .additional_browser_args(BROWSER_ARGS)
             .build()?;
         Ok(())
     }
 
-    /// Destroys every window dismissed more than `KEEP` ago.
+    /// Suspends every hidden or minimized window that is due.
+    fn suspend_settled(&mut self) {
+        for label in take_due(&mut self.away, Instant::now()) {
+            if let Some(window) = self.app.get_webview_window(label) {
+                memory::suspend(&window);
+            }
+        }
+    }
+
+    /// Destroys every dismissed window that is due.
     fn destroy_dismissed(&mut self) {
-        let due: Vec<&'static str> = self.dismissed.iter().filter(|(_, at)| at.elapsed() >= KEEP).map(|(label, _)| *label).collect();
-        for label in due {
-            self.dismissed.remove(label);
-            let Some(window) = self.app.get_webview_window(label) else { continue };
-            if window.is_visible().unwrap_or(true) {
-                continue;
-            }
-            if label == "main" {
-                self.main_was = Some(was(&window));
-            }
-            let _ = window.destroy();
-            // The event loop does it; until then, asking for the window
-            // again would find this one.
-            let asked = Instant::now();
-            while self.app.get_webview_window(label).is_some() && asked.elapsed() < Duration::from_secs(5) {
-                thread::sleep(Duration::from_millis(10));
-            }
+        for label in take_due(&mut self.dismissed, Instant::now()) {
+            self.destroy(label);
+        }
+    }
+
+    /// Destroys a window, unless it is showing.
+    fn destroy(&mut self, label: &'static str) {
+        self.away.remove(label);
+        self.dismissed.remove(label);
+        let Some(window) = self.app.get_webview_window(label) else { return };
+        if window.is_visible().unwrap_or(true) {
+            return;
+        }
+        if label == "main" {
+            self.main_was = Some(was(&window));
+        }
+        let _ = window.destroy();
+        // The event loop does it; until then, asking for the window
+        // again would find this one.
+        let asked = Instant::now();
+        while self.app.get_webview_window(label).is_some() && asked.elapsed() < Duration::from_secs(5) {
+            thread::sleep(Duration::from_millis(10));
         }
     }
 
@@ -304,6 +389,20 @@ impl Screens {
     fn background(&self) -> Color {
         self.app.config().app.windows[0].background_color.unwrap_or(Color(0, 0, 0, 255))
     }
+}
+
+/// When a window is next due to be suspended or destroyed, if any is.
+fn next_due(away: &HashMap<&'static str, Instant>, dismissed: &HashMap<&'static str, Instant>) -> Option<Instant> {
+    away.values().chain(dismissed.values()).min().copied()
+}
+
+/// Takes out the windows due by `now`.
+fn take_due(windows: &mut HashMap<&'static str, Instant>, now: Instant) -> Vec<&'static str> {
+    let due: Vec<&'static str> = windows.iter().filter(|(_, at)| **at <= now).map(|(label, _)| *label).collect();
+    for label in &due {
+        windows.remove(label);
+    }
+    due
 }
 
 /// Centers a new window in the part of its screen the taskbar leaves free,
@@ -367,6 +466,95 @@ fn was(main: &WebviewWindow) -> Was {
     Was { route, position, size, maximized }
 }
 
+/// Suspending a window's page and waking it. WebView2 lets a page be
+/// suspended only once it is told the page isn't visible, so that is also how
+/// `wake` knows a page needs waking. An older WebView2 that lacks part of
+/// this does without it.
+///
+/// Each does its work on the event loop, in the order asked, so it sees the
+/// window as it is then and not as it was when asked.
+#[cfg(windows)]
+mod memory {
+    use tauri::WebviewWindow;
+    use webview2_com::{
+        Microsoft::Web::WebView2::Win32::{
+            COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+            COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC, ICoreWebView2_3, ICoreWebView2_19, ICoreWebView2Controller,
+        },
+        TrySuspendCompletedHandler,
+    };
+    use windows::{
+        Win32::{
+            Foundation::HWND,
+            UI::WindowsAndMessaging::{GA_ROOT, GetAncestor, GetForegroundWindow, IsIconic, IsWindowVisible},
+        },
+        core::{BOOL, Interface},
+    };
+
+    /// Suspends the window's page, unless the window is on screen again.
+    pub fn suspend(window: &WebviewWindow) {
+        let _ = window.with_webview(|webview| unsafe {
+            let controller = webview.controller();
+            let put_away = frame(&controller).is_some_and(|frame| !IsWindowVisible(frame).as_bool() || IsIconic(frame).as_bool());
+            if !put_away || controller.SetIsVisible(false).is_err() {
+                return;
+            }
+            let Ok(page) = controller.CoreWebView2() else { return };
+            // Suspending does this too, but WebView2 may decline to suspend.
+            if let Ok(page) = page.cast::<ICoreWebView2_19>() {
+                let _ = page.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW);
+            }
+            if let Ok(page) = page.cast::<ICoreWebView2_3>() {
+                let _ = page.TrySuspend(&TrySuspendCompletedHandler::create(Box::new(|_, _| Ok(()))));
+            }
+        });
+    }
+
+    /// Has the window's page run and draw again, if it was suspended.
+    pub fn wake(window: &WebviewWindow) {
+        let _ = window.with_webview(|webview| unsafe {
+            let controller = webview.controller();
+            let mut visible = BOOL::default();
+            if controller.IsVisible(&mut visible).is_ok() && visible.as_bool() {
+                return;
+            }
+            if let Ok(page) = controller.CoreWebView2() {
+                if let Ok(page) = page.cast::<ICoreWebView2_3>() {
+                    let _ = page.Resume();
+                }
+            }
+            let _ = controller.SetIsVisible(true);
+            // Last, since a page still suspended ignores it.
+            if let Ok(page) = controller.CoreWebView2().and_then(|page| page.cast::<ICoreWebView2_19>()) {
+                let _ = page.SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
+            }
+            // Restored from the taskbar, the window may have been given the
+            // keyboard while its page couldn't take it.
+            if frame(&controller) == Some(GetForegroundWindow()) {
+                let _ = controller.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
+            }
+        });
+    }
+
+    /// The window a page is in. The page's own parent is a child of it.
+    unsafe fn frame(controller: &ICoreWebView2Controller) -> Option<HWND> {
+        let mut parent = HWND::default();
+        unsafe {
+            controller.ParentWindow(&mut parent).ok()?;
+            let frame = GetAncestor(parent, GA_ROOT);
+            (!frame.is_invalid()).then_some(frame)
+        }
+    }
+}
+
+#[cfg(not(windows))]
+mod memory {
+    use tauri::WebviewWindow;
+
+    pub fn suspend(_window: &WebviewWindow) {}
+    pub fn wake(_window: &WebviewWindow) {}
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -395,5 +583,34 @@ mod tests {
     fn a_window_with_no_room_starts_at_the_top_left() {
         let (position, size) = fitted(&area(10, 20, 10, 10), PhysicalSize::new(1280, 800), PhysicalSize::new(16, 39));
         assert_eq!((position, size), (PhysicalPosition::new(10, 20), PhysicalSize::new(0, 0)));
+    }
+
+    #[test]
+    fn a_window_is_suspended_before_it_is_destroyed() {
+        let hidden = Instant::now();
+        let mut away = HashMap::from([("main", hidden + SETTLE)]);
+        let mut dismissed = HashMap::from([("main", hidden + KEEP)]);
+        assert_eq!(next_due(&away, &dismissed), Some(hidden + SETTLE));
+        assert_eq!(take_due(&mut away, hidden + SETTLE), ["main"]);
+        assert!(take_due(&mut dismissed, hidden + SETTLE).is_empty());
+        assert_eq!(next_due(&away, &dismissed), Some(hidden + KEEP));
+        assert_eq!(take_due(&mut dismissed, hidden + KEEP), ["main"]);
+        assert_eq!(next_due(&away, &dismissed), None);
+    }
+
+    #[test]
+    fn only_the_windows_that_are_due_are_taken() {
+        let first = Instant::now();
+        let second = first + Duration::from_secs(5);
+        let mut dismissed = HashMap::from([("tray", first), ("blocked", second)]);
+        assert!(take_due(&mut dismissed, first - Duration::from_millis(1)).is_empty());
+        assert_eq!(take_due(&mut dismissed, first), ["tray"]);
+        assert_eq!(next_due(&HashMap::new(), &dismissed), Some(second));
+    }
+
+    #[test]
+    fn the_browser_arguments_keep_what_wry_turns_off() {
+        let args: Vec<&str> = BROWSER_ARGS.split(' ').collect();
+        assert_eq!(args, ["--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection", "--renderer-process-limit=2"]);
     }
 }
