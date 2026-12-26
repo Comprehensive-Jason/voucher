@@ -1,7 +1,5 @@
 # Voucher
 
-> Claude: written from 2026-10-05 as a starting point. The Ledger, the Android app, the Windows app, and the Galaxy Watch app are in daily use on real devices.
-
 ![Voucher: screen time you earn. Three phone screens: the Log, Today with a Voucher to tear, and the Activity and Distraction time charts.](docs/images/hero.png)
 
 An app and website blocker for Android and Windows where free time is **earned**, not requested. Finished tasks, workouts, steps, and focused time reading or taking notes earn Vouchers into your Bank. Redeem one and social media and games open for a fixed Unlock; when it ends, everything locks again.
