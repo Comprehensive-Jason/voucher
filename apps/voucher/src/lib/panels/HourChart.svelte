@@ -1038,10 +1038,10 @@
   </div>
   {/key}
   {#if all}
-  <!-- The key shares its line with the total, so its words are short. -->
+  <!-- On narrow cards the selected time moves below the key. -->
   <div class="keyline">
     <Legend items={[...(keyColors.length ? [{ kind: "split" as const, colors: keyColors, label: "Blocked" }] : []), { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--browser)", label: "Browsers" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
-    {#if appRows.length}<span class="mono sum ellip" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
+    {#if appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
   </div>
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
@@ -1137,7 +1137,7 @@
 {/if}
 
 <style>
-  .keyline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .keyline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
   .keyline > :global(.legend) { flex: none; }
   .sum { min-width: 0; margin-left: auto; font-size: 12px; color: var(--muted); }
   .sum b { color: var(--ink); }

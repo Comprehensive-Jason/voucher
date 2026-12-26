@@ -116,7 +116,8 @@
       {/each}
     </div>
     <button class="btn wide new" onclick={() => open("/rules/distractions/new")}>{@render plus()}New blocklist</button>
-  {:else if blockable}
+  {/if}
+  {#if blockable}
     {#if choices.length}<div class="lists">
       <span class="cap">Add to a blocklist{only}</span>
       {#each choices as [id, l] (id)}
