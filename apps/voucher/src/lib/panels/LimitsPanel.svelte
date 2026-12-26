@@ -121,7 +121,7 @@
       split: !status.grace_until && waits && (wide.start !== now.start || wide.end !== now.end),
       // Rules changed elsewhere since can leave even the knobs shown crossed.
       valid: !crossed(to),
-      label: widened && narrowed && !status.grace_until ? `Apply now and at ${hhmm(status.settings.morning_boundary)}` : applyLabel(waits && !widened),
+      label: widened && narrowed && !status.grace_until ? `Now and at ${hhmm(status.settings.morning_boundary)}` : applyLabel(waits && !widened),
     };
   });
 
@@ -253,7 +253,8 @@
   .ends { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
   /* What a moved bar asks before anything changes. */
   .confirm { display: flex; gap: 8px; scroll-margin-bottom: 14px; }
-  .confirm .primary { flex: 1; }
+  /* It fills the row, so the padding only matters in the narrowest column (a 1000px window). */
+  .confirm .primary { flex: 1; padding: 0 4px; }
   /* Curfew's hours read as a chart axis, small and dim. */
   .hours { display: flex; justify-content: space-between; font-size: var(--axis-size); color: var(--faint); }
   /* Whether work in Curfew earns: a switch row under Curfew's slider, set off by a rule. */
