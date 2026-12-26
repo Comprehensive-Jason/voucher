@@ -55,8 +55,10 @@
     by;
     // Only the rows scroll (scrollIntoView would move the tablet's strip of cards too).
     untrack(() => {
-      const i = rows.findIndex((r) => r.key === key);
-      if (scroller && i >= 0) scroller.scrollTo({ top: i * PITCH - scroller.clientHeight + ROW * 2, behavior: "smooth" });
+      // A Day with no row (today, before anything is earned) goes to the last
+      // one before it, or to the first if it's older than them all.
+      const i = Math.max(0, rows.findLastIndex((r) => r.key <= key));
+      if (scroller && rows.length) scroller.scrollTo({ top: i * PITCH - scroller.clientHeight + ROW * 2, behavior: "smooth" });
     });
   });
 
