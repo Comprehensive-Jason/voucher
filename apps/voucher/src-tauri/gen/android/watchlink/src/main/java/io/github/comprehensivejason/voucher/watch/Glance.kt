@@ -110,8 +110,9 @@ data class Glance(
         /** The phone's answer to TEAR when the Ledger Redeemed one. */
         const val TORN = "torn"
 
-        /** The answers to "Why now?", as the phone's notification offers them. */
-        val REASONS = listOf("Bored", "Avoiding a task", "Tired")
+        /** The watch's answers to "Why now?", row by row: the phone's notification's three, and Waiting, which has no room there. */
+        val REASON_ROWS = listOf(listOf("Bored", "Tired"), listOf("Avoiding a task"), listOf("Waiting"))
+        val REASONS = REASON_ROWS.flatten()
 
         /** The Bank's size when the Ledger doesn't say (the app's own fallback). */
         private const val DEFAULT_LIMIT = 24

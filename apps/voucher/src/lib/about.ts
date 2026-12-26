@@ -207,6 +207,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "What pulls me toward an Unlock.",
     read: [
       "Each row is a reason you tapped after an Unlock (\"Why now?\") in the last 4 weeks, most common first. The {salmon:bar} and the number beside it count how often. The top reason's bar is in full color, and the rest are dimmed.",
+      "Waiting is for a wait that nothing quick would fit. If you could name a quick task and skipped it, that's Avoiding a task.",
       "The four cells split each reason by time of Day: Morning 06:00 to 12:00, Afternoon 12:00 to 17:00, Evening 17:00 to 22:00, and Night 22:00 to 06:00. {salmon:Brighter salmon} means more.",
     ],
   },

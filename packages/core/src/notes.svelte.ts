@@ -85,7 +85,7 @@ export const dayNow = () => dayOfMoment(new Date().toISOString());
 export const MARKER_CHOICES = ["New medication or dose", "Sick", "Travel", "Exam or deadline", "New term"];
 
 /** The reasons offered after an Unlock; the phone's notification offers the first three. */
-export const REASONS = ["Bored", "Avoiding a task", "Tired", "Anxious", "Urgent", "Habit"];
+export const REASONS = ["Bored", "Avoiding a task", "Tired", "Waiting", "Anxious", "Urgent", "Habit"];
 
 /** Records why the Unlock just now happened. */
 export const giveReason = (reason: string) => ledger("POST", "/reason", { reason: reason.toLowerCase() });
