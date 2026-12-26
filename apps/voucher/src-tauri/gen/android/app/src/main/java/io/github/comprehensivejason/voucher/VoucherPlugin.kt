@@ -26,6 +26,12 @@ class PartArgs { var part: String = "" }
 class PackageArgs { var pkg: String = "" }
 
 @InvokeArg
+class IconArgs {
+    var pkg: String = ""
+    var size: Int = 152
+}
+
+@InvokeArg
 class HomeArgs { var closed: Boolean = false }
 
 @InvokeArg
@@ -143,15 +149,19 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
     @Command
     fun usage(invoke: Invoke) = background(invoke) { Enforcer.usage(activity) }
 
-    /** An app's launcher icon as a PNG data URL, for the blocked screen. */
+    /** An app's launcher icon as a PNG data URL, `size` pixels wide: 152 for the blocked screen, less for lists. */
     @Command
     fun appIcon(invoke: Invoke) = background(invoke) {
-        val pkg = invoke.parseArgs(PackageArgs::class.java).pkg
-        val drawable = activity.packageManager.getApplicationIcon(pkg)
-        val bitmap = android.graphics.Bitmap.createBitmap(152, 152, android.graphics.Bitmap.Config.ARGB_8888)
-        val canvas = android.graphics.Canvas(bitmap)
-        drawable.setBounds(0, 0, 152, 152)
-        drawable.draw(canvas)
+        val args = invoke.parseArgs(IconArgs::class.java)
+        val size = args.size.coerceIn(1, 512)
+        val drawable = activity.packageManager.getApplicationIcon(args.pkg)
+        // A small icon is drawn double and halved, since drawing a big picture
+        // straight to a small size skips pixels and leaves rough edges.
+        val drawn = if (size < 152) size * 2 else size
+        val full = android.graphics.Bitmap.createBitmap(drawn, drawn, android.graphics.Bitmap.Config.ARGB_8888)
+        drawable.setBounds(0, 0, drawn, drawn)
+        drawable.draw(android.graphics.Canvas(full))
+        val bitmap = android.graphics.Bitmap.createScaledBitmap(full, size, size, true)
         val out = java.io.ByteArrayOutputStream()
         bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out)
         "data:image/png;base64," + android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
