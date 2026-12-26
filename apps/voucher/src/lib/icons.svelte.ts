@@ -2,6 +2,7 @@
 // shows; one nobody holds is kept for the next list until newer ones push it
 // out. Windows may only find a program once it starts, so a later list can
 // retry a missing icon.
+import { untrack } from "svelte";
 import { SvelteMap } from "svelte/reactivity";
 import { appIcon, onWindows } from "$lib/device";
 
@@ -35,11 +36,13 @@ export const iconKey = (pkg: string, size: number) => (onWindows ? pkg : `${pkg}
 /** Whether an icon can be drawn at once. Not reactive. */
 export const iconReady = (pkg: string, size: number) => urls.has(iconKey(pkg, size));
 
-/** Fetches an app's icon if needed, and keeps it until the returned function is called. */
+/** Fetches an app's icon if needed, and keeps it until the returned function is called.
+ *  Untracked, so an effect that holds an icon doesn't run again when it arrives:
+ *  letting go for that moment could drop the icon it is showing. */
 export function holdIcon(pkg: string, size: number): () => void {
   const key = iconKey(pkg, size);
   holds.set(key, (holds.get(key) ?? 0) + 1);
-  want({ key, pkg, pixels: pixelsFor(size) });
+  untrack(() => want({ key, pkg, pixels: pixelsFor(size) }));
   let held = true;
   return () => {
     if (!held) return;
