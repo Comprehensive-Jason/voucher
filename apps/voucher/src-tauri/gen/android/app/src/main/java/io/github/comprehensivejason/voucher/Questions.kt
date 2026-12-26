@@ -28,9 +28,6 @@ object Questions {
     /** Curfew indigo (--night). */
     private val NIGHT = VoucherColors.NIGHT
 
-    /** The reasons offered on the notification; the app offers more. */
-    private val REASONS = listOf("Bored", "Avoiding a task", "Tired")
-
     private fun channel(ctx: Context) {
         ctx.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Questions", NotificationManager.IMPORTANCE_DEFAULT).apply {
@@ -128,21 +125,36 @@ object Questions {
         PendingIntent.getActivity(ctx, code, Intent(ctx, MainActivity::class.java).putExtra("route", "/?ask=$ask"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** After an Unlock from outside the app: why now? Gone after three minutes if ignored. */
+    /** After an Unlock from outside the app: why now? Gone after three minutes if ignored. Off the main thread. */
     fun askReason(ctx: Context) {
         channel(ctx)
+        // The Ledger knows the answers given on every device. A slow one doesn't
+        // hold the question up: the last ones heard do, and its reply is kept for next time.
+        val app = ctx.applicationContext
+        val latest = Thread { runCatching { Store.setReasonsGiven(app, reasonsGiven(app)) } }
+        latest.start()
+        latest.join(1500)
         val b = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_voucher)
             .setContentTitle("Unlocked. Why now?")
-            .setContentText("Optional: one tap helps Trends show what pulls you.")
             .setAutoCancel(true)
             .setTimeoutAfter(3 * 60 * 1000L)
-        REASONS.forEachIndexed { i, reason ->
-            val intent = Intent(ctx, QuestionReceiver::class.java).setAction(REASON).putExtra("answer", reason)
-            val pi = PendingIntent.getBroadcast(ctx, 20 + i, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-            b.addAction(Notification.Action.Builder(null, reason, pi).build())
+        WhyNow.draw(ctx, b, Store.reasonsGiven(ctx)) { reason ->
+            val intent = Intent(ctx, QuestionReceiver::class.java).setAction(REASON).putExtra("answer", reason.label)
+            PendingIntent.getBroadcast(ctx, 20 + WhyNow.ALL.indexOf(reason), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         ctx.getSystemService(NotificationManager::class.java).notify(REASON_ID, b.build())
+    }
+
+    /** The "Why now?" answers of the last [WhyNow.DAYS] Days, oldest first. Throws without the Ledger's reply. */
+    private fun reasonsGiven(ctx: Context): List<String> {
+        val c = Store.connection(ctx) ?: throw IllegalStateException("no Ledger")
+        val days = LedgerClient.getArray(c, "/history?days=${WhyNow.DAYS}")
+        return (0 until days.length()).flatMap { d ->
+            // An older Ledger lists none.
+            val given = days.getJSONObject(d).optJSONArray("reasons") ?: return@flatMap emptyList()
+            (0 until given.length()).map { given.getJSONArray(it).getString(1) }
+        }
     }
 
     /** Sends a tapped answer to the Ledger and clears the question. */
