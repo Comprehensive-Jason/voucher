@@ -132,6 +132,12 @@ Set the version in `apps/voucher/src-tauri/tauri.conf.json` (the watch app takes
 
 The Ledger is one small program that keeps your Bank and signs Unlocks. Run it on an always-on machine (a home server, NAS, or Raspberry Pi) and reach it over Tailscale or your LAN. Don't expose it to the open internet.
 
+To have an AI agent set it up with you on a spare computer, open the agent there and paste:
+
+> Read SETUP.md in https://github.com/Comprehensive-Jason/voucher and set up Voucher with me, one step at a time.
+
+[SETUP.md](SETUP.md) walks it through the Ledger, your devices, backups, and updates.
+
 ### With Docker (TrueNAS, Unraid, Synology, or any Docker host)
 
 Use [`deploy/compose.yaml`](deploy/compose.yaml) (on TrueNAS SCALE: Apps, Discover Apps, Install via YAML), or:
