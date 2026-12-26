@@ -51,3 +51,26 @@ it("asks nothing when a draft keeps what it has", async () => {
   expect(load).not.toHaveBeenCalled();
   stop();
 });
+
+it("doesn't take an answer asked for before it was seen again", async () => {
+  // The page's own rule: an answer asked for before the last `aged` is dropped.
+  let fresh = false, seen = 0;
+  const answers: (() => void)[] = [];
+  const load = vi.fn(async () => {
+    const asked = seen;
+    await new Promise<void>((done) => answers.push(done));
+    if (asked === seen) fresh = true;
+  });
+  const stop = untilFresh(load, () => fresh, () => { seen++; fresh = false; });
+  show("hidden");
+  show("visible");
+  answers[0]();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fresh).toBe(false);
+  // Asked again at once, not after the next few seconds.
+  expect(load).toHaveBeenCalledTimes(2);
+  answers[1]();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(fresh).toBe(true);
+  stop();
+});

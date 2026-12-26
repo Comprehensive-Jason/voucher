@@ -118,12 +118,24 @@
     }
   }
   { const cached = statusNow(); if (cached) take(cached); }
+  /** Grows each time this editor is seen again; an answer asked for before that is old. */
+  let seen = 0;
   async function load() {
+    const asked = seen;
     try {
-      take(await ledger<Status>("GET", "/status"));
+      const s = await ledger<Status>("GET", "/status");
+      if (asked !== seen) return;
+      take(s);
       fresh = true;
       error = null;
     } catch (e) { error = String(e); }
+  }
+  /** Has the Ledger's own answer, for what's sent as a whole: a sheet stays
+   *  usable while the editor under it waits for one. */
+  async function caughtUp(): Promise<boolean> {
+    if (!fresh) await load();
+    if (!fresh) actionFailed(error, "Couldn't save: the Ledger didn't answer.");
+    return fresh;
   }
   /** Sends one change; true if the Ledger took it. */
   async function send(change: Record<string, unknown>): Promise<boolean> {
@@ -183,9 +195,10 @@
 
   /** Sites and the app picker sit beside the group on a wide screen; sources that aren't apps have neither. */
   const split = $derived(wide.on && (drafting || group?.kind === "focus"));
-  function addApps(list: { package: string; label: string }[]) {
+  async function addApps(list: { package: string; label: string }[]) {
     adding = null;
     if (!group) { draft = [...draft, ...list.filter((a) => !draft.some((x) => x.package === a.package))]; return; }
+    if (!(await caughtUp()) || !group) return;
     const fresh = list.filter((a) => !members.includes(a.package));
     if (fresh.length) setMembers([...members, ...fresh.map((a) => a.package)], Object.fromEntries(fresh.map((a) => [a.package, a.label])));
   }
@@ -216,10 +229,10 @@
     try { await sendDraft(); } finally { saving = false; }
   }
   async function sendDraft() {
-    // A new group's id is picked against the Ledger's own answer, never the
-    // copy this page opened with, which may miss a group added since.
-    if (!fresh) await load();
-    if (!fresh) { actionFailed(error, "Couldn't save: the Ledger didn't answer."); return; }
+    // A new group's id is picked against what the Ledger has now: this page
+    // may have been open, or out of sight, since before another was added.
+    if (!id) fresh = false;
+    if (!(await caughtUp())) return;
     if (!status || !newId || !draft.length) return;
     // Sent after it started (06:00 passed) or after it was deleted elsewhere,
     // the Ledger would take it as another new source: one ignored, or one
@@ -227,8 +240,13 @@
     if (waitingNew) {
       try {
         const now = await ledger<Status>("GET", "/status");
-        const stillWaiting = now.pending.some(([c]) => (c as any).AddSource?.id === id);
-        if (!stillWaiting) {
+        const waiting = now.pending.find(([c]) => (c as any).AddSource?.id === id);
+        if (waiting && JSON.stringify(waiting[0]) !== JSON.stringify(waitingNew.change)) {
+          status = now;
+          flash("It was changed on another device. Save again to replace that with this.");
+          return;
+        }
+        if (!waiting) {
           status = now;
           flash(now.settings.sources[id!] ? `${now.settings.sources[id!].name} has started, so these changes weren't saved. Edit it here.`
             : "It was deleted, so these changes weren't saved.");
@@ -269,11 +287,15 @@
   /** Saves the sheet's calendars in one request: the Ledger takes the ones
    *  taken out away now, and the new ones wait for the morning. */
   async function saveCalendars(next: string[], names: Record<string, string>) {
-    if (await setMembers(next, names)) pickingCalendar = false;
+    const before = members;
+    if (!(await caughtUp())) return;
+    // Only what was changed here: what another device added meanwhile stays, and what it took out stays out.
+    const kept = members.filter((m) => next.includes(m) || !before.includes(m));
+    if (await setMembers([...kept, ...next.filter((m) => !before.includes(m) && !kept.includes(m))], names)) pickingCalendar = false;
   }
   const back = () => goto(tabHref("sources"));
   // A draft is kept as it was left: it holds edits not sent yet, and Save looks again first.
-  onMount(() => untilFresh(load, () => fresh, () => { if (!drafting) fresh = false; }));
+  onMount(() => untilFresh(load, () => fresh, () => { if (!drafting) { seen++; fresh = false; } }));
   onMount(() => {
     if (onWindows) return;
     // Android answers the location request in its own dialog: look again when the app is back.

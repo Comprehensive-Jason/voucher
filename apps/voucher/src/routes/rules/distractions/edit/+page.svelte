@@ -86,11 +86,16 @@
     return null;
   }
 
+  /** Grows each time this editor is seen again; an answer asked for before that is old. */
+  let seen = 0;
   async function load() {
+    const asked = seen;
     // Beside the status, not after it, when the saved copy already says it's premade.
     loadShipped();
     try {
-      status = await ledger<Status>("GET", "/status");
+      const s = await ledger<Status>("GET", "/status");
+      if (asked !== seen) return;
+      status = s;
       name = status.settings.blocklists[id]?.name ?? "";
       fresh = true;
       error = null;
@@ -141,7 +146,7 @@
     else send({ BlockSite: { list: id, site: { ...s, on } } });
   }
 
-  onMount(() => untilFresh(load, () => fresh, () => (fresh = false)));
+  onMount(() => untilFresh(load, () => fresh, () => { seen++; fresh = false; }));
 </script>
 
 <main class:split={wide.on}>
