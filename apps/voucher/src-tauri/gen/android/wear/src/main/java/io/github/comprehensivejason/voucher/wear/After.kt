@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -27,7 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.material3.Text
 import io.github.comprehensivejason.voucher.watch.Glance
 
-/** Just torn: "Why now?", with the phone's three answers. Swipe it away to skip. */
+/** Just torn: "Why now?", with the watch's answers (Glance). Swipe it away to skip. */
 @Composable
 fun Torn(g: Glance, onAnswer: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
@@ -39,13 +39,17 @@ fun Torn(g: Glance, onAnswer: (String) -> Unit) {
         }
         Line(grid, 88) { Text("Why now?", color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold) }
         Column(Modifier.offset(grid.d(82), grid.d(132)).width(grid.d(290)), verticalArrangement = Arrangement.spacedBy(grid.d(8))) {
-            Glance.REASONS.forEach { reason ->
-                Box(
-                    Modifier.fillMaxWidth().height(grid.d(80)).clip(CircleShape).background(Ink.raised)
-                        .clickable(role = Role.Button) { onAnswer(reason) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(reason, color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Medium)
+            Glance.REASON_ROWS.forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(grid.d(8))) {
+                    row.forEach { reason ->
+                        Box(
+                            Modifier.weight(1f).height(grid.d(80)).clip(CircleShape).background(Ink.raised)
+                                .clickable(role = Role.Button) { onAnswer(reason) },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(reason, color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Medium)
+                        }
+                    }
                 }
             }
         }

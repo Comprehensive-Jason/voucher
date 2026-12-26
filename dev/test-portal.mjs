@@ -385,7 +385,7 @@ function addSilence(state, day, from, hours) {
   state.log.push({ kind: "gap", at: momentOf(state, day, from), device: "phone", until: momentOf(state, day, Math.min(from + hours, 29)) });
 }
 
-const REASONS = ["bored", "avoiding a task", "tired", "anxious", "urgent", "habit"];
+const REASONS = ["bored", "avoiding a task", "tired", "waiting", "anxious", "urgent", "habit"];
 const MARKERS = ["New term starts", "New desk setup", "Exam week", "Moved desks", "Sick", "Trip home", "Started a new routine", "Deadline crunch"];
 const pickOne = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -892,7 +892,7 @@ const PAGE = String.raw`<!doctype html>
     <div class="src"><span class="name">Curfew question</span>
       <div class="buttons"><button data-past="verdict" data-v="yes">Yes</button><button data-past="verdict" data-v="mostly">Mostly</button><button data-past="verdict" data-v="no">No</button><button data-past="verdict" data-v="">Clear</button></div></div>
     <div class="src"><span class="name">Unlock, with why</span>
-      <div class="row"><select id="reason" aria-label="Reason"><option>Bored</option><option>Avoiding a task</option><option>Tired</option><option>Anxious</option><option>Urgent</option><option>Habit</option></select><input type="number" id="rhour" value="14" min="6" max="29" aria-label="Hour"><button data-past="reason">Add</button></div></div>
+      <div class="row"><select id="reason" aria-label="Reason"><option>Bored</option><option>Avoiding a task</option><option>Tired</option><option>Waiting</option><option>Anxious</option><option>Urgent</option><option>Habit</option></select><input type="number" id="rhour" value="14" min="6" max="29" aria-label="Hour"><button data-past="reason">Add</button></div></div>
     <div class="src"><span class="name">Focus stretches</span>
       <div class="row"><input id="slist" type="text" autocomplete="off" data-form-type="other" placeholder="25, 40, 90 (blank: random)" aria-label="Stretch minutes"><button data-past="stretches">Set</button><button data-past="stretches-all" title="Every Day the log keeps, longer toward today">Fill every Day</button></div>
       <div class="row"><button data-past="breaks" title="Every past Day the log keeps: when each stretch started, and Distraction spans from its made-up minutes">Breaks before stretches</button><span class="detail">For Focus stretch length. Fill Distraction time first.</span></div></div>
