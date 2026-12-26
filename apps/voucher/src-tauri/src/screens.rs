@@ -22,7 +22,7 @@ use std::{
 
 use serde_json::json;
 use tauri::{
-    AppHandle, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, Manager, PhysicalPosition, PhysicalRect, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
     utils::config::Color,
 };
 
@@ -167,18 +167,21 @@ impl Screens {
                 dismiss(&app, "main");
             }
         });
-        if let Some(was) = was {
-            // Unless the screen it was on is gone.
-            if let Some(position) = was.position.filter(|position| self.on_a_screen(*position)) {
-                // Placed first: a screen's scaling changes the size.
-                let _ = main.set_position(position);
-                if let Some(size) = was.size {
-                    let _ = main.set_size(size);
-                }
+        // Unless the screen it was on is gone.
+        let position = was.as_ref().and_then(|was| was.position).filter(|position| self.on_a_screen(*position));
+        if let Some(position) = position {
+            // Placed first: a screen's scaling changes the size.
+            let _ = main.set_position(position);
+        }
+        match was.as_ref().and_then(|was| was.size).filter(|_| position.is_some()) {
+            Some(size) => {
+                let _ = main.set_size(size);
             }
-            if was.maximized {
-                let _ = main.maximize();
-            }
+            None => fit(&main),
+        }
+        // Fitted first, for when it's restored.
+        if was.is_some_and(|was| was.maximized) {
+            let _ = main.maximize();
         }
         Ok(main)
     }
@@ -303,6 +306,36 @@ impl Screens {
     }
 }
 
+/// Centers a new window in the part of its screen the taskbar leaves free,
+/// made smaller if that's too small for it. Windows would open it partway
+/// down the screen at full size, with its foot behind the taskbar.
+fn fit(window: &WebviewWindow) {
+    let screen = window.current_monitor().ok().flatten().or_else(|| window.primary_monitor().ok().flatten());
+    let (Some(screen), Ok(outer), Ok(inner)) = (screen, window.outer_size(), window.inner_size()) else {
+        return;
+    };
+    let frame = PhysicalSize::new(outer.width.saturating_sub(inner.width), outer.height.saturating_sub(inner.height));
+    let (position, size) = fitted(screen.work_area(), inner, frame);
+    let _ = window.set_size(size);
+    let _ = window.set_position(position);
+}
+
+/// Where a window goes and its size inside its frame, so that all of it,
+/// frame included, is within `area`.
+fn fitted(area: &PhysicalRect<i32, u32>, inner: PhysicalSize<u32>, frame: PhysicalSize<u32>) -> (PhysicalPosition<i32>, PhysicalSize<u32>) {
+    let (from, room) = (area.position, area.size);
+    let size = PhysicalSize::new(
+        inner.width.min(room.width.saturating_sub(frame.width)),
+        inner.height.min(room.height.saturating_sub(frame.height)),
+    );
+    let spare = |room: u32, inner: u32, frame: u32| (room.saturating_sub(inner + frame) / 2) as i32;
+    let position = PhysicalPosition::new(
+        from.x + spare(room.width, size.width, frame.width),
+        from.y + spare(room.height, size.height, frame.height),
+    );
+    (position, size)
+}
+
 /// A window as a number, as `desktop::foreground_window` gives it.
 #[cfg(windows)]
 fn own_window(window: &WebviewWindow) -> Option<isize> {
@@ -332,4 +365,35 @@ fn was(main: &WebviewWindow) -> Was {
         (main.outer_position().ok(), main.inner_size().ok())
     };
     Was { route, position, size, maximized }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn area(x: i32, y: i32, width: u32, height: u32) -> PhysicalRect<i32, u32> {
+        PhysicalRect { position: PhysicalPosition::new(x, y), size: PhysicalSize::new(width, height) }
+    }
+
+    #[test]
+    fn a_window_too_tall_for_its_screen_stops_at_the_taskbar() {
+        // 1280 x 800 at 125% on a 1920 x 1080 screen whose taskbar takes 60.
+        let (position, size) = fitted(&area(0, 0, 1920, 1020), PhysicalSize::new(1600, 1000), PhysicalSize::new(18, 47));
+        assert_eq!(size, PhysicalSize::new(1600, 973));
+        assert_eq!(position, PhysicalPosition::new(151, 0));
+    }
+
+    #[test]
+    fn a_window_that_fits_keeps_its_size_and_is_centered_on_its_own_screen() {
+        // A second screen to the left, with its taskbar along the top.
+        let (position, size) = fitted(&area(-2560, 48, 2560, 1392), PhysicalSize::new(1280, 800), PhysicalSize::new(16, 39));
+        assert_eq!(size, PhysicalSize::new(1280, 800));
+        assert_eq!(position, PhysicalPosition::new(-1928, 324));
+    }
+
+    #[test]
+    fn a_window_with_no_room_starts_at_the_top_left() {
+        let (position, size) = fitted(&area(10, 20, 10, 10), PhysicalSize::new(1280, 800), PhysicalSize::new(16, 39));
+        assert_eq!((position, size), (PhysicalPosition::new(10, 20), PhysicalSize::new(0, 0)));
+    }
 }
