@@ -3,16 +3,19 @@
   // Widening Curfew applies now; narrowing it waits for 06:00. A swipe up or
   // down that starts on the track scrolls the page and changes nothing. Each
   // knob is a slider of its own for the keyboard: the arrow keys, Home, and
-  // End move it, from where a waiting change puts it if there is one, and the
-  // change is sent when the key is let go.
-  let { start, end, pending = null, onpreview, onchange }: {
+  // End move it, from where a waiting change puts it if there is one. Nothing
+  // is sent from here: a knob stays where it was let go (`chosen`) until the
+  // page confirms it or drops it.
+  let { start, end, pending = null, chosen, onpreview, onchoose }: {
     /** Minutes after midnight. */
     start: number; end: number;
     pending?: { start: number; end: number } | null;
     /** Told where the knobs are snapped to while dragging, for the label; null when let go. */
     onpreview?: (value: { start: number; end: number } | null) => void;
-    /** The knobs' new places, and which one was moved. */
-    onchange: (start: number, end: number, moved: "start" | "end") => void;
+    /** Where each knob was let go, waiting to be confirmed; null for one not moved. */
+    chosen: { start: number | null; end: number | null };
+    /** Told where a knob was let go, or null when it's back where it was. */
+    onchoose: (knob: "start" | "end", value: number | null) => void;
   } = $props();
 
   const FROM = 18 * 60, SPAN = 16 * 60, STEP = 30;
@@ -23,7 +26,10 @@
   let track: HTMLDivElement;
   let which = $state<"start" | "end" | null>(null);
   let drag = $state<{ start: number; end: number } | null>(null);
-  const shown = $derived(drag ?? { start, end });
+  const resting = $derived({ start: chosen.start ?? start, end: chosen.end ?? end });
+  const shown = $derived(drag ?? resting);
+  /** Where each knob ends up once what's chosen and what waits have applied. */
+  const target = $derived({ start: chosen.start ?? pending?.start ?? start, end: chosen.end ?? pending?.end ?? end });
   /** Whether a pointer is pressed on the track, as opposed to keys moving a knob. */
   let pressed = false;
 
@@ -35,10 +41,10 @@
   function down(e: PointerEvent) {
     const m = minutesAt(e);
     // Grab whichever knob is closer.
-    which = Math.abs(pos(m) - pos(start)) <= Math.abs(pos(m) - pos(end)) ? "start" : "end";
+    which = Math.abs(pos(m) - pos(resting.start)) <= Math.abs(pos(m) - pos(resting.end)) ? "start" : "end";
     track.setPointerCapture(e.pointerId);
     pressed = true;
-    drag = { start, end };
+    drag = { ...resting };
     move(e);
   }
   function move(e: PointerEvent) {
@@ -47,8 +53,8 @@
     // Keep at least 30 minutes of Curfew, start before end, and before where
     // a waiting change puts the other knob too, as the keys do: crossing it
     // would leave no Curfew to send with both.
-    if (which === "start" && pos(m) < pos(drag.end) && (!pending || pos(m) < pos(pending.end))) drag = { ...drag, start: m };
-    if (which === "end" && pos(m) > pos(drag.start) && (!pending || pos(m) > pos(pending.start))) drag = { ...drag, end: m };
+    if (which === "start" && pos(m) < pos(drag.end) && pos(m) < pos(target.end)) drag = { ...drag, start: m };
+    if (which === "end" && pos(m) > pos(drag.start) && pos(m) > pos(target.start)) drag = { ...drag, end: m };
     onpreview?.(drag);
   }
   function up() {
@@ -56,7 +62,7 @@
     const d = drag, moved = which;
     drag = null; which = null; pressed = false;
     onpreview?.(null);
-    if (d.start !== start || d.end !== end) onchange(d.start, d.end, moved);
+    onchoose(moved, d[moved] === (moved === "start" ? start : end) || d[moved] === pending?.[moved] ? null : d[moved]);
   }
   /** The browser took the touch for scrolling: put the knobs back, change nothing. */
   function cancel() {
@@ -75,7 +81,7 @@
     // Alt+Left and the like belong to the window, not the slider.
     if (!to || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    const d = drag ?? { start: pending?.start ?? start, end: pending?.end ?? end };
+    const d = drag ?? target;
     // Keep at least 30 minutes of Curfew, start before end.
     const p = knob === "start" ? Math.min(pos(d.end) - STEP, Math.max(0, to(pos(d.start))))
       : Math.min(SPAN, Math.max(pos(d.start) + STEP, to(pos(d.end))));
@@ -83,13 +89,13 @@
     drag = { ...d, [knob]: (FROM + p) % 1440 };
     onpreview?.(drag);
   }
-  /** Sends what the keys chose. Back at the current Curfew, it clears what waits. */
+  /** Chooses where the keys left the knob. Back at the current Curfew, it asks to clear what waits. */
   function keysDone() {
     if (pressed || !drag || !which) return;
     const d = drag, moved = which, from = pending ?? { start, end };
     drag = null; which = null;
     onpreview?.(null);
-    if (d.start !== from.start || d.end !== from.end) onchange(d.start, d.end, moved);
+    onchoose(moved, d[moved] === from[moved] ? null : d[moved]);
   }
   const KNOBS = ["start", "end"] as const;
   const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
