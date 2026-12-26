@@ -10,7 +10,7 @@
 //! (which on Windows would lock up the event loop, since it is what makes them).
 
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     path::PathBuf,
     sync::{
         Mutex, OnceLock,
@@ -51,6 +51,8 @@ enum Ask {
     Minimized,
     /// The main window is back from being minimized.
     Restored,
+    /// A window's page died with the browser process it ran in.
+    Died(&'static str),
 }
 
 static ASKS: OnceLock<Sender<Ask>> = OnceLock::new();
@@ -92,7 +94,7 @@ pub fn dismiss(app: &AppHandle, label: &'static str) {
 pub fn start(app: AppHandle) {
     let (asks, asked) = mpsc::channel();
     if ASKS.set(asks).is_ok() {
-        let screens = Screens { app, away: HashMap::new(), tray_shown: None };
+        let screens = Screens { app, away: HashMap::new(), dead: HashSet::new(), tray_shown: None };
         thread::spawn(move || screens.run(asked));
     }
 }
@@ -106,6 +108,8 @@ struct Screens {
     app: AppHandle,
     /// The hidden or minimized windows still to be suspended, and when to.
     away: HashMap<&'static str, Instant>,
+    /// The windows whose page died, to be made again when next asked for.
+    dead: HashSet<&'static str>,
     /// When the tray pop-up last appeared.
     tray_shown: Option<Instant>,
 }
@@ -146,6 +150,10 @@ impl Screens {
                     self.away.remove("main");
                     Ok(())
                 }
+                Ask::Died(label) => {
+                    self.dead.insert(label);
+                    Ok(())
+                }
             };
             if let Err(e) = shown {
                 eprintln!("voucher: couldn't show a window: {e}");
@@ -159,10 +167,20 @@ impl Screens {
     }
 
     /// A window about to be shown again, its page running. Before anything
-    /// else is asked of it, a new route included.
+    /// else is asked of it, a new route included. None if it has to be made:
+    /// one whose page died would stay blank for good, so it's destroyed here.
     fn bring_back(&mut self, label: &'static str) -> Option<WebviewWindow> {
         self.away.remove(label);
         let window = self.app.get_webview_window(label)?;
+        if self.dead.remove(label) {
+            let _ = window.destroy();
+            // The event loop does it; until then the name is still taken.
+            let asked = Instant::now();
+            while self.app.get_webview_window(label).is_some() && asked.elapsed() < Duration::from_secs(5) {
+                thread::sleep(Duration::from_millis(10));
+            }
+            return None;
+        }
         memory::wake(&window);
         Some(window)
     }
@@ -204,6 +222,7 @@ impl Screens {
             config.url = app_url(route);
         }
         let main = WebviewWindowBuilder::from_config(&self.app, &config)?.additional_browser_args(BROWSER_ARGS).build()?;
+        self.made("main", &main);
         // Closing it keeps Voucher running in the tray.
         let app = self.app.clone();
         let minimized = AtomicBool::new(false);
@@ -271,6 +290,7 @@ impl Screens {
                     .background_color(self.background())
                     .additional_browser_args(BROWSER_ARGS)
                     .build()?;
+                self.made("tray", &tray);
                 let app = self.app.clone();
                 let own = own_window(&tray);
                 tray.on_window_event(move |event| {
@@ -307,7 +327,7 @@ impl Screens {
             blocked.show()?;
             return blocked.set_focus();
         }
-        WebviewWindowBuilder::new(&self.app, "blocked", app_url(route))
+        let blocked = WebviewWindowBuilder::new(&self.app, "blocked", app_url(route))
             .title("Voucher")
             .inner_size(440.0, 460.0)
             .resizable(false)
@@ -317,7 +337,14 @@ impl Screens {
             .background_color(self.background())
             .additional_browser_args(BROWSER_ARGS)
             .build()?;
+        self.made("blocked", &blocked);
         Ok(())
+    }
+
+    /// A window was made, its page alive: from now on, notes if it dies.
+    fn made(&mut self, label: &'static str, window: &WebviewWindow) {
+        self.dead.remove(label);
+        memory::on_death(window, move || ask(Ask::Died(label)));
     }
 
     /// Suspends every hidden or minimized window that is due.
@@ -418,7 +445,7 @@ fn app_url(route: String) -> WebviewUrl {
     WebviewUrl::App(PathBuf::from(route))
 }
 
-/// Suspending a window's page and waking it. WebView2 lets a page be
+/// Suspending a window's page, waking it, and noticing its death. WebView2 lets a page be
 /// suspended only once it is told the page isn't visible, so that is also how
 /// `wake` knows a page needs waking. An older WebView2 that lacks part of
 /// this does without it.
@@ -431,9 +458,10 @@ mod memory {
     use webview2_com::{
         Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
-            COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC, ICoreWebView2_3, ICoreWebView2_19, ICoreWebView2Controller,
+            COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC, COREWEBVIEW2_PROCESS_FAILED_KIND,
+            COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED, ICoreWebView2_3, ICoreWebView2_19, ICoreWebView2Controller,
         },
-        TrySuspendCompletedHandler,
+        ProcessFailedEventHandler, TrySuspendCompletedHandler,
     };
     use windows::{
         Win32::{
@@ -488,6 +516,28 @@ mod memory {
         });
     }
 
+    /// Calls `died` when the window's page can't run any more: the browser
+    /// or the renderer it was in crashed, or was ended.
+    pub fn on_death(window: &WebviewWindow, died: impl Fn() + Send + 'static) {
+        let _ = window.with_webview(move |webview| unsafe {
+            let Ok(page) = webview.controller().CoreWebView2() else { return };
+            let handler = ProcessFailedEventHandler::create(Box::new(move |_, failed| {
+                let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+                if let Some(failed) = failed {
+                    failed.ProcessFailedKind(&mut kind)?;
+                    if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED
+                        || kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED
+                    {
+                        died();
+                    }
+                }
+                Ok(())
+            }));
+            let mut token = 0;
+            let _ = page.add_ProcessFailed(&handler, &mut token);
+        });
+    }
+
     /// The window a page is in. The page's own parent is a child of it.
     unsafe fn frame(controller: &ICoreWebView2Controller) -> Option<HWND> {
         let mut parent = HWND::default();
@@ -505,6 +555,7 @@ mod memory {
 
     pub fn suspend(_window: &WebviewWindow) {}
     pub fn wake(_window: &WebviewWindow) {}
+    pub fn on_death(_window: &WebviewWindow, _died: impl Fn() + Send + 'static) {}
 }
 
 #[cfg(test)]
