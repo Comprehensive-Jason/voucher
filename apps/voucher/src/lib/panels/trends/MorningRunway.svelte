@@ -17,6 +17,8 @@
   // into view, and tapping a dot shares its Day. A Day holding a Marker has
   // a small notched flag planted on its dot, so it's clear which morning it
   // was (tap it for its date), and the Markers' texts in the dot's tooltip.
+  // Only the weeks in view and a few either side are drawn, in a drawing as
+  // tall as all of them.
   //
   // With From wake on (an Arrange-mode switch, PANELS' options), each dot
   // sits at the hours from that Day's wake-up to its first Unlock, on an
@@ -35,6 +37,8 @@
   import { selection } from "$core/selection.svelte";
   import { untrack } from "svelte";
   import { useArrangement } from "$core/arrangement.svelte";
+  import { drawnWithFocus, endDrawn, firstDrawn } from "./drawn";
+  import { scrollView } from "./scrollview.svelte";
 
   let { history, timeZone }: { history: DayTotal[]; timeZone: string } = $props();
   const arrangement = useArrangement();
@@ -148,7 +152,7 @@
   const today = $derived(history.at(-1)?.day ?? "");
   const chosen = $derived(selection.day ?? today);
   const chosenRow = $derived(weeks.findIndex((w) => w.monday === mondayOf(chosen)));
-  $effect(() => { weeks.length; if (scroller) scroller.scrollTop = scroller.scrollHeight; });
+  $effect(() => { weeks.length; if (scroller) { scroller.scrollTop = scroller.scrollHeight; view.sync(); } });
   $effect(() => {
     selection.seq;
     const row = chosenRow;
@@ -160,6 +164,19 @@
       scroller.scrollTo({ top: Math.max(0, px - scroller.clientHeight / 2), behavior: "smooth" });
     });
   });
+  // ---- The weeks drawn ----
+  /** Spare weeks drawn past each edge, so a fast scroll never runs out of them. */
+  const OVER = 6;
+  const view = scrollView("y");
+  /** The Day whose dot had the keyboard's focus last. */
+  let focused = $state("");
+  /** A week's row on screen, in px. */
+  const rowPx = $derived(ROW / k);
+  const first = $derived(firstDrawn(view.at, rowPx, weeks.length, OVER));
+  const end = $derived(endDrawn(view.at + view.size, rowPx, weeks.length, OVER));
+  const focusedRow = $derived(focused ? weeks.findIndex((w) => w.monday === mondayOf(focused)) : -1);
+  /** The rows drawn, by their place among the weeks. */
+  const drawnRows = $derived(drawnWithFocus(first, end, weeks.length, focusedRow));
   const pick = (day: string) => selection.set("runway", { day: day === today ? null : day, picked: true });
 </script>
 
@@ -177,14 +194,15 @@
           {#if showBefore}<text class="time" x={xAt(before) + (late ? -4 : 4) * k} y={10 * k} text-anchor={late ? "end" : "start"}>{usualText(before)}</text>{/if}
         </svg>
       {/if}
-      <div class="rows scrolly" bind:this={scroller}>
+      <div class="rows scrolly" bind:this={scroller} use:view.follow onfocusin={(e) => { focused = (e.target as SVGElement).dataset.day ?? focused; }}>
         <svg class="chart" viewBox="0 0 {W} {H}" style="--k: {k}" role="group" aria-label={fromWake ? "Hours from waking to each Day's first Unlock, by week" : "Each Day's first Unlock, by week"}>
           <!-- Curfew's hours, in the night colour behind the rows. -->
           {#each night as h (h)}<rect x={xAt(h)} y="0" width={xAt(h + 1) - xAt(h)} height={H} style="fill: var(--night-band)" />{/each}
           {#if showBefore}<line x1={xAt(before)} x2={xAt(before)} y1="0" y2={H} stroke="var(--muted)" stroke-opacity=".5" stroke-width={k} stroke-dasharray="{2 * k} {4 * k}" />{/if}
           {#if !Number.isNaN(recent)}<line x1={xAt(recent)} x2={xAt(recent)} y1="0" y2={H} stroke="var(--goal)" stroke-width={1.2 * k} stroke-dasharray="{3 * k} {3 * k}" />{/if}
           {#if chosenRow >= 0}<rect x="0" y={chosenRow * ROW} width={W} height={ROW} rx="4" fill="var(--select)" />{/if}
-          {#each weeks as w, r (w.monday)}
+          {#each drawnRows as r (weeks[r].monday)}
+            {@const w = weeks[r]}
             {@const y = r * ROW + ROW / 2}
             <text x={x0 - 8} y={y + 3} text-anchor="end">{shortDate(w.monday, today)}</text>
             <line x1={x0} x2={x1} y1={y} y2={y} stroke="var(--well)" />
@@ -200,7 +218,7 @@
               {#if d.day === chosen}<circle {cx} {cy} r="8" fill="none" stroke="var(--ink)" stroke-width="1.5" />{/if}
               {@const said = d.t === null ? `${shortDate(d.day, today)}: no Unlock${markLines(d.day)}` : `${shortDate(d.day, today)}: first Unlock ${clockOfHours(d.t)}${fromWake && d.since !== null ? `, ${hoursAndMinutes(d.since * 60)} after waking at ${d.wake?.at}` : ""}${markLines(d.day)}`}
               <!-- A button by keyboard too: Tab reaches each Day, Enter or Space picks it. -->
-              <g class="dot pressdim" role="button" tabindex="0" aria-label={said} aria-pressed={d.day === chosen}
+              <g class="dot pressdim" data-day={d.day} role="button" tabindex="0" aria-label={said} aria-pressed={d.day === chosen}
                 onclick={() => pick(d.day)} onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(d.day); } }}>
                 <circle {cx} {cy} r="9" fill="transparent" />
                 {#if d.t === null}<circle {cx} {cy} r="4" fill="none" stroke="var(--spend)" stroke-width="1.5"><title>{said}</title></circle>

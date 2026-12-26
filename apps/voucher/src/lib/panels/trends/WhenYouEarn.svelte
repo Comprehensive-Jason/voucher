@@ -6,7 +6,8 @@
   // "busiest over N Days" over it (every finished Day the log keeps hours for). Today
   // is still going, so it has its own row but joins the averages and the busiest
   // hour once it's over (unless it's the only Day). The hours sit under the rows, outside the scroller,
-  // so they never move. A row holding a Marker has a small notched flag after
+  // so they never move. Only the rows in view and a few either side are
+  // drawn; the rest keep their room. A row holding a Marker has a small notched flag after
   // its date, the texts in its tooltip.
   import TrendCard from "$core/components/TrendCard.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
@@ -22,6 +23,8 @@
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import { shortDate } from "$core/time";
+  import { endDrawn, firstDrawn } from "./drawn";
+  import { scrollView } from "./scrollview.svelte";
   const fit = fitsSlot();
 
   let { history }: { history: DayTotal[] } = $props();
@@ -52,8 +55,8 @@
     by;
     // Only the rows scroll (scrollIntoView would move the tablet's strip of cards too).
     untrack(() => {
-      const el = scroller?.querySelector<HTMLElement>(`[data-key="${key}"]`);
-      if (scroller && el) scroller.scrollTo({ top: el.offsetTop - scroller.clientHeight + el.offsetHeight * 2, behavior: "smooth" });
+      const i = rows.findIndex((r) => r.key === key);
+      if (scroller && i >= 0) scroller.scrollTo({ top: i * PITCH - scroller.clientHeight + ROW * 2, behavior: "smooth" });
     });
   });
 
@@ -97,6 +100,15 @@
     return (lastRows = out);
   }
   const rows = $derived(keep(rowsOf()));
+  // ---- The rows drawn ----
+  /** A row's height, and from one row's top to the next's The styles below use the same. */
+  const ROW = 14, SPACE = 3, PITCH = ROW + SPACE;
+  /** Spare rows drawn past each edge, so a fast scroll never runs out of them. */
+  const OVER = 10;
+  const view = scrollView("y");
+  const first = $derived(firstDrawn(view.at, PITCH, rows.length, OVER));
+  const end = $derived(endDrawn(view.at + view.size, PITCH, rows.length, OVER));
+  const drawnRows = $derived(rows.slice(first, end));
   /** How many rows there are: the scroll to the shared Day's row (above) follows their number, not each new history. */
   const rowCount = $derived(rows.length);
   function rowsOf(): Row[] {
@@ -164,10 +176,12 @@
           {@const over = `over ${counted.length} ${counted.length === 1 ? "Day" : "Days"}`}
           <div class="cols peak" aria-hidden="true"><span style="grid-column: {peakSpan}" class:end={busiest >= COLS / 2}>{#if busiest >= COLS / 2}busiest {over} <b>{time}</b>{:else}<b>{time}</b> busiest {over}{/if}</span></div>
         {/if}
-        <div class="rows scrolly" bind:this={scroller}>
-          {#each rows as r (r.key)}
-            <div class="row" class:chosen={r.key === chosenKey} data-key={r.key}><span class="label">{r.label}{#if r.marks.length}{@const color = "var(--marker)"}<svg class="flag" width="9" height="11" viewBox="0 0 10 12" role="img" aria-label="Markers: {flagTip(r.marks)}"><title>{flagTip(r.marks)}</title><MarkerFlag x={1.6} y={1} {color} /></svg>{/if}</span>{#each r.cells as v, c}<i style="background: {v <= 0 && inCurfew(hourOf(c)) ? NIGHT : shade(v)}" title="{v.toFixed(by === 'day' ? 0 : 1)}"></i>{/each}</div>
+        <div class="rows scrolly" bind:this={scroller} use:view.follow>
+          <div class="all" style="height: {rows.length * PITCH - SPACE}px; padding-top: {first * PITCH}px">
+          {#each drawnRows as r (r.key)}
+            <div class="row" class:chosen={r.key === chosenKey}><span class="label">{r.label}{#if r.marks.length}{@const color = "var(--marker)"}<svg class="flag" width="9" height="11" viewBox="0 0 10 12" role="img" aria-label="Markers: {flagTip(r.marks)}"><title>{flagTip(r.marks)}</title><MarkerFlag x={1.6} y={1} {color} /></svg>{/if}</span>{#each r.cells as v, c}<i style="background: {v <= 0 && inCurfew(hourOf(c)) ? NIGHT : shade(v)}" title="{v.toFixed(by === 'day' ? 0 : 1)}"></i>{/each}</div>
           {/each}
+          </div>
         </div>
         <!-- Over the scroller, not in it, so the outline stays put while the rows scroll. -->
         {#if busiest !== null}
@@ -195,12 +209,16 @@
   /* From the label's row down to the bottom of the rows in view. */
   .outline { position: absolute; inset: 0; }
   .outline i { margin: 0 -1px; border: 1px solid var(--hatch-key); border-radius: 4px; }
-  .row { display: grid; grid-template-columns: var(--lead) repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+  .row { flex: none; height: 14px; display: grid; grid-template-columns: var(--lead) repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
   /* In a slot the rows scroll in whatever height is left. Too few to fill it,
      they keep their own, so the outline and the hours stop at the last one. */
   .grid.fit { flex: 1; min-height: 0; }
   .grid.fit .stage, .grid.fit .rows { flex: 0 1 auto; min-height: 0; max-height: none; }
-  .rows { position: relative; display: flex; flex-direction: column; gap: 3px; max-height: 260px; }
+  .rows { max-height: 260px; }
+  /* As tall as every row together, whichever are drawn: padding stands in
+     for the ones before them. It changes as rows come and go, which mustn't
+     nudge the scroll. */
+  .all { box-sizing: border-box; display: flex; flex-direction: column; gap: 3px; overflow-anchor: none; }
   .row i { display: block; height: 14px; border-radius: 3px; }
   .label { display: flex; align-items: center; gap: 3px; min-width: 0; font: 500 var(--axis-size) var(--mono); color: var(--faint); white-space: nowrap; }
   .label .flag { flex: none; }
