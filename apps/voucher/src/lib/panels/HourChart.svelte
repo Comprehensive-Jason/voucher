@@ -85,11 +85,19 @@
       widths.set(el, pageWidth(el));
     });
     ro.observe(el);
-    // Scrolling the chart by hand takes over from a slide to a Day picked elsewhere.
-    const takeOver = () => { landing = null; };
-    const byHand = ["pointerdown", "wheel", "keydown"] as const;
-    for (const type of byHand) el.addEventListener(type, takeOver, { passive: true });
-    return () => { ro.disconnect(); widths.delete(el); for (const type of byHand) el.removeEventListener(type, takeOver); };
+    // Scrolling the chart by hand takes over from a slide to a Day picked
+    // elsewhere. Only what scrolls it: not a tap, or scrolling the page over it.
+    const off = new AbortController(), listen = { passive: true, signal: off.signal };
+    let from = { x: 0, y: 0 };
+    el.addEventListener("touchstart", (e) => { from = { x: e.touches[0].clientX, y: e.touches[0].clientY }; }, listen);
+    el.addEventListener("touchmove", (e) => {
+      const { clientX, clientY } = e.touches[0];
+      if (Math.abs(clientX - from.x) > Math.abs(clientY - from.y)) landing = null;
+    }, listen);
+    // wheelScroll has already prevented the wheel it turns a page with.
+    el.addEventListener("wheel", (e) => { if (e.defaultPrevented || e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) landing = null; }, listen);
+    el.addEventListener("keydown", (e) => { if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) landing = null; }, listen);
+    return () => { ro.disconnect(); widths.delete(el); off.abort(); };
   });
 
   let { today, timeZone, tall = false, firstDay, measure = "earned", blocklists = {}, sources = {}, morning = "06:00:00", device = null }: {
@@ -431,9 +439,22 @@
   // Opened again (back on Trends, say), it shows them too, even when the last change was its own.
   let opened = false;
   /** Where the chart is sliding to for a Day picked on another card: the
-   *  page's first Day, and the bar to pick there. Until it lands, the pages
-   *  it passes are nobody's choice, so none is shared. */
-  let landing: { on: string; pick: number | null } | null = null;
+   *  page's first Day (null for the latest page, whichever Day starts it by
+   *  then), and the bar to pick there. Until it lands, the pages it passes
+   *  are nobody's choice, so none is shared. */
+  let landing: { on: string | null; pick: number | null } | null = null;
+  const landingIn = (list: string[]) => (!landing ? -1 : landing.on === null ? list.length - 1 : list.indexOf(landing.on));
+  /** Whether the chart is scrolling, by hand or on its own. */
+  let moving = false;
+  /** Slides to page `index`. True if it was there already, at rest. */
+  function slideTo(el: HTMLElement, list: string[], index: number, pick: number | null): boolean {
+    const there = restsOn(el, index);
+    if (there && !landing) return true;
+    // A slide under way passes pages, this one maybe: it's sent here all the same.
+    landing = { on: index >= list.length - 1 ? null : list[index], pick };
+    el.scrollTo({ left: index * pageWidth(el), behavior: there ? "instant" : "smooth" });
+    return false;
+  }
   $effect(() => {
     selection.seq;
     untrack(() => { if (!opened || selection.from !== me) follow(); opened = true; });
@@ -449,21 +470,14 @@
       if (index < 0) index = want < pages[0] ? 0 : pages.length - 1;
       const at = daysOf(pages[index]).indexOf(want);
       const pick = selection.picked && at >= 0 ? at : null;
-      landing = null;
-      if (restsOn(periodScroller, index)) { periodPick = pick; return; }
       // Passing other pages would clear the pick, so it's made once the scroll lands.
-      landing = { on: pages[index], pick };
-      periodScroller.scrollTo({ left: index * pageWidth(periodScroller), behavior: "smooth" });
+      if (slideTo(periodScroller, pages, index, pick)) periodPick = pick;
       return;
     }
     if (!scroller) return;
     let index = days.indexOf(want);
     if (index < 0) index = want < days[0] ? 0 : days.length - 1;
-    landing = null;
-    if (restsOn(scroller, index)) return;
-    landing = { on: days[index], pick: null };
-    onToday = index >= days.length - 1;
-    scroller.scrollTo({ left: index * pageWidth(scroller), behavior: "smooth" });
+    if (!slideTo(scroller, days, index, null)) onToday = index >= days.length - 1;
   }
   /** Whether a scroller is on page `index`, not just passing it. */
   const restsOn = (el: HTMLElement, index: number) => Math.abs(el.scrollLeft - index * pageWidth(el)) < 2;
@@ -473,8 +487,14 @@
   function settled() {
     const el = zoom === "day" ? scroller : periodScroller;
     if (!el) return;
+    // Read afresh: a resize scrolls to the same page at its new width before
+    // the width kept for it changes, which would read as another page.
+    widths.delete(el);
+    widths.set(el, pageWidth(el));
+    if (zoom === "day") onScroll(); else onPeriodScroll();
+    moving = false;
     if (landing) {
-      const index = (zoom === "day" ? days : pages).indexOf(landing.on);
+      const index = landingIn(zoom === "day" ? days : pages);
       if (index >= 0 && !restsOn(el, index)) { el.scrollLeft = index * pageWidth(el); return; }
       if (zoom !== "day" && index >= 0) periodPick = landing.pick;
       landing = null;
@@ -760,7 +780,7 @@
       if (index < 0) index = anchor && anchor < list[0] ? 0 : list.length - 1;
       pagesBack = list.length - 1 - index;
     }
-    zoom = z; landing = null; periodPick = null; pick = null; entrance++;
+    zoom = z; landing = null; moving = false; periodPick = null; pick = null; entrance++;
     entering = true;
     clearTimeout(enteringTimer);
     enteringTimer = window.setTimeout(() => (entering = false), ms("move") + 31 * 12 + 60);
@@ -772,10 +792,11 @@
   }
   function onPeriodScroll() {
     if (!periodScroller) return;
+    moving = true;
     const w = pageWidth(periodScroller), now = Math.round(periodScroller.scrollLeft / w);
     if (landing) {
       pagesBack = pages.length - 1 - now;
-      periodPick = pages[now] === landing.on && restsOn(periodScroller, now) ? landing.pick : null;
+      periodPick = now === landingIn(pages) && restsOn(periodScroller, now) ? landing.pick : null;
       return;
     }
     if (now !== page) periodPick = null;
@@ -796,6 +817,7 @@
 
   function onScroll() {
     if (!scroller) return;
+    moving = true;
     const w = pageWidth(scroller), now = Math.round(scroller.scrollLeft / w);
     if (now !== shown) pick = null;
     daysBack = days.length - 1 - now;
@@ -822,8 +844,9 @@
       lastCount = count;
       // Days that arrive after one was picked elsewhere, or during the slide
       // to it: the chart goes to that Day, not today or the oldest it had.
-      let index = selection.day ? days.indexOf(selection.day) : -1;
-      if (index < 0 && landing) index = days.indexOf(landing.on);
+      // Not in the middle of a scroll by hand.
+      let index = selection.day && (landing || !moving) ? days.indexOf(selection.day) : -1;
+      if (index < 0) index = landingIn(days);
       if (index >= 0) {
         daysBack = count - 1 - index; onToday = daysBack === 0;
         el.scrollLeft = index * pageWidth(el);
@@ -845,7 +868,7 @@
     untrack(() => {
       if (el && now.zoom === lastPages.zoom && now.count !== lastPages.count) {
         // As with Days: to the page holding the Day picked, once it's there.
-        const day = selection.day;
+        const day = landing || !moving ? selection.day : null;
         const index = day ? pages.indexOf(zoom === "week" ? mondayOf(day) : monthOf(day)) : -1;
         if (index >= 0) pagesBack = pages.length - 1 - index;
         el.scrollLeft = page * pageWidth(el);
