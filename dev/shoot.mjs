@@ -9,7 +9,9 @@
 //   node dev/shoot.mjs --url=http://<lan-ip>:1420 --out=dev/shots
 //
 // A browser build without VITE_LEDGER_PROXY answers from the sample Ledger,
-// so this needs no test Ledger. It also warns when a page scrolls sideways.
+// so this needs no test Ledger. It also warns when a page scrolls sideways, and
+// lists text cut off with an ellipsis: fine for a long name, never for a time or
+// a sentence.
 // First run: `npx playwright install chromium-headless-shell`.
 import { chromium } from "playwright";
 import { mkdirSync, realpathSync } from "node:fs";
@@ -33,6 +35,16 @@ export const DEVICES = {
   "win-half": { width: 768, height: 786, dpr: 1.25, mobile: false },
   "win-min": { width: 390, height: 600, dpr: 1.25, mobile: false },
 };
+
+/** Runs in the page: the text on screen that ends in an ellipsis. */
+function cutOff() {
+  const cut = [...document.querySelectorAll("body *")].filter((el) => {
+    const { textOverflow, webkitLineClamp } = getComputedStyle(el);
+    const short = (textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth) || (webkitLineClamp !== "none" && el.scrollHeight > el.clientHeight + 1);
+    return short && el.clientWidth > 0 && el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  });
+  return [...new Set(cut.map((el) => el.textContent.trim().replace(/\s+/g, " ")).filter(Boolean))];
+}
 
 // Only when run, not when readme-images.mjs imports DEVICES.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -68,6 +80,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.me
         await page.screenshot({ path: file });
         const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
         if (over > 0) { wide++; console.log(`WIDE  ${name} ${p}: scrolls ${over}px sideways`); }
+        for (const text of await page.evaluate(cutOff)) console.log(`CUT   ${name} ${p}: ${text}`);
         console.log(`shot  ${path.relative(process.cwd(), file)}`);
       }
       await context.close();

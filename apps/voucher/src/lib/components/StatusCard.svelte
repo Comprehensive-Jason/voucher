@@ -1,6 +1,9 @@
 <script lang="ts">
   // The fixed-height card under the Voucher stack. Its height never changes between
-  // states, so nothing below it moves (a muscle-memory rule).
+  // states, so nothing below it moves (a muscle-memory rule). It gets as narrow as
+  // 218px (a small phone, or a window just wide enough for three columns), so there
+  // the timer shrinks and words it can do without (.opt) go whole, rather than an
+  // ellipsis hiding a time.
   import { styleOf } from "$core/sources";
   import type { Mode, Today } from "$core/types";
 
@@ -37,13 +40,15 @@
   });
 </script>
 
+{#snippet curfewAt()}Curfew <span class="opt">at</span> {data.curfewStart}{/snippet}
+
 <div class="card {mode}">
   {#if mode === "running"}
     <!-- Too long for one line beside the label on a phone, so how many were
          torn sits up here and when it locks sits beside the timer. -->
     <div class="row"><span class="cap" style="color: var(--spend)">Unlocked</span>
-      <span class="mono small ellip">{data.unlockVouchers ? `${data.unlockVouchers} ${data.unlockVouchers === 1 ? "Voucher" : "Vouchers"} torn` : ""}</span></div>
-    <div class="row timed"><span class="mono timer">{mmss}</span><span class="mono small ellip">{data.unlockEndsAt ? `locks ${hm(data.unlockEndsAt)}` : ""}</span></div>
+      <span class="mono small ellip">{#if data.unlockVouchers}{data.unlockVouchers} <span class="opt">{data.unlockVouchers === 1 ? "Voucher" : "Vouchers"}</span> torn{/if}</span></div>
+    <div class="row timed"><span class="mono timer" style="--digits: {mmss.length}">{mmss}</span><span class="mono small ellip">{data.unlockEndsAt ? `locks ${hm(data.unlockEndsAt)}` : ""}</span></div>
     <div class="bar"><i style="width: {runFraction * 100}%; background: var(--spend)"></i></div>
   {:else if mode === "curfew"}
     <div class="row"><span class="cap" style="color: var(--night-ink)">Curfew</span><span class="mono small ellip">{data.curfewStart} to {data.curfewEnd}</span></div>
@@ -51,27 +56,27 @@
     <div class="bar"><i style="width: {curfewFraction * 100}%; background: var(--night)"></i></div>
   {:else if mode === "full"}
     <div class="row"><span class="cap" style="color: var(--goal)">Bank full</span>
-      <span class="mono small ellip">{lastLost ? `${lost.length} lost at ${lastLost}` : `Curfew at ${data.curfewStart}`}</span></div>
-    <div class="line">What you earn now is lost. Take a break: tear one off.</div>
+      <span class="mono small ellip">{#if lastLost}{lost.length} lost <span class="opt">at {lastLost}</span>{:else}{@render curfewAt()}{/if}</span></div>
+    <div class="line">What you earn now is lost. <span class="opt">Take a break: tear</span><span class="brief">Tear</span> one off.</div>
     <div class="bar"><i style="width: 100%; background: var(--goal)"></i></div>
   {:else if mode === "empty"}
-    <div class="row"><span class="cap" style="color: var(--ink)">Bank empty</span><span class="mono small ellip">Curfew at {data.curfewStart}</span></div>
+    <div class="row"><span class="cap" style="color: var(--ink)">Bank empty</span><span class="mono small ellip">{@render curfewAt()}</span></div>
     {#if closest}
-      <div class="line">Closest Voucher: {closest.remaining} more {closest.unit} in {closest.name}.</div>
+      <div class="line"><span class="opt">Closest Voucher:</span><span class="brief">Closest:</span> {closest.remaining} more {closest.unit} in {closest.name}.</div>
       <div class="bar"><i style="width: {closest.fraction * 100}%; background: {closest.color}"></i></div>
     {:else}
-      <div class="line">Finish a task or put in some focused time to earn your next Voucher.</div>
+      <div class="line">Finish a task or focus to earn your next Voucher.</div>
       <div class="bar"><i style="width: 0%"></i></div>
     {/if}
   {:else}
-    <div class="row"><span class="cap">Locked</span><span class="mono small ellip">Curfew at {data.curfewStart}</span></div>
+    <div class="row"><span class="cap">Locked</span><span class="mono small ellip">{@render curfewAt()}</span></div>
     <div class="line">Unlock Distractions for {data.unlockMinutes} minutes.</div>
     <div class="bar"><i style="width: 0%"></i></div>
   {/if}
 </div>
 
 <style>
-  .card { height: 104px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; transition: background-color var(--t-base), border-color var(--t-base); }
+  .card { container: status / inline-size; height: 104px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; transition: background-color var(--t-base), border-color var(--t-base); }
   /* A running Unlock is salmon, as Unlocks are everywhere. */
   .card.running { background: var(--spend-wash); border-color: var(--spend-line); }
   .card.curfew { background: var(--night-bg); border-color: var(--night-voucher); }
@@ -79,9 +84,17 @@
   .row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .row.timed { align-items: baseline; }
   .row > .cap { flex: none; }
-  /* Never wraps into the label: at worst it ends in an ellipsis. */
+  /* Never wraps into the label. */
   .small { font-size: 12px; color: var(--muted); min-width: 0; }
-  .timer { font-size: 38px; font-weight: 700; line-height: 1; }
-  .line { font-size: 15px; line-height: 1.35; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
-  .line.big { font-size: 20px; font-weight: 700; }
+  /* As big as fits beside "locks 21:48" (90px with its gap); a mono digit is .6 of its size. */
+  .timer { flex: none; font-size: clamp(24px, calc((100cqi - 90px) / (var(--digits) * .6)), 38px); font-weight: 700; line-height: 1; }
+  .line { font-size: 15px; line-height: 1.35; text-wrap: balance; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
+  .line.big { font-size: 20px; line-height: 1.2; font-weight: 700; }
+  .brief { display: none; }
+  /* Too narrow for one line of it. */
+  @container status (max-width: 312px) { .line.big { font-size: 18px; } }
+  @container status (max-width: 215px) {
+    .opt { display: none; }
+    .brief { display: inline; }
+  }
 </style>
