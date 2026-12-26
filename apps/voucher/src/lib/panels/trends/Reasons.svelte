@@ -20,6 +20,8 @@
   // Each tear is asked "Why now?" once, so tears (not Vouchers torn) are the Unlocks to count; an older Ledger without them falls back to Vouchers.
   const unlocks = $derived(span.reduce((n, d) => n + (d.tears ?? d.redeemed), 0));
   const name = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
+  /** Names too long for a phone's narrower column. */
+  const SHORT: Record<string, string> = { "Avoiding a task": "Avoiding" };
   const PARTS = [{ name: "Morning", short: "Morn", from: 6, to: 12 }, { name: "Afternoon", short: "Aft", from: 12, to: 17 }, { name: "Evening", short: "Eve", from: 17, to: 22 }, { name: "Night", short: "Night", from: 22, to: 30 }];
   /** The part of the Day a clock hour falls in; the hours after midnight belong to Night. */
   const partOf = (h: number) => { const hh = h < 6 ? h + 24 : h; return PARTS.findIndex((p) => hh >= p.from && hh < p.to); };
@@ -52,7 +54,7 @@
       </div>
       {#each rows as x (x.r)}
         <div class="line reason" class:top={x.n === most} role="row">
-          <span class="name ellip" role="rowheader">{name(x.r)}</span>
+          <span class="name ellip" role="rowheader"><span class="long">{name(x.r)}</span><span class="short">{SHORT[name(x.r)] ?? name(x.r)}</span></span>
           <span class="bar"><i style="width: {(x.n / most) * 100}%"></i></span>
           <b class="mono count">{x.n}</b>
           {#each x.cells as c, i}
@@ -77,7 +79,7 @@
   .cover { grid-column: 1 / -1; display: flex; justify-content: space-between; gap: 8px; font-size: var(--axis-size); color: var(--faint); }
   .cover b { color: var(--ink); font-weight: 700; }
   .head .part { text-align: center; overflow: hidden; }
-  .head .short { display: none; }
+  .short { display: none; }
   .reason > * { align-self: center; }
   .name { font-size: 13.5px; color: var(--ink); }
   .bar { height: 10px; border-radius: 5px; }
@@ -90,10 +92,10 @@
   .reason:not(.top) .bar i { opacity: .4; }
   .reason:not(.top) .name { color: var(--muted); }
   .reason.top .count { color: var(--ink); }
-  /* A phone-wide card: narrower names and cells, and the parts of the Day shortened. */
+  /* A phone-wide card: narrower names and cells, and the longest words shortened. */
   @container card (max-width: 440px) {
     .table { grid-template-columns: 84px minmax(24px, 1fr) 20px repeat(4, minmax(26px, 40px)); column-gap: 6px; }
-    .head .long { display: none; }
-    .head .short { display: inline; }
+    .long { display: none; }
+    .short { display: inline; }
   }
 </style>

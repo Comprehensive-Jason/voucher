@@ -60,8 +60,8 @@
   const days = $derived(period ? inRange(period.start, period.end) : []);
   const sum = (list: DayTotal[], f: (d: DayTotal) => number) => list.reduce((n, d) => n + f(d), 0);
 
-  /** A box's number, what it is, and its meaning's color (ink when none). */
-  type Card = { big: string; line: string; color?: string };
+  /** A box's number, what it is (in fewer words where a phone's third would cut it off), and its meaning's color (ink when none). */
+  type Card = { big: string; line: string; short?: string; color?: string };
 
   /** WCAG contrast of two "#rrggbb" colors. */
   const lum = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
@@ -105,17 +105,18 @@
     const asleep = perDay(settled.filter((d) => d.sleep), (d) => d.sleep!.asleep);
     const events = perDay(settled.filter((d) => d.calendar), (d) => d.calendar!.events);
     const source = top && total ? styleOf(top[0]) : null;
+    const share = source ? Math.round((top[1] / total) * 100) : 0;
     return [
       { big: one(rate), line: "Vouchers a Day", color: "var(--voucher)" },
       { big: `${Math.round((met / settled.length) * 100)}%`, line: "Days met the goal", color: "var(--goal)" },
       // The short name ("Reader", not "Readwise Reader"), so it fits a third of the card.
-      { big: source ? source.short : "–", line: source ? `${Math.round((top![1] / total) * 100)}% of Vouchers` : "Top source", color: source ? readable(source.color) : undefined },
+      { big: source ? source.short : "–", line: source ? `${share}% of Vouchers` : "Top source", short: source ? `${share}% of total` : undefined, color: source ? readable(source.color) : undefined },
       // The hour the most Vouchers came in: green, as the hour grids draw earning.
       { big: busiest === null ? "–" : `${String(busiest).padStart(2, "0")}:00`, line: "Busiest hour", color: busiest === null ? undefined : "var(--voucher)" },
-      { big: used === null ? "–" : `${Math.round(used)} min`, line: "Distracted per Day" },
+      { big: used === null ? "–" : `${Math.round(used)} min`, line: "Distracted per Day", short: "Distracted" },
       // Yes and Mostly both count, so the Yes green.
-      { big: answered.length ? `${Math.round((good / answered.length) * 100)}%` : "–", line: "Days went well", color: answered.length ? "var(--voucher)" : undefined },
-      { big: asleep === null ? "–" : hoursAndMinutes(asleep), line: "Asleep a night", color: asleep === null ? undefined : "var(--sleep-text)" },
+      { big: answered.length ? `${Math.round((good / answered.length) * 100)}%` : "–", line: "Days went well", short: "Went well", color: answered.length ? "var(--voucher)" : undefined },
+      { big: asleep === null ? "–" : hoursAndMinutes(asleep), line: "Asleep a night", short: "Asleep", color: asleep === null ? undefined : "var(--sleep-text)" },
       { big: events === null ? "–" : one(events), line: "Events a Day", color: events === null ? undefined : "var(--calendar-text)" },
     ];
   });
@@ -132,7 +133,7 @@
     <div class="stage" class:fit in:zoomFade={{ out: span === "month" }}>
       <div class="stats eight">
         {#each cards as c, i (i)}
-          <div><b style:color={c.color}>{c.big}</b><span>{c.line}</span></div>
+          <div><b style:color={c.color}>{c.big}</b><span>{#if c.short}<span class="long">{c.line}</span><span class="short">{c.short}</span>{:else}{c.line}{/if}</span></div>
         {/each}
       </div>
     </div>
@@ -154,6 +155,12 @@
      fits "Obsidian" or "1000 min" (a tablet slot), and shrink with the card
      on a phone, to 14px at the narrowest, rather than clip. */
   .eight b { font-size: clamp(14px, 4.8cqi, 18px); }
+  .short { display: none; }
+  /* Where a third of the card is too narrow for "Distracted per Day". */
+  @container card (max-width: 400px) {
+    .long { display: none; }
+    .short { display: inline; }
+  }
   /* In a tablet slot the boxes share the card's height, numbers centred at
      the stat boxes' own 18px. */
   .stage.fit .eight { flex: 1; min-height: 0; grid-template-rows: repeat(3, minmax(0, 1fr)); }

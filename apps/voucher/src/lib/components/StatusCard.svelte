@@ -52,7 +52,7 @@
     <div class="bar"><i style="width: {runFraction * 100}%; background: var(--spend)"></i></div>
   {:else if mode === "curfew"}
     <div class="row"><span class="cap" style="color: var(--night-ink)">Curfew</span><span class="mono small ellip">{data.curfewStart} to {data.curfewEnd}</span></div>
-    <div class="line big">Sleep well. Open again at {data.curfewEnd}.</div>
+    <div class="line big"><span class="roomy">Sleep well.</span> Opens at {data.curfewEnd}.</div>
     <div class="bar"><i style="width: {curfewFraction * 100}%; background: var(--night)"></i></div>
   {:else if mode === "full"}
     <div class="row"><span class="cap" style="color: var(--goal)">Bank full</span>
@@ -91,8 +91,9 @@
   .line { font-size: 15px; line-height: 1.35; text-wrap: balance; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .line.big { font-size: 20px; line-height: 1.2; font-weight: 700; }
   .brief { display: none; }
-  /* Too narrow for one line of it. */
-  @container status (max-width: 312px) { .line.big { font-size: 18px; } }
+  /* Curfew's line stays on one line, or it crowds the bar: "Sleep well." only
+     where both fit (a maximized window or a tablet, never a phone). */
+  @container status (max-width: 279px) { .roomy { display: none; } }
   @container status (max-width: 215px) {
     .opt { display: none; }
     .brief { display: inline; }
