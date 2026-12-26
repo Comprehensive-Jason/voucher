@@ -95,6 +95,8 @@
   // ticks and the months, held in screen pixels so a narrow card doesn't
   // crowd them together.
   const x0 = $derived(Math.round(16 + k * (7 + 6.6 * 4)));
+  /** The goal Days' ticks, as one path rather than an element a Day: each a box 1.8 wide and 6 high. */
+  const ticks = $derived(days.map((d, i) => (d.goal_met ? `M${(xAt(i) - 0.9).toFixed(3)},${y0 + 4}h1.8v6h-1.8z` : "")).join(""));
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   // And at the right for today's value (bold 9px figures, about 5.6px each).
   const x1 = $derived(W - Math.max(8, Math.round(k * (7 + 5.6 * pct(now).length))));
@@ -143,7 +145,7 @@
       <rect x={xAt(r.from) - half + 0.6} y={y0 + 5} width={Math.max(1.2, xAt(r.to) - xAt(r.from) + 2 * half - 1.2)} height="4" rx="1" fill="var(--worse)" opacity={long ? 1 : 0.7}><title>A lapse of {nDays(r.to - r.from + 1)}</title></rect>
     {/each}
     <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text, rule: m.rule }))} {y0} y1={flagY} />
-    {#each days as d, i}{#if d.goal_met}<rect x={xAt(i) - 0.9} y={y0 + 4} width="1.8" height="6" fill="var(--voucher)" />{/if}{/each}
+    <path d={ticks} fill="var(--voucher)" />
     <path d={scores.map((s, i) => `${i ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(s).toFixed(1)}`).join("")} fill="none" stroke="var(--goal)" stroke-width="2.4" stroke-linejoin="round" />
     {#each months as m}<text x={xAt(m.i)} y={H - 4}>{monthOf(m.d.day)}</text>{/each}
     {#if back}

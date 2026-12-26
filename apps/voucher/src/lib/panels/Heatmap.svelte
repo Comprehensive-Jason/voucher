@@ -80,7 +80,6 @@
     });
   }
   const weeks = $derived(weeksBack(fit));
-  const year = $derived(weeksBack(YEAR_WEEKS).slice(-YEAR_WEEKS));
 
   // Open on the latest weeks, and stay there as weeks are added, unless scrolled back.
   let scroller = $state<HTMLDivElement>();
@@ -149,6 +148,8 @@
     <!-- The two views overlap while one squeezes into the other. -->
     <div class="stack" bind:clientWidth={width}>
       {#if zoom === "year"}
+        <!-- Worked out in here, so the year costs nothing until it's shown, and stays whole while it squeezes away. -->
+        {@const year = weeksBack(YEAR_WEEKS).slice(-YEAR_WEEKS)}
         <div class="heat yheat" transition:squish={{ year: true }}>
           {#each year as week (week.days[0].day)}
             <span class="month">{week.month}</span>
