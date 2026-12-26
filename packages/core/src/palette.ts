@@ -5,10 +5,10 @@
 // their hues (188, 224, 248, 309, 334, 4, 54, 121), spread as evenly as the
 // free arcs allow, since the semantic colors own the reds, gold's hue,
 // green, and the violets. Two tiers of clearance, in ΔE2000: at least 15
-// from the hard set (Voucher green, gold, salmon, crimson, danger, and the
-// Activity steps), which share shapes with sources; at least 12 from the
-// soft set (Marker, sleep, Curfew, calendar, Mostly), which always draw as
-// flags, bands, or thin lines. Light purple and Pale rose sit 13.5 and 13.2
+// from the hard set (Voucher green, gold, salmon, crimson, danger, browser
+// dark gray, and the Activity steps), which share shapes with sources; at
+// least 12 from the soft set (Marker, sleep, Curfew, calendar, Mostly),
+// which always draw as flags, bands, or thin lines. Light purple and Pale rose sit 13.5 and 13.2
 // from the Marker, and Deep blue 14.9 from Curfew. Every swatch reads at
 // 3:1 on --raised. dev/palette-test.mjs checks all of this.
 export interface Swatch { color: string; name: string }

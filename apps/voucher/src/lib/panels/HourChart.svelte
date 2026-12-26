@@ -54,7 +54,7 @@
   import Legend from "$core/components/Legend.svelte";
   import HourAxis from "$core/components/HourAxis.svelte";
   import { inCurfew } from "$core/curfew.svelte";
-  import { appTime, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
+  import { appTime, BROWSER, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
   import AppSheet from "$lib/components/AppSheet.svelte";
   import { hhmm } from "$lib/rules";
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
@@ -232,8 +232,8 @@
     part.n += m;
     counts.set(fresh.id, part);
   }
-  /** Blocklists first (at the bottom of a bar), then what's on none, then Focused time. */
-  const rankOf = (id: string) => (id === FOCUS ? 2 : id === OTHER.id || id === FREE ? 1 : 0);
+  /** Blocklists first (at the bottom of a bar), then Other, Browsers, and Focused time. */
+  const rankOf = (id: string) => (id === FOCUS ? 3 : id === BROWSER ? 2 : id === OTHER.id || id === FREE ? 1 : 0);
   function partsOf(counts: Map<string, Part>): Part[] {
     return [...counts.values()].sort((a, b) => minutes
       ? rankOf(a.id) - rankOf(b.id) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
@@ -1040,7 +1040,7 @@
   {#if all}
   <!-- The key shares its line with the total, so its words are short. -->
   <div class="keyline">
-    <Legend items={[...(keyColors.length ? [{ kind: "split" as const, colors: keyColors, label: "Blocked" }] : []), { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
+    <Legend items={[...(keyColors.length ? [{ kind: "split" as const, colors: keyColors, label: "Blocked" }] : []), { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--browser)", label: "Browsers" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
     {#if appRows.length}<span class="mono sum ellip" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
   </div>
   <div class="legend">
@@ -1053,7 +1053,7 @@
           <Marker kind="source" color={row.at.color} /><span class="ellip">{row.label}</span>
           <span class="share"><i style="width: {(row.m / appRows[0].m) * 100}%; background: {row.at.color}"></i></span>
           <b class="mono">{spent(row.m)}</b>
-          {#if block}<span class="block">Block</span>{:else}<span class="tag ellip">{row.at.browser ? "Sites" : row.at.tag} ›</span>{/if}
+          {#if block}<span class="block">Block</span>{:else}<span class="tag ellip">{row.at.id === BROWSER ? "Sites" : row.at.tag} ›</span>{/if}
         </button>
       {:else}
         <div class="row none empty">{appTime.tooOld ? "Update the Ledger to see every app here" : !appTime.answered(appDays) ? "" : appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>

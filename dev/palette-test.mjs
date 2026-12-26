@@ -4,8 +4,8 @@
 //   - every swatch reads at 3:1 on --raised, and sits in its row's OKLCH
 //     lightness band, and --source-on reads at 4.5:1 on it (bar listed exceptions);
 //   - every swatch is at least 15 ΔE2000 from the hard set (Voucher green,
-//     gold, salmon, crimson, danger, and the Activity steps), which share
-//     shapes with sources;
+//     gold, salmon, crimson, danger, browser dark gray, and the Activity steps),
+//     which share shapes with sources;
 //   - every swatch is at least 12 from the soft set (Marker, sleep, Curfew,
 //     calendar, Mostly), which draw as flags, bands, or thin lines, and at
 //     least 15 except the pairs listed in SOFT_EXCEPTIONS;
@@ -81,6 +81,7 @@ const LEGACY = legacyOf(legacyBlock, /"(#[0-9a-f]{6})": "(#[0-9a-f]{6})"/gi);
 
 const HARD = {
   "Voucher green": voucher, "Goal gold": need("goal"), "Unlock salmon": need("spend"), "Worse crimson": need("worse"), "Danger red": need("danger"),
+  "Browser dark gray": need("browser"),
   "Activity step 1": mixOklab(voucher, well, 0.32), "Activity step 2": mixOklab(voucher, well, 0.64),
 };
 const SOFT = { Marker: need("marker"), Sleep: need("sleep"), Curfew: need("night"), Calendar: need("calendar"), Mostly: mixSrgb(voucher, surface, 0.5) };
@@ -92,7 +93,7 @@ const SOFT_EXCEPTIONS = {
   "Deep blue/Curfew": "Curfew always draws as a band, never a bar",
 };
 const BANDS = [["light", 0.86, 0.06], ["medium", 0.68, 0.03], ["deep", 0.57, 0.03]];
-const TEXT = ["voucher", "goal", "spend", "worse", "danger", "marker", "sleep", "calendar", "night"];
+const TEXT = ["voucher", "goal", "spend", "worse", "danger", "browser", "marker", "sleep", "calendar", "night"];
 
 let failures = 0, checks = 0;
 const ok = (cond, msg) => { checks++; if (!cond) { failures++; console.log("FAIL " + msg); } };
