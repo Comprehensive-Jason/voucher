@@ -10,7 +10,8 @@
   // sit outside the scroller and follow it sideways, so a fling past the last
   // row stretches only the rows, with Earned's pills counting the rows out of view. The wheel
   // moves the Days, except over the names or the runs, where it moves the
-  // rows.
+  // rows. Only the Days in view and a few either side are drawn; the grid
+  // keeps a column for every Day, so the rest keep their room.
   // It follows the shared Day (that Day's column
   // is outlined and scrolled into view), and tapping a cell shares its Day.
   // A Day with a Marker carries Activity's corner tick on each of its cells
@@ -29,6 +30,8 @@
   import { fitsSlot } from "$core/fit.svelte";
   import { heat } from "$core/heat.svelte";
   import type { DayTotal, Marker, SourceProgress } from "$core/types";
+  import { drawnWithFocus, endDrawn, firstDrawn } from "./drawn";
+  import { scrollView } from "./scrollview.svelte";
   const fit = fitsSlot();
 
   let { history, sources }: { history: DayTotal[]; sources: SourceProgress[] } = $props();
@@ -123,6 +126,17 @@
     el.addEventListener("scroll", follow, { passive: true });
     return () => { resized.disconnect(); el.removeEventListener("scroll", follow); };
   });
+  // ---- The Days drawn ----
+  /** Spare columns drawn past each edge, so a fast scroll never runs out of them. */
+  const OVER = 8;
+  const view = scrollView("x");
+  /** The Day whose square had the keyboard's focus last. */
+  let focused = $state("");
+  // The Days show between the pinned columns, so the first in view is as many columns along as the scroll.
+  const first = $derived(firstDrawn(view.at, CELL + GAP, dates.length, OVER));
+  const end = $derived(endDrawn(view.at + view.size - namesW - runsW, CELL + GAP, dates.length, OVER));
+  /** The columns drawn, by their place among the Days. */
+  const cols = $derived(drawnWithFocus(first, end, dates.length, dates.indexOf(focused)));
   /** Scrolls a Day's column to the middle (or the end, for today). */
   function reveal(day: string, smooth: boolean) {
     if (!scroller) return;
@@ -166,14 +180,15 @@
       </div>
     </div>
   </div>
-  <div class="grid noscrollbar" class:fit bind:this={scroller} use:wheelScroll style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
+  <div class="grid noscrollbar" class:fit bind:this={scroller} use:wheelScroll use:view.follow onfocusin={(e) => { focused = (e.target as HTMLElement).dataset.day ?? focused; }} style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
       {#each rows as r, ri (r.id)}
-        <span class="name ellip" data-wheel="updown" class:top={ri === 0} class:best={longest > 0 && r.run === longest}>{r.name}</span>
-        {#each r.hit as on, i (dates[i])}
-          <button class="cell pressdim" class:day-picked={dates[i] === chosen} class:marker-corner={marksOn.has(dates[i])} style={on ? `background: ${r.color}` : ""} title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
+        <span class="name ellip" style="grid-area: {ri + 1} / 1" data-wheel="updown" class:top={ri === 0} class:best={longest > 0 && r.run === longest}>{r.name}</span>
+        {#each cols as i (dates[i])}
+          {@const on = r.hit[i]}
+          <button class="cell pressdim" class:day-picked={dates[i] === chosen} class:marker-corner={marksOn.has(dates[i])} data-day={dates[i]} style="grid-area: {ri + 1} / {i + 2}{on ? `; background: ${r.color}` : ""}" title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
         {/each}
-        <span class="run" data-wheel="updown" class:top={ri === 0} class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>
+        <span class="run" style="grid-area: {ri + 1} / {dates.length + 2}" data-wheel="updown" class:top={ri === 0} class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>
       {/each}
     </div>
   </div>
