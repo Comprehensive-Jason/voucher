@@ -134,7 +134,7 @@
   let focused = $state("");
   // The Days show between the pinned columns, so the first in view is as many columns along as the scroll.
   const first = $derived(firstDrawn(view.at, CELL + GAP, dates.length, OVER));
-  const end = $derived(endDrawn(view.at + view.size - namesW - runsW, CELL + GAP, dates.length, OVER));
+  const end = $derived(endDrawn(view.at + Math.max(0, view.size - namesW - runsW), CELL + GAP, dates.length, OVER));
   /** The columns drawn, by their place among the Days. */
   const cols = $derived(drawnWithFocus(first, end, dates.length, dates.indexOf(focused)));
   /** Scrolls a Day's column to the middle (or the end, for today). */
@@ -143,6 +143,7 @@
     const i = dates.indexOf(day);
     const left = i < 0 || day === today ? scroller.scrollWidth : i * (CELL + GAP) + CELL / 2 - (scroller.clientWidth - namesW - runsW) / 2;
     scroller.scrollTo({ left: Math.max(0, left), behavior: smooth ? "smooth" : "instant" });
+    if (!smooth) view.sync();
   }
   // Again when Activity resizes the squares (after this has opened), which moves the end.
   $effect(() => { dates.length; CELL; GAP; if (scroller) untrack(() => reveal(chosen, false)); });

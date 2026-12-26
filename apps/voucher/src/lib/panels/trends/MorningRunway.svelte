@@ -152,7 +152,7 @@
   const today = $derived(history.at(-1)?.day ?? "");
   const chosen = $derived(selection.day ?? today);
   const chosenRow = $derived(weeks.findIndex((w) => w.monday === mondayOf(chosen)));
-  $effect(() => { weeks.length; if (scroller) scroller.scrollTop = scroller.scrollHeight; });
+  $effect(() => { weeks.length; if (scroller) { scroller.scrollTop = scroller.scrollHeight; view.sync(); } });
   $effect(() => {
     selection.seq;
     const row = chosenRow;
