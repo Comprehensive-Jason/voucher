@@ -1038,10 +1038,10 @@
   </div>
   {/key}
   {#if all}
-  <!-- On narrow cards the selected time moves below the key. -->
+  <!-- Reserve the selected time’s width so picking an hour never resizes the chart. -->
   <div class="keyline">
     <Legend items={[...(keyColors.length ? [{ kind: "split" as const, colors: keyColors, label: "Blocked" }] : []), { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--browser)", label: "Browsers" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
-    {#if appRows.length}<span class="mono sum" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
+    <span class="mono sum" aria-live="polite">{#if appRows.length}<b>{spent(appTotal.total)}</b> {appTotal.what}{/if}</span>
   </div>
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
@@ -1139,7 +1139,7 @@
 <style>
   .keyline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
   .keyline > :global(.legend) { flex: none; }
-  .sum { min-width: 0; margin-left: auto; font-size: 12px; color: var(--muted); }
+  .sum { flex: 1 0 22ch; min-height: 1lh; text-align: right; font-size: 12px; color: var(--muted); }
   .sum b { color: var(--ink); }
   /* An app: its color, name, time, and where it stands, over a thin line for
      its share of the longest one's time, which leaves a long name its room
