@@ -11,21 +11,27 @@
   // A swipe up or down that starts on the track scrolls the page and changes
   // nothing. The arrow keys, Home, and End move the knob, from the waiting
   // value if there is one, and the change is sent when the key is let go.
-  let { min, max, step = 1, value, pending = null, kind = "limit", strict = "left", small = false, label, onpreview, onchange }: {
+  // With `onchoose` nothing is sent from here: the knob stays where it was
+  // let go (`chosen`) until the page confirms the value or drops it.
+  let { min, max, step = 1, value, pending = null, kind = "limit", strict = "left", small = false, label, chosen = null, onpreview, onchoose, onchange }: {
     min: number; max: number; step?: number; value: number; pending?: number | null;
     kind?: "limit" | "unlock" | "goal"; strict?: "left" | "right"; small?: boolean;
     /** What the slider sets, for screen readers ("Unlock length"). */
     label: string;
     /** Told the value the knob is snapped to while dragging, for the label to show; null when let go. */
     onpreview?: (value: number | null) => void;
+    /** The value let go on, waiting to be confirmed. */
+    chosen?: number | null;
+    /** Told the value let go on, or null when it's back where it was. */
+    onchoose?: (value: number | null) => void;
     /** Sends a value, resolving once the answer is in `value` and
      *  `pending`; false (or a promise of it) when the Ledger didn't take it. */
-    onchange: (value: number) => unknown;
+    onchange?: (value: number) => unknown;
   } = $props();
 
   let track: HTMLDivElement;
   let dragging = $state<number | null>(null);
-  const shown = $derived(dragging ?? value);
+  const shown = $derived(dragging ?? chosen ?? value);
   // Clamped: a value saved outside today's range still draws on the track.
   const pct = (v: number) => Math.min(100, Math.max(0, ((v - min) / (max - min)) * 100));
 
@@ -50,7 +56,7 @@
     sent = v;
     settled = null;
     const mine = ++sends;
-    sending = sending.then(() => onchange(v)).then((took) => took !== false, () => false).then((took) => {
+    sending = sending.then(() => onchange?.(v)).then((took) => took !== false, () => false).then((took) => {
       if (sends !== mine) return;
       if (took) settled = { on: pending ?? value };
       else sent = null;
@@ -73,7 +79,8 @@
     const v = dragging;
     dragging = null; pressed = false;
     onpreview?.(null);
-    if (v !== value) send(v);
+    if (onchoose) onchoose(v === value || v === pending ? null : v);
+    else if (v !== value) send(v);
   }
   /** The browser took the touch for scrolling: put the knob back, change nothing. */
   function cancel() {
@@ -90,7 +97,7 @@
     // Alt+Left and the like belong to the window, not the slider.
     if (!to || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
-    const v = Math.min(max, Math.max(min, to(dragging ?? sent ?? pending ?? value)));
+    const v = Math.min(max, Math.max(min, to(dragging ?? chosen ?? sent ?? pending ?? value)));
     if (v !== dragging) { dragging = v; onpreview?.(v); }
   }
   /** Sends what the keys chose. Back at the current value, it clears what waits. */
@@ -99,7 +106,8 @@
     const v = dragging;
     dragging = null;
     onpreview?.(null);
-    if (v !== (sent ?? pending ?? value)) send(v);
+    if (onchoose) onchoose(v === (pending ?? value) ? null : v);
+    else if (v !== (sent ?? pending ?? value)) send(v);
   }
 </script>
 
