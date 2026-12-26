@@ -638,7 +638,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         }
         // One kept plan, from the device that checked in to it (ADR 0024).
         (Method::Post, "/plan") => match read_json::<KeptPlan>(&body) {
-            Some(p) => (200, json(&ledger.report_plan(&p.source, &p.id, p.begin, p.end, now))),
+            Some(p) => (200, json(&ledger.report_plan(&p.source, &p.id, p.begin, p.end, p.checked_in, now))),
             None => (
                 400,
                 json(&Message {
@@ -1213,13 +1213,16 @@ struct Report {
     title: Option<String>,
 }
 
-/// One kept plan: its id (the same on every device), start, and end.
+/// One kept plan: its id (the same on every device), start, and end, and
+/// when the device checked in (a device older than 2026-12-25 doesn't say).
 #[derive(serde::Deserialize)]
 struct KeptPlan {
     source: String,
     id: String,
     begin: jiff::Timestamp,
     end: jiff::Timestamp,
+    #[serde(default)]
+    checked_in: Option<jiff::Timestamp>,
 }
 
 #[derive(serde::Deserialize)]

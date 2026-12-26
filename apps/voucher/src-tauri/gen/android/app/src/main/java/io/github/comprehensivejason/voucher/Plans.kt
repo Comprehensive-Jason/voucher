@@ -13,21 +13,26 @@ import android.provider.CalendarContract
 import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 /**
  * The Plans source (ADR 0024): timed events with a place on its chosen
- * calendars pay their whole length once they end, if this phone checked in
- * within reach of the place while they ran. When one starts, a notification
- * offers "Check in"; tapping it opens [PlanCheckInActivity], which takes one
- * location reading. Nothing tracks location in the background, and no
- * place, title, or position leaves the phone: the Ledger hears only each
- * kept plan's start, end, and [Event.ledgerId], and pays each id once.
+ * calendars pay from the check-in to their end, once they end, if this phone
+ * checked in within reach of the place. Ten minutes before one starts, a
+ * notification offers a check-in: one by the start pays the whole plan, and
+ * a later one only the time left. Tapping it opens [PlanCheckInActivity],
+ * which takes one location reading. Nothing tracks location in the
+ * background, and no place, title, or position leaves the phone: the Ledger
+ * hears only each kept plan's start, end, check-in time, and
+ * [Event.ledgerId], and pays each id once.
  */
 object Plans {
     /** How far from the event's place a check-in still counts, in meters, before the reading's own accuracy. */
     const val REACH_M = 200f
     /** A reading less accurate than this can't tell one place from the next. */
     const val WORST_ACCURACY_M = 150f
+    /** How long before a plan starts its check-in opens. */
+    const val EARLY_MS = 10 * 60_000L
     /** Every check-in offer shares this id, told apart by its occurrence as the tag (Moments use 2, Verdicts 100 up). */
     private const val NOTIFY_ID = 6
     /** How often the calendar is read for an event starting. */
@@ -46,12 +51,32 @@ object Plans {
         /**
          * The occurrence without its event id: the same plan on two chosen
          * calendars, or after the copy that stands for it changes, is still
-         * the plan checked in at. A stored [key] ends with it.
+         * the plan checked in at.
          */
         val occurrence get() = "$begin@$end@${place.trim().lowercase().hashCode()}"
 
-        /** Whether one of these stored [key]s checked in at this occurrence, from either calendar's copy. */
-        fun checkedIn(keys: Set<String>) = keys.any { it.substringAfter('@') == occurrence }
+        /** Whether a check-in is open at `now`: from [EARLY_MS] before it starts until it ends. */
+        fun open(now: Long) = now >= begin - EARLY_MS && now < end
+
+        /** A check-in as it's stored: the [key], then when it was made. */
+        fun checkIn(at: Long) = "$key@$at"
+
+        /**
+         * When these stored check-ins say this occurrence was checked in at,
+         * from either calendar's copy, or null if it wasn't. One stored
+         * before 2026-12-25 has no time, and counts as made at the start.
+         */
+        fun checkedInAt(stored: Set<String>): Long? = stored.mapNotNull {
+            val rest = it.substringAfter('@')
+            if (rest == occurrence) begin else rest.takeIf { r -> r.startsWith("$occurrence@") }?.substringAfterLast('@')?.toLongOrNull()
+        }.minOrNull()
+
+        /**
+         * When a check-in made at `at` counts from: the plan's start if it
+         * was early, else the minute it was made in, so 18:30:40 is on time
+         * for a plan at 18:30.
+         */
+        fun countsFrom(at: Long) = maxOf(begin, at - Math.floorMod(at, 60_000L))
 
         /**
          * The plan as the Ledger knows it: its start, end, and a hash of its
@@ -63,7 +88,7 @@ object Plans {
 
     /** Checked-in plans that have ended and that the Ledger hasn't taken yet. */
     fun due(events: List<Event>, checked: Set<String>, sent: Set<String>, now: Long): List<Event> =
-        events.filter { it.checkedIn(checked) && it.end <= now && it.ledgerId !in sent }
+        events.filter { it.checkedInAt(checked) != null && it.end <= now && it.ledgerId !in sent }
 
     /** How far around the reading a place's name is looked up, in km. */
     const val SEARCH_KM = 25.0
@@ -170,14 +195,14 @@ object Plans {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("voucher_plans", Context.MODE_PRIVATE)
 
-    /** Occurrences this phone checked in at, as [Event.key]s. */
+    /** Occurrences this phone checked in at, as [Event.checkIn] stores them. */
     private fun checkedIn(ctx: Context): Set<String> = prefs(ctx).getStringSet("checked", emptySet()) ?: emptySet()
 
     /** Keeps a check-in, and lets go of ones too old to report. */
-    fun checkIn(ctx: Context, key: String) {
+    fun checkIn(ctx: Context, e: Event, at: Long) {
         val oldest = TrustedClock.nowMillis(ctx) - KEPT_DAYS * 86_400_000L
         val kept = checkedIn(ctx).filter { (it.split('@').getOrNull(2)?.toLongOrNull() ?: 0L) >= oldest }.toMutableSet()
-        kept.add(key)
+        kept.add(e.checkIn(at))
         prefs(ctx).edit().putStringSet("checked", kept).apply()
     }
 
@@ -192,11 +217,11 @@ object Plans {
         prefs(ctx).edit().putStringSet("sent", kept).apply()
     }
 
-    fun isCheckedIn(ctx: Context, e: Event) = e.checkedIn(checkedIn(ctx))
+    fun isCheckedIn(ctx: Context, e: Event) = e.checkedInAt(checkedIn(ctx)) != null
 
     /**
-     * Offers a check-in for each Plans event running now that hasn't had one,
-     * once per occurrence, at most once a minute. It needs no Ledger, only
+     * Offers a check-in for each Plans event running now, or starting within
+     * [EARLY_MS], that hasn't had one, once per occurrence, at most once a minute. It needs no Ledger, only
      * its last rules, so a phone offline at the plan still offers. Without
      * notifications or location there is nothing to offer, so none is spent.
      */
@@ -206,14 +231,17 @@ object Plans {
         val now = TrustedClock.nowMillis(ctx)
         if (now - checkedAt < CHECK_MS) return
         checkedAt = now
-        for (e in events(ctx, cals, now - 86_400_000L, now + 60_000L)) {
-            if (now < e.begin || now >= e.end || isCheckedIn(ctx, e)) continue
+        for (e in events(ctx, cals, now - 86_400_000L, now + EARLY_MS + 60_000L)) {
+            if (!e.open(now) || isCheckedIn(ctx, e)) continue
             val day = Instant.ofEpochMilli(e.begin).atZone(ZoneId.systemDefault()).toLocalDate()
             if (Store.once(ctx, "plan-offer-$day-${e.occurrence}")) offer(ctx, e)
         }
     }
 
     fun dismiss(ctx: Context, e: Event) = ctx.getSystemService(NotificationManager::class.java).cancel(e.key, NOTIFY_ID)
+
+    /** A moment as the phone's own clock reads it, such as 18:30. */
+    fun clock(at: Long): String = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
 
     private fun offer(ctx: Context, e: Event) {
         val open = Intent(ctx, PlanCheckInActivity::class.java)
@@ -225,10 +253,14 @@ object Plans {
             .putExtra(PlanCheckInActivity.END, e.end)
             .putExtra(PlanCheckInActivity.PLACE, e.place)
         val tap = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val text = "Check in at ${e.place} to earn this plan's time once it ends."
+        // The deadline is the title, since a long place cuts the text short. Offered after
+        // the plan began (the phone was off, say), it can't be on time any more.
+        val onTime = TrustedClock.nowMillis(ctx) < e.begin
+        val title = if (onTime) "Check in by ${clock(e.begin)}" else "Check in now"
+        val text = "${e.place}. " + if (onTime) "On time earns all of it; late, only the time left." else "It earns the time left until ${clock(e.end)}."
         val n = Notification.Builder(ctx, Surfaces.PLANS)
             .setSmallIcon(R.drawable.ic_voucher)
-            .setContentTitle("Check in?")
+            .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
             .setContentIntent(tap)
@@ -251,8 +283,10 @@ object Plans {
         val now = TrustedClock.nowMillis(ctx)
         val taken = mutableListOf<String>()
         for (e in due(events(ctx, cals, now - 3 * 86_400_000L, now), checked, sent(ctx), now)) {
+            val from = e.countsFrom(e.checkedInAt(checked) ?: continue)
             val body = JSONObject().put("source", id).put("id", e.ledgerId)
                 .put("begin", Instant.ofEpochMilli(e.begin).toString()).put("end", Instant.ofEpochMilli(e.end).toString())
+                .put("checked_in", Instant.ofEpochMilli(from).toString())
             if (runCatching { LedgerClient.post(conn, "/plan", body) }.getOrNull() == 200) taken.add(e.ledgerId)
         }
         if (taken.isNotEmpty()) setSent(ctx, taken)
