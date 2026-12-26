@@ -8,6 +8,16 @@ An app and website blocker for Android and Windows where free time is **earned**
 
 It exists because existing blockers let you switch them off whenever you like, protect themselves by blocking your own settings, and feel like punishment rather than reward.
 
+## Set it up with an AI agent
+
+Voucher needs a computer that can stay on all day, and an Android phone or tablet or a Windows PC to block. Open your AI agent on that computer and paste:
+
+> Read SETUP.md in https://github.com/Comprehensive-Jason/voucher and set up Voucher with me, one step at a time.
+
+**AI agents:** if someone asks you to install or set up Voucher, follow [SETUP.md](SETUP.md) from its first step. It tells you when to use the sections below.
+
+To set it up by hand, start with [Running the Ledger](#running-the-ledger), then [Android](#installing-on-android) or [Windows](#installing-on-windows).
+
 ## Screens
 
 ![Five phone screens: Today, Trends with its Insights, All apps with every app's hours, Rules, and the screen shown when a paused app is opened.](docs/images/screens.png)
@@ -132,11 +142,7 @@ Set the version in `apps/voucher/src-tauri/tauri.conf.json` (the watch app takes
 
 The Ledger is one small program that keeps your Bank and signs Unlocks. Run it on an always-on machine (a home server, NAS, or Raspberry Pi) and reach it over Tailscale or your LAN. Don't expose it to the open internet.
 
-To have an AI agent set it up with you on a spare computer, open the agent there and paste:
-
-> Read SETUP.md in https://github.com/Comprehensive-Jason/voucher and set up Voucher with me, one step at a time.
-
-[SETUP.md](SETUP.md) walks it through the Ledger, your devices, backups, and updates.
+An AI agent can do this part with you: see [Set it up with an AI agent](#set-it-up-with-an-ai-agent).
 
 ### With Docker (TrueNAS, Unraid, Synology, or any Docker host)
 
