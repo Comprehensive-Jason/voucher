@@ -147,18 +147,107 @@ fn web_app_icon(id: &str, cache: Option<&Path>) -> Option<String> {
 }
 
 /// A data URL of the icon `found`, which is also kept at `kept`; without
-/// one, the icon kept there before.
+/// one, the icon kept there before. Either is shrunk to `SIZE` if larger.
 fn kept_or_found(found: Option<Vec<u8>>, kept: Option<&Path>) -> Option<String> {
-    let png = match (found, kept) {
+    let png = match (found.map(fitted), kept) {
         (Some(png), Some(kept)) => {
             let _ = std::fs::create_dir_all(kept.parent()?);
             let _ = std::fs::write(kept, &png);
             png
         }
         (Some(png), None) => png,
-        (None, kept) => std::fs::read(kept?).ok()?,
+        // Kept by an older Voucher, it may still be full size.
+        (None, kept) => fitted(std::fs::read(kept?).ok()?),
     };
     Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png)))
+}
+
+/// A PNG no larger than `SIZE` either way. Store apps ship logos of up to
+/// 1 MB. One that already fits, or can't be read, comes back unchanged.
+fn fitted(png: Vec<u8>) -> Vec<u8> {
+    #[cfg(windows)]
+    if let Some(small) = shrunk_png(&png) {
+        return small;
+    }
+    png
+}
+
+/// The PNG shrunk to `SIZE`, or None if it already fits or can't be read.
+#[cfg(windows)]
+fn shrunk_png(png: &[u8]) -> Option<Vec<u8>> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+    decoder.set_transformations(png::Transformations::normalize_to_color8() | png::Transformations::ALPHA);
+    let mut reader = decoder.read_info().ok()?;
+    if reader.info().width.max(reader.info().height) <= SIZE {
+        return None;
+    }
+    let mut pixels = vec![0; reader.output_buffer_size()?];
+    let frame = reader.next_frame(&mut pixels).ok()?;
+    pixels.truncate(frame.buffer_size());
+    let rgba = match frame.color_type {
+        png::ColorType::Rgba => pixels,
+        png::ColorType::GrayscaleAlpha => pixels.as_chunks::<2>().0.iter().flat_map(|&[gray, alpha]| [gray, gray, gray, alpha]).collect(),
+        _ => return None,
+    };
+    let (width, height, rgba) = shrink(frame.width, frame.height, &rgba);
+    encode(width, height, &rgba)
+}
+
+/// RGBA pixels as a PNG.
+#[cfg(windows)]
+fn encode(width: u32, height: u32, rgba: &[u8]) -> Option<Vec<u8>> {
+    let mut png = Vec::new();
+    let mut encoder = png::Encoder::new(&mut png, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.write_header().ok()?.write_image_data(rgba).ok()?;
+    Some(png)
+}
+
+/// RGBA pixels shrunk so the longer side is `SIZE`, keeping the shape. Each
+/// new pixel averages all the old ones it covers, so thin lines survive.
+/// Colors count by their alpha, so see-through pixels don't darken an edge.
+#[cfg(any(windows, test))]
+fn shrink(width: u32, height: u32, rgba: &[u8]) -> (u32, u32, Vec<u8>) {
+    let longer = width.max(height);
+    let fit = |side: u32| ((side as f64 * SIZE as f64 / longer as f64).round() as u32).max(1);
+    let (columns, rows) = (covered(width, fit(width)), covered(height, fit(height)));
+    let mut small = Vec::with_capacity(columns.len() * rows.len() * 4);
+    for row in &rows {
+        for column in &columns {
+            let (mut color, mut alpha, mut area) = ([0.0; 3], 0.0, 0.0);
+            for &(y, tall) in row {
+                for &(x, wide) in column {
+                    let at = (y * width as usize + x) * 4;
+                    let share = tall * wide;
+                    let weight = share * rgba[at + 3] as f64;
+                    for (sum, &value) in color.iter_mut().zip(&rgba[at..at + 3]) {
+                        *sum += weight * value as f64;
+                    }
+                    alpha += weight;
+                    area += share;
+                }
+            }
+            small.extend(color.map(|sum| if alpha > 0.0 { (sum / alpha).round() as u8 } else { 0 }));
+            small.push((alpha / area).round() as u8);
+        }
+    }
+    (columns.len() as u32, rows.len() as u32, small)
+}
+
+/// For each of `to` new pixels along a side, the old ones it covers and how
+/// much of each.
+#[cfg(any(windows, test))]
+fn covered(from: u32, to: u32) -> Vec<Vec<(usize, f64)>> {
+    let step = from as f64 / to as f64;
+    (0..to)
+        .map(|i| {
+            let (start, end) = (i as f64 * step, ((i + 1) as f64 * step).min(from as f64));
+            (start as usize..end.ceil() as usize)
+                .map(|old| (old, end.min(old as f64 + 1.0) - start.max(old as f64)))
+                .collect()
+        })
+        .collect()
 }
 
 /// Running programs' paths by lowercased file name, shared across a list of icons.
@@ -242,12 +331,7 @@ fn extract(path: &Path) -> Option<Vec<u8>> {
     let pixels = pixels(icon);
     let _ = unsafe { DestroyIcon(icon) };
     let (width, height, rgba) = pixels?;
-    let mut png = Vec::new();
-    let mut encoder = png::Encoder::new(&mut png, width, height);
-    encoder.set_color(png::ColorType::Rgba);
-    encoder.set_depth(png::BitDepth::Eight);
-    encoder.write_header().ok()?.write_image_data(&rgba).ok()?;
-    Some(png)
+    encode(width, height, &rgba)
 }
 
 #[cfg(not(windows))]
@@ -369,6 +453,46 @@ mod tests {
         std::fs::write(assets.join("First.targetsize-64_altform-unplated.png"), [12]).unwrap();
         assert_eq!(package_logo(&dir.join("First.exe")), Some(vec![12]));
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn a_large_logo_shrinks_to_fit() {
+        let clear = [0, 0, 0, 0];
+        let red = [200, 40, 20, 255];
+        // Twice as wide as tall, its left half see-through.
+        let wide: Vec<u8> = (0..256 * 128).flat_map(|i| if i % 256 < 130 { clear } else { red }).collect();
+        let (width, height, small) = shrink(256, 128, &wide);
+        assert_eq!((width, height, small.len()), (64, 32, 64 * 32 * 4));
+        let pixel = |x: usize| &small[x * 4..x * 4 + 4];
+        assert_eq!(pixel(31), clear);
+        assert_eq!(pixel(33), red);
+        // Half covered: half as solid, and the same red rather than a darker one.
+        assert_eq!(pixel(32), [200, 40, 20, 128]);
+
+        // Sides that don't divide evenly, and one too thin to keep a whole pixel.
+        let solid = |pixels: usize| red.repeat(pixels);
+        assert_eq!(shrink(75, 100, &solid(7500)), (48, 64, solid(48 * 64)));
+        assert_eq!(shrink(1000, 3, &solid(3000)), (64, 1, solid(64)));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_kept_logo_is_sent_no_larger_than_lists_need() {
+        let size = |png: &[u8]| {
+            let reader = png::Decoder::new(std::io::Cursor::new(png)).read_info().unwrap();
+            (reader.info().width, reader.info().height)
+        };
+        let large = encode(300, 150, &[9, 90, 200, 255].repeat(300 * 150)).unwrap();
+        assert_eq!(size(&fitted(large)), (64, 32));
+        let mut gray = Vec::new();
+        let mut encoder = png::Encoder::new(&mut gray, 128, 128);
+        encoder.set_color(png::ColorType::Grayscale);
+        encoder.write_header().unwrap().write_image_data(&[7; 128 * 128]).unwrap();
+        assert_eq!(size(&fitted(gray)), (64, 64));
+        // One that fits, or isn't a picture, is left alone.
+        let small = encode(64, 64, &[1; 64 * 64 * 4]).unwrap();
+        assert_eq!(fitted(small.clone()), small);
+        assert_eq!(fitted(vec![1, 2, 3]), [1, 2, 3]);
     }
 
     #[test]

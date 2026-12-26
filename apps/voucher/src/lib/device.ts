@@ -296,10 +296,11 @@ async function checkAccess(): Promise<DeviceAccess> {
   return { device, health, calendars, located };
 }
 
-/** An installed app's icon as a data URL, or null. */
-export async function appIcon(pkg: string): Promise<string | null> {
+/** An installed app's icon as a data URL, or null. Android draws it `size`
+ *  pixels wide, or 152 without one; Windows always sends up to 64. */
+export async function appIcon(pkg: string, size?: number): Promise<string | null> {
   if (!inTauri) return null;
-  try { return await device<string>("appIcon", { pkg }); } catch { return null; }
+  try { return await device<string>("appIcon", { pkg, size }); } catch { return null; }
 }
 
 /** Windows: a newer Voucher on the GitHub release, from the guard's

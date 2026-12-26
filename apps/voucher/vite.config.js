@@ -8,6 +8,24 @@ export default defineConfig(() => ({
   plugins: [sveltekit()],
   // One Svelte for the app and packages/core alike.
   resolve: { dedupe: ["svelte"] },
+  // Svelte's server build, which Vitest uses by default, skips effects, so
+  // tests that need them get its browser build. The first import can be slow.
+  test: {
+    testTimeout: 20_000,
+    projects: [
+      { extends: true, test: { name: "plain", include: ["src/**/*.test.ts"], exclude: ["src/**/*.effect.svelte.test.ts"] } },
+      {
+        extends: true,
+        resolve: { conditions: ["browser"] },
+        test: {
+          name: "effects",
+          include: ["src/**/*.effect.svelte.test.ts"],
+          environment: "./src/lib/svelteClient.env.ts",
+          server: { deps: { inline: [/svelte/] } },
+        },
+      },
+    ],
+  },
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
