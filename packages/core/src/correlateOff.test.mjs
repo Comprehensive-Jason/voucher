@@ -123,6 +123,21 @@ test("a crash answers what's waiting, and the next question tries again", async 
   assert.equal(made.length, 2);
 });
 
+test("three failures in a row end the tries, and an answer starts the count over", async () => {
+  const fail = async () => { const p = correlateOff(request); made.at(-1).fail(); assert.deepEqual(await p, expected); };
+  await askAndAnswer();
+  await fail();
+  await fail();
+  await askAndAnswer();
+  assert.equal(made.length, 3);
+  await fail();
+  await fail();
+  await fail();
+  assert.equal(made.length, 5);
+  assert.deepEqual(await correlateOff(request), expected);
+  assert.equal(made.length, 5);
+});
+
 test("a late error from a worker already let go leaves the new one alone", async (t) => {
   await askAndAnswer();
   t.mock.timers.tick(IDLE_MS);

@@ -10,7 +10,8 @@
 // thread instead, so a card works either way and the answer is the same:
 // correlate's shuffles are seeded from the Days. Where no worker has ever
 // answered, that's for good. Where one has, only the questions waiting are
-// answered that way, and the next one starts a worker again.
+// answered that way, and the next one starts a worker again, until MAX_FAILED
+// in a row have failed (its script is gone after an update, say).
 //
 // This file sits beside the worker because `new URL(..., import.meta.url)`
 // takes a plain relative path: Vite bundles the worker from it, and an
@@ -23,6 +24,8 @@ let worker: Worker | null | undefined;
 let proven = false;
 /** Whether the worker running now has answered: after that it's trusted however long it takes. */
 let answered = false;
+/** How many workers have failed since one last answered. */
+let failed = 0;
 let idle: ReturnType<typeof setTimeout> | undefined;
 let sent = 0;
 const waiting = new Map<number, { request: Request; resolve: (t: Tested[]) => void }>();
@@ -30,6 +33,8 @@ const waiting = new Map<number, { request: Request; resolve: (t: Tested[]) => vo
 const FIRST_ANSWER_MS = 8000;
 /** How long the worker is kept with nothing to do. */
 const IDLE_MS = 10_000;
+/** How many failures in a row end the tries. */
+const MAX_FAILED = 3;
 
 function stopWorker(next: null | undefined) {
   clearTimeout(idle);
@@ -39,7 +44,7 @@ function stopWorker(next: null | undefined) {
 
 function giveUp() {
   if (worker) console.warn("What goes with a good Day: the worker didn't answer, so it compares on the main thread");
-  stopWorker(proven ? undefined : null);
+  stopWorker(proven && ++failed < MAX_FAILED ? undefined : null);
   for (const [id, w] of waiting) { waiting.delete(id); w.resolve(correlateRequest(w.request)); }
 }
 
@@ -54,8 +59,9 @@ function startWorker(): Worker | null {
   answered = false;
   w.onmessage = (e: MessageEvent<{ id: number; tested: Tested[] }>) => {
     const asked = waiting.get(e.data.id);
-    if (!asked) return;
+    if (!asked || worker !== w) return;
     proven = answered = true;
+    failed = 0;
     waiting.delete(e.data.id);
     if (!waiting.size) idle = setTimeout(() => stopWorker(undefined), IDLE_MS);
     asked.resolve(e.data.tested);
