@@ -43,7 +43,7 @@ function cutOff() {
     const short = (textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth) || (webkitLineClamp !== "none" && el.scrollHeight > el.clientHeight + 1);
     return short && el.clientWidth > 0 && el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   });
-  return [...new Set(cut.map((el) => el.textContent.trim().replace(/\s+/g, " ")).filter(Boolean))];
+  return [...new Set(cut.map((el) => el.innerText.trim().replace(/\s+/g, " ")).filter(Boolean))];
 }
 
 // Only when run, not when readme-images.mjs imports DEVICES.
