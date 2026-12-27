@@ -247,9 +247,7 @@ fn answer_held_forever(ledger: &Mutex<Ledger>, state_path: &Path) {
             let body = status_json(&mut ledger, Timestamp::now());
             save(&ledger, state_path);
             drop(ledger);
-            let response = Response::from_string(body)
-                .with_header(Header::from_bytes("Content-Type", "application/json").unwrap());
-            let _ = request.respond(response);
+            let _ = request.respond(reply((200, body)));
         }
     }
 }
@@ -367,12 +365,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         )
     };
     let Some(access) = access else {
-        let reply = Response::from_string(json(&Message {
-            message: "access code missing or wrong",
-        }))
-        .with_status_code(401)
-        .with_header(Header::from_bytes("Content-Type", "application/json").unwrap());
-        let _ = request.respond(reply);
+        let _ = request.respond(reply(say(401, "access code missing or wrong")));
         return;
     };
     let url = request.url().to_string();
@@ -392,11 +385,8 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         .lock()
         .unwrap()
         .reply(request.method().as_str(), path);
-    if let Some((status, body)) = forced {
-        let reply = Response::from_string(body)
-            .with_status_code(status)
-            .with_header(Header::from_bytes("Content-Type", "application/json").unwrap());
-        let _ = request.respond(reply);
+    if let Some(forced) = forced {
+        let _ = request.respond(reply(forced));
         return;
     }
     // Read before the lock: a device that stops halfway through sending
@@ -429,12 +419,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         (Method::Get, "/status") => (200, status_json(&mut ledger, now)),
         (Method::Get, "/unlock") => match ledger.current_unlock(now) {
             Some(unlock) => (200, json(unlock)),
-            None => (
-                404,
-                json(&Message {
-                    message: "no Unlock is running",
-                }),
-            ),
+            None => say(404, "no Unlock is running"),
         },
         // `?count=3` tears three Vouchers at once; no count means one.
         // `?id=` names this tear, so asking again after a lost reply gets
@@ -451,32 +436,17 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                     Err(refusal) => (409, json(&refusal)),
                 }
             }
-            None => (
-                400,
-                json(&Message {
-                    message: "count is not a number",
-                }),
-            ),
+            None => say(400, "count is not a number"),
         },
         // One Day's totals and log, by its date: `?date=2026-10-06`.
         (Method::Get, "/day") => match param(query, "date").and_then(|d| d.parse().ok()) {
             Some(day) => (200, json(&ledger.day(day, now))),
-            None => (
-                400,
-                json(&Message {
-                    message: "date is missing or not YYYY-MM-DD",
-                }),
-            ),
+            None => say(400, "date is missing or not YYYY-MM-DD"),
         },
         // The last `?days=` Days' totals (default 84, twelve weeks), oldest first.
         (Method::Get, "/history") => match number(query, "days").unwrap_or(Some(84)) {
             Some(days) => (200, json(&ledger.history(days.min(HISTORY_DAYS_MAX), now))),
-            None => (
-                400,
-                json(&Message {
-                    message: "days is not a number",
-                }),
-            ),
+            None => say(400, "days is not a number"),
         },
         // With the change as its body, only that change is cancelled: one
         // that has moved or gone is a 409, so the app looks again.
@@ -490,32 +460,17 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                     .map_err(|_| ()),
             };
             match (number(query, "index"), expected) {
-                (_, Err(())) => (
-                    400,
-                    json(&Message {
-                        message: "the body isn't a change",
-                    }),
-                ),
+                (_, Err(())) => say(400, "the body isn't a change"),
                 (Some(Some(index)), Ok(Some(change)))
                     if ledger.cancel_pending_of(index as usize, &change, now) =>
                 {
                     (200, status_json(&mut ledger, now))
                 }
-                (Some(Some(_)), Ok(Some(_))) => (
-                    409,
-                    json(&Message {
-                        message: "that change isn't waiting there any more",
-                    }),
-                ),
+                (Some(Some(_)), Ok(Some(_))) => say(409, "that change isn't waiting there any more"),
                 (Some(Some(index)), Ok(None)) if ledger.cancel_pending(index as usize, now) => {
                     (200, status_json(&mut ledger, now))
                 }
-                _ => (
-                    404,
-                    json(&Message {
-                        message: "no pending change at that index",
-                    }),
-                ),
+                _ => say(404, "no pending change at that index"),
             }
         }
         // Ends the grace period after setup early. Only ever stricter.
@@ -556,19 +511,9 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 })
             });
             match parsed {
-                Some(true) => (200, json(&Message { message: "kept" })),
-                Some(false) => (
-                    400,
-                    json(&Message {
-                        message: "only today and yesterday, at most 24 hours of at most 60 minutes",
-                    }),
-                ),
-                None => (
-                    400,
-                    json(&Message {
-                        message: "body is not a usage report",
-                    }),
-                ),
+                Some(true) => say(200, "kept"),
+                Some(false) => say(400, "only today and yesterday, at most 24 hours of at most 60 minutes"),
+                None => say(400, "body is not a usage report"),
             }
         }
         // A device's minutes in every app for a Day, for the All apps view.
@@ -577,12 +522,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 let zone = ledger.settings(now).time_zone.clone();
                 keep_apps(config, report, ledger.today(now).day, &zone)
             }
-            None => (
-                400,
-                json(&Message {
-                    message: "body is not an app report",
-                }),
-            ),
+            None => say(400, "body is not an app report"),
         },
         // Every device's Days of it as one, both ends included:
         // `?from=2026-12-01&to=2026-12-31`. Vouchers from before that ask for
@@ -606,12 +546,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 }
                 (Err(failed), _) => failed,
             },
-            _ => (
-                400,
-                json(&Message {
-                    message: "needs from and to as YYYY-MM-DD",
-                }),
-            ),
+            _ => say(400, "needs from and to as YYYY-MM-DD"),
         },
         // The phone's running total of minutes for a Workout or Focus source.
         (Method::Post, "/report") => {
@@ -628,23 +563,13 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                         now,
                     )),
                 ),
-                None => (
-                    400,
-                    json(&Message {
-                        message: "body is not a report",
-                    }),
-                ),
+                None => say(400, "body is not a report"),
             }
         }
         // One kept plan, from the device that checked in to it (ADR 0024).
         (Method::Post, "/plan") => match read_json::<KeptPlan>(&body) {
             Some(p) => (200, json(&ledger.report_plan(&p.source, &p.id, p.begin, p.end, p.checked_in, now))),
-            None => (
-                400,
-                json(&Message {
-                    message: "body is not a plan",
-                }),
-            ),
+            None => say(400, "body is not a plan"),
         },
         // A new API token for a task source, from the app's Reconnect button.
         (Method::Post, "/token") => {
@@ -662,19 +587,9 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                     fs::write(file, new.token.trim()).expect("write the token file");
                     restrict_to_owner(file);
                     SOURCE_ERRORS.lock().unwrap().remove(&new.source);
-                    (
-                        200,
-                        json(&Message {
-                            message: "saved; it is used from the next check",
-                        }),
-                    )
+                    say(200, "saved; it is used from the next check")
                 }
-                _ => (
-                    400,
-                    json(&Message {
-                        message: "body must name todoist or clickup and carry a token",
-                    }),
-                ),
+                _ => say(400, "body must name todoist or clickup and carry a token"),
             }
         }
         // First-run setup: changes apply at once until `finish` closes setup.
@@ -682,32 +597,17 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
             let parsed = read_json::<Setup>(&body);
             match parsed.map(|s| ledger.setup(s.changes, s.finish, now)) {
                 Some(true) => (200, status_json(&mut ledger, now)),
-                Some(false) => (
-                    409,
-                    json(&Message {
-                        message: "setup is finished; changes now go through /change",
-                    }),
-                ),
-                None => (
-                    400,
-                    json(&Message {
-                        message: "body is not a setup",
-                    }),
-                ),
+                Some(false) => say(409, "setup is finished; changes now go through /change"),
+                None => say(400, "body is not a setup"),
             }
         }
         // An Enforcer saying it is running: `?device=`. Silences become Gaps.
         (Method::Post, "/check-in") => match param(query, "device") {
             Some(device) if !device.is_empty() => {
                 ledger.check_in(device, now);
-                (200, json(&Message { message: "seen" }))
+                say(200, "seen")
             }
-            _ => (
-                400,
-                json(&Message {
-                    message: "device is missing",
-                }),
-            ),
+            _ => say(400, "device is missing"),
         },
         // Dated notes on the timeline, oldest first.
         (Method::Get, "/markers") => (200, json(&ledger.markers())),
@@ -715,76 +615,41 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         (Method::Post, "/marker") => match read_json::<NewMarker>(&body) {
             Some(m) => match ledger.add_marker(&m.text, m.at, now) {
                 Some(marker) => (200, json(&marker)),
-                None => (
-                    400,
-                    json(&Message {
-                        message: "a Marker needs 1 to 200 characters and a moment not in the future",
-                    }),
-                ),
+                None => say(400, "a Marker needs 1 to 200 characters and a moment not in the future"),
             },
-            None => (
-                400,
-                json(&Message {
-                    message: "body is not a Marker",
-                }),
-            ),
+            None => say(400, "body is not a Marker"),
         },
         // Removes a hand-written Marker: `?at=<timestamp>`.
         (Method::Post, "/marker/remove") => {
             match param(query, "at").and_then(|a| a.replace("%3A", ":").parse().ok()) {
                 Some(at) if ledger.remove_marker(at) => (200, json(&ledger.markers())),
-                _ => (
-                    404,
-                    json(&Message {
-                        message: "no hand-written Marker at that moment",
-                    }),
-                ),
+                _ => say(404, "no hand-written Marker at that moment"),
             }
         }
         // The Curfew question: {"day": "2026-10-09", "verdict": "yes" | "mostly" | "no" | null}.
         (Method::Post, "/verdict") => match read_json::<NewVerdict>(&body) {
             Some(v) if ledger.set_verdict(v.day, v.verdict, now) => {
-                (200, json(&Message { message: "kept" }))
+                say(200, "kept")
             }
-            _ => (
-                400,
-                json(&Message {
-                    message: "needs a day from the last week and yes, mostly, no, or null",
-                }),
-            ),
+            _ => say(400, "needs a day from the last week and yes, mostly, no, or null"),
         },
         // "How was your energy today?": {"day": "2026-10-09", "energy": 1 to 5 | null}.
         // Deprecated 2026-10-11: the app no longer asks, but older apps may
         // still send answers, so it keeps taking them.
         (Method::Post, "/energy") => match read_json::<NewEnergy>(&body) {
             Some(e) if ledger.set_energy(e.day, e.energy, now) => {
-                (200, json(&Message { message: "kept" }))
+                say(200, "kept")
             }
-            _ => (
-                400,
-                json(&Message {
-                    message: "needs a day from the last week and 1 to 5, or null",
-                }),
-            ),
+            _ => say(400, "needs a day from the last week and 1 to 5, or null"),
         },
         // A device's Health Connect sleep sessions that ended at or after
         // `since`: {"device", "since", "sessions": [{start, end, asleep, stages, origin}]}.
         (Method::Post, "/sleep") => match read_json::<SleepReport>(&body) {
             Some(r) if ledger.report_sleep(&r.device, r.since, r.sessions.clone(), now) => {
-                (200, json(&Message { message: "kept" }))
+                say(200, "kept")
             }
-            Some(_) => (
-                400,
-                json(&Message {
-                    message: "a session must end after it starts, last at most a day, and not sleep longer than it lasts",
-                }),
-            ),
-            None => (
-                400,
-                json(&Message {
-                    message: "body is not a sleep report",
-                }),
-            ),
+            Some(_) => say(400, "a session must end after it starts, last at most a day, and not sleep longer than it lasts"),
+            None => say(400, "body is not a sleep report"),
         },
         // Which calendars count, and the device that reports them.
         (Method::Get, "/calendars") => (200, json(ledger.calendars())),
@@ -794,12 +659,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
             Some(c) if ledger.choose_calendars(&c.device, c.calendars.clone()) => {
                 (200, json(ledger.calendars()))
             }
-            _ => (
-                400,
-                json(&Message {
-                    message: "needs a device and calendars with names",
-                }),
-            ),
+            _ => say(400, "needs a device and calendars with names"),
         },
         // The reporting device's timed events for some Days, times only:
         // {"device", "from": "2026-04-11", "to": "2026-10-11", "events": [[start, end], …]}.
@@ -808,24 +668,14 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 Ok(days) => (200, json(&serde_json::json!({ "days": days }))),
                 Err(refusal) => (409, json(&refusal)),
             },
-            None => (
-                400,
-                json(&Message {
-                    message: "body is not a calendar report",
-                }),
-            ),
+            None => say(400, "body is not a calendar report"),
         },
         // Why the Unlock just now happened: {"reason": "bored"}.
         (Method::Post, "/reason") => match read_json::<NewReason>(&body) {
             Some(r) if ledger.add_reason(&r.reason, now) => {
-                (200, json(&Message { message: "kept" }))
+                say(200, "kept")
             }
-            _ => (
-                400,
-                json(&Message {
-                    message: "a reason is 1 to 40 characters",
-                }),
-            ),
+            _ => say(400, "a reason is 1 to 40 characters"),
         },
         // Every Day as CSV, one row each.
         (Method::Get, "/export/days.csv") => {
@@ -840,12 +690,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
         // what Reset would change before it's sent.
         (Method::Get, "/premade") => match param(query, "id").and_then(voucher_ledger::premade_blocklist) {
             Some(list) => (200, json(&list)),
-            None => (
-                404,
-                json(&Message {
-                    message: "no premade blocklist has that id",
-                }),
-            ),
+            None => say(404, "no premade blocklist has that id"),
         },
         (Method::Post, "/change") => {
             let parsed = read_json::<Change>(&body);
@@ -863,12 +708,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                     return;
                 }
                 Some(change) => (200, json(&ledger.request(change, now))),
-                None => (
-                    400,
-                    json(&Message {
-                        message: "body is not a Change",
-                    }),
-                ),
+                None => say(400, "body is not a Change"),
             }
         }
         // Every goal, the Daily goal first (see voucher_ledger::goals).
@@ -881,12 +721,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 Ok(_) => (200, json(&ledger.goals(now))),
                 Err(refusal) => (409, json(&GoalRefused::new(refusal))),
             },
-            None => (
-                400,
-                json(&Message {
-                    message: "body is not a goal",
-                }),
-            ),
+            None => say(400, "body is not a goal"),
         },
         // Removes a goal: {"id"}. Answers every goal left.
         (Method::Post, "/goal/remove") => match read_json::<FindingId>(&body) {
@@ -895,12 +730,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 Err(GoalRefusal::Unknown) => (404, json(&GoalRefused::new(GoalRefusal::Unknown))),
                 Err(refusal) => (409, json(&GoalRefused::new(refusal))),
             },
-            None => (
-                400,
-                json(&Message {
-                    message: "body is not a goal's id",
-                }),
-            ),
+            None => say(400, "body is not a goal's id"),
         },
         // Insights: the findings dismissed from the card, and every Experiment.
         (Method::Get, "/insights") => (
@@ -915,22 +745,12 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
             Some(d) if ledger.dismiss(&d.id, &d.kind, d.value, now) => {
                 (200, json(ledger.dismissed()))
             }
-            _ => (
-                400,
-                json(&Message {
-                    message: "a dismissal needs an id, a kind, and a finite value",
-                }),
-            ),
+            _ => say(400, "a dismissal needs an id, a kind, and a finite value"),
         },
         // Shows a dismissed finding again: {"id"}.
         (Method::Post, "/insights/undismiss") => match read_json::<FindingId>(&body) {
             Some(d) if ledger.undismiss(&d.id) => (200, json(ledger.dismissed())),
-            _ => (
-                404,
-                json(&Message {
-                    message: "no finding dismissed by that id",
-                }),
-            ),
+            _ => say(404, "no finding dismissed by that id"),
         },
         // Starts an Experiment: {"change", "text", "measure", "finding"}. The
         // change applies as any rule change does, and its Marker carries the text.
@@ -941,12 +761,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                     Err(refusal) => (409, json(&Refused { refused: refusal })),
                 }
             }
-            None => (
-                400,
-                json(&Message {
-                    message: "body is not an Experiment",
-                }),
-            ),
+            None => say(400, "body is not an Experiment"),
         },
         // An Experiment's verdict, from an app, once its verdict Day has come:
         // {"id", "title", "text", "outcome", "back"}.
@@ -958,12 +773,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                     Ok(experiment) => (200, json(&experiment)),
                     Err(refusal) => (409, json(&Refused { refused: refusal })),
                 },
-                None => (
-                    400,
-                    json(&Message {
-                        message: "body is not a verdict",
-                    }),
-                ),
+                None => say(400, "body is not a verdict"),
             }
         }
         // Keep it, Go back, or end early: {"id", "keep"}. Undoing is a rule
@@ -976,12 +786,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 ),
                 Err(refusal) => (409, json(&Refused { refused: refusal })),
             },
-            None => (
-                400,
-                json(&Message {
-                    message: "body is not an Experiment's end",
-                }),
-            ),
+            None => say(400, "body is not an Experiment's end"),
         },
         // Off unless VOUCHER_TEST_TASKS=1: lets a test Ledger earn task
         // Vouchers without Todoist or ClickUp. It grants nothing `/report`
@@ -1009,12 +814,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                     faults.set(fault, on);
                     (200, json(&faults.names()))
                 }
-                _ => (
-                    400,
-                    json(&Message {
-                        message: "needs mode=<fault> and on=1 or on=0",
-                    }),
-                ),
+                _ => say(400, "needs mode=<fault> and on=1 or on=0"),
             }
         }
         (Method::Get, "/test/fault") if config.test_tasks => {
@@ -1045,12 +845,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                     let changed = ledger.plan(&p.source, &p.blocks, covers, now);
                     (200, json(&serde_json::json!({ "changed": changed })))
                 }
-                None => (
-                    400,
-                    json(&Message {
-                        message: "body is not a test plan",
-                    }),
-                ),
+                None => say(400, "body is not a test plan"),
             }
         }
         (Method::Post, "/test/complete") if config.test_tasks => {
@@ -1071,28 +866,14 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                     };
                     (200, json(&ledger.record(&[task], now)))
                 }
-                None => (
-                    400,
-                    json(&Message {
-                        message: "body is not a test task",
-                    }),
-                ),
+                None => say(400, "body is not a test task"),
             }
         }
-        _ => (
-            404,
-            json(&Message {
-                message: "unknown endpoint",
-            }),
-        ),
+        _ => say(404, "unknown endpoint"),
     };
     save(&ledger, state_path);
     drop(ledger);
-    let content_type = Header::from_bytes("Content-Type", content_type).unwrap();
-    let response = Response::from_string(body)
-        .with_status_code(status)
-        .with_header(content_type);
-    let _ = request.respond(response);
+    let _ = request.respond(reply_as(content_type, status, body));
 }
 
 /// Reads `name=<number>` from a query string: None if it is absent,
@@ -1287,11 +1068,10 @@ impl GoalRefused {
 
 /// What the coach code gets for anything outside its scope.
 fn coach_refused() -> Response<std::io::Cursor<Vec<u8>>> {
-    Response::from_string(json(&Message {
-        message: "the coach code may only read, set goals and Markers, and change the Daily goal",
-    }))
-    .with_status_code(403)
-    .with_header(Header::from_bytes("Content-Type", "application/json").unwrap())
+    reply(say(
+        403,
+        "the coach code may only read, set goals and Markers, and change the Daily goal",
+    ))
 }
 
 /// An Experiment request the Ledger turned down, and why.
@@ -1359,6 +1139,22 @@ fn read_json<T: serde::de::DeserializeOwned>(body: &Option<String>) -> Option<T>
 #[derive(Serialize)]
 struct Message {
     message: &'static str,
+}
+
+/// A status code with a fixed message as its body.
+fn say(status: u16, message: &'static str) -> (u16, String) {
+    (status, json(&Message { message }))
+}
+
+/// The answer to send for a status code and its JSON body.
+fn reply((status, body): (u16, String)) -> Response<std::io::Cursor<Vec<u8>>> {
+    reply_as("application/json", status, body)
+}
+
+fn reply_as(content_type: &str, status: u16, body: String) -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_string(body)
+        .with_status_code(status)
+        .with_header(Header::from_bytes("Content-Type", content_type).unwrap())
 }
 
 fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
@@ -1497,27 +1293,17 @@ fn keep_apps(
         Err(failed) => return failed,
     };
     if !time.report(report, today, zone) {
-        return (
-            400,
-            json(&Message {
-                message: "only Days the log covers, 24 hours of at most 60 minutes, and a name for each app",
-            }),
-        );
+        return say(400, "only Days the log covers, 24 hours of at most 60 minutes, and a name for each app");
     }
     match replace(&config.data_dir.join(APPS_FILE), &json(&time)) {
-        Ok(()) => (200, json(&Message { message: "kept" })),
+        Ok(()) => say(200, "kept"),
         Err(e) => apps_failed(e.to_string()),
     }
 }
 
 fn apps_failed(problem: String) -> (u16, String) {
     eprintln!("{APPS_FILE}: {problem}");
-    (
-        500,
-        json(&Message {
-            message: "the Ledger can't use its apps.json",
-        }),
-    )
+    say(500, "the Ledger can't use its apps.json")
 }
 
 /// A file's bytes, or None only when it doesn't exist. Any other failure
