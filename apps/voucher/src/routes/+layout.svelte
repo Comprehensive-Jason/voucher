@@ -138,11 +138,11 @@
   // needed, and the tablet has it under Rules.
   const Home = $derived(homeView.view);
   $effect(() => { if (!small) return whenIdle(homeView.load); });
-  // If it couldn't load, Today is empty: reload the page to ask again. Only on
-  // Today, so an edit on another page is never lost.
+  // If it couldn't load, Today is empty: reload the page to ask again, a few
+  // times at most. Only on Today, so an edit on another page is never lost.
   $effect(() => {
-    if (!atHome || !homeView.failed) return;
-    const timer = setTimeout(() => location.reload(), 1000);
+    if (!atHome || !homeView.failed || homeView.gaveUp) return;
+    const timer = setTimeout(() => homeView.reload(), 1000);
     return () => clearTimeout(timer);
   });
   const keepHome = $derived(atHome || (wide.on && page.url.pathname.startsWith("/rules")));
@@ -175,7 +175,7 @@
        only once Rules has landed (until it starts to leave), so a keyboard
        can't reach the Voucher under it. Switching inert restyles every
        element on it, a long pause, so never while Rules slides. -->
-  {#if keepHome}<div class="body home" class:under={!atHome} aria-hidden={!atHome} inert={covered}>{#if Home}<Home />{/if}</div>{/if}
+  {#if keepHome}<div class="body home" class:under={!atHome} aria-hidden={!atHome} inert={covered}>{#if Home}<Home />{:else if homeView.gaveUp}<div class="lost"><p>Today couldn't open.</p><button class="btn small" onclick={() => homeView.reload(true)}>Try again</button></div>{/if}</div>{/if}
   {#if !atHome}<div class="body" class:over={keepHome} in:sheetSlide={{ on: overHome }} out:sheetSlide={{ on: overHome, leaving: true }} onintroend={landed} onoutroend={() => sheet.end()}>{@render children()}</div>{/if}
   {/if}
   <!-- Short messages at the spot when an action doesn't go through ($core/toast.svelte.ts). -->
@@ -196,6 +196,7 @@
      covered. It's placed the same way with or without Rules over it, so
      opening or closing Rules doesn't lay the whole dashboard out again. */
   .screen.wide .home { position: absolute; inset: 0; }
+  .lost { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); }
   /* Its own layer, so nothing inside it (the Voucher stack, the pills) rises above Rules. */
   .home { isolation: isolate; }
   .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; letter-spacing: .2em; }
