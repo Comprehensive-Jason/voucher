@@ -62,7 +62,7 @@ export function tear(count: number): Promise<Today | null> {
     const now = Math.floor(Date.now() / 1000);
     const from = t.unlockEndsAt && t.unlockEndsAt > now ? t.unlockEndsAt : now;
     return { ...t, bank: t.bank - count, unlockEndsAt: from + count * t.unlockMinutes * 60,
-      unlockStartedAt: t.unlockStartedAt ?? now, unlockVouchers: t.unlockVouchers + count };
+      unlockStartedAt: t.unlockStartedAt ?? now, unlockVouchers: t.unlockVouchers + count, keptReason: t.unlockEndsAt ? "bored" : null };
   }, "POST", "tear");
 }
 
@@ -87,7 +87,7 @@ async function sampleToday(): Promise<Today> {
     log: [
       { kind: "earned", at: new Date(Date.now() - 3 * 3600_000).toISOString(), task: "todoist:1", title: "Weekly review", kept: false },
     ],
-    unlockStartedAt: null, unlockVouchers: 0, curfewRoomMinutes: null, sourceColors: await sampleColors(),
+    unlockStartedAt: null, unlockVouchers: 0, keptReason: null, curfewRoomMinutes: null, sourceColors: await sampleColors(),
     blocklists: ["Instagram", "YouTube", "Reddit", "Games"],
   };
   switch (state) {

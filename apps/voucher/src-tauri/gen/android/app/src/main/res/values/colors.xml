@@ -9,4 +9,6 @@
     <color name="white">#FFFFFFFF</color>
     <!-- The "Why now?" chips, over a notification of any color. -->
     <color name="why_chip">#14000000</color>
+    <!-- The outline of the one kept unless another is tapped. -->
+    <color name="why_chip_kept">#DE000000</color>
 </resources>

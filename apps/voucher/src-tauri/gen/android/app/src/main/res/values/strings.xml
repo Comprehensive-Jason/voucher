@@ -6,5 +6,7 @@
     <string name="tile_label">Voucher</string>
     <string name="wallpaper_label">Voucher</string>
     <string name="wallpaper_description">Your Bank as a fill in the colours of what you earned today; dark at Curfew</string>
-    <string name="why_title">Unlocked. Why now?</string>
+    <!-- "Why now?", or "Still bored?" (Glance.question). -->
+    <string name="why_title">Unlocked. %1$s</string>
+    <string name="why_kept">%1$s, kept unless you pick another</string>
 </resources>

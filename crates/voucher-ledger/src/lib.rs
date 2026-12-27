@@ -801,6 +801,11 @@ pub struct Redeemed {
     /// How many Vouchers this run has torn. Stored as `tickets`, the old name.
     #[serde(default, rename = "tickets")]
     pub vouchers: u32,
+    /// The reason its last tear kept from the one before (`carry_reason`),
+    /// until an answer takes its place: "Why now?" asks "Still bored?"
+    /// instead. Added 2026-12-26; none in an older state.json.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_reason: Option<String>,
 }
 
 /// Why a Redemption was refused.
@@ -1979,13 +1984,14 @@ impl Ledger {
             },
             &self.key,
         );
+        let kept_reason = self.carry_reason(now);
         let redeemed = Redeemed {
             wire,
             ends_at,
             started_at: running.as_ref().map_or(now, |unlock| unlock.started_at),
             vouchers: running.as_ref().map_or(0, |unlock| unlock.vouchers) + vouchers,
+            kept_reason,
         };
-        self.carry_reason(now);
         self.state.unlock = Some(redeemed.clone());
         let minutes = (starts_from.duration_until(ends_at).as_secs() + 30) / 60;
         let minutes = u32::try_from(minutes).unwrap_or(u32::MAX);
@@ -2793,27 +2799,25 @@ impl Ledger {
 
     /// A tear that carries on the last Unlock, while it runs or within
     /// [`CARRY_ON`] of its end, happened for the same reason unless an answer
-    /// says otherwise. Called before the new Unlock takes the last one's place.
-    fn carry_reason(&mut self, now: Timestamp) {
-        let Some(last) = &self.state.unlock else {
-            return;
-        };
+    /// says otherwise. Called before the new Unlock takes the last one's
+    /// place; gives back the reason it kept.
+    fn carry_reason(&mut self, now: Timestamp) -> Option<String> {
+        let last = self.state.unlock.as_ref()?;
         if last.ends_at.duration_until(now) > CARRY_ON {
-            return;
+            return None;
         }
-        let Some(given) = self.state.reasons.last() else {
-            return;
-        };
+        let given = self.state.reasons.last()?;
         // An Unlock nobody gave a reason for has none to carry.
         if given.at < last.started_at {
-            return;
+            return None;
         }
         let reason = given.reason.clone();
         self.state.reasons.push(Reason {
             at: now,
-            reason,
+            reason: reason.clone(),
             carried: true,
         });
+        Some(reason)
     }
 
     /// Records why an Unlock happened. It replaces the reason the last tear
@@ -2837,6 +2841,9 @@ impl Ledger {
                     reason: reason.to_string(),
                     carried: false,
                 };
+                if let Some(unlock) = &mut self.state.unlock {
+                    unlock.kept_reason = None;
+                }
                 return true;
             }
         }
