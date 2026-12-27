@@ -22,7 +22,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
 import kotlin.math.abs
-import kotlin.math.ceil
 import kotlin.math.roundToInt
 
 /**
@@ -122,17 +121,15 @@ class WidgetSizesTest {
             if (v.visibility != View.VISIBLE) return
             val left = x + v.left; val top = y + v.top
             when {
-                // A Voucher, a gridline: drawn shapes count as marks.
-                v !== root && v.background != null && v !is TextView -> out += RectF(left, top, left + v.width, top + v.height)
-                v is TextView && v.background != null -> out += RectF(left, top, left + v.width, top + v.height)
+                // A Voucher, a gridline: drawn shapes count as marks, as do pictures and bars.
+                // The week is one block between its gridlines, bars or none (a blank chart).
+                (v !== root && v.background != null) || v is ImageView || v is ProgressBar || v.id == R.id.chart ->
+                    out += RectF(left, top, left + v.width, top + v.height)
                 v is TextView -> if (v.text.isNotEmpty() && v.layout != null) {
                     val tw = (0 until v.layout.lineCount).maxOf { v.layout.getLineMax(it) }
                     val tl = left + v.paddingLeft + (0 until v.layout.lineCount).minOf { v.layout.getLineLeft(it) }
                     out += RectF(tl, top + v.paddingTop, tl + tw, top + v.paddingTop + v.layout.height)
                 }
-                v is ImageView || v is ProgressBar -> out += RectF(left, top, left + v.width, top + v.height)
-                // The week is one block between its gridlines, bars or none (a blank chart).
-                v.id == R.id.chart -> out += RectF(left, top, left + v.width, top + v.height)
                 v is ViewGroup -> for (i in 0 until v.childCount) walk(v.getChildAt(i), left, top)
             }
         }
@@ -314,26 +311,9 @@ class WidgetSizesTest {
         }
     }
 
-    /** Growing taller never loses a source, past the tall column's switch
-     *  too, and once the tall column takes over it keeps it. */
-    @Test
-    fun tallerNeverDropsASource() {
-        for (w in 110..221) for (have in 0..10) {
-            var last: VoucherWidget.Companion.Fit? = null
-            for (h in 460..1000) {
-                val f = VoucherWidget.fitFor(w.toFloat(), h.toFloat(), have)
-                val was = last
-                if (was != null) {
-                    assertTrue("${w}x$h with $have sources shows ${f.sources}, ${was.sources} a dp shorter", f.sources >= was.sources)
-                    assertTrue("${w}x$h with $have sources leaves the tall column", was.layout != R.layout.widget_column_tall || f.layout == R.layout.widget_column_tall)
-                }
-                last = f
-            }
-        }
-    }
-
     /** Growing taller never turns a badge's count or a source's name off,
-     *  and never loses a source, at any width. */
+     *  and never loses a source, at any width; and once the tall column
+     *  takes over it keeps it. */
     @Test
     fun tallerNeverTurnsCountsOff() {
         for (w in 110..520) for (have in 0..10) {
@@ -345,6 +325,7 @@ class WidgetSizesTest {
                     assertTrue("${w}x$h with $have sources turns counts off", !was.counts || f.counts)
                     assertTrue("${w}x$h with $have sources turns names off", !was.names || f.names)
                     assertTrue("${w}x$h with $have sources shows ${f.sources}, ${was.sources} a dp shorter", f.sources >= was.sources)
+                    assertTrue("${w}x$h with $have sources leaves the tall column", was.layout != R.layout.widget_column_tall || f.layout == R.layout.widget_column_tall)
                 }
                 last = f
             }
@@ -371,7 +352,7 @@ class WidgetSizesTest {
             val running = stub(v)
             assertTrue("running stub is $running dp, not narrower than locked's $wide", running < wide - 4)
             VoucherWidget.build(ctx, states.getValue("locked"), fit, Week.cached).reapply(ctx, v)
-            assertTrue("locked again, the stub stays at ${stub(v)} dp", kotlin.math.abs(stub(v) - wide) < 0.5f)
+            assertTrue("locked again, the stub stays at ${stub(v)} dp", abs(stub(v) - wide) < 0.5f)
         }
     }
 
@@ -441,9 +422,9 @@ class WidgetSizesTest {
             if (apart.any { it < 4f - slack || it > 5.4f + slack }) problems += "$name: dashes ${apart.map { (it * 10).roundToInt() / 10f }} dp apart"
             val atTop = top(dashes.first()) - bottom(R.id.notch_top)
             val atBottom = top(R.id.notch_bottom) - bottom(dashes.last())
-            if (atTop < 3f - slack || atTop > 4.4f + slack || kotlin.math.abs(atTop - atBottom) > slack) problems += "$name: $atTop and $atBottom dp at the notches"
+            if (atTop < 3f - slack || atTop > 4.4f + slack || abs(atTop - atBottom) > slack) problems += "$name: $atTop and $atBottom dp at the notches"
             val fromHole = top(dashes.first()) - bottom(R.id.hole1)
-            if (apart.isNotEmpty() && kotlin.math.abs(fromHole - apart.average().toFloat()) > slack) problems += "$name: first dash $fromHole dp below the hole, the rest ${apart.average()} apart"
+            if (apart.isNotEmpty() && abs(fromHole - apart.average().toFloat()) > slack) problems += "$name: first dash $fromHole dp below the hole, the rest ${apart.average()} apart"
         }
         assertTrue("one size of dash count for every Voucher: $counts", counts.size > 5)
         assertTrue("${problems.size} sizes space their dashes wrong:\n" + problems.take(40).joinToString("\n"), problems.isEmpty())
@@ -480,7 +461,7 @@ class WidgetSizesTest {
                 assertTrue("$state ${w}x$h src0 badge reads \"$badge\", not \"$want\"", badge == want)
                 if (f.counts) assertTrue("$state ${w}x$h src0 is ${row(0).height / density} dp, under 15", row(0).height >= 15 * density - 1)
                 for (i in 1 until f.sources) assertTrue("$state ${w}x$h src$i is ${row(i).height / density} dp, src0 ${row(0).height / density}",
-                    kotlin.math.abs(row(i).height - row(0).height) <= 1)
+                    abs(row(i).height - row(0).height) <= 1)
             }
         }
     }
@@ -541,18 +522,17 @@ class WidgetSizesTest {
                 val root = render(d, w, h)
                 val numbers = (0 until 5).map { ink(view(root, "grid$it") as TextView, root) }
                 val inside = if (split) root.width - root.paddingRight - numbers.maxOf { it.right } else numbers.minOf { it.left } - root.paddingLeft
-                if (kotlin.math.abs(inside) > density) problems += "$state ${w}x$h (${name(f)}): numbers ${"%.1f".format(inside / density)} dp in from the edge"
+                if (abs(inside) > density) problems += "$state ${w}x$h (${name(f)}): numbers ${"%.1f".format(inside / density)} dp in from the edge"
                 // Fewer sources than rows leave the column's foot empty.
                 val last = view(root, "src${f.sources - 1}_badge")
                 if (!split || last == null || !shown(last, root)) continue
                 val badge = origin(last, root).y + last.height
                 val letters = (0 until 7).map { view(root, "letter$it") as TextView }.filter { it.text.isNotEmpty() }
                     .maxOf { ink(it, root).bottom }
-                if (kotlin.math.abs(letters - badge) > density) problems += "$state ${w}x$h (${name(f)}): day letters ${"%.1f".format((letters - badge) / density)} dp below the last badge"
+                if (abs(letters - badge) > density) problems += "$state ${w}x$h (${name(f)}): day letters ${"%.1f".format((letters - badge) / density)} dp below the last badge"
             }
         }
         assertTrue("no size shows the chart", checked > 0)
-        File(ctx.getExternalFilesDir(null), "chart-edges.txt").writeText(problems.joinToString("\n"))
         assertTrue("${problems.size} of $checked charts miss an edge:\n" + problems.take(60).joinToString("\n"), problems.isEmpty())
     }
 
@@ -569,10 +549,10 @@ class WidgetSizesTest {
             val c = check(render(d, w, h), columns(f))
             val layout = name(f)
             report.append("$state,$w,$h,$layout,${c.gapDp.roundToInt()},${c.spill ?: ""},${c.cut ?: ""}\n")
-            if (holey(c, state, w, h, f) || c.spill != null || c.cut != null) problems += "$state ${w}x$h ($layout): gap ${c.gapDp.roundToInt()}dp ${c.spill ?: ""} ${c.cut ?: ""}"
+            if (sizeBad(state, w, h, f, c)) problems += "$state ${w}x$h ($layout): gap ${c.gapDp.roundToInt()}dp ${c.spill ?: ""} ${c.cut ?: ""}"
         }
         File(dir, "report.csv").writeText(report.toString())
-        for ((state, d) in states) sheet(state, d, File(dir, "$state.png"))
+        for ((state, d) in states) sheet(d, SHEET, File(dir, "$state.png")) { w, h, v, f -> sizeBad(state, w, h, f, check(v, columns(f))) }
         assertTrue("${problems.size} sizes look wrong:\n" + problems.take(60).joinToString("\n"), problems.isEmpty())
     }
 
@@ -596,7 +576,7 @@ class WidgetSizesTest {
             val c = stripCheck(render(d, w, h), f)
             if (stripBad(state, w, h, c)) problems += "$state ${w}x$h (${name(f)}): gap ${c.gapDp.roundToInt()}dp ${c.spill ?: ""} ${c.cut ?: ""}"
         }
-        for ((state, d) in states) stripSheet(state, d, File(dir, "$state.png"))
+        for ((state, d) in states) sheet(d, listOf(SHEET_TALL) + SHEET_FLAT.chunked(2), File(dir, "$state.png")) { w, h, v, f -> stripBad(state, w, h, stripCheck(v, f)) }
         assertTrue("${problems.size} strips look wrong:\n" + problems.take(60).joinToString("\n"), problems.isEmpty())
     }
 
@@ -611,65 +591,35 @@ class WidgetSizesTest {
         return c.copy(gapDp = maxOf(c.gapDp, gap / density))
     }
 
+    private fun sizeBad(state: String, w: Int, h: Int, f: VoucherWidget.Companion.Fit, c: Check) =
+        holey(c, state, w, h, f) || c.spill != null || c.cut != null
+
     private fun stripBad(state: String, w: Int, h: Int, c: Check) =
         (c.gapDp > MAX_GAP_DP && minOf(w, h) >= 40 && maxOf(w, h) <= 720 && state !in SPARSE && state != "not-connected" && state != "four") || c.spill != null || c.cut != null
 
-    /** One picture per state of the strips: tall ones in a row, then flat ones stacked. */
-    private fun stripSheet(state: String, d: Decision, out: File) {
-        val tall = SHEET_TALL; val flat = SHEET_FLAT
+    /** One picture of the widget in [d] at each size in [rows], drawn to scale, its label red where [bad]. */
+    private fun sheet(d: Decision, rows: List<List<Pair<Int, Int>>>, out: File, bad: (Int, Int, View, VoucherWidget.Companion.Fit) -> Boolean) {
         val scale = SHEET_PX_PER_DP; val label = 50f; val pad = 20f
-        val tallW = tall.sumOf { (w, _) -> (w * scale + pad).toDouble() }.toFloat()
-        val flatW = flat.chunked(2).maxOf { row -> row.sumOf { (w, _) -> (w * scale + pad).toDouble() } }.toFloat()
-        val tallH = tall.maxOf { it.second } * scale + label + pad
-        val flatH = flat.chunked(2).sumOf { row -> (row.maxOf { it.second } * scale + label + pad).toDouble() }.toFloat()
-        val sheet = Bitmap.createBitmap((maxOf(tallW, flatW) + pad).roundToInt(), (tallH + flatH + pad).roundToInt(), Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(sheet).apply { drawColor(Color.rgb(70, 86, 110)) }
-        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 20f }
-        val warn = Paint(text).apply { color = Color.rgb(255, 120, 120) }
-        fun draw(w: Int, h: Int, x: Float, y: Float) {
-            val v = render(d, w, h)
-            val f = pick(d, w.toFloat(), h.toFloat())
-            val bad = stripBad(state, w, h, stripCheck(v, f))
-            canvas.drawText("${w}x$h", x, y + 20f, if (bad) warn else text)
-            canvas.drawText(name(f), x, y + 42f, if (bad) warn else text)
-            canvas.drawBitmap(Bitmap.createScaledBitmap(bitmap(v), (w * scale).roundToInt(), (h * scale).roundToInt(), true), x, y + label, null)
-        }
-        var x = pad
-        for ((w, h) in tall) { draw(w, h, x, pad); x += w * scale + pad }
-        var y = pad + tallH
-        for (row in flat.chunked(2)) {
-            x = pad
-            for ((w, h) in row) { draw(w, h, x, y); x += w * scale + pad }
-            y += row.maxOf { it.second } * scale + label + pad
-        }
-        out.outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    /** One picture per state: the widget at a grid of sizes, drawn to scale. */
-    private fun sheet(state: String, d: Decision, out: File) {
-        val ws = SHEET_WIDTHS; val hs = SHEET_HEIGHTS
-        val scale = SHEET_PX_PER_DP; val label = 50f; val pad = 20f
-        val colW = ws.map { it * scale + pad }; val rowH = hs.map { it * scale + label + pad }
-        val sheet = Bitmap.createBitmap(colW.sum().roundToInt() + pad.toInt(), rowH.sum().roundToInt() + pad.toInt(), Bitmap.Config.ARGB_8888)
+        val width = rows.maxOf { row -> row.sumOf { (w, _) -> (w * scale + pad).toDouble() } } + pad
+        val height = rows.sumOf { row -> (row.maxOf { it.second } * scale + label + pad).toDouble() } + pad
+        val sheet = Bitmap.createBitmap(width.roundToInt(), height.roundToInt(), Bitmap.Config.ARGB_8888)
         val canvas = Canvas(sheet).apply { drawColor(Color.rgb(70, 86, 110)) }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 20f }
         val warn = Paint(text).apply { color = Color.rgb(255, 120, 120) }
         var y = pad
-        for ((j, h) in hs.withIndex()) {
+        for (row in rows) {
             var x = pad
-            for ((i, w) in ws.withIndex()) {
+            for ((w, h) in row) {
                 val v = render(d, w, h)
                 val f = pick(d, w.toFloat(), h.toFloat())
-                val c = check(v, columns(f))
-                val bad = holey(c, state, w, h, f) || c.spill != null || c.cut != null
+                val paint = if (bad(w, h, v, f)) warn else text
                 // The size on one line, and the layout Android picks for it on the next.
-                canvas.drawText("${w}x$h", x, y + 20f, if (bad) warn else text)
-                canvas.drawText(name(f), x, y + 42f, if (bad) warn else text)
-                val b = bitmap(v)
-                canvas.drawBitmap(Bitmap.createScaledBitmap(b, (w * scale).roundToInt(), (h * scale).roundToInt(), true), x, y + label, null)
-                x += colW[i]
+                canvas.drawText("${w}x$h", x, y + 20f, paint)
+                canvas.drawText(name(f), x, y + 42f, paint)
+                canvas.drawBitmap(Bitmap.createScaledBitmap(bitmap(v), (w * scale).roundToInt(), (h * scale).roundToInt(), true), x, y + label, null)
+                x += w * scale + pad
             }
-            y += rowH[j]
+            y += row.maxOf { it.second } * scale + label + pad
         }
         out.outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
@@ -681,8 +631,8 @@ class WidgetSizesTest {
         /** Taller than this for its width (a tablet's column one cell wide), the groups just spread out. */
         const val MAX_RATIO = 4
         val SPARSE = setOf("sparse", "few")  // blank rows on purpose: fewer sources than rows the size reserves
-        val SHEET_WIDTHS = listOf(110, 150, 180, 230, 270, 320, 370, 420, 520)
-        val SHEET_HEIGHTS = listOf(110, 140, 170, 200, 230, 260, 300, 340, 400, 460, 560, 680, 800, 920, 1000)
+        val SHEET = listOf(110, 140, 170, 200, 230, 260, 300, 340, 400, 460, 560, 680, 800, 920, 1000)
+            .map { h -> listOf(110, 150, 180, 230, 270, 320, 370, 420, 520).map { it to h } }
         const val SHEET_PX_PER_DP = 1.5f
         /** Every 10 dp up to a phone's 460 tall, then every 30 dp up to a
          *  tablet's: a 12-row column on a Tab S10 Ultra is 800 to 900 dp. */
