@@ -186,7 +186,7 @@ fn written(ledger: &Running) -> std::time::SystemTime {
 }
 
 #[test]
-fn asking_writes_nothing_and_a_change_is_on_disk_before_its_answer() {
+fn asking_writes_nothing_and_a_change_is_saved() {
     let ledger = start();
     status(ledger.port);
     let before = written(&ledger);
@@ -202,4 +202,21 @@ fn asking_writes_nothing_and_a_change_is_on_disk_before_its_answer() {
     assert_ne!(written(&ledger), before);
     let saved = std::fs::read_to_string(ledger.dir.join("state.json")).unwrap();
     assert!(saved.contains(r#""text": "x""#), "the Marker is saved");
+}
+
+#[test]
+fn a_second_ledger_on_the_same_data_stops_before_writing() {
+    let ledger = start();
+    status(ledger.port);
+    let before = written(&ledger);
+    thread::sleep(Duration::from_millis(50));
+
+    let second = Command::new(env!("CARGO_BIN_EXE_voucher-ledger"))
+        .env("VOUCHER_DATA_DIR", &ledger.dir)
+        .env("VOUCHER_LISTEN", format!("127.0.0.1:{}", ledger.port))
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(!second.success(), "the port is taken");
+    assert_eq!(written(&ledger), before);
 }

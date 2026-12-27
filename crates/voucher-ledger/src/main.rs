@@ -130,6 +130,9 @@ fn main() {
         std::process::abort();
     }));
     let mut config = Config::from_env();
+    // The port first: a second Ledger started on the same data by mistake
+    // stops here, before it can write old state over the running one's.
+    let server = Server::http(&config.listen).expect("bind the listen address");
     fs::create_dir_all(&config.data_dir).expect("create the data directory");
     config.access_code = load_or_create_access_code(&config.data_dir);
     config.coach_code = load_coach_code(&config.data_dir, config.access_code.as_deref());
@@ -161,7 +164,6 @@ fn main() {
     let (held_ledger, held_state_path) = (Arc::clone(&ledger), state_path.clone());
     thread::spawn(move || answer_held_forever(&held_ledger, &held_state_path));
 
-    let server = Server::http(&config.listen).expect("bind the listen address");
     eprintln!("voucher-ledger listening on {}", config.listen);
     // Each request on its own thread, so one slow device waits alone.
     let state_path = Arc::new(state_path);
