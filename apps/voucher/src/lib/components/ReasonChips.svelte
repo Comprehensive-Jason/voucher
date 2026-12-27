@@ -1,7 +1,8 @@
 <script lang="ts">
   // "Why now?", just after an Unlock from this screen: one optional tap that
   // Trends' Why you unlock card counts. It goes after a minute and a half if
-  // ignored, and a tap shows "Kept" before it goes. Unlocks from the phone's
+  // ignored (a tear that carries on an Unlock then keeps the last reason,
+  // which the Ledger sees to), and a tap shows "Kept" before it goes. Unlocks from the phone's
   // notification, tile, or widget ask the same in a notification instead.
   import { slide, fade } from "svelte/transition";
   import { easeOut, ms } from "$core/motion";

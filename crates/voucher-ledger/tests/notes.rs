@@ -7,7 +7,7 @@ use jiff::{
     civil::{date, time},
     tz::TimeZone,
 };
-use voucher_ledger::{Change, Ledger, Settings, Verdict};
+use voucher_ledger::{Change, Completion, Ledger, Settings, Verdict};
 
 fn settings() -> Settings {
     Settings {
@@ -122,6 +122,85 @@ fn a_reason_changed_within_a_minute_replaces_the_first() {
     assert!(!ledger.add_reason(" ", at("2026-10-02T16:30-07:00")));
     let day = ledger.history(1, at("2026-10-02T20:00-07:00")).pop().unwrap();
     assert_eq!(day.reasons, [(14, "tired".to_string()), (16, "anxious".to_string())]);
+}
+
+/// A Ledger with plenty in the Bank on 2026-10-02; Unlocks last 10 minutes.
+fn banked() -> Ledger {
+    let mut ledger = set_up();
+    let tasks: Vec<_> = (0..8)
+        .map(|n| Completion {
+            task: format!("todoist:{n}"),
+            title: String::new(),
+            at: at("2026-10-02T09:00-07:00"),
+            minutes: 30,
+        })
+        .collect();
+    ledger.record(&tasks, at("2026-10-02T09:05-07:00"));
+    assert!(ledger.bank() >= 6);
+    ledger
+}
+
+fn reasons(ledger: &mut Ledger) -> Vec<(u32, String)> {
+    ledger.history(1, at("2026-10-02T20:00-07:00")).pop().unwrap().reasons
+}
+
+fn given(list: &[(u32, &str)]) -> Vec<(u32, String)> {
+    list.iter().map(|(hour, reason)| (*hour, reason.to_string())).collect()
+}
+
+#[test]
+fn a_tear_that_carries_on_an_unlock_keeps_its_reason_unless_answered() {
+    let mut ledger = banked();
+    ledger.redeem(at("2026-10-02T14:00-07:00")).unwrap();
+    ledger.add_reason("bored", at("2026-10-02T14:00:10-07:00"));
+    // During the Unlock, and again just after it ended: both ignored.
+    ledger.redeem(at("2026-10-02T14:08-07:00")).unwrap();
+    ledger.redeem(at("2026-10-02T14:24-07:00")).unwrap();
+    assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (14, "bored")]));
+
+    // An answer takes the carried one's place, however late, across a save.
+    ledger = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    ledger.add_reason("tired", at("2026-10-02T14:26:30-07:00"));
+    ledger.add_reason("anxious", at("2026-10-02T14:26:50-07:00"));
+    assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (14, "anxious")]));
+
+    // And is what the next one carries.
+    ledger.redeem(at("2026-10-02T14:30-07:00")).unwrap();
+    assert_eq!(reasons(&mut ledger).last().unwrap().1, "anxious");
+}
+
+#[test]
+fn answering_seconds_after_a_carried_reason_leaves_the_first_alone() {
+    let mut ledger = banked();
+    ledger.redeem(at("2026-10-02T14:00-07:00")).unwrap();
+    ledger.add_reason("bored", at("2026-10-02T14:00:10-07:00"));
+    ledger.redeem(at("2026-10-02T14:00:20-07:00")).unwrap();
+    ledger.add_reason("tired", at("2026-10-02T14:00:30-07:00"));
+    assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "tired")]));
+}
+
+#[test]
+fn a_separate_unlock_or_one_without_a_reason_carries_nothing() {
+    let mut ledger = banked();
+    ledger.redeem(at("2026-10-02T14:00-07:00")).unwrap();
+    ledger.add_reason("bored", at("2026-10-02T14:00:10-07:00"));
+    ledger.redeem(at("2026-10-02T14:05-07:00")).unwrap();
+    // Ended 14:20. A new Unlock later is a new reason, and nobody gives one.
+    ledger.redeem(at("2026-10-02T15:30-07:00")).unwrap();
+    ledger.redeem(at("2026-10-02T15:35-07:00")).unwrap();
+    assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored")]));
+    // Its answer is its own, not a change to the one carried at 14:05.
+    ledger.add_reason("waiting", at("2026-10-02T15:36-07:00"));
+    assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (15, "waiting")]));
+}
+
+#[test]
+fn a_state_saved_before_carried_reasons_loads_with_its_reasons_as_answers() {
+    let saved = include_str!("fixtures/state-before-planned.json");
+    let ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let state: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    assert_eq!(state["reasons"][0]["reason"], "bored");
+    assert_eq!(state["reasons"][0]["carried"], false);
 }
 
 #[test]

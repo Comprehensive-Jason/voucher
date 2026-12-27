@@ -12,9 +12,10 @@ import org.json.JSONObject
 /**
  * The two one-tap questions Voucher asks outside the app: at Curfew, "Did
  * today go the way you wanted?", and just after an Unlock from the
- * notification, tile, or widget, "Why now?". Both are skippable: ignoring
- * one records nothing, and neither earns or costs anything. An answer to the
- * Curfew question turns its notification into the optional "Anything new
+ * notification, tile, or widget, "Why now?". Both are skippable, and neither
+ * earns or costs anything. Ignoring one records nothing, except that a tear
+ * carrying on an Unlock keeps the last reason (the Ledger does that). An
+ * answer to the Curfew question turns its notification into the optional "Anything new
  * today?", whose "Add a Marker" opens the app on the Curfew sheet's Marker
  * chips (it doesn't fit beside the three answers). Swiping it away skips it.
  * Answered in the app instead, here or on another device, it's cleared.

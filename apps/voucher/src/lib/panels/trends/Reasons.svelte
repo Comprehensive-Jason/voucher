@@ -7,7 +7,8 @@
   // reason in a part still counts. A reason turns an Unlock from a lapse into
   // information. The most common reason's bar is in full colour, the rest
   // dimmer. The heading line over the rows gives the span and how many of
-  // its Unlocks had a reason, so the card needs no line under it.
+  // its Unlocks had a reason (a tear that carries one on without an answer
+  // keeps the last reason; the Ledger does that), so the card needs no line under it.
   import TrendCard from "$core/components/TrendCard.svelte";
   import { fitsSlot } from "$core/fit.svelte";
   import type { DayTotal } from "$core/types";

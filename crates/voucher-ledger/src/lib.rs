@@ -979,6 +979,11 @@ pub enum Verdict {
 pub struct Reason {
     pub at: Timestamp,
     pub reason: String,
+    /// Carried over from the tear before it, and not answered since
+    /// (2026-12-26). False in an older state.json; an older Ledger reading a
+    /// newer file ignores it and keeps the reason.
+    #[serde(default)]
+    pub carried: bool,
 }
 
 /// One Day's score and log.
@@ -2050,6 +2055,7 @@ impl Ledger {
             started_at: running.as_ref().map_or(now, |unlock| unlock.started_at),
             vouchers: running.as_ref().map_or(0, |unlock| unlock.vouchers) + vouchers,
         };
+        self.carry_reason(now);
         self.state.unlock = Some(redeemed.clone());
         let minutes = (starts_from.duration_until(ends_at).as_secs() + 30) / 60;
         let minutes = u32::try_from(minutes).unwrap_or(u32::MAX);
@@ -2888,22 +2894,59 @@ impl Ledger {
         true
     }
 
-    /// Records why an Unlock happened. A second reason within a minute of the
-    /// first replaces it (a changed mind, not a second Unlock).
+    /// A tear that carries on the last Unlock, while it runs or within
+    /// [`CARRY_ON`] of its end, happened for the same reason unless an answer
+    /// says otherwise. Called before the new Unlock takes the last one's place.
+    fn carry_reason(&mut self, now: Timestamp) {
+        let Some(last) = &self.state.unlock else {
+            return;
+        };
+        if last.ends_at.duration_until(now) > CARRY_ON {
+            return;
+        }
+        let Some(given) = self.state.reasons.last() else {
+            return;
+        };
+        // An Unlock nobody gave a reason for has none to carry.
+        if given.at < last.started_at {
+            return;
+        }
+        let reason = given.reason.clone();
+        self.state.reasons.push(Reason {
+            at: now,
+            reason,
+            carried: true,
+        });
+    }
+
+    /// Records why an Unlock happened. It replaces the reason the last tear
+    /// carried over (`carry_reason`). A second reason within a minute of the
+    /// first replaces it too (a changed mind, not a second Unlock).
     pub fn add_reason(&mut self, reason: &str, now: Timestamp) -> bool {
         let reason = reason.trim();
         if reason.is_empty() || reason.chars().count() > 40 {
             return false;
         }
+        let last_tear = self.state.log.iter().rev().find_map(|entry| match entry {
+            Entry::Redeemed { at, .. } => Some(*at),
+            _ => None,
+        });
         if let Some(last) = self.state.reasons.last_mut() {
-            if last.at.duration_until(now) < SignedDuration::from_mins(1) {
-                last.reason = reason.to_string();
+            let unanswered = last.carried && last_tear == Some(last.at);
+            if unanswered || last.at.duration_until(now) < SignedDuration::from_mins(1) {
+                *last = Reason {
+                    // From the answer on, a changed mind has its minute.
+                    at: if unanswered { now } else { last.at },
+                    reason: reason.to_string(),
+                    carried: false,
+                };
                 return true;
             }
         }
         self.state.reasons.push(Reason {
             at: now,
             reason: reason.to_string(),
+            carried: false,
         });
         true
     }
@@ -3404,6 +3447,10 @@ fn blocked_by(settings: &Settings) -> Blocked {
 
 /// Redemptions remembered by id, for a device asking again.
 const REDEMPTIONS_KEPT: usize = 20;
+
+/// How long after an Unlock ends a tear still carries it on: time to notice
+/// that everything locked again and tear another.
+const CARRY_ON: SignedDuration = SignedDuration::from_mins(5);
 
 /// How many Days back, besides today, a Completion can still earn.
 const EARNING_WINDOW_DAYS: i64 = 2;
