@@ -87,7 +87,7 @@ export function suggest(findings: Finding[], ctx: Context): Finding[] {
   if (!s || ctx.experiments.some((e) => e.status === "running")) return findings;
   const late = ctx.days.slice(-7).some((d) => d.distraction_spans);
   const pick: [(f: Finding) => boolean, (f: Finding) => Suggestion | null, string][] = [
-    [(f) => f.id === "shift:late" && f.value > 0 || f.id === "pattern:late" || f.id === "shift:distraction" && f.value > 0 && f.sentence.some((r) => r.text.includes(`after ${hhmm(minutesOf(s.curfew_start) - 60)}`)) || f.id === "cor:~late|~asleep|1" && f.pill?.tone === "worse",
+    [(f) => f.id === "shift:late" && f.value > 0 || f.id === "pattern:late" || f.id === "shift:distraction" && f.value > 0 && f.endsAtCurfew === true || f.id === "cor:~late|~asleep|1" && f.pill?.tone === "worse",
       () => curfew(s, late ? "late" : "distraction"), "Curfew"],
     [(f) => f.id === "shift:per_unlock" && f.value > 0, () => unlocks(s, "per_unlock"), "UnlockMinutes"],
     [(f) => f.id === "pattern:into-planned", () => unlocks(s, "unlocked"), "UnlockMinutes"],
