@@ -1,10 +1,3 @@
-<script lang="ts" module>
-  import type { DayTotal as Kept, DeviceUsage as KeptUsage } from "$core/types";
-  /** What Trends last drew, so opening it again draws at once (then
-   *  refreshes) instead of empty cards that fill in a moment later. */
-  const kept: { history: Kept[] | null; usage: KeptUsage | null } = { history: null, usage: null };
-</script>
-
 <script lang="ts">
   // The phone's Trends: the tablet's cards and the Log, in the tablet's
   // arrangement ($core/arrangement.svelte.ts), one column of three thirds per
@@ -25,6 +18,7 @@
   import { Live, POLL_MS } from "$lib/live.svelte";
   import { wheelScroll } from "$core/wheel";
   import { deviceUsage } from "$lib/device";
+  import { keptNow, retrying } from "$lib/kept";
   import Card from "$lib/Card.svelte";
   import CardTop from "$core/components/CardTop.svelte";
   import PhoneArrange from "$core/components/PhoneArrange.svelte";
@@ -44,10 +38,11 @@
   // Drawn from the last status any screen fetched and the history Trends
   // last drew, when there are both; otherwise the cards wait for both, so
   // each draws once rather than empty and then again with the history.
-  const status0 = kept.history ? statusNow() : null;
+  const kept0 = keptNow();
+  const status0 = kept0.history ? statusNow() : null;
   let status = $state.raw<Status | null>(status0);
-  let history = $state.raw<DayTotal[]>(status0 ? kept.history! : []);
-  let usage = $state.raw<DeviceUsage | null>(kept.usage);
+  let history = $state.raw<DayTotal[]>(status0 ? kept0.history! : []);
+  let usage = $state.raw<DeviceUsage | null>(kept0.usage);
   let error = $state<string | null>(null);
   const today = $derived<DaySummary | null>(status?.today ?? null);
   const timeZone = $derived(status?.settings.time_zone ?? "UTC");
@@ -105,6 +100,7 @@
     // Asked again now and then, as the dashboard is, so a failed first
     // answer is tried again and a new Day shows; and at once when Voucher
     // comes back to the front, or the Ledger notice's Retry gets through.
+    const stop = soon.start();
     load();
     const poll = setInterval(load, import.meta.env.DEV ? POLL_MS : 60_000);
     const onVisible = () => document.visibilityState === "visible" && load();
@@ -114,7 +110,7 @@
     const unfollow = new Live().start();
     return () => {
       unfollow(); window.removeEventListener(LEDGER_CHANGED, load);
-      clearInterval(poll); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(RULES_CHANGED, load);
+      clearInterval(poll); stop(); document.removeEventListener("visibilitychange", onVisible); window.removeEventListener(RULES_CHANGED, load);
       again = false;
       if (phonePages.go === go) phonePages.go = null; phonePages.arranging = false;
       stopTurns();
@@ -176,22 +172,30 @@
       if (again) { again = false; load(); }
     }
   }
+  /** Asks again soon when the Ledger answered but its history didn't come. */
+  const soon = retrying(load);
   async function loadOnce() {
+    const kept = keptNow();
+    let answered = false;
     try {
       const s = await ledger<Status>("GET", "/status");
+      answered = true;
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
       const u = await deviceUsage();
       setCurfew(s.settings.curfew_start, s.settings.curfew_end, s.settings.time_zone);
       // An answer that hasn't changed keeps what's drawn, so the cards don't redraw for nothing.
       if (!sameAnswer(s, status)) status = s;
-      if (!sameAnswer(h, history)) history = kept.history = h;
-      if (!sameAnswer(u, usage)) usage = kept.usage = u;
+      if (!sameAnswer(h, history)) history = h;
+      if (!sameAnswer(u, usage)) usage = u;
+      kept.history = history; kept.usage = usage;
+      soon.worked();
       error = null;
     } catch (e) {
       // Cards already drawn stay through a failed poll, as on the tablet's
       // dashboard; only a first load with nothing drawn shows the error here.
       // The Ledger's notice still shows above them.
       if (!status) error = String(e);
+      if (answered && !kept.history) soon.failed();
     }
   }
 </script>

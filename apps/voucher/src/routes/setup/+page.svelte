@@ -9,6 +9,7 @@
   import { page } from "$app/state";
   import { ledger } from "$core/api";
   import { connect, connection, device, fixProtection, HEALTH_STEPS, onWindows, openAppInfo, protection, protectionParts, requestHealth } from "$lib/device";
+  import { forgetKept } from "$lib/kept";
   import Switch from "$core/components/Switch.svelte";
   import TokenSheet from "$lib/components/TokenSheet.svelte";
   import { compareSources, isSite, memberName, needsToken, serviceOf, styleOf } from "$core/sources";
@@ -114,6 +115,7 @@
       keyStart = await connect(url, code);
       // Only this Ledger's answer may enable Continue, never the last one's.
       status = null;
+      forgetKept();
       if (await load()) connectedWith = sent;
     } catch (e) { error = String(e); }
     // On Windows connecting also asked an administrator to connect the guard.
