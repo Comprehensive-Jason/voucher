@@ -7,12 +7,13 @@
   import { onBackButtonPress } from "@tauri-apps/api/app";
   import { goto } from "$app/navigation";
   import { inTauri, ledger } from "$core/api";
-  import { appIcon, device, deviceUsage, tear, today } from "$lib/device";
+  import { appIcon, device, deviceUsage } from "$lib/device";
   import { blocklistColorOf, blocklistOf, siteName } from "$core/blocklists";
   import VoucherStack from "$lib/components/VoucherStack.svelte";
   import { tileTint } from "$core/palette";
   import { styleOf, unitOf } from "$core/sources";
-  import { modeOf, type Blocklist, type DeviceUsage, type Status, type Today } from "$core/types";
+  import { Live } from "$lib/live.svelte";
+  import type { Blocklist, DeviceUsage, Status } from "$core/types";
 
   // Derived, not read once: a second block while this screen is open (an
   // app, then a site) reuses the page with new search params.
@@ -21,13 +22,14 @@
   const named = $derived(page.url.searchParams.get("label"));
   // A site arrives as its entry, which may need a name (YouTube in search results).
   const label = $derived(named ? siteName(named) : "This app");
-  let data = $state.raw<Today | null>(null);
+  const live = new Live();
+  const data = $derived(live.data);
   let usage = $state.raw<DeviceUsage | null>(null);
   let icon = $state<string | null>(null);
   let error = $state<string | null>(null);
-  let clock = $state(new Date().toTimeString().slice(0, 5));
+  const clock = $derived(new Date(live.now * 1000).toTimeString().slice(0, 5));
 
-  const mode = $derived(data ? modeOf(data, Math.floor(Date.now() / 1000)) : "locked");
+  const mode = $derived(live.mode);
   // Each app's bar takes its blocklist's colour, as everywhere else.
   let blocklists = $state.raw<Record<string, Blocklist>>({});
   /** A tile color when the app's own icon can't be read: its blocklist's
@@ -52,37 +54,10 @@
   /** Done with this block: Voucher leaves this screen too, so opening
    *  Voucher later shows Today, not this block again. */
   const leave = () => goto("/", { replaceState: true });
-  // Reads and tears are numbered as they're asked: an answer asked before
-  // the latest tear (or read) is dropped, so it can't put back a spent Voucher.
-  let asked = 0;
-  /** `quiet`: after a tear, whose outcome the page says instead of the read's failure. */
-  function read(quiet = false) {
-    const n = ++asked;
-    today().then((t) => { if (n === asked) data = t; }).catch((e) => { if (n === asked && !quiet) error = String(e); });
-  }
-  // One tear at a time: a second starts from the Bank the first left.
-  let tearing: Promise<unknown> = Promise.resolve();
-  function onTear(count: number): Promise<boolean> {
-    const run = tearing.then(() => tearOne(count));
-    tearing = run;
-    return run;
-  }
-  async function tearOne(count: number) {
-    const before = data?.bank;
-    let after: Today | null;
-    try { after = await tear(count); } catch (e) { error = String(e); return false; }
-    // The tear's answer is the newest there is: reads asked before it are
-    // dropped. Torn, but the Ledger didn't answer after: the Bank shown
-    // drops by the tear (from the Bank before it, so a read that already
-    // shows it spent isn't debited twice) until a read asked now answers.
-    ++asked;
-    if (after) data = after;
-    else {
-      if (data) data = { ...data, bank: Math.max(0, Math.min(data.bank, (before ?? data.bank) - count)) };
-      read(true);
-    }
+  async function onTear(count: number) {
+    if (!(await live.tear(count))) return false;
     try { if (pkg) { await device("openApp", { pkg }); leave(); } }
-    catch (e) { error = after ? String(e) : "Torn, but the Ledger hasn't confirmed it yet. Open the app again in a moment."; }
+    catch (e) { error = !live.error ? String(e) : "Torn, but the Ledger hasn't confirmed it yet. Open the app again in a moment."; }
     return true;
   }
   const close = (closed: boolean) => device("goHome", { closed }).then(leave, () => history.back());
@@ -115,14 +90,12 @@
     void page.url.search;
     const n = ++block;
     error = null;
-    read();
     deviceUsage().then((u) => { if (n === block) usage = u; });
+    return live.start();
   });
 
   onMount(() => {
     ledger<Status>("GET", "/status").then((s) => (blocklists = s.settings.blocklists)).catch(() => {});
-    const tick = setInterval(() => (clock = new Date().toTimeString().slice(0, 5)), 5000);
-    return () => clearInterval(tick);
   });
 </script>
 
@@ -183,7 +156,7 @@
         {/if}
       </div>
     {/if}
-    {#if error}<p class="error">{error}</p>{/if}
+    {#if error || live.error}<p class="error">{error ?? live.error}</p>{/if}
 
     <div class="foot">
       <button class="btn wide" onclick={() => close(true)}>{named ? `Close ${label}` : "Close"}</button>
