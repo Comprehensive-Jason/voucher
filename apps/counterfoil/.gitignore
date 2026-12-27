@@ -3,5 +3,4 @@ node_modules
 /.svelte-kit
 .env
 .env.*
-!.env.example
 vite.config.js.timestamp-*
