@@ -2,7 +2,7 @@
 
 Until 0.1.2, Focused time on Windows came from ActivityWatch: the app asked its local API every two minutes which programs had been in front while the user was not away. Without ActivityWatch running, the PC earned nothing from programs. ActivityWatch is a server plus three helper programs, each running all the time and taking memory, for a question Voucher already half answered: it sampled the program in front every 5 seconds to read browsers' address bars (ADR 0009).
 
-Now that sampler records every program, not only browsers. Each sample gives its seconds to the program in front and, in a browser, to the site its address bar shows, so site time can never be more than its browser's time. Focused time, focus stretches, and the PC's Distraction minutes all read this one record, kept for the current Day in `sites.json` in the account's own folder (ADR 0015).
+Now that sampler records every program, not only browsers. Each sample gives its seconds to the program in front and, in a browser, to the site its address bar shows, so site time can never be more than its browser's time. Focused time, focus stretches, and the PC's Distraction minutes all read this one record, kept for the current Day and the one before in `sites.json` in the account's own folder (ADR 0015).
 
 The user counts as present by ActivityWatch's rules, so the PC earns as it did before:
 

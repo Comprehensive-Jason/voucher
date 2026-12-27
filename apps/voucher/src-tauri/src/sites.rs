@@ -2,7 +2,7 @@
 //! Every few seconds, while the user is present, the program in front gets
 //! those seconds; when it is a browser, the host in its address bar gets
 //! them too. Only file names and hosts are kept, never window titles or
-//! whole addresses, and only for the current Day; they are saved to a small
+//! whole addresses, for the current and last Days. They are saved to a small
 //! file so a restart keeps them.
 //!
 //! Present means not locked, no screen saver, and input within the last 3
@@ -110,7 +110,7 @@ pub struct Tally {
     /// across Days; absent from files saved before 0.1.4.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     day_start: Option<DayStart>,
-    /// The Day that ended last, its programs and sites only, so its final
+    /// The Day that ended last, including its timeline, so its final
     /// minutes can still be sent after the Day turns. Absent from files
     /// saved before 0.1.36.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -225,7 +225,7 @@ impl Tally {
         }
     }
 
-    /// Whether to keep something from `day`. A new Day drops the old one's.
+    /// Whether to keep something from `day`. Keep one previous Day for final reports.
     fn turn(&mut self, day: Date) -> bool {
         match self.day {
             // The clock went back across a Day boundary: not worth keeping.
@@ -236,13 +236,13 @@ impl Tally {
                     day: self.day,
                     programs: std::mem::take(&mut self.programs),
                     hosts: std::mem::take(&mut self.hosts),
+                    watched: std::mem::take(&mut self.watched),
+                    spans: std::mem::take(&mut self.spans),
+                    touched: std::mem::take(&mut self.touched),
                     ..Tally::new()
                 };
                 self.ended = ended.day.is_some().then(|| Box::new(ended));
                 self.day = Some(day);
-                self.watched.clear();
-                self.spans.clear();
-                self.touched.clear();
             }
         }
         true
@@ -327,6 +327,21 @@ impl Tally {
             return Some(self);
         }
         self.ended.as_deref().filter(|ended| ended.day == Some(day))
+    }
+
+    fn activity(&self, day: Date) -> Option<Activity> {
+        let tally = self.holding(day)?;
+        // Older saved Days have only totals. Replaying those would replace
+        // the Ledger's timeline and stretches with incomplete reports.
+        if tally.spans.is_empty() {
+            return None;
+        }
+        Some(Activity {
+            day,
+            hours: tally.hours_by_program(day),
+            timeline: tally.timeline(day),
+            spans: tally.spans_on(day),
+        })
     }
 
     /// Seconds on `day` in each program, by lowercased file name.
@@ -501,37 +516,48 @@ pub fn seconds_by_program(day: Date) -> Vec<(String, f64)> {
     tally.holding(day).map(|t| t.seconds_by_program(day)).unwrap_or_default()
 }
 
-/// `day`'s [`Tally::hours_by_program`] and [`Tally::timeline`], read at once:
-/// the sampler can start a new Day between two reads.
-pub fn all_apps(day: Date) -> (BTreeMap<String, [f64; 24]>, Timeline) {
-    let tally = TALLY.lock().unwrap();
-    (tally.hours_by_program(day), tally.timeline(day))
+/// One Day read under one lock, even if the sampler turns during a send.
+pub struct Activity {
+    pub day: Date,
+    pub hours: BTreeMap<String, [f64; 24]>,
+    pub timeline: Timeline,
+    pub spans: Vec<Span>,
 }
 
-/// The unbroken spans in programs and on sites kept for `day`.
-pub fn spans_on(day: Date) -> Vec<Span> {
-    TALLY.lock().unwrap().spans_on(day)
+pub fn activity(day: Date) -> Option<Activity> {
+    TALLY.lock().unwrap().activity(day)
 }
 
 /// Adds samples the user was present for, each to the Day it ended in, the
 /// ones that only had a video playing, and the last input (Unix milliseconds).
 fn record(present: Vec<Sample>, watched: Vec<Sample>, last_input: i64) {
     let (zone, start) = day_start();
-    let mut tally = TALLY.lock().unwrap();
+    record_batch(&mut TALLY.lock().unwrap(), &zone, start, present, watched, last_input);
+}
+
+fn record_batch(tally: &mut Tally, zone: &TimeZone, start: Time, present: Vec<Sample>, watched: Vec<Sample>, last_input: i64) {
+    // A wake-up can confirm an old video and a new foreground sample at
+    // once. Record the old video before either input or the sample turns
+    // the Day. Idle video after the last input still belongs at the end.
+    let mut watched = watched.into_iter().peekable();
+    let mut videos_through = |tally: &mut Tally, until: i64| {
+        while let Some(sample) = watched.next_if(|s| s.end <= until) {
+            let Ok(at) = Timestamp::from_millisecond(sample.end) else { continue };
+            let (day, hour) = day_and_hour(at, zone, start);
+            tally.watch(day, hour, at.as_second(), &sample.program, sample.seconds);
+        }
+    };
     for sample in present {
+        videos_through(tally, sample.end);
         let Ok(at) = Timestamp::from_millisecond(sample.end) else { continue };
-        let (day, hour) = day_and_hour(at, &zone, start);
+        let (day, hour) = day_and_hour(at, zone, start);
         tally.record(day, hour, at.as_second(), &sample.program, sample.host.as_deref(), sample.seconds);
     }
-    // After those samples, which can be from the Day before the input's.
+    videos_through(tally, last_input);
     if let Ok(at) = Timestamp::from_millisecond(last_input) {
-        tally.touch(day_and_hour(at, &zone, start).0, at.as_second());
+        tally.touch(day_and_hour(at, zone, start).0, at.as_second());
     }
-    for sample in watched {
-        let Ok(at) = Timestamp::from_millisecond(sample.end) else { continue };
-        let (day, hour) = day_and_hour(at, &zone, start);
-        tally.watch(day, hour, at.as_second(), &sample.program, sample.seconds);
-    }
+    videos_through(tally, i64::MAX);
 }
 
 /// A domain as members and blocklists store it: lowercase, no `www.`.
@@ -581,7 +607,11 @@ pub fn host_of(text: &str) -> Option<String> {
     if text.is_empty() || text.contains(char::is_whitespace) {
         return None;
     }
-    let rest = match text.split_once("://") {
+    // A later "://" can belong to a link in the path, query, or fragment.
+    let rest = match text.split_once("://").filter(|(scheme, _)| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'))
+    }) {
         Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") => rest,
         Some(_) => return None,
         None => text,
@@ -1169,6 +1199,8 @@ mod tests {
 
     #[test]
     fn hosts_come_from_what_address_bars_show() {
+        assert_eq!(host_of("google.com/url?q=https://youtube.com").as_deref(), Some("google.com"));
+        assert_eq!(host_of("reddit.com/?u=https://a.b").as_deref(), Some("reddit.com"));
         assert_eq!(host_of("youtube.com/watch?v=abc").as_deref(), Some("youtube.com"));
         assert_eq!(host_of("https://www.Example.COM/a#b").as_deref(), Some("example.com"));
         assert_eq!(host_of("http://user@news.ycombinator.com:8080/item").as_deref(), Some("news.ycombinator.com"));
@@ -1334,6 +1366,28 @@ mod tests {
     }
 
     #[test]
+    fn final_reports_keep_the_same_app_time_and_focus_spans_across_sleep_and_restart() {
+        let mut tally = Tally::new();
+        let yesterday = day("2026-10-09");
+        let today = day("2026-10-10");
+        tally.record(yesterday, 22, 120, "editor.exe", None, 120.0);
+        tally.touch(yesterday, 110);
+        tally.watch(yesterday, 22, 180, "player.exe", 60.0);
+        // On waking, the Ledger can turn before the first new sample.
+        let mut awake = parse(&serde_json::to_string(&tally).unwrap()).unwrap();
+        assert_eq!(awake.activity(yesterday).unwrap().day, yesterday);
+        assert!(awake.activity(today).is_none());
+        awake.record(today, 7, 36000, "editor.exe", None, 30.0);
+        let again = parse(&serde_json::to_string(&awake).unwrap()).unwrap();
+        let ended = again.activity(yesterday).unwrap();
+        assert_eq!(ended.hours, tally.hours_by_program(yesterday));
+        assert_eq!(ended.timeline, tally.timeline(yesterday));
+        assert_eq!(ended.spans, tally.spans_on(yesterday));
+        assert_eq!(again.hours_by_program(today)["editor.exe"][7], 30.0);
+        assert!(again.timeline(today).touched.is_empty());
+    }
+
+    #[test]
     fn the_day_that_ended_keeps_its_totals_for_one_last_report() {
         let mut tally = Tally::new();
         tally.record(day("2026-10-09"), 22, 100, "obsidian.exe", None, 60.0);
@@ -1346,8 +1400,7 @@ mod tests {
         );
         let readwise = vec!["readwise.io".to_string()];
         assert_eq!(ended.seconds_on(day("2026-10-09"), &readwise, &readwise, &[]), 30.0);
-        // Only its totals: spans and the rest stay with the Day in progress.
-        assert!(ended.spans.is_empty() && ended.ended.is_none());
+        assert!(ended.ended.is_none());
         assert!(tally.holding(day("2026-10-08")).is_none());
 
         // Saved and loaded, as across a restart overnight.
@@ -1395,6 +1448,7 @@ mod tests {
         let tally = parse(old).unwrap();
         assert_eq!(tally.seconds_by_domain(day("2026-10-10"), &["github.com".into()], &[]), vec![("github.com".to_string(), 60.0)]);
         assert!(tally.spans.is_empty());
+        assert!(tally.activity(day("2026-10-10")).is_none());
     }
 
     #[test]
@@ -1485,6 +1539,30 @@ mod tests {
         assert!(presence.tick(100_000, false, Some(sample(105, "obsidian.exe"))).is_empty());
         // The key that wakes it, an hour later: the user was away in between.
         assert_eq!(ends(&presence.tick(3_700_000, false, Some(sample(3_702, "obsidian.exe")))), vec![3_702]);
+    }
+
+    #[test]
+    fn waking_up_keeps_a_pending_video_in_the_day_before_sleep() {
+        let mut presence = Presence::default();
+        let video = Sample { video: true, ..sample(100, "player.exe") };
+        assert!(presence.tick(95_000, false, Some(video)).is_empty());
+        let present = presence.tick(3_700_000, false, Some(sample(3_702, "editor.exe")));
+        let mut tally = Tally::new();
+        record_batch(&mut tally, &TimeZone::UTC, Time::constant(1, 0, 0, 0), present, presence.take_watched(), 3_700_000);
+        let before = tally.activity(day("1969-12-31")).unwrap();
+        assert_eq!(before.hours["player.exe"][0], 5.0);
+        assert!(before.spans.is_empty());
+        let after = tally.activity(day("1970-01-01")).unwrap();
+        assert_eq!(after.hours.len(), 1);
+        assert_eq!(after.hours["editor.exe"][1], 5.0);
+    }
+
+    #[test]
+    fn a_wake_up_with_nothing_in_front_still_keeps_the_video_before_it() {
+        let mut tally = Tally::new();
+        let video = Sample { video: true, ..sample(100, "player.exe") };
+        record_batch(&mut tally, &TimeZone::UTC, Time::constant(1, 0, 0, 0), vec![], vec![video], 3_700_000);
+        assert_eq!(tally.activity(day("1969-12-31")).unwrap().hours["player.exe"][0], 5.0);
     }
 
     #[test]

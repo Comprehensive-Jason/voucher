@@ -164,7 +164,9 @@
 
     <div class="foot">
       <button class="btn wide" onclick={() => close(true)}>{named ? `Close ${label}` : "Close"}</button>
-      <div class="hint">{data?.bank === 0 ? "Come back when there is a Voucher to tear." : `${named ? label : "It"} opens the moment the Voucher tears.`}</div>
+      {#if !data || data.bank === 0 || tearMinutes(data) > 0}
+        <div class="hint">{data?.bank === 0 ? "Come back when there is a Voucher to tear." : `${named ? label : "It"} opens the moment the Voucher tears.`}</div>
+      {/if}
       <!-- Into Voucher itself, as Digital Wellbeing's pause offers its Settings.
            Nothing opens: the paused app is still paused under Voucher. -->
       <button class="btn wide ghost" onclick={leave}>Open Voucher</button>

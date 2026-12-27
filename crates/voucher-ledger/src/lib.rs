@@ -16,7 +16,7 @@ pub mod todoist;
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BTreeSet, HashSet},
+    collections::{BTreeMap, BTreeSet},
 };
 
 use ed25519_dalek::SigningKey;
@@ -1224,8 +1224,9 @@ struct State {
     unlock: Option<Redeemed>,
     /// Loosenings waiting for their Morning boundary, oldest first.
     pending: Vec<(Change, Timestamp)>,
-    /// Which tasks have already earned on which Day.
-    earned: HashSet<(String, Date)>,
+    /// Which tasks have already earned on which Day. In order, so the same
+    /// state saves as the same text after a restart.
+    earned: BTreeSet<(String, Date)>,
     /// Each Completion already counted, by task and time: moving Curfew's
     /// end moves a Completion to another Day, where `earned` alone would
     /// pay it again.
@@ -1366,7 +1367,7 @@ impl Ledger {
                 bank: 0,
                 unlock: None,
                 pending: Vec::new(),
-                earned: HashSet::new(),
+                earned: BTreeSet::new(),
                 counted: BTreeSet::new(),
                 redeemed: Vec::new(),
                 days: BTreeMap::new(),
