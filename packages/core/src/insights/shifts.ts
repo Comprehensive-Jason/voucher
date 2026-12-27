@@ -183,6 +183,7 @@ export function shiftFindings(ctx: Context): Finding[] {
       kind: "shift",
       domain: m.domain,
       sentence: say(m.name, part, at),
+      endsAtCurfew: !!hours && (ctx.dayStart + hours[1] * 60) % 1440 === ctx.curfewStart,
       size: clamp(Math.abs(change) / (spread > 0 ? spread : Math.abs(change)), 0, 4),
       confidence,
       pill: { text: m.percent && pct !== null ? `${signed(pct)}%` : counted ? signed(change, 1) : `${signed(change)} min`, tone: good ? "good" : "worse" },
@@ -204,6 +205,6 @@ export function shiftFindings(ctx: Context): Finding[] {
   // Late Distraction rising says the same as Distraction rising in its last
   // hours: keep the one that names more.
   const all = out.find((f) => f.id === "shift:distraction"), late = out.find((f) => f.id === "shift:late");
-  if (all && late && all.sentence.some((r) => /after /.test(r.text)) && all.value > 0 === late.value > 0) out.splice(out.indexOf(late), 1);
+  if (all && late && all.endsAtCurfew && all.value > 0 === late.value > 0) out.splice(out.indexOf(late), 1);
   return out;
 }

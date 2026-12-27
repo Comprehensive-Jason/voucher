@@ -7,7 +7,7 @@
   import { hhmm, until } from "$lib/rules";
   import type { Status } from "$core/types";
 
-  let { status, onchange }: { status: Status; onchange: (bpm: number) => void } = $props();
+  let { status, onchange }: { status: Status; onchange: (bpm: number) => Promise<unknown> } = $props();
 
   const bpm = $derived(status.settings.sources.workout?.workout_heart_rate ?? DEFAULT_WORKOUT_HEART_RATE);
   /** A lower Workout heart rate waiting for the morning. */
@@ -17,13 +17,27 @@
   });
   // The buttons step from a lower rate already waiting, so tapping − again lowers it further.
   const from = $derived(waiting?.bpm ?? bpm);
+
+  // Each change reloads status. Step from the last tap until all those
+  // replies have arrived, in order, then follow the Ledger again.
+  let requested: number | null = null;
+  let sending = Promise.resolve();
+  function step(delta: number) {
+    const next = requested = (requested ?? from) + delta;
+    const send = async () => {
+      try { await onchange(next); }
+      finally { if (sending === queued) requested = null; }
+    };
+    const queued = sending.then(send, send);
+    sending = queued;
+  }
 </script>
 
 <div class="hr">
   <span class="hrlabel">Workout heart rate</span>
-  <button class="iconbtn small" aria-label="Lower Workout heart rate" onclick={() => onchange(from - 1)}>−</button>
+  <button class="iconbtn small" aria-label="Lower Workout heart rate" onclick={() => step(-1)}>−</button>
   <span class="mono hrval">{bpm}</span>
-  <button class="iconbtn small" aria-label="Higher Workout heart rate" onclick={() => onchange(from + 1)}>+</button>
+  <button class="iconbtn small" aria-label="Higher Workout heart rate" onclick={() => step(1)}>+</button>
 </div>
 {#if waiting}
   <div class="waiting">Workout heart rate {waiting.bpm} at {hhmm(status.settings.morning_boundary)}, {until(waiting.at)}</div>

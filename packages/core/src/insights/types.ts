@@ -83,6 +83,8 @@ export type Finding = {
   domain: string;
   /** What and when, with colored names (insights/text.ts). */
   sentence: Run[];
+  /** The hours driving this shift run up to Curfew. */
+  endsAtCurfew?: boolean;
   /** How big, in comparable units (about how many usual swings), for ranking. */
   size: number;
   confidence: Confidence | null;
