@@ -16,7 +16,15 @@
 !macro NSIS_HOOK_POSTINSTALL
   ; The guard: a service running as SYSTEM, started at boot, restarted if it
   ; dies. After an update this re-points the existing service and starts it.
+  ; It ends with 0 only once the guard is running. Otherwise nothing is
+  ; blocked, so say so: in a box, or by a silent install's exit code.
   nsExec::ExecToLog '"$INSTDIR\voucher-guard.exe" install'
+  Exch $0
+  ${If} $0 != 0
+    SetErrorLevel 3
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Voucher is installed, but its guard didn't start, so nothing is blocked on this PC yet.$\n$\nRestart the PC, then run this installer again." /SD IDOK
+  ${EndIf}
+  Pop $0
   ; Voucher in the tray at every sign-in.
   WriteRegStr HKLM "Software\Microsoft\Windows\CurrentVersion\Run" "Voucher" '"$INSTDIR\Voucher.exe" --tray'
 !macroend

@@ -86,7 +86,9 @@
     {#each PARTS as p (p.part)}
       <div class="li">
         <span class="lt"><b>{p.name}</b><small>{p.what}</small></span>
-        {#if guard?.[p.part]}
+        {#if p.part === "blocking" && guard?.blocking && guard.unwritten?.length}
+          <span class="warnsm">Can't change sites in {guard.unwritten.join(", ")}</span>
+        {:else if guard?.[p.part]}
           <span class="ok">On</span>
         {:else if !checked}
           <!-- Not known yet: a "Turn on" here would call a part that's on off. -->

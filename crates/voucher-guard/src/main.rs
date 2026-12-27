@@ -94,6 +94,9 @@ struct State {
     closes: std::collections::BTreeMap<String, u32>,
     /// A newer release's version, once the guard has found one.
     update: Option<String>,
+    /// The browsers whose policy the last pass couldn't change, so they block
+    /// what they did before it.
+    unwritten: Vec<&'static str>,
 }
 
 /// The guard's own folder: `data` beside it, inside Voucher's install
@@ -214,7 +217,10 @@ pub fn run(stop: mpsc::Receiver<()>) {
     updates::start(Arc::clone(&state));
 
     let mut system = System::new();
-    let mut last_check_in = Instant::now() - Duration::from_secs(120);
+    // Not some minutes before now: Windows counts an Instant from about when
+    // the PC started, and going back past that panics, so a guard started with
+    // the PC would crash until it had been on that long.
+    let mut last_check_in: Option<Instant> = None;
     let mut last = LastStatus::load(data_dir().join("status.json"));
     loop {
         let began = Instant::now();
@@ -228,10 +234,10 @@ pub fn run(stop: mpsc::Receiver<()>) {
                 .ok()
                 .and_then(|mut r| r.body_mut().read_to_string().ok())
                 .is_some_and(|text| last.take(text));
-            if fresh && last_check_in.elapsed() > Duration::from_secs(60) {
+            if fresh && last_check_in.is_none_or(|at| at.elapsed() > Duration::from_secs(60)) {
                 let device = device_name();
                 let _ = c.post(&format!("/check-in?device={device}")).send_empty();
-                last_check_in = Instant::now();
+                last_check_in = Some(Instant::now());
             }
         }
         let status = last.status.as_ref();
@@ -250,7 +256,10 @@ pub fn run(stop: mpsc::Receiver<()>) {
                 s.last_closed = Some(closed);
             }
             #[cfg(windows)]
-            windows::write_policies(&voucher_guard::policies(d));
+            {
+                let unwritten = windows::write_policies(&voucher_guard::policies(d));
+                state.lock().unwrap().unwritten = unwritten;
+            }
         }
         {
             let mut s = state.lock().unwrap();
@@ -404,7 +413,12 @@ fn main() {
         #[cfg(windows)]
         "service" => windows::service_main(),
         #[cfg(windows)]
-        "install" => windows::install(),
+        "install" => {
+            if let Err(e) = windows::install() {
+                eprintln!("voucher-guard: {e}");
+                std::process::exit(1);
+            }
+        }
         #[cfg(windows)]
         "uninstall" => windows::uninstall(env::args().any(|a| a == "--purge")),
         _ => eprintln!("usage: voucher-guard run | connect <url> <key> [code] | install | uninstall [--purge]"),

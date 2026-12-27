@@ -216,6 +216,21 @@ jobs:
           $chrome = Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist'
           "Chrome blocklist starts with: $($chrome.'1')"
 
+          # A blocklist the guard can't write is reported, not passed over: SYSTEM is
+          # refused the key, then the key loses a value, so the guard must write it.
+          $key = 'HKLM:\SOFTWARE\Policies\Google\Chrome\URLBlocklist'
+          $refuse = [Security.AccessControl.RegistryAccessRule]::new([Security.Principal.SecurityIdentifier]'S-1-5-18', 'SetValue, CreateSubKey, Delete', 'Deny')
+          $rules = Get-Acl $key
+          $rules.AddAccessRule($refuse)
+          Set-Acl $key $rules
+          Remove-ItemProperty $key '1'
+          Wait-Until 'the guard says it can''t write Chrome''s blocklist' { ((Invoke-RestMethod http://127.0.0.1:8790/state).unwritten -join ',') -eq 'Chrome' }
+          $rules.RemoveAccessRule($refuse) | Out-Null
+          Set-Acl $key $rules
+          Wait-Until 'the guard has written it again, and says so' {
+            (Get-ItemProperty $key).'1' -and @((Invoke-RestMethod http://127.0.0.1:8790/state).unwritten).Count -eq 0
+          }
+
       - name: Have the guard install an update, and open Voucher again
         shell: pwsh
         run: |
@@ -473,8 +488,24 @@ jobs:
           'Uninstall left nothing behind: OK'
 
           # A first install, as on a new PC: the guard is created, not updated.
-          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $install = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "a first install ended with $($install.ExitCode)" }
           Wait-Until 'the guard is running after a fresh install' { (Get-Service VoucherGuard).Status -eq 'Running' }
+
+          # An install whose guard can't be registered says so. Windows keeps a deleted
+          # service while anything holds it open, and refuses to change it until then.
+          $held = Get-Service VoucherGuard
+          $handle = $held.ServiceHandle
+          sc.exe delete VoucherGuard | Out-Null
+          $install = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 3) { throw "an install without its guard ended with $($install.ExitCode), not 3" }
+          'An install whose guard could not start says so: OK'
+          $handle.Dispose()
+          $held.Dispose()
+          Wait-Until 'Windows has let go of the deleted guard' { -not (Get-Service VoucherGuard -ErrorAction SilentlyContinue) }
+          $install = Start-Process $setup.FullName -ArgumentList '/S' -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw "installing again ended with $($install.ExitCode)" }
+          if ((Get-Service VoucherGuard).Status -ne 'Running') { throw 'the installer ended before the guard was running' }
           'Guard end to end: OK'
 
       - uses: actions/upload-artifact@v5

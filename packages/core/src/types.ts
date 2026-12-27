@@ -322,6 +322,8 @@ export interface Protection {
   notifications?: boolean;
   /** Windows: the guard runs but has no Ledger yet, and an administrator can connect it from here. */
   unconnected?: boolean;
+  /** Windows: the browsers whose site blocklist the guard couldn't change. Null or missing from an older guard. */
+  unwritten?: string[] | null;
 }
 
 /** A pending change as the Ledger sends it: `[change, effective_at]`. */
