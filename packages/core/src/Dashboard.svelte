@@ -11,6 +11,7 @@
   import { fade } from "svelte/transition";
   import { ROWS, useArrangement } from "./arrangement.svelte";
   import { fillSlots } from "./fit.svelte";
+  import { HOLD_MS, swallowClick } from "./hold";
   import { EASE, ms } from "./motion";
   import { wheelScroll, wheelTurns } from "./wheel";
   import { pageTurner } from "./pageturn";
@@ -87,7 +88,6 @@
   }
 
   // ---- Dragging ----
-  const HOLD_MS = 450;
   /** A press on a heading that becomes a drag if held. */
   let pressing: { id: PanelId; x: number; y: number; pointer: number; timer: number } | null = null;
   /** The panel following the finger: where the finger holds it, and where the finger is. */
@@ -115,12 +115,6 @@
       startDrag(id, press.x, press.y, press.pointer);
     }, HOLD_MS);
     pressing = press;
-  }
-  /** The release that ends a long press isn't also a tap on what's under it. */
-  function swallowClick() {
-    const stop = (ev: Event) => { ev.preventDefault(); ev.stopPropagation(); };
-    window.addEventListener("click", stop, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
   }
   function startDrag(id: PanelId, x: number, y: number, pointer: number) {
     const el = slotOf(id);
@@ -554,7 +548,6 @@
      second wrapping onto a row of its own and pushing the column up. */
   .leftfoot > * { grid-row: 1; }
   .leftfoot > .footleft { grid-column: 1; justify-self: start; display: flex; gap: 8px; }
-  .leftfoot .pages { grid-column: 2; }
   .leftfoot .arrangepill, .leftfoot .donepill { grid-column: 3; justify-self: end; }
   .arrangepill { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 700 13px var(--font); display: flex; align-items: center; gap: 7px; cursor: pointer; }
   .arrangepill.worded { width: auto; height: 30px; padding: 0 14px; }

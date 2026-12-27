@@ -26,6 +26,7 @@
   import { ROWS } from "$core/arrangement.svelte";
   import { arrangement, PANELS } from "$lib/cards";
   import { fillSlots } from "$core/fit.svelte";
+  import { HOLD_MS, swallowClick } from "$core/hold";
   import { phonePages } from "$core/phonepages.svelte";
   import { pageTurner } from "$core/pageturn";
   import { historyDays } from "$core/time";
@@ -119,7 +120,6 @@
   });
 
   // ---- Arranging ----
-  const HOLD_MS = 450;
   /** The card held to start arranging, for the list to show first. */
   let held = $state<string | null>(null);
   let pressing: { x: number; y: number; pointer: number; timer: number } | null = null;
@@ -131,10 +131,7 @@
     press.timer = window.setTimeout(() => {
       pressing = null;
       navigator.vibrate?.(12);
-      // The release that ends the hold isn't also a tap on what's under it.
-      const stop = (ev: Event) => { ev.preventDefault(); ev.stopPropagation(); };
-      window.addEventListener("click", stop, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
+      swallowClick();
       arrange(id);
     }, HOLD_MS);
     pressing = press;

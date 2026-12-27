@@ -193,7 +193,7 @@
       {#each Array(END - START) as _, i}{#if inCurfew((START + i) % 24)}<rect x={xAt(START + i)} y={y1} width={xAt(START + i + 1) - xAt(START + i) + 0.5} height={y0 - y1} style="fill: var(--night-band)" />{/if}{/each}
       <ChartAxis {ticks} {yAt} {x0} {x1} {y0} {y1} title="Vouchers" {goal} {k} />
       <path d={bandPath} fill="var(--voucher)" fill-opacity=".16" />
-      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.h), text: m.text, rule: m.rule }))} {y0} y1={FLAG_Y} />
+      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.h), text: m.text }))} {y0} y1={FLAG_Y} />
       <line x1={x0} x2={x1} y1={yAt(goal)} y2={yAt(goal)} stroke="var(--goal)" stroke-dasharray="5 5" />
       {#if !Number.isNaN(usualGoal)}<line x1={xAt(usualGoal)} x2={xAt(usualGoal)} y1={goalY - 5 * k} y2={goalY + 5 * k} stroke="var(--goal)" stroke-width="2" />{/if}
       <!-- The current time, on today only: a thin line up the plot, behind the whisker and the dot. -->
