@@ -28,6 +28,8 @@ class Goals {
           this.list = await ledger<Goal[]>("GET", "/goals");
           this.kept = true;
         } catch {
+          // A failed refresh tells us nothing about goals already returned.
+          if (this.kept && this.list.length) return;
           this.kept = false;
           if (daily !== undefined) this.list = [dailyGoal(daily)];
         }
@@ -35,6 +37,9 @@ class Goals {
     }
     return this.#loading;
   }
+
+  /** Drops them, when this device connects to another Ledger. */
+  forget() { this.list = []; this.kept = true; this.#loading = null; }
 
   /** Adds a goal, or edits one with its id. Not the Daily goal: see `setDaily`. */
   async save(g: NewGoal) {

@@ -33,10 +33,13 @@ function pause(ms: number, over: AbortSignal): Promise<void> {
 let lastData: Today | null = null;
 
 export class Live {
-  data = $state.raw<Today | null>(lastData);
+  data = $state.raw<Today | null>(null);
   error = $state<string | null>(null);
   now = $state(Math.floor(Date.now() / 1000));
   mode = $derived(this.data ? modeOf(this.data, this.now) : "locked");
+  /** Starts from the last answer, or from `data`. */
+  constructor(data: Today | null = lastData) { this.data = data; }
+
   /** The Unlock end we've already refreshed for, so it happens once. */
   #refreshedFor: number | null = null;
 
@@ -107,6 +110,7 @@ export class Live {
       // until an answer asked after it comes back. A poll may already show
       // it spent, so it drops from the Bank before the tear, not twice.
       this.#shown = ++this.#asked;
+      this.unconfirmed = !data;
       if (data) { this.data = lastData = data; this.error = null; }
       else {
         if (this.data) this.data = lastData = { ...this.data, bank: Math.max(0, Math.min(this.data.bank, (before ?? this.data.bank) - count)) };
@@ -119,6 +123,8 @@ export class Live {
       return false;
     }
   };
+  /** Whether the last tear landed with no answer after it. */
+  unconfirmed = $state(false);
   /** When this screen last unlocked, for the "Why now?" chips (0: not yet). */
   tornAt = $state(0);
 
