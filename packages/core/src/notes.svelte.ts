@@ -1,34 +1,42 @@
 // What Trends knows besides the numbers: Markers (dated notes, some written
 // by the Ledger when a rule changed), the Curfew question's answers, why
-// Unlocks happened. Markers are loaded once and shared by every card that
-// draws them.
-import { ledger } from "./api";
+// Unlocks happened. Markers are shared by every card that draws them: loaded
+// by the first, and refreshed with the numbers, since another device may have
+// added one.
+import { ledger, sameAnswer } from "./api";
 import { curfew } from "./curfew.svelte";
+import { Shared } from "./shared";
 import { clock as clockIn, dayOf } from "./time";
 import type { Marker, Verdict } from "./types";
 
 class Notes {
   markers = $state.raw<Marker[]>([]);
-  #loading: Promise<void> | null = null;
+  #kept = new Shared(
+    () => ledger<Marker[]>("GET", "/markers"),
+    // The same Markers again keep what's drawn.
+    (markers) => { if (!sameAnswer(markers, this.markers)) this.markers = markers; },
+  );
 
-  /** Loads Markers once; later calls wait on the same load. */
-  load(again = false) {
-    if (!this.#loading || again) {
-      this.#loading = (async () => {
-        try { this.markers = await ledger<Marker[]>("GET", "/markers"); } catch { /* an older Ledger has none */ }
-      })();
-    }
-    return this.#loading;
-  }
+  /** Loads Markers once; later calls wait on the same load. `again` asks afresh. */
+  load(again = false) { return this.#kept.load(again); }
+
+  /** Asks again, once a card has asked at all. */
+  refresh() { return this.#kept.refresh(); }
 
   async add(text: string, at?: string) {
-    await ledger("POST", "/marker", at ? { text, at } : { text });
-    await this.load(true);
+    await this.#kept.change(() => ledger("POST", "/marker", at ? { text, at } : { text }));
+    await this.#kept.load(true);
   }
 
   async remove(at: string) {
-    this.markers = await ledger<Marker[]>("POST", `/marker/remove?at=${encodeURIComponent(at)}`);
+    await this.#kept.change(
+      () => ledger("POST", `/marker/remove?at=${encodeURIComponent(at)}`),
+      () => { this.markers = this.markers.filter((m) => m.rule || m.at !== at); },
+    );
   }
+
+  /** Starts over, for a newly connected Ledger. */
+  forget() { this.#kept.forget(); this.markers = []; }
 
   /** Markers in a Day, oldest first. */
   on(day: string) {

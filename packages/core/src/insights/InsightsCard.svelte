@@ -64,10 +64,10 @@
     actions?: Actions;
   } = $props();
   const fit = fitsSlot();
-  // Asked again with each new history (the dashboard's poll), so the tablet
-  // and the phone agree on what's dismissed and what's being tried.
-  $effect(() => { void history; insights.load(true); goalStore.load(true, dailyGoal); });
-  $effect(() => { notes.load(); });
+  // The screen asks for Markers and Insights again at each of its polls, so
+  // the tablet and the phone agree on what's dismissed and what's being tried.
+  $effect(() => { insights.load(); notes.load(); });
+  $effect(() => { void history; goalStore.load(true, dailyGoal); });
 
   const TOP = 3;
   const dayStart = $derived(Math.round(curfew.end * 60));
@@ -86,7 +86,7 @@
   const cheap = $derived.by(() => {
     const c = ctx;
     const key = JSON.stringify([c.days.map(readOf), c.days.map((d) => [d.planned?.length, d.verdict, d.goal_met, d.tears]), c.current?.earned, c.current?.stretches, c.current?.by_source,
-      c.markers.length, c.experiments, c.dayStart, c.curfewStart, Object.keys(c.blocklists), c.settings && [c.settings.curfew_start, c.settings.unlock_minutes, c.settings.daily_goal], c.pending.length,
+      c.markers, c.experiments, c.dayStart, c.curfewStart, Object.keys(c.blocklists), c.settings && [c.settings.curfew_start, c.settings.unlock_minutes, c.settings.daily_goal], c.pending.length,
       c.goals, c.current?.sleep, c.current?.goal_met, c.current?.tears, c.current?.used, c.logFirstDay]);
     if (key === lastKey) return lastCheap;
     lastKey = key;
@@ -136,10 +136,7 @@
 
   async function dismiss(f: Finding, e: Event) {
     e.stopPropagation();
-    const before = insights.state;
-    // At once, then from the Ledger.
-    insights.state = { ...before, dismissed: { ...before.dismissed, [f.id]: { at: new Date().toISOString(), kind: f.kind, value: f.value } } };
-    try { await insights.dismiss(f); } catch (err) { insights.state = before; actionFailed(err, "The Ledger didn't take that dismissal. Try again."); }
+    try { await insights.dismiss(f); } catch (err) { actionFailed(err, "The Ledger didn't take that dismissal. Try again."); }
   }
   function tryIt(f: Finding, e: Event) {
     e.stopPropagation();

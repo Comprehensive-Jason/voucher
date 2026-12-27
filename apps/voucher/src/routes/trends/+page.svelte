@@ -30,6 +30,8 @@
   import { pageTurner } from "$core/pageturn";
   import { setCurfew } from "$core/curfew.svelte";
   import { historyDays } from "$core/time";
+  import { notes } from "$core/notes.svelte";
+  import { insights } from "$core/insights/store.svelte";
   import type { DaySummary, DayTotal, DeviceUsage, Status } from "$core/types";
 
   // Cards fill their slots (thirds of a page), as on the tablet.
@@ -189,6 +191,7 @@
       if (!sameAnswer(u, usage)) usage = u;
       kept.history = history; kept.usage = usage;
       soon.worked();
+      notes.refresh(); insights.refresh();
       error = null;
     } catch (e) {
       // Cards already drawn stay through a failed poll, as on the tablet's
