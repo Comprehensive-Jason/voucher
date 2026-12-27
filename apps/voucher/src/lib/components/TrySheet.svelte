@@ -13,6 +13,7 @@
   import { insights } from "$core/insights/store.svelte";
   import { plan, startsWhen, tryTitle } from "$core/insights/text";
   import type { Finding, Suggestion } from "$core/insights/types";
+  import { minutesOf } from "$lib/rules";
   import { shiftDay } from "$core/time";
   import { actionFailed } from "$core/toast.svelte";
 
@@ -26,9 +27,8 @@
   /** Curfew on an 18:00 to 06:00 strip: the night now, and what the change adds. */
   const curfewStrip = $derived.by(() => {
     if (s.rule !== "Curfew") return null;
-    const m = (t: string) => { const [h, mm] = t.split(":").map(Number); return h * 60 + mm; };
     const x = (min: number) => ((((min - 18 * 60) % 1440) + 1440) % 1440) / (12 * 60);
-    return { was: x(m(s.was.slice(0, 5))), now: x(m(s.now.slice(0, 5))) };
+    return { was: x(minutesOf(s.was)), now: x(minutesOf(s.now)) };
   });
 
   async function start(e: Event) {

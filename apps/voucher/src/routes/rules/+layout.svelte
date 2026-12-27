@@ -5,13 +5,17 @@
   // from one to the next. Editors, Protection, and the preview are pages of
   // their own; the tablet shows every panel at once (rules/+page.svelte).
   import type { Snippet } from "svelte";
+  import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import RulesTabs, { tabOf } from "$lib/components/RulesTabs.svelte";
   import { wide } from "$core/wide.svelte";
 
   let { children }: { children: Snippet } = $props();
-  const tab = $derived(wide.on ? null : tabOf(page.url.pathname));
+  const here = $derived(tabOf(page.url.pathname));
+  const tab = $derived(wide.on ? null : here);
+  // On a wide screen every panel shares one page, Limits' own.
+  $effect(() => { if (wide.on && here && here !== "limits") goto("/rules", { replaceState: true }); });
 </script>
 
 {#if tab}
