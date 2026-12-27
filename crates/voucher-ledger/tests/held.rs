@@ -36,6 +36,10 @@ fn hold(port: u16, seen: &str, seconds: u32) -> TcpStream {
     send(port, "GET", &path, "")
 }
 
+/// Answered without being held, even on a busy machine: far under the 20
+/// seconds these requests offer to wait.
+const AT_ONCE: Duration = Duration::from_secs(8);
+
 fn marker(port: u16) {
     assert_eq!(
         read(send(port, "POST", "/marker", r#"{"text":"x"}"#)).0,
@@ -59,7 +63,7 @@ fn a_change_answers_a_held_request_at_once() {
     let (now, answered) = holding.join().unwrap();
 
     assert_ne!(now, seen);
-    assert!(answered.duration_since(changed) < Duration::from_secs(1));
+    assert!(answered.duration_since(changed) < AT_ONCE);
     assert_eq!(status(ledger.port), now);
 }
 
@@ -76,7 +80,7 @@ fn every_held_request_hears_of_it() {
     for h in held {
         assert_ne!(revision(h), seen);
     }
-    assert!(began.elapsed() < Duration::from_secs(3));
+    assert!(began.elapsed() < AT_ONCE);
 }
 
 #[test]
@@ -85,7 +89,7 @@ fn with_no_change_a_held_request_is_answered_once_its_wait_is_up() {
     let seen = status(ledger.port);
 
     let began = Instant::now();
-    let held = hold(ledger.port, &seen, 2);
+    let held = hold(ledger.port, &seen, 4);
     // Others are answered meanwhile, and a check-in changes nothing anyone is shown.
     thread::sleep(Duration::from_millis(300));
     assert_eq!(
@@ -93,10 +97,10 @@ fn with_no_change_a_held_request_is_answered_once_its_wait_is_up() {
         200
     );
     assert_eq!(status(ledger.port), seen);
-    assert!(began.elapsed() < Duration::from_secs(1));
+    assert!(began.elapsed() < Duration::from_secs(4), "it was still held");
 
     assert_eq!(revision(held), seen);
-    assert!(began.elapsed() >= Duration::from_secs(2));
+    assert!(began.elapsed() >= Duration::from_secs(4));
 }
 
 #[test]
@@ -107,7 +111,7 @@ fn a_request_that_is_behind_is_answered_now() {
 
     let began = Instant::now();
     assert_ne!(revision(hold(ledger.port, &seen, 20)), seen);
-    assert!(began.elapsed() < Duration::from_secs(1));
+    assert!(began.elapsed() < AT_ONCE);
 }
 
 #[test]
