@@ -51,14 +51,19 @@
   /** Each row as last drawn, with what it reads of its Day as text. A new
    *  history usually changes only today's numbers: a row that reads the same
    *  keeps its object (and its Day's), so only rows that changed are drawn
-   *  again and their times turned into minutes again. */
+   *  again and their times turned into minutes again. What every row reads
+   *  besides (the time zone and the blocklists) is kept once: a change there
+   *  draws every row again. */
   let seenNights = new Map<string, { text: string; night: Night }>();
+  let seenSetting = "";
   const nights = $derived.by((): Night[] => {
     if (first < 0) return [];
     const setting = `${timeZone}|${JSON.stringify(blocklists)}`;
+    if (setting !== seenSetting) seenNights = new Map();
+    seenSetting = setting;
     const next = new Map<string, { text: string; night: Night }>();
     const out = history.slice(first).map((d) => {
-      const text = `${setting}|${JSON.stringify([d.day, d.sleep, d.verdict, d.earned, d.goal, d.goal_met, d.used, d.used_lists, d.reported])}`;
+      const text = JSON.stringify([d.day, d.sleep, d.verdict, d.earned, d.goal, d.goal_met, d.used, d.used_lists, d.reported]);
       const old = seenNights.get(d.day);
       const night = old && old.text === text ? old.night : {
         d,

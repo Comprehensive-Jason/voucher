@@ -67,9 +67,7 @@ const previewLatency = !inTauri ? Number(openedWith.get("latency")) || 0 : 0;
 let lastStatus: Status | null = null;
 export const statusNow = () => lastStatus;
 
-/** Whether two Ledger answers say the same thing, so a screen can keep what
- *  it shows (and skip a redraw) when a fresh answer hasn't changed. */
-export const sameAnswer = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+export { sameAnswer } from "./sameAnswer";
 
 /** Which Ledger requests this app may make, when it limits them (allowLedger). */
 let mayCall: ((method: string, path: string, body?: unknown) => boolean) | null = null;
@@ -142,10 +140,13 @@ export async function premadeList(id: string): Promise<Blocklist | null> {
 
 /** The sample Ledger's answer, with `?fault=token` turning Todoist's token
  *  down. Its data loads the first time it's asked, so an installed app, which
- *  never asks, never loads it. */
+ *  never asks, never loads it. Each answer is a copy, as a real Ledger's is:
+ *  the sample changes its own data in place, and a screen compares each
+ *  answer with the last one it holds. */
 async function previewReply<T>(method: string, path: string, body: unknown): Promise<T> {
   const { sampleLedger } = await import("./sample");
-  const reply = sampleLedger(method, path, body) as T;
+  const sample = sampleLedger(method, path, body);
+  const reply = (sample === undefined ? sample : JSON.parse(JSON.stringify(sample))) as T;
   if (previewFault === "token" && path === "/status") {
     const s = reply as Status;
     return { ...s, source_errors: { ...s.source_errors, todoist: "sign-in expired" } } as T;
