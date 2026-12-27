@@ -102,7 +102,8 @@
   /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
   button.dot::before { content: ""; position: absolute; inset: -8px; }
   .dot:focus-visible { outline-offset: 3px; }
-  .about { container-type: inline-size; display: flex; align-items: center; gap: 8px; min-height: 20px; }
+  /* As high as the tag (its text, padding, and border) at any text size, so a row keeps its height when a waiting change replaces it. */
+  .about { container-type: inline-size; display: flex; align-items: center; gap: 8px; font-size: 11px; min-height: calc(1lh + 6px); }
   /* In a narrow window only "App …" would fit beside the tag, so the summary goes. */
   @container (max-width: 135px) { .rowsub:not(.warn) { display: none; } }
   .footnote { font-size: 12px; color: var(--muted); line-height: 1.4; }
