@@ -297,7 +297,7 @@ export const sampleExperimentMarkers = () => insightsNow().experiments.flatMap((
 /** The sample Ledger's Insights routes, or undefined for any other. */
 function insightsRoute(method: string, route: string, body: unknown): unknown {
   const st = insightsNow();
-  if (route === "/insights" && method === "GET") return st;
+  if (route === "/insights" && method === "GET") return { ...st };
   if (route === "/insights/dismiss" && method === "POST") {
     const b = body as { id: string; kind: string; value: number };
     st.dismissed = { ...st.dismissed, [b.id]: { at: new Date().toISOString(), kind: b.kind, value: b.value } };
