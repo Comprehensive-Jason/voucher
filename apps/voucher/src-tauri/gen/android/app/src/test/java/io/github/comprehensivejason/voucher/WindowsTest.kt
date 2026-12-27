@@ -301,6 +301,15 @@ class WindowsTest {
     }
 
     @Test
+    fun aLateEventFromAnAppVoucherAlreadyCoversDoesNothing() {
+        // Voucher fills the screen, whether the window list shows it or came back empty.
+        for (windows in listOf(listOf(app(voucher, active = true)), emptyList())) {
+            val (action, _) = Windows.decide(Windows.Memory(), 0L, windows, blocked, voucher, launcher, voucher, voucherInMultiWindow = false, hint = clock)
+            assertNull(action)
+        }
+    }
+
+    @Test
     fun voucherActiveWithAnotherActivePackageReportedIsStillCovered() {
         // The active package reported is not Voucher's, but Voucher's window is active over the closing clock.
         val windows = listOf(app(voucher, active = true), app(clock))
