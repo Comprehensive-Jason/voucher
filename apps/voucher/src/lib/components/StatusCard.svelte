@@ -5,7 +5,7 @@
   // the timer shrinks and words it can do without (.opt) go whole, rather than an
   // ellipsis hiding a time.
   import { styleOf } from "$core/sources";
-  import type { Mode, Today } from "$core/types";
+  import { tearLength, tearMinutes, type Mode, type Today } from "$core/types";
 
   let { mode, now, data }: { mode: Mode; now: number; data: Today } = $props();
 
@@ -70,7 +70,7 @@
     {/if}
   {:else}
     <div class="row"><span class="cap">Locked</span><span class="mono small ellip">{@render curfewAt()}</span></div>
-    <div class="line">Unlock Distractions for {data.unlockMinutes} minutes.</div>
+    <div class="line">{tearMinutes(data) > 0 ? `Unlock Distractions for ${tearLength(data)}.` : "Curfew is about to start."}</div>
     <div class="bar"><i style="width: 0%"></i></div>
   {/if}
 </div>

@@ -28,6 +28,9 @@ class TileArt(context: Context) {
     private val number: Typeface = context.resources.getFont(R.font.jetbrains_mono_bold)
     private val small: Typeface = context.resources.getFont(R.font.jetbrains_mono_medium)
 
+    /** The pictures a Tile changes between by the clock: [LATE] is so close to Curfew that a Voucher no longer lasts its full length. */
+    enum class Time { DAY, LATE, NIGHT }
+
     /** What a Voucher looks like in each state: its colors, and the edge ring's. */
     private class Look(val fill: Int, val ink: Int, val stack: List<Int>, val edge: Int, val track: Int)
 
@@ -39,8 +42,9 @@ class TileArt(context: Context) {
         else -> Look(VoucherColors.VOUCHER, VoucherColors.VOUCHER_ON, Ink.voucherStack.map { it.toArgb() }, VoucherColors.VOUCHER, Ink.voucherLine.toArgb())
     }
 
-    /** The picture as PNG bytes, [px] across; [night] during Curfew. */
-    fun png(g: Glance, night: Boolean, px: Int): ByteArray {
+    /** The picture as PNG bytes, [px] across. */
+    fun png(g: Glance, time: Time, px: Int): ByteArray {
+        val night = time == Time.NIGHT
         val bitmap = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
         val c = Canvas(bitmap)
         c.drawColor(0xFF000000.toInt())
@@ -48,12 +52,12 @@ class TileArt(context: Context) {
         val look = look(g, night)
         val share = if (night && !g.released) 0f else g.bank.toFloat() / g.limit
         ring(c, MIDDLE, MIDDLE, EDGE, EDGE_BAND, look.track, look.edge, share, Paint.Cap.ROUND)
-        voucher(c, g, night, look)
+        voucher(c, g, time, look)
         rings(c, g)
         return ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it); bitmap.recycle() }.toByteArray()
     }
 
-    private fun voucher(c: Canvas, g: Glance, night: Boolean, look: Look) {
+    private fun voucher(c: Canvas, g: Glance, time: Time, look: Look) {
         c.save()
         c.translate(MIDDLE - Ticket.WIDTH * SCALE / 2, TOP)
         for (k in (g.bank - 1).coerceIn(0, look.stack.size) downTo 1) c.drawPath(Ticket.behind(k, SCALE).asAndroidPath(), fill(look.stack[k - 1]))
@@ -69,7 +73,7 @@ class TileArt(context: Context) {
         val high = Ticket.HEIGHT * SCALE / 2
         when {
             g.released -> text(c, "Released", middle, high, 38f, room - 36, word, look.ink)
-            night -> text(c, g.curfewEnd, middle, high, 48f, room - 36, number, look.ink)
+            time == Time.NIGHT -> text(c, g.curfewEnd, middle, high, 48f, room - 36, number, look.ink)
             g.bank == 0 -> {
                 val next = g.rings.firstOrNull()
                 if (next == null) text(c, "None yet", middle, high, 38f, room - 36, word, look.ink)
@@ -80,14 +84,16 @@ class TileArt(context: Context) {
             }
             else -> {
                 // What tearing one gives, with the widget's play mark after it.
-                val play = 24f
-                val gap = 8f
-                val label = "${g.unlockMinutes} min"
+                // Close to Curfew, when it ends: the minutes left would soon be wrong.
+                // No mark once the running Unlock already lasts until then: one more adds nothing.
+                val play = if (time == Time.LATE && runsToCurfew(g)) 0f else 24f
+                val gap = if (play > 0) 8f else 0f
+                val label = if (time == Time.LATE) "to ${curfewStart(g)}" else "${g.unlockMinutes} min"
                 val size = fit(label, 42f, room - 36 - play - gap, number)
                 val long = paint(number, size, look.ink).measureText(label)
                 val from = middle - (long + gap + play) / 2
                 text(c, label, from + long / 2, high, size, long + 1, number, look.ink)
-                c.drawPath(Path().apply {
+                if (play > 0) c.drawPath(Path().apply {
                     val u = play / 12
                     val x = from + long + gap
                     val y = high - play / 2
@@ -161,16 +167,23 @@ class TileArt(context: Context) {
         private const val GAP = 8f
 
         /** The picture in words, for a screen reader. */
-        fun says(g: Glance, night: Boolean): String = listOfNotNull(
+        fun says(g: Glance, time: Time): String = listOfNotNull(
             "${g.bank} of ${g.limit} Vouchers in the Bank",
             when {
                 g.released -> "Released"
-                night -> "Curfew until ${g.curfewEnd}"
+                time == Time.NIGHT -> "Curfew until ${g.curfewEnd}"
                 g.bank == 0 -> g.rings.firstOrNull()?.let { "Next in ${it.left}" }
+                time == Time.LATE && runsToCurfew(g) -> "Unlocked until Curfew at ${curfewStart(g)}"
+                time == Time.LATE -> "One unlocks until Curfew at ${curfewStart(g)}"
                 else -> "One unlocks ${g.unlockMinutes} minutes"
             },
             if (g.goalTarget > 0) "Today ${g.goalDone} of ${g.goalTarget}" else null,
         ).joinToString(". ")
+
+        /** Whether the running Unlock leaves no whole minute before Curfew for another Voucher. */
+        private fun runsToCurfew(g: Glance) = (g.unlockEndsAt ?: 0) > (g.curfewStartsAt ?: Long.MAX_VALUE) - 60
+
+        private fun curfewStart(g: Glance) = clock((g.curfewStartsAt ?: 0) * 1000)
 
         private fun faded(color: Int, alpha: Float) = (Math.round(alpha * 255) shl 24) or (color and 0xFFFFFF)
 
