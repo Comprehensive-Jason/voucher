@@ -50,6 +50,9 @@ fun WatchApp() {
      *  is recreated (the elapsed-time clock runs on across that). */
     var pending by rememberSaveable { mutableStateOf<Pair<String, Long>?>(null) }
 
+    /** The minutes the last tear added, as the slip said when it was torn. */
+    var added by rememberSaveable { mutableStateOf(0) }
+
     fun go(route: String) {
         if (nav.currentDestination?.route == HOME) nav.navigate(route)
     }
@@ -61,6 +64,7 @@ fun WatchApp() {
         val now = SystemClock.elapsedRealtime()
         val unanswered = pending?.takeIf { retry || now - it.second < PENDING_MS }
         val id = unanswered?.first ?: UUID.randomUUID().toString()
+        if (unanswered == null) added = glance?.tearMinutes(System.currentTimeMillis() / 1000) ?: 0
         scope.launch {
             val answer = Phone.ask(ctx, Glance.TEAR, id.toByteArray())
             tearing = false
@@ -89,11 +93,9 @@ fun WatchApp() {
                 }
                 composable(TORN) {
                     ScreenScaffold(timeText = {}) {
-                        glance?.let { g ->
-                            Torn(g) { reason ->
-                                scope.launch { Phone.ask(ctx, Glance.REASON, reason.toByteArray()) }
-                                nav.popBackStack()
-                            }
+                        Torn(added) { reason ->
+                            scope.launch { Phone.ask(ctx, Glance.REASON, reason.toByteArray()) }
+                            nav.popBackStack()
                         }
                     }
                 }

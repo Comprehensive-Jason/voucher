@@ -11,7 +11,7 @@ class StatusCardTest {
     private val now = ZonedDateTime.of(2026, 12, 7, 20, 28, 0, 0, zone).toInstant()
     private val base = StatusCard.Input(
         connected = true, released = false, curfew = false, curfewEnd = "06:00:00",
-        bank = 3, bankLimit = 5, earned = 10, goal = 16, unlockMinutes = 10, tried = 7,
+        bank = 3, bankLimit = 5, earned = 10, goal = 16, unlockMinutes = 10, tearMinutes = 10, tried = 7,
         unlockEndsAt = null, unlockStartedAt = null, zone = zone, nowMillis = now.toEpochMilli(),
     )
     private fun unlocked(leftSeconds: Long, startedSecondsAgo: Long?) = base.copy(
@@ -117,4 +117,14 @@ class StatusCardTest {
 
     @Test fun lockedNeverRedraws() =
         assertNull(StatusCard.stepMillis(StatusCard.of(base)))
+
+    @Test fun closeToCurfewTheButtonGivesWhatFits() {
+        assertEquals("Unlock 8 min", StatusCard.of(base.copy(tearMinutes = 8)).tear)
+        assertEquals("Add 5 min", StatusCard.of(unlocked(12 * 60, 60).copy(tearMinutes = 5)).tear)
+    }
+
+    @Test fun nothingFitsSoNothingIsOffered() {
+        assertNull(StatusCard.of(base.copy(tearMinutes = 0)).tear)
+        assertNull(StatusCard.of(unlocked(12 * 60, 60).copy(tearMinutes = 0)).tear)
+    }
 }

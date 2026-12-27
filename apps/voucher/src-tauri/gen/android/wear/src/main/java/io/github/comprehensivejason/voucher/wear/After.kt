@@ -27,15 +27,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.material3.Text
 import io.github.comprehensivejason.voucher.watch.Glance
 
-/** Just torn: "Why now?", with the watch's answers (Glance). Swipe it away to skip. */
+/** Just torn, for `minutes`: "Why now?", with the watch's answers (Glance). Swipe it away to skip. */
 @Composable
-fun Torn(g: Glance, onAnswer: (String) -> Unit) {
+fun Torn(minutes: Int, onAnswer: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
         val grid = Grid(maxWidth.value)
         EdgeRing(Ink.spend, Ink.spend, 1f)
         Line(grid, 46) {
             Text("Unlocked", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold)
-            Text("${g.unlockMinutes} min", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
+            Text("$minutes min", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
         }
         Line(grid, 88) { Text("Why now?", color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold) }
         Column(Modifier.offset(grid.d(82), grid.d(132)).width(grid.d(290)), verticalArrangement = Arrangement.spacedBy(grid.d(8))) {

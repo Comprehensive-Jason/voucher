@@ -176,3 +176,47 @@ fn one_that_hangs_up_is_no_trouble() {
     thread::sleep(Duration::from_millis(1500));
     assert_ne!(status(ledger.port), seen);
 }
+
+/// When `state.json` was last replaced.
+fn written(ledger: &Running) -> std::time::SystemTime {
+    std::fs::metadata(ledger.dir.join("state.json"))
+        .unwrap()
+        .modified()
+        .unwrap()
+}
+
+#[test]
+fn asking_writes_nothing_and_a_change_is_saved() {
+    let ledger = start();
+    status(ledger.port);
+    let before = written(&ledger);
+    thread::sleep(Duration::from_millis(50));
+
+    for _ in 0..5 {
+        status(ledger.port);
+    }
+    assert_eq!(read(send(ledger.port, "GET", "/history", "")).0, 200);
+    assert_eq!(written(&ledger), before, "nothing changed");
+
+    marker(ledger.port);
+    assert_ne!(written(&ledger), before);
+    let saved = std::fs::read_to_string(ledger.dir.join("state.json")).unwrap();
+    assert!(saved.contains(r#""text": "x""#), "the Marker is saved");
+}
+
+#[test]
+fn a_second_ledger_on_the_same_data_stops_before_writing() {
+    let ledger = start();
+    status(ledger.port);
+    let before = written(&ledger);
+    thread::sleep(Duration::from_millis(50));
+
+    let second = Command::new(env!("CARGO_BIN_EXE_voucher-ledger"))
+        .env("VOUCHER_DATA_DIR", &ledger.dir)
+        .env("VOUCHER_LISTEN", format!("127.0.0.1:{}", ledger.port))
+        .stderr(Stdio::null())
+        .status()
+        .unwrap();
+    assert!(!second.success(), "the port is taken");
+    assert_eq!(written(&ledger), before);
+}

@@ -33,7 +33,7 @@ object Moments {
         if (d.goal > 0 && d.earned >= d.goal && Store.once(ctx, "goal-${d.day}")) {
             post(ctx, "Daily goal met", "${d.earned} of ${d.goal} today. Your streak is now ${d.streak} ${if (d.streak == 1) "day" else "days"}.")
         } else if (full(d) && Store.once(ctx, "full-${d.day}")) {
-            post(ctx, "Bank full", "Anything you earn now is lost. A good moment for a break.", full = true, unlockMinutes = d.unlockMinutes)
+            post(ctx, "Bank full", "Anything you earn now is lost. A good moment for a break.", full = true, tearMinutes = d.tearMinutes(System.currentTimeMillis() / 1000))
         }
         // A Streak ended if yesterday missed its goal while the day before met it.
         // Spent once both Days are read: no connection, or no answer, looks again next time.
@@ -56,7 +56,7 @@ object Moments {
         }
     }
 
-    private fun post(ctx: Context, title: String, text: String, full: Boolean = false, unlockMinutes: Int = 10) {
+    private fun post(ctx: Context, title: String, text: String, full: Boolean = false, tearMinutes: Int = 0) {
         val open = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val builder = Notification.Builder(ctx, Surfaces.MOMENTS)
             .setSmallIcon(R.drawable.ic_voucher)
@@ -66,7 +66,7 @@ object Moments {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setColor(VoucherColors.VOUCHER)
-        if (full) builder.addAction(Notification.Action.Builder(null, "Unlock $unlockMinutes min", Surfaces.tearIntent(ctx)).build())
+        if (tearMinutes > 0) builder.addAction(Notification.Action.Builder(null, "Unlock $tearMinutes min", Surfaces.tearIntent(ctx)).build())
         builder.addAction(Notification.Action.Builder(null, "Open", open).build())
         synchronized(this) {
             Store.setFullShown(ctx, full)

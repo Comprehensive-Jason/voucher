@@ -42,8 +42,8 @@ class PlanCheckInActivity : Activity() {
     /** When this attempt began, on the clock fixes carry: a fix from before it doesn't count. */
     private var startedNanos = 0L
     private var hereDone = false
-    /** What the place's name found near the reading, each with coordinates. */
-    private var places: List<Address> = emptyList()
+    /** What the place's name found near the reading, each with coordinates; null when the lookup failed or never answered. */
+    private var places: List<Address>? = null
     private var placeDone = false
     private var answered = false
     private var started = false
@@ -149,12 +149,15 @@ class PlanCheckInActivity : Activity() {
         if (!hereDone || !placeDone || answered) return
         val loc = here
         // The nearest of what the name found: the branch you're at, if it's there.
-        val at = loc?.let { l -> places.minByOrNull { a -> FloatArray(1).also { Location.distanceBetween(l.latitude, l.longitude, a.latitude, a.longitude, it) }[0] } }
+        val at = loc?.let { l -> places?.minByOrNull { a -> FloatArray(1).also { Location.distanceBetween(l.latitude, l.longitude, a.latitude, a.longitude, it) }[0] } }
         when {
             loc == null -> done("Couldn't get your location. Try again from the notification.", "no-reading")
             loc.isMock -> done("A simulated location can't check in.", "mock")
             loc.accuracy > Plans.WORST_ACCURACY_M -> done("Your location is too rough right now (within ${loc.accuracy.toInt()} m). Try again in a minute.", "rough")
-            at == null -> done("Couldn't find \"${event.place}\" near you, so this plan can't check in.", "place-not-found")
+            at == null -> {
+                val (text, reason) = placeMiss(event.place, places)
+                done(text, reason)
+            }
             readAt < event.begin - Plans.EARLY_MS -> done("Check-in opens at ${Plans.clock(event.begin - Plans.EARLY_MS)}.", "early")
             readAt >= event.end -> done("This plan has ended, so it can't check in now.", "ended")
             else -> {
@@ -189,3 +192,8 @@ class PlanCheckInActivity : Activity() {
         finish()
     }
 }
+
+/** What to say, and the log's reason, when no place was found: [places] is null when the lookup itself failed. */
+internal fun placeMiss(place: String, places: List<Address>?): Pair<String, String> =
+    if (places == null) "Couldn't look up \"$place\". Try again from the notification." to "lookup-failed"
+    else "Couldn't find \"$place\" near you, so this plan can't check in." to "place-not-found"

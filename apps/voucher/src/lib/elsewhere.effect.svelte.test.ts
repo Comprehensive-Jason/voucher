@@ -191,3 +191,16 @@ test("Markers: asked just as one read ends, only the one already due follows", a
   expect(notes.markers.length).toBe(1);
   expect(waiting.length).toBe(0);
 });
+
+test("Goals survive a failed refresh after the Ledger has returned a list", async () => {
+  const { goals, dailyGoal } = await import("$core/goals.svelte");
+  const list = [dailyGoal(5), { ...dailyGoal(3), id: "extra", daily: false }];
+  const first = goals.load(true, 5);
+  next("/goals").answer(list);
+  await first;
+  const refresh = goals.load(true, 5);
+  next("/goals").fail();
+  await refresh;
+  expect(goals.list).toEqual(list);
+  expect(goals.kept).toBe(true);
+});

@@ -14,12 +14,15 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import io.github.comprehensivejason.voucher.watch.Glance
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /** What one pass of the Enforcer decided, for the notification, tile, and widgets. */
 data class Decision(
@@ -33,6 +36,9 @@ data class Decision(
     val bank: Int get() = status?.optInt("bank") ?: 0
     val bankLimit: Int get() = status?.optJSONObject("settings")?.optInt("bank_limit") ?: 0
     val unlockMinutes: Int get() = status?.optJSONObject("settings")?.optInt("unlock_minutes") ?: 10
+    /** What tearing one at [now] (seconds since 1970) would add; see [Glance.tearMinutes]. */
+    fun tearMinutes(now: Long): Int = Glance.tearMinutes(
+        unlockMinutes, unlockEndsAt, status?.optJSONObject("settings")?.let { Glance.curfewAround(it, now) }?.first, now)
     val earned: Int get() = status?.optJSONObject("today")?.optInt("earned") ?: 0
     val goal: Int get() = status?.optJSONObject("today")?.optInt("goal") ?: 0
     val streak: Int get() = status?.optJSONObject("today")?.optInt("streak") ?: 0
@@ -853,11 +859,20 @@ object Enforcer {
     }
 
     /** Asks the Ledger to Redeem a Voucher, then applies the result at once:
-     *  as [redeem] answers. */
+     *  as [redeem] answers. What the phone has to report goes out after, so
+     *  "Why now?" doesn't wait for it. */
     fun tear(ctx: Context): Boolean? {
         val torn = redeem(ctx) ?: return null
-        tick(ctx)
+        val app = ctx.applicationContext
+        afterTear(applyNow = { apply(app) }) { tick(app) }
         return torn
+    }
+
+    private val ticks = Executors.newSingleThreadExecutor()
+
+    internal fun afterTear(executor: Executor = ticks, applyNow: () -> Unit, tick: () -> Unit) {
+        applyNow()
+        executor.execute(tick)
     }
 
     /** Asks the Ledger to Redeem `count` Vouchers without applying the result,

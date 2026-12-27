@@ -8,6 +8,14 @@ import org.junit.Test
 
 class PlansTest {
     @Test
+    fun onlyAnAnsweredLookupCanRuleOutThePlace() {
+        val (text, reason) = placeMiss("Park", null)
+        assertEquals("lookup-failed", reason)
+        assertTrue(text.contains("Try again"))
+        assertEquals("place-not-found", placeMiss("Park", emptyList()).second)
+    }
+
+    @Test
     fun aReadingAtThePlaceOrWithinReachChecksIn() {
         assertTrue(Plans.reaches(0f, 5f))
         assertTrue(Plans.reaches(200f, 0f))

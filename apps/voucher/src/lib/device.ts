@@ -6,6 +6,7 @@
 // are in $core/api.ts, which every app shares.
 import { invoke } from "@tauri-apps/api/core";
 import { forgetPremade, inTauri, ledger, watched } from "$core/api";
+import { goals } from "$core/goals.svelte";
 import { rememberSources } from "$core/colors.svelte";
 import { noteSuccess } from "$core/health.svelte";
 import type { DeviceCalendars, DeviceUsage, Protection, SourceProgress, Today } from "$core/types";
@@ -246,6 +247,7 @@ export async function connect(url: string, code: string): Promise<string> {
   if (!inTauri) return "AbCd1234";
   const start = await invoke<string>("connect", { url, code: code.trim() || null });
   forgetPremade(); // this Ledger may ship other lists than the last one
+  goals.forget(); // and keeps its own goals
   return start;
 }
 
