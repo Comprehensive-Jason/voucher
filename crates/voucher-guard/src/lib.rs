@@ -169,6 +169,14 @@ pub struct Policy {
     pub values: Vec<(String, String)>,
 }
 
+impl Policy {
+    /// The browser that reads this key.
+    pub fn browser(&self) -> &'static str {
+        let named = [("\\Chrome\\", "Chrome"), ("\\Brave\\", "Brave"), ("\\Edge\\", "Edge")];
+        named.iter().find(|(part, _)| self.key.contains(part)).map_or("Firefox", |(_, name)| name)
+    }
+}
+
 /// Browser policy for the decision: a site blocklist for Chrome, Brave, and
 /// Edge (Chromium's URLBlocklist) and Firefox (WebsiteFilter), with the
 /// Allowed sites as their exceptions (URLAllowlist, where the more specific

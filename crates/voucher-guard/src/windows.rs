@@ -110,13 +110,14 @@ fn service_entry(_arguments: Vec<OsString>) {
 
 /// Registers the service to start at boot and to restart if it dies. An
 /// update installs over a guard that's already registered, so that one is
-/// kept and pointed at the new program instead.
-pub fn install() {
+/// kept and pointed at the new program instead. An error means the guard
+/// isn't running, so nothing is blocked; the installer says so.
+pub fn install() -> Result<(), String> {
     let manager = ServiceManager::local_computer(
         None::<&str>,
         ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE,
     )
-    .expect("run this as an administrator");
+    .map_err(|e| format!("run this as an administrator ({})", why(e)))?;
     let exe = std::env::current_exe().expect("own path");
     let info = ServiceInfo {
         name: NAME.into(),
@@ -130,15 +131,17 @@ pub fn install() {
         account_name: None, // LocalSystem
         account_password: None,
     };
-    let access = ServiceAccess::CHANGE_CONFIG | ServiceAccess::START;
+    let access = ServiceAccess::CHANGE_CONFIG | ServiceAccess::START | ServiceAccess::QUERY_STATUS;
     let service = match manager.open_service(NAME, access) {
         Ok(service) => {
-            service.change_config(&info).expect("update the service");
+            service
+                .change_config(&info)
+                .map_err(|e| format!("couldn't update the service ({})", why(e)))?;
             service
         }
         Err(_) => manager
             .create_service(&info, access)
-            .expect("create the service"),
+            .map_err(|e| format!("couldn't create the service ({})", why(e)))?,
     };
     let _ = service.set_description("Keeps Voucher's blocking in force: closes paused programs and writes browser policy unless an Unlock is running.");
     let restart = ServiceAction {
@@ -162,8 +165,43 @@ pub fn install() {
         Ok(false) => {}
         Err(e) => eprintln!("voucher-guard: couldn't add Voucher's Local Group Policy setting ({e})"),
     }
-    let _ = service.start::<&str>(&[]);
-    println!("Voucher guard installed and started.");
+    // Tried for up to 10 seconds: an older guard may still be stopping, which
+    // refuses the first start. Once a start is accepted there is no second
+    // one, since whoever stops the guard then means it. It counts as running
+    // once the same process is seen running twice, half a second apart: a
+    // guard that crashes at once says it's running first.
+    let mut accepted = false;
+    let mut refused = None;
+    let mut seen = None;
+    for look in 0..22 {
+        let status = service.query_status().ok();
+        let running = status.as_ref().filter(|s| s.current_state == ServiceState::Running).and_then(|s| s.process_id);
+        if running.is_some() && running == seen {
+            println!("Voucher guard installed and started.");
+            return Ok(());
+        }
+        seen = running;
+        if status.is_some_and(|s| s.current_state == ServiceState::Stopped) {
+            if accepted {
+                return Err("the service started, then stopped".into());
+            }
+            // Not on the last two looks, which are for the last start to show.
+            if look < 20 {
+                refused = service.start::<&str>(&[]).err().map(why);
+                accepted = refused.is_none();
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    Err(format!("the service didn't start ({})", refused.unwrap_or("Windows didn't say why".into())))
+}
+
+/// What Windows said went wrong, which the service library leaves out.
+fn why(e: windows_service::Error) -> String {
+    match e {
+        windows_service::Error::Winapi(e) => e.to_string(),
+        e => e.to_string(),
+    }
 }
 
 /// Removes the service, clearing the policy it wrote and Voucher's Local
@@ -452,15 +490,22 @@ fn move_old_data(data: &Path) {
 }
 
 /// Writes or clears each policy key, only touching the registry when it
-/// differs, and tells the browsers when anything changed.
-pub fn write_policies(policies: &[Policy]) {
+/// differs, and tells the browsers when anything changed. Returns the
+/// browsers with a key it couldn't change; the next pass tries those again.
+pub fn write_policies(policies: &[Policy]) -> Vec<&'static str> {
     let mut changed = false;
+    let mut unwritten = Vec::new();
     for policy in policies {
-        changed |= write_policy(policy);
+        match write_policy(policy) {
+            Some(wrote) => changed |= wrote,
+            None if !unwritten.contains(&policy.browser()) => unwritten.push(policy.browser()),
+            None => {}
+        }
     }
     if changed {
         announce_policy_change();
     }
+    unwritten
 }
 
 /// Chrome, Brave, and Edge don't watch their policy keys: they re-read them
@@ -477,38 +522,41 @@ fn announce_policy_change() {
     unsafe { RefreshPolicyEx(1, RP_FORCE) };
 }
 
-/// Makes one policy key match; says whether the registry changed.
-fn write_policy(policy: &Policy) -> bool {
+/// Makes one policy key match; says whether the registry changed, or None
+/// when the key still doesn't match, whatever kept it from being written.
+fn write_policy(policy: &Policy) -> Option<bool> {
+    if in_force(policy) {
+        return Some(false);
+    }
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    if policy.values.is_empty() {
-        if hklm.open_subkey(policy.key).is_err() {
-            return false;
-        }
-        let _ = hklm.delete_subkey_all(policy.key);
-        return true;
-    }
-    let current: Vec<(String, String)> = hklm
-        .open_subkey(policy.key)
-        .map(|key| {
-            let mut values: Vec<(String, String)> = key
-                .enum_values()
-                .filter_map(Result::ok)
-                .map(|(name, value)| (name, value.to_string()))
-                .collect();
-            values.sort_by_key(|(name, _)| name.parse::<u32>().unwrap_or(u32::MAX));
-            values
-        })
-        .unwrap_or_default();
-    if current == policy.values {
-        return false;
-    }
     let _ = hklm.delete_subkey_all(policy.key);
-    if let Ok((key, _)) = hklm.create_subkey(policy.key) {
+    if !policy.values.is_empty()
+        && let Ok((key, _)) = hklm.create_subkey(policy.key)
+    {
         for (name, value) in &policy.values {
             let _ = key.set_value(name, value);
         }
     }
-    true
+    in_force(policy).then_some(true)
+}
+
+/// Whether the registry holds exactly this policy: its values in order, or no
+/// key at all for one without any.
+fn in_force(policy: &Policy) -> bool {
+    let key = match RegKey::predef(HKEY_LOCAL_MACHINE).open_subkey(policy.key) {
+        Ok(key) => key,
+        Err(e) => return policy.values.is_empty() && e.kind() == std::io::ErrorKind::NotFound,
+    };
+    if policy.values.is_empty() {
+        return false;
+    }
+    let mut values: Vec<(String, String)> = key
+        .enum_values()
+        .filter_map(Result::ok)
+        .map(|(name, value)| (name, value.to_string()))
+        .collect();
+    values.sort_by_key(|(name, _)| name.parse::<u32>().unwrap_or(u32::MAX));
+    values == policy.values
 }
 
 /// Only SYSTEM and administrators may read or change the guard's folder:

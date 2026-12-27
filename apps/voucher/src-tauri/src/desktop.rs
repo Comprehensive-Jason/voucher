@@ -859,6 +859,8 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
                 "blocking": guard.is_some() && !unconnected,
                 // Running, but only an administrator can connect it.
                 "unconnected": unconnected,
+                // Browsers whose site blocklist the guard couldn't change; null from an older guard.
+                "unwritten": guard.as_ref().map(|g| g["unwritten"].clone()),
                 "admin": true,
                 "usageAccess": true,
                 "battery": true,

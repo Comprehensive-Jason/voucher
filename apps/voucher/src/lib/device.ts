@@ -181,7 +181,7 @@ async function checkProtection(): Promise<Protection | null> {
   if (!inTauri) {
     const p = new URLSearchParams(location.search).get("protection");
     return { blocking: p !== "off" && p !== "unconnected", admin: p !== "off", usageAccess: p !== "off", battery: p !== "off" && p !== "partial",
-      notifications: p !== "off", unconnected: p === "unconnected" };
+      notifications: p !== "off", unconnected: p === "unconnected", unwritten: p === "unwritten" ? ["Chrome", "Brave", "Edge", "Firefox"] : [] };
   }
   try {
     return await device<Protection>("protection");
@@ -371,6 +371,8 @@ export function missingProtection(guard: Protection | null) {
   if (!guard.blocking) return { level: "off", part: "blocking" as const, title: "Protection off",
     text: onWindows ? "The Voucher guard isn't running, so nothing is closed or blocked." : "Voucher's Accessibility switch is off, so nothing is paused.",
     action: onWindows ? "See how to fix it" : "Turn blocking on" };
+  if (guard.unwritten?.length) return { level: "partial", part: "blocking" as const, title: "Protection partly on",
+    text: `The Voucher guard couldn't change the site blocklist in ${guard.unwritten.join(", ").replace(/, ([^,]+)$/, guard.unwritten.length > 2 ? ", and $1" : " and $1")}, so sites there may be open or blocked when they shouldn't be. It keeps trying; if this stays, restart the PC.` };
   if (!guard.admin) return { level: "partial", part: "admin" as const, title: "Protection partly on",
     text: "Uninstall protection is off, so Voucher can be uninstalled.", action: "Turn uninstall protection on" };
   if (!guard.battery) return { level: "partial", part: "battery" as const, title: "Protection partly on",

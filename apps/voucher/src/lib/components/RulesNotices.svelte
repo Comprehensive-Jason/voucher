@@ -68,7 +68,7 @@
         <span class="cap shieldline"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6z" /><path d="M12.5 6.5l-2 4.5h3l-2 5" /></svg>{missing.title}</span>
         <span>{missing.text}</span>
       </div>
-      <button class="btn small fix" disabled={fixing} onclick={() => missing && fix(missing.part)}>{missing.action}</button>
+      {#if missing.action}<button class="btn small fix" disabled={fixing} onclick={() => missing && fix(missing.part)}>{missing.action}</button>{/if}
     </div>
   {/if}
   <TasksNotice {axis} />

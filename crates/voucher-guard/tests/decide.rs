@@ -150,6 +150,8 @@ fn browser_policy_lists_sites_while_blocked_and_is_cleared_while_allowed() {
         firefox.values[1],
         ("2".to_string(), "*://*.youtube.com/*".to_string())
     );
+    let browsers: Vec<_> = all.iter().map(|p| p.browser()).collect();
+    assert_eq!(browsers, ["Chrome", "Chrome", "Brave", "Brave", "Edge", "Edge", "Firefox", "Firefox"]);
 
     let allowed = decide(
         &status(None, &["laptop"]),

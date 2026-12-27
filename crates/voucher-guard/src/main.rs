@@ -94,6 +94,9 @@ struct State {
     closes: std::collections::BTreeMap<String, u32>,
     /// A newer release's version, once the guard has found one.
     update: Option<String>,
+    /// The browsers whose policy the last pass couldn't change, so they block
+    /// what they did before it.
+    unwritten: Vec<&'static str>,
 }
 
 /// The guard's own folder: `data` beside it, inside Voucher's install
@@ -250,7 +253,10 @@ pub fn run(stop: mpsc::Receiver<()>) {
                 s.last_closed = Some(closed);
             }
             #[cfg(windows)]
-            windows::write_policies(&voucher_guard::policies(d));
+            {
+                let unwritten = windows::write_policies(&voucher_guard::policies(d));
+                state.lock().unwrap().unwritten = unwritten;
+            }
         }
         {
             let mut s = state.lock().unwrap();
@@ -404,7 +410,12 @@ fn main() {
         #[cfg(windows)]
         "service" => windows::service_main(),
         #[cfg(windows)]
-        "install" => windows::install(),
+        "install" => {
+            if let Err(e) = windows::install() {
+                eprintln!("voucher-guard: {e}");
+                std::process::exit(1);
+            }
+        }
         #[cfg(windows)]
         "uninstall" => windows::uninstall(env::args().any(|a| a == "--purge")),
         _ => eprintln!("usage: voucher-guard run | connect <url> <key> [code] | install | uninstall [--purge]"),
