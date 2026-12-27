@@ -224,7 +224,9 @@
 
   /* One row a finding, as the Log's: the sentence and its bars on the left,
      the pill over the picture on the right, then the ×. */
-  .row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; gap: 4px 10px; align-items: start; padding: 9px 8px; }
+  /* Never squeezed by a full list, which scrolls instead: a row folding away
+     would drop to its padding at once. */
+  .row { flex: none; position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; gap: 4px 10px; align-items: start; padding: 9px 8px; }
   /* The top finding: the same row on a raised ground. */
   .row.first { background: var(--raised); border-bottom-color: transparent; }
   /* "N more" over the first of the rest. */
