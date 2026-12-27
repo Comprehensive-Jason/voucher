@@ -1,8 +1,10 @@
 use ed25519_dalek::SigningKey;
 use jiff::Timestamp;
 use serde_json::json;
-use voucher_guard::{decide, is_distraction, label_for, policies};
+use voucher_guard::{Decision, decide, is_distraction, label_for, policies};
 use voucher_protocol::{Unlock, sign};
+
+const NOON: &str = "2026-10-07T12:00-07:00";
 
 fn key() -> SigningKey {
     SigningKey::from_bytes(&[7; 32])
@@ -37,14 +39,13 @@ fn status(unlock_ends: Option<&str>, released: &[&str]) -> serde_json::Value {
     })
 }
 
+fn decided(status: &serde_json::Value, moment: &str) -> Decision {
+    decide(status, &key().verifying_key(), "laptop", at(moment))
+}
+
 #[test]
 fn without_an_unlock_distractions_are_blocked() {
-    let d = decide(
-        &status(None, &[]),
-        &key().verifying_key(),
-        "laptop",
-        at("2026-10-07T12:00-07:00"),
-    );
+    let d = decided(&status(None, &[]), NOON);
 
     assert!(!d.allowed);
     assert_eq!(d.programs, vec!["steam.exe"]);
@@ -55,24 +56,8 @@ fn without_an_unlock_distractions_are_blocked() {
 fn a_genuine_unlock_allows_them_until_it_ends() {
     let s = status(Some("2026-10-07T12:10-07:00"), &[]);
 
-    assert!(
-        decide(
-            &s,
-            &key().verifying_key(),
-            "laptop",
-            at("2026-10-07T12:05-07:00")
-        )
-        .allowed
-    );
-    assert!(
-        !decide(
-            &s,
-            &key().verifying_key(),
-            "laptop",
-            at("2026-10-07T12:10-07:00")
-        )
-        .allowed
-    );
+    assert!(decided(&s, "2026-10-07T12:05-07:00").allowed);
+    assert!(!decided(&s, "2026-10-07T12:10-07:00").allowed);
 }
 
 #[test]
@@ -85,28 +70,18 @@ fn an_unlock_signed_by_another_key_is_ignored() {
 
 #[test]
 fn curfew_blocks_even_with_an_unlock_and_a_released_device_is_never_blocked() {
-    let late = at("2026-10-07T23:00-07:00");
+    let late = "2026-10-07T23:00-07:00";
     let s = status(Some("2026-10-07T23:30-07:00"), &[]);
-    let d = decide(&s, &key().verifying_key(), "laptop", late);
+    let d = decided(&s, late);
     assert!(d.curfew && !d.allowed);
 
-    let released = decide(
-        &status(None, &["laptop"]),
-        &key().verifying_key(),
-        "laptop",
-        late,
-    );
+    let released = decided(&status(None, &["laptop"]), late);
     assert!(released.allowed);
 }
 
 #[test]
 fn listed_programs_and_anything_in_a_game_folder_are_distractions() {
-    let d = decide(
-        &status(None, &[]),
-        &key().verifying_key(),
-        "laptop",
-        at("2026-10-07T12:00-07:00"),
-    );
+    let d = decided(&status(None, &[]), NOON);
 
     assert!(is_distraction(
         "C:\\Program Files (x86)\\Steam\\Steam.exe",
@@ -132,12 +107,7 @@ fn listed_programs_and_anything_in_a_game_folder_are_distractions() {
 
 #[test]
 fn browser_policy_lists_sites_while_blocked_and_is_cleared_while_allowed() {
-    let blocked = decide(
-        &status(None, &[]),
-        &key().verifying_key(),
-        "laptop",
-        at("2026-10-07T12:00-07:00"),
-    );
+    let blocked = decided(&status(None, &[]), NOON);
     let all = policies(&blocked);
     let policy = |key: &str| all.iter().find(|p| p.key == key).unwrap();
     let chrome = policy("SOFTWARE\\Policies\\Google\\Chrome\\URLBlocklist");
@@ -153,12 +123,7 @@ fn browser_policy_lists_sites_while_blocked_and_is_cleared_while_allowed() {
     let browsers: Vec<_> = all.iter().map(|p| p.browser()).collect();
     assert_eq!(browsers, ["Chrome", "Chrome", "Brave", "Brave", "Edge", "Edge", "Firefox", "Firefox"]);
 
-    let allowed = decide(
-        &status(None, &["laptop"]),
-        &key().verifying_key(),
-        "laptop",
-        at("2026-10-07T12:00-07:00"),
-    );
+    let allowed = decided(&status(None, &["laptop"]), NOON);
     assert!(policies(&allowed).iter().all(|p| p.values.is_empty()));
 }
 
@@ -166,7 +131,7 @@ fn browser_policy_lists_sites_while_blocked_and_is_cleared_while_allowed() {
 fn games_on_mobile_alone_leaves_windows_games_open() {
     let mut s = status(None, &[]);
     s["blocked"]["apps"] = json!(["category:game"]);
-    let d = decide(&s, &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+    let d = decided(&s, NOON);
 
     assert!(!d.games);
     assert!(!is_distraction("D:\\SteamLibrary\\steamapps\\common\\Hades\\Hades.exe", &d));
@@ -174,7 +139,7 @@ fn games_on_mobile_alone_leaves_windows_games_open() {
 
 #[test]
 fn blocked_web_apps_are_listed_for_the_tray_app_by_app_id() {
-    let d = decide(&status(None, &[]), &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+    let d = decided(&status(None, &[]), NOON);
 
     assert_eq!(d.web_apps, vec!["abcdefghijklmnopabcdefghijklmnop"]);
     assert_eq!(d.programs, vec!["steam.exe"]);
@@ -182,7 +147,7 @@ fn blocked_web_apps_are_listed_for_the_tray_app_by_app_id() {
 
 #[test]
 fn allowed_sites_become_each_browsers_exceptions() {
-    let d = decide(&status(None, &[]), &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+    let d = decided(&status(None, &[]), NOON);
     assert_eq!(d.allowed_sites, vec!["music.youtube.com"]);
 
     let all = policies(&d);
@@ -206,10 +171,10 @@ fn allowed_sites_become_each_browsers_exceptions() {
 fn a_ledger_without_allowed_sites_or_one_also_blocking_them_allows_none() {
     let mut s = status(None, &[]);
     s["blocked"].as_object_mut().unwrap().remove("allowed_sites");
-    let d = decide(&s, &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+    let d = decided(&s, NOON);
     assert!(d.allowed_sites.is_empty());
 
     s["blocked"]["allowed_sites"] = json!(["youtube.com", "list:piped", "search:youtube"]);
-    let d = decide(&s, &key().verifying_key(), "laptop", at("2026-10-07T12:00-07:00"));
+    let d = decided(&s, NOON);
     assert!(d.allowed_sites.is_empty());
 }

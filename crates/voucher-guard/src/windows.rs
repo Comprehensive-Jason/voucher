@@ -508,15 +508,10 @@ pub fn write_policies(policies: &[Policy]) -> Vec<&'static str> {
     unwritten
 }
 
-/// Chrome, Brave, and Edge don't watch their policy keys: they re-read them
-/// when Group Policy says it has refreshed, and otherwise only every 15
-/// minutes, so a blocklist written or cleared straight into the registry
-/// would wait that long. Windows only says so when Local Group Policy has
-/// something in it, so the installer puts something there (see
-/// `group_policy`). This asks Windows for a machine policy refresh,
-/// as `gpupdate` does, which ends in that announcement. It returns at once;
-/// the refresh runs in the Group Policy service. Firefox reads its policy
-/// only at startup.
+/// Asks Windows for a machine policy refresh, as `gpupdate` does, so Chrome,
+/// Brave, and Edge re-read their policy now (see `group_policy`). It returns
+/// at once; the refresh runs in the Group Policy service. Firefox reads its
+/// policy only at startup.
 fn announce_policy_change() {
     // SAFETY: plain values in, nothing borrowed.
     unsafe { RefreshPolicyEx(1, RP_FORCE) };
