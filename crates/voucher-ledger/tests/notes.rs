@@ -7,7 +7,7 @@ use jiff::{
     civil::{date, time},
     tz::TimeZone,
 };
-use voucher_ledger::{Change, Completion, Ledger, Settings, Verdict};
+use voucher_ledger::{Change, Ledger, Settings, Verdict};
 
 fn settings() -> Settings {
     Settings {
@@ -127,16 +127,7 @@ fn a_reason_changed_within_a_minute_replaces_the_first() {
 /// A Ledger with plenty in the Bank on 2026-10-02; Unlocks last 10 minutes.
 fn banked() -> Ledger {
     let mut ledger = set_up();
-    let tasks: Vec<_> = (0..8)
-        .map(|n| Completion {
-            task: format!("todoist:{n}"),
-            title: String::new(),
-            at: at("2026-10-02T09:00-07:00"),
-            minutes: 30,
-        })
-        .collect();
-    ledger.record(&tasks, at("2026-10-02T09:05-07:00"));
-    assert!(ledger.bank() >= 6);
+    ledger.credit(6, at("2026-10-02T09:05-07:00"));
     ledger
 }
 
@@ -166,7 +157,10 @@ fn a_tear_that_carries_on_an_unlock_keeps_its_reason_unless_answered() {
 
     // And is what the next one carries.
     ledger.redeem(at("2026-10-02T14:30-07:00")).unwrap();
-    assert_eq!(reasons(&mut ledger).last().unwrap().1, "anxious");
+    assert_eq!(
+        reasons(&mut ledger),
+        given(&[(14, "bored"), (14, "bored"), (14, "anxious"), (14, "anxious")])
+    );
 }
 
 #[test]
