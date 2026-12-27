@@ -3,7 +3,7 @@
   // the dashboard (Dashboard.svelte), with the Today column first, Rules at
   // its foot, and Voucher's cards (Card.svelte) in the strip beside it.
   import { page } from "$app/state";
-  import { ledger, LEDGER_CHANGED, RULES_CHANGED } from "$core/api";
+  import { ledger, LEDGER_CHANGED, RULES_CHANGED, sameAnswer } from "$core/api";
   import { deviceUsage } from "$lib/device";
   import { keptNow, retrying } from "$lib/kept";
   import { Live, POLL_MS } from "$lib/live.svelte";
@@ -37,14 +37,12 @@
   // (a long pause on the tablet) for nothing.
   /** The Marker button beside the status card opens the Marker choices. */
   let addingMarker = $state(false);
-  /** Each answer as last shown, as text, so a new one is compared without
-   *  turning the old one into text again (the history is long). */
-  const shown = { status: "", history: "", usage: "" };
+  /** Each answer this screen last showed, to compare the next one with. */
+  const shown: { status?: Status; history?: DayTotal[]; usage?: DeviceUsage | null } = {};
   /** True when `value` differs from what `key` last showed (and remembers it). */
-  function changed(key: keyof typeof shown, value: unknown) {
-    const text = JSON.stringify(value);
-    if (text === shown[key]) return false;
-    shown[key] = text;
+  function changed<K extends keyof typeof shown>(key: K, value: (typeof shown)[K]) {
+    if (sameAnswer(value, shown[key])) return false;
+    shown[key] = value;
     return true;
   }
   /** One load at a time: asked again during one, it runs once more after. */
