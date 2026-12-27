@@ -185,4 +185,32 @@ class GlanceTest {
         assertTrue(sent.getBoolean("curfew"))
         assertEquals("06:00", sent.getString("curfewEnd"))
     }
+
+    @Test
+    fun aTearAddsOnlyWhatFitsBeforeCurfew() {
+        val curfew = 1_800_000_000L
+        fun adds(now: Long, unlockEndsAt: Long? = null) = Glance.tearMinutes(20, unlockEndsAt, curfew, now)
+        assertEquals(20, adds(curfew - 3600))
+        assertEquals(20, adds(curfew - 20 * 60))
+        assertEquals(8, adds(curfew - 8 * 60))
+        assertEquals(0, adds(curfew - 59))
+        // Stacked onto a running Unlock, it counts from that one's end.
+        assertEquals(5, adds(curfew - 3600, unlockEndsAt = curfew - 5 * 60))
+        assertEquals(0, adds(curfew - 3600, unlockEndsAt = curfew))
+        // One that ended already doesn't count.
+        assertEquals(20, adds(curfew - 3600, unlockEndsAt = curfew - 7200))
+        // No Curfew, or a phone too old to send it.
+        assertEquals(20, Glance.tearMinutes(20, null, null, curfew))
+    }
+
+    @Test
+    fun afterTheCurfewItKnowsATearIsFullAgain() {
+        val s = status()
+        s.getJSONObject("settings").put("unlock_minutes", 20).put("curfew_start", "22:00").put("curfew_end", "06:00").put("time_zone", "UTC")
+        val at = { h: Int, m: Int -> ZonedDateTime.of(2026, 12, 7, h, m, 0, 0, ZoneId.of("UTC")).toEpochSecond() }
+        val g = Glance.of(s, null, curfew = false, released = false, now = at(21, 0))
+        assertEquals(20, g.tearMinutes(at(21, 0)))
+        assertEquals(8, g.tearMinutes(at(21, 52)))
+        assertEquals(20, g.tearMinutes(g.curfewEndsAt!!))
+    }
 }

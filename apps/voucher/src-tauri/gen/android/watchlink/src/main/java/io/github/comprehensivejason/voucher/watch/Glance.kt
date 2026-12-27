@@ -56,6 +56,13 @@ data class Glance(
             (now - curfewStartsAt).toFloat() / (curfewEndsAt - curfewStartsAt)
         else 0f
 
+    /**
+     * What tearing one at [now] would add, in minutes; 0 once an Unlock can't
+     * run any longer. Past the Curfew it knows, the next one isn't known yet:
+     * that's a whole Day away, so a full length.
+     */
+    fun tearMinutes(now: Long): Int = tearMinutes(unlockMinutes, unlockEndsAt, curfewStartsAt.takeUnless { curfewEndsAt != null && now >= curfewEndsAt }, now)
+
     /** One source and how far along it is to its next Voucher. */
     data class Source(
         val name: String,
@@ -134,6 +141,18 @@ data class Glance(
 
         /** The Bank's size when the Ledger doesn't say (the app's own fallback). */
         private const val DEFAULT_LIMIT = 24
+
+        /**
+         * What tearing one Voucher at [now] (seconds since 1970) adds, in whole
+         * minutes: its full length, or what's left before Curfew if that's
+         * less, counted from the end of an Unlock that's running. The Ledger
+         * cuts it the same way (`room_before_curfew`). 0 means it would be refused.
+         */
+        fun tearMinutes(unlockMinutes: Int, unlockEndsAt: Long?, curfewStartsAt: Long?, now: Long): Int {
+            if (curfewStartsAt == null) return unlockMinutes
+            val room = (curfewStartsAt - maxOf(now, unlockEndsAt ?: 0)) / 60
+            return room.coerceIn(0, unlockMinutes.toLong()).toInt()
+        }
 
         /**
          * The running Curfew at [now] (seconds since 1970), or the next one,
