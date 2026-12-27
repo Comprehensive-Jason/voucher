@@ -15,6 +15,7 @@ on:
       - "crates/voucher-protocol/**"
       - "package.json"
       - "package-lock.json"
+      - "Cargo.toml"
       - "Cargo.lock"
       - ".github/workflows/android.yml"
   pull_request:
@@ -24,7 +25,9 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  # Not "test", which names a job in ledger-image.yml: rust-cache tells caches
+  # apart by job name, and the two would share one.
+  kotlin:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5
@@ -60,12 +63,14 @@ jobs:
         working-directory: apps/voucher/src-tauri/gen/android
         run: ./gradlew --continue :app:testUniversalDebugUnitTest :watchlink:testDebugUnitTest :wear:testDebugUnitTest
 
-      # Gradle also succeeds when it finds no tests, so check that each part ran some.
+      # Gradle also succeeds when it finds no tests or skips them all, so check that each part ran some.
       - name: Check that all three ran tests
         working-directory: apps/voucher/src-tauri/gen/android
         run: |
           for part in app watchlink wear; do
-            ran=$(cat $part/build/test-results/*/TEST-*.xml | grep -c '<testcase ' || true)
+            found=$(cat $part/build/test-results/*/TEST-*.xml | grep -c '<testcase ' || true)
+            skipped=$(cat $part/build/test-results/*/TEST-*.xml | grep -c '<skipped' || true)
+            ran=$((found - skipped))
             echo "$part: $ran tests"
             [ "$ran" -gt 0 ]
           done

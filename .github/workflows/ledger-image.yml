@@ -12,6 +12,7 @@ on:
     paths:
       - "crates/voucher-ledger/**"
       - "crates/voucher-protocol/**"
+      - "Cargo.toml"
       - "Cargo.lock"
       - "Dockerfile"
       - ".github/workflows/ledger-image.yml"
@@ -19,6 +20,7 @@ on:
     paths:
       - "crates/voucher-ledger/**"
       - "crates/voucher-protocol/**"
+      - "Cargo.toml"
       - "Cargo.lock"
       - "Dockerfile"
       - ".github/workflows/ledger-image.yml"
