@@ -64,10 +64,10 @@
     actions?: Actions;
   } = $props();
   const fit = fitsSlot();
-  // Asked again with each new history (the dashboard's poll), so the tablet
-  // and the phone agree on what's dismissed and what's being tried.
-  $effect(() => { void history; insights.load(true); goalStore.load(true, dailyGoal); });
-  $effect(() => { notes.load(); });
+  // The screen asks for Markers and Insights again at each of its polls, so
+  // the tablet and the phone agree on what's dismissed and what's being tried.
+  $effect(() => { insights.load(); notes.load(); });
+  $effect(() => { void history; goalStore.load(true, dailyGoal); });
 
   const TOP = 3;
   const dayStart = $derived(Math.round(curfew.end * 60));

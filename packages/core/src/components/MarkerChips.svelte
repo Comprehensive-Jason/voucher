@@ -24,7 +24,8 @@
   let writing = $state(false);
   let draft = $state("");
 
-  $effect(() => { notes.load(); });
+  // Afresh: another device may have added or removed one since.
+  $effect(() => { notes.load(true); });
 
   /** Today's hand-written Markers, by key, and their own words. */
   const mine = $derived(notes.on(dayNow()).filter((m) => !m.rule));

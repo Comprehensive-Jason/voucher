@@ -17,8 +17,8 @@ class Notes {
     (markers) => { if (!sameAnswer(markers, this.markers)) this.markers = markers; },
   );
 
-  /** Loads Markers once; later calls wait on the same load. */
-  load() { return this.#kept.load(); }
+  /** Loads Markers once; later calls wait on the same load. `again` asks afresh. */
+  load(again = false) { return this.#kept.load(again); }
 
   /** Asks again, once a card has asked at all. */
   refresh() { return this.#kept.refresh(); }

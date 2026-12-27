@@ -45,8 +45,11 @@ class Insights {
         () => { this.#said = { ...this.#said, dismissed: { ...this.#said.dismissed, [f.id]: as } }; },
       );
     } finally {
-      const { [f.id]: _, ...rest } = this.#dismissing;
-      this.#dismissing = rest;
+      // Unless it's another one by now: the same finding, on a newly connected Ledger.
+      if (this.#dismissing[f.id] === as) {
+        const { [f.id]: _, ...rest } = this.#dismissing;
+        this.#dismissing = rest;
+      }
     }
   }
 

@@ -134,3 +134,50 @@ test("An answer that comes while a page slides shows once it has landed", async 
   sheet.end();
   await vi.waitFor(() => expect(notes.markers.length).toBe(1));
 });
+
+test("Markers: asked afresh during a read, one more follows it, and one that fails takes nothing away", async () => {
+  const { notes } = await import("$core/notes.svelte");
+  notes.load(); next("/markers").answer([]); await settle();
+  const added = notes.add("one"); next("/marker").answer(marker("one")); await settle();
+  for (let i = 0; i < 100; i++) notes.refresh();
+  expect(asked("/markers")).toBe(1);
+  next("/markers").answer([marker("one")]); await added;
+  expect(notes.markers.length).toBe(1);
+  await settle(); next("/markers").fail(); await settle();
+  expect(notes.markers.length).toBe(1);
+  expect(waiting.length).toBe(0);
+});
+
+test("Markers: a newly connected Ledger is asked, and the last one's read ends there", async () => {
+  const { notes } = await import("$core/notes.svelte");
+  notes.load(); notes.refresh();
+  const late = next("/markers");
+  notes.forget(); notes.load();
+  const now = next("/markers");
+  late.answer([marker("old")]); await settle();
+  expect(notes.markers).toEqual([]);
+  expect(asked("/markers")).toBe(0);
+  now.answer([marker("new")]); await settle();
+  expect(notes.markers[0].text).toBe("new");
+});
+
+test("Insights: the last Ledger's dismissal doesn't end the same one on a new Ledger", async () => {
+  const { insights } = await import("$core/insights/store.svelte");
+  insights.dismiss(finding("a")); const old = next("/insights/dismiss");
+  insights.forget(); insights.dismiss(finding("a"));
+  old.answer({}); await settle();
+  expect(Object.keys(insights.state.dismissed)).toEqual(["a"]);
+});
+
+test("Nothing changes under a second slide either, nor when a change goes through during one", async () => {
+  const { notes } = await import("$core/notes.svelte");
+  const { sheet } = await import("$core/sheet.svelte");
+  notes.load(); next("/markers").answer([marker("one")]); await settle();
+  notes.remove("2026-10-11T12:00:00Z"); sheet.moving = true;
+  next("/marker/remove").answer([]); await settle();
+  sheet.end(); sheet.moving = true; // another starts before the screen has a moment
+  await new Promise((r) => setTimeout(r, 120));
+  expect(notes.markers.length).toBe(1);
+  sheet.end();
+  await vi.waitFor(() => expect(notes.markers).toEqual([]));
+});

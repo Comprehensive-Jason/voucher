@@ -3,14 +3,21 @@
 // what's kept for Insights.
 import { sheet } from "./sheet.svelte";
 
-/** Reads such an answer and hands it to `take`. An answer from around a
- *  change made here may or may not know of it, so it's dropped and asked for
- *  again once the change is through. */
+/** Waits while a page slides, so nothing is redrawn under it. */
+async function still() {
+  while (sheet.moving) await new Promise<void>((go) => sheet.afterSlide(go));
+}
+
+/** Reads such an answer and hands it to `take`, one read at a time. An answer
+ *  from around a change made here may or may not know of it, so it's dropped
+ *  and asked for again once the change is through. */
 export class Shared<T> {
-  #reading: Promise<void> | null = null;
+  /** Whether anyone has asked at all, and whether this Ledger has been asked. */
   #asked = false;
-  /** Goes up with every read, so only the newest one counts. */
-  #turn = 0;
+  #askedThis = false;
+  #reading: Promise<void> | null = null;
+  /** The read after that one, for everyone who asks afresh meanwhile. */
+  #next: Promise<void> | null = null;
   /** Goes up as a change starts and as it ends. */
   #changes = 0;
   #sending = 0;
@@ -28,24 +35,34 @@ export class Shared<T> {
 
   /** Reads it once, and later calls wait on the same read; `again` asks afresh. */
   load(again = false): Promise<void> {
-    this.#asked = true;
-    if (!this.#reading || again) this.#reading = this.#read(++this.#turn);
-    return this.#reading;
+    if (!this.#reading) {
+      if (this.#askedThis && !again) return Promise.resolve();
+      return this.#start();
+    }
+    if (!again) return this.#reading;
+    const to = this.#ledger;
+    return (this.#next ??= this.#reading.then(() => { if (to === this.#ledger) return this.#start(); }));
   }
 
   /** Asks again, once a card has asked at all. */
   refresh() { return this.#asked ? this.load(true) : null; }
 
-  async #read(turn: number): Promise<void> {
+  #start() {
+    this.#asked = this.#askedThis = true;
+    this.#next = null;
+    const to = this.#ledger;
+    return (this.#reading = this.#read(to).finally(() => { if (to === this.#ledger) this.#reading = null; }));
+  }
+
+  async #read(to: number): Promise<void> {
     for (;;) {
       if (this.#sending) await new Promise<void>((go) => this.#waiting.push(go));
-      if (turn !== this.#turn) return this.#reading ?? undefined; // a newer read has it
+      if (to !== this.#ledger) return;
       const changes = this.#changes;
       let answer: T | undefined, came = false;
       try { answer = await this.#get(); came = true; } catch { /* out of reach, or an older Ledger */ }
-      // Nothing is redrawn under a page that's sliding.
-      if (sheet.moving) await new Promise<void>((go) => sheet.afterSlide(go));
-      if (turn !== this.#turn) return this.#reading ?? undefined;
+      await still();
+      if (to !== this.#ledger) return;
       if (!came) return this.#failed();
       if (changes === this.#changes) return this.#take(answer as T);
     }
@@ -57,8 +74,12 @@ export class Shared<T> {
     this.#changes++; this.#sending++;
     try {
       const answer = await send();
+      await still();
       if (to === this.#ledger) done?.();
       return answer;
+    } catch (e) {
+      await still();
+      throw e;
     } finally {
       this.#changes++;
       if (!--this.#sending) for (const go of this.#waiting.splice(0)) go();
@@ -66,5 +87,5 @@ export class Shared<T> {
   }
 
   /** Starts over, for a newly connected Ledger: no answer still on its way counts. */
-  forget() { this.#ledger++; this.#turn++; this.#reading = null; }
+  forget() { this.#ledger++; this.#askedThis = false; this.#reading = this.#next = null; }
 }

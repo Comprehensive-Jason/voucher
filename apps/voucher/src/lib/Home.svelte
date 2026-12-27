@@ -100,6 +100,13 @@
     window.addEventListener(REFRESH, again);
     return () => window.removeEventListener(REFRESH, again);
   });
+  // The phone's Today shows Markers only in its Marker and Curfew sheets.
+  $effect(() => {
+    if (wide.on) return;
+    const again = () => { notes.refresh(); };
+    window.addEventListener(LEDGER_CHANGED, again);
+    return () => window.removeEventListener(LEDGER_CHANGED, again);
+  });
   $effect(() => {
     if (!wide.on || still) return;
     const stop = soon.start();

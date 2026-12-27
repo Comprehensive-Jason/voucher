@@ -5,6 +5,7 @@
   // under another. It reads the Ledger, and writes only Markers, goals, and
   // the Daily goal (lib/allowed.js).
   import { ledger } from "$core/api";
+  import { insights } from "$core/insights/store.svelte";
   import { notes } from "$core/notes.svelte";
   import { wide } from "$core/wide.svelte";
   import { historyDays } from "$core/time";
@@ -32,7 +33,7 @@
       status = s;
       setCurfew(s.settings.curfew_start, s.settings.curfew_end, s.settings.time_zone);
       history = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
-      notes.refresh();
+      notes.refresh(); insights.refresh();
     } catch { /* the Ledger notice says what's wrong */ }
   }
   $effect(() => {
