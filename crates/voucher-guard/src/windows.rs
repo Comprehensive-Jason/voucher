@@ -166,16 +166,22 @@ pub fn install() -> Result<(), String> {
         Err(e) => eprintln!("voucher-guard: couldn't add Voucher's Local Group Policy setting ({e})"),
     }
     // Started again each time it's found stopped, for up to 10 seconds: an
-    // older guard may still be stopping, which refuses the first start.
+    // older guard may still be stopping, which refuses the first start. It
+    // counts as running once the same process is seen running twice, half a
+    // second apart, since a guard that crashes at once says it's running first.
     let mut refused = None;
-    for _ in 0..20 {
-        match service.query_status().map(|s| s.current_state) {
-            Ok(ServiceState::Running) => {
-                println!("Voucher guard installed and started.");
-                return Ok(());
-            }
-            Ok(ServiceState::Stopped) => refused = service.start::<&str>(&[]).err().map(why),
-            _ => {}
+    let mut seen = None;
+    for look in 0..22 {
+        let status = service.query_status().ok();
+        let running = status.as_ref().filter(|s| s.current_state == ServiceState::Running).and_then(|s| s.process_id);
+        if running.is_some() && running == seen {
+            println!("Voucher guard installed and started.");
+            return Ok(());
+        }
+        seen = running;
+        // Not on the last two looks, which are for the last start to show.
+        if look < 20 && status.is_some_and(|s| s.current_state == ServiceState::Stopped) {
+            refused = service.start::<&str>(&[]).err().map(why);
         }
         std::thread::sleep(Duration::from_millis(500));
     }
