@@ -174,6 +174,12 @@ for (const [, value, token] of kotlin.matchAll(/= 0xFF([0-9A-F]{6})\.toInt\(\)\s
   const want = T[token] ?? resolved(token);
   ok(want === "#" + value.toLowerCase(), `VoucherColors.kt has #${value.toLowerCase()} for --${token}, theme.css ${want}`);
 }
+// A full Bank's stack: gold, shaded as --voucher-deep and --voucher-deeper shade green.
+for (const [name, share] of [["GOAL_DEEP", 0.7], ["GOAL_DEEPER", 0.42]]) {
+  const value = kotlin.match(new RegExp(`${name} = 0xFF([0-9A-F]{6})`))?.[1].toLowerCase();
+  const want = mixOklab(need("goal"), ground, share);
+  ok(want === "#" + value, `VoucherColors.kt has #${value} for ${name}, expected ${want}`);
+}
 ok(mirrored >= 15, `VoucherColors.kt mirrors ${mirrored} tokens; expected at least 15`);
 
 // ---- Source defaults and spares, which the widget, wallpaper, and watch draw with ----
