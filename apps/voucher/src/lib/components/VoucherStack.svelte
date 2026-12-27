@@ -244,14 +244,14 @@
       onkeydown={key}
       data-voucher
       role="slider"
-      aria-label={mode === "curfew" ? `Curfew: nothing opens until ${curfewEnd}` : "Drag right to tear, or press Enter"}
+      aria-label={mode === "curfew" ? `Curfew: nothing opens until ${curfewEnd}` : capped ? `Curfew at ${curfewStart}: your Vouchers stay in the Bank` : "Drag right to tear, or press Enter"}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(dx)}
       tabindex="0"
     >
       {#if capped}
-        <div class="cap bodycap">This Unlock runs to Curfew</div>
+        <div class="cap bodycap">{running ? "This Unlock runs to Curfew" : "Almost Curfew"}</div>
         <div class="mono minutes">{curfewStart}</div>
         <div class="hint"><span>Your Vouchers stay in the Bank</span></div>
       {:else}

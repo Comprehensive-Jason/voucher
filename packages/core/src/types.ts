@@ -50,6 +50,16 @@ export interface SourceProgress {
 
 export type Mode = "locked" | "running" | "curfew" | "full" | "empty";
 
+/** Minutes tearing one Voucher adds now: its full length, or what's left before Curfew. */
+export const tearMinutes = (t: Pick<Today, "unlockMinutes" | "curfewRoomMinutes">): number =>
+  Math.min(t.unlockMinutes, t.curfewRoomMinutes ?? t.unlockMinutes);
+
+/** "8 minutes", for a sentence. */
+export const tearLength = (t: Pick<Today, "unlockMinutes" | "curfewRoomMinutes">): string => {
+  const minutes = tearMinutes(t);
+  return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
+};
+
 export function modeOf(t: Today, nowSeconds: number): Mode {
   if (t.curfewActive) return "curfew";
   if (t.unlockEndsAt !== null && t.unlockEndsAt > nowSeconds) return "running";

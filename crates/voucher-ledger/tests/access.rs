@@ -317,6 +317,8 @@ mod over_http {
     #[test]
     fn an_empty_coach_file_gets_a_fresh_code_and_no_file_means_no_coach() {
         let ledger = start(Some(""));
+        // Answers once it has read its data and written the code.
+        assert_eq!(call(ledger.port, "GET", "/goals", CODE, ""), 200);
         let made = std::fs::read_to_string(ledger._dir.0.join("access.coach.code")).unwrap();
         let made = made.trim();
         assert!(made.starts_with("VCHR-") && made != CODE);

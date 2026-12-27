@@ -41,9 +41,9 @@ class BankTileService : TileService() {
         if (glance == null) Glances.fetch(this)
         val size = request.deviceConfiguration.screenWidthDp.toFloat()
         val now = System.currentTimeMillis() / 1000
-        // The Tile holds both pictures: the daytime one as its default, and the
-        // Curfew one for the window the Glance names, so it changes at both
-        // edges on time, and its ring fills, even with the phone away.
+        // The Tile holds every picture: the daytime one as its default, one for
+        // just before Curfew, and the Curfew one for the window the Glance names,
+        // so it changes on time, and its ring fills, even with the phone away.
         val timeline = Timeline.Builder()
         for ((at, valid) in entries(glance, now)) timeline.addTimelineEntry(entry(layout(glance, size, at),
             valid?.let { TimeInterval.Builder().setStartMillis(it.first * 1000).setEndMillis((it.last + 1) * 1000).build() }))
@@ -76,7 +76,7 @@ class BankTileService : TileService() {
                     ).build()
                 ).build()
             ).build())
-            .addContent(if (glance == null) waiting(size) else picture(glance, glance.curfewAt(at)))
+            .addContent(if (glance == null) waiting(size) else picture(glance, time(glance, at)))
             .apply { if (glance != null && !glance.released && glance.curfewDone(at) > 0f) addContent(passed(glance.curfewDone(at), size)) }
             .build()
     }
@@ -86,10 +86,10 @@ class BankTileService : TileService() {
         Glances.last(this)?.let { glance ->
             val art = TileArt(this)
             val px = pixels(request.deviceConfiguration)
-            for (night in listOf(false, true)) resources.addIdToImageMapping(id(night),
+            for (time in TileArt.Time.entries) resources.addIdToImageMapping(id(time),
                 ResourceBuilders.ImageResource.Builder().setInlineResource(
                     ResourceBuilders.InlineImageResource.Builder()
-                        .setData(art.png(glance, night, px)).setWidthPx(px).setHeightPx(px)
+                        .setData(art.png(glance, time, px)).setWidthPx(px).setHeightPx(px)
                         // Undefined means the bytes are a whole image file, here a PNG.
                         .setFormat(ResourceBuilders.IMAGE_FORMAT_UNDEFINED)
                         .build()
@@ -100,7 +100,7 @@ class BankTileService : TileService() {
 
     internal companion object {
         /** Goes up when TileArt draws differently, so watches don't keep the old picture. */
-        private const val DRAWING = 2
+        private const val DRAWING = 3
 
         /** How often the ring moves in Curfew, in seconds. */
         private const val STEP = 15 * 60L
@@ -108,7 +108,7 @@ class BankTileService : TileService() {
         /** Names the pictures: the watch asks for them again only when this changes. */
         fun version(g: Glance?, px: Int) = "$DRAWING-$px-${g?.toJson()?.toString()?.hashCode() ?: 0}"
 
-        private fun id(night: Boolean) = if (night) "night" else "day"
+        private fun id(time: TileArt.Time) = time.name.lowercase()
 
         private fun pixels(d: DeviceParameters) = Math.round(d.screenWidthDp * d.screenDensity)
 
@@ -120,14 +120,25 @@ class BankTileService : TileService() {
             return if (end > now && end > start) start until end else null
         }
 
+        /** Which picture shows at [at] (seconds since 1970). */
+        fun time(g: Glance, at: Long): TileArt.Time = when {
+            g.curfewAt(at) -> TileArt.Time.NIGHT
+            g.tearMinutes(at) < g.unlockMinutes -> TileArt.Time.LATE
+            else -> TileArt.Time.DAY
+        }
+
         /** The Tile's entries: the moment each is drawn as of, and the
          *  seconds it's valid for (null: the default, drawn whenever no
-         *  other entry is valid). Curfew is cut into STEPs, each drawn as of
+         *  other entry is valid). The time before Curfew that's shorter than
+         *  a Voucher is one entry, or all of it if the running Unlock ends in
+         *  that time. Curfew is cut into STEPs, each drawn as of
          *  its first second, leaving out the ones already over. */
         fun entries(g: Glance?, now: Long): List<Pair<Long, LongRange?>> {
             val window = g?.let { curfewWindow(it, now) } ?: return listOf(now to null)
             val steps = (window step STEP).map { it..minOf(it + STEP - 1, window.last) }.filter { it.last >= now }
-            return listOf<Pair<Long, LongRange?>>(window.last + 1 to null) + steps.map { it.first to it }
+            val full = window.first - g.unlockMinutes * 60L
+            val late = maxOf(now, if ((g.unlockEndsAt ?: 0) > full) now else full + 1) until window.first
+            return listOf<Pair<Long, LongRange?>>(window.last + 1 to null) + listOfNotNull(late.takeIf { !it.isEmpty() }?.let { it.first to it }) + steps.map { it.first to it }
         }
 
         fun <T> done(value: T): ListenableFuture<T> = CallbackToFutureAdapter.getFuture { it.set(value); "tile" }
@@ -144,11 +155,11 @@ class BankTileService : TileService() {
             )
             .build()
 
-        fun picture(g: Glance, night: Boolean): LayoutElement = Image.Builder()
-            .setResourceId(id(night))
+        fun picture(g: Glance, time: TileArt.Time): LayoutElement = Image.Builder()
+            .setResourceId(id(time))
             .setWidth(expand()).setHeight(expand())
             .setModifiers(Modifiers.Builder().setSemantics(
-                Semantics.Builder().setContentDescription(TileArt.says(g, night)).build()
+                Semantics.Builder().setContentDescription(TileArt.says(g, time)).build()
             ).build())
             .build()
 

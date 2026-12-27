@@ -32,6 +32,8 @@ data class StatusCard(
         val earned: Int,
         val goal: Int,
         val unlockMinutes: Int,
+        /** What tearing one now would add: less than [unlockMinutes] close to Curfew, 0 once nothing fits. */
+        val tearMinutes: Int,
         /** Paused-app attempts this Day. */
         val tried: Int,
         val unlockEndsAt: Long?,
@@ -51,7 +53,7 @@ data class StatusCard(
             val goalLabel = if (i.goal > 0) "${i.earned} of ${i.goal} today" else null
             val goalBar = if (i.goal > 0) i.goal to i.earned.coerceIn(0, i.goal) else null
             val attempts = if (i.tried > 0) "Paused apps tried ${i.tried} ${if (i.tried == 1) "time" else "times"}" else null
-            val canTear = i.bank > 0 && !i.curfew && !i.released
+            val canTear = i.bank > 0 && !i.curfew && !i.released && i.tearMinutes > 0
             // One word per state: the title says it, so the header and body don't again.
             return when {
                 i.released -> StatusCard("Not blocking on this device", "Released in Rules", null, null, null, false, null)
@@ -79,7 +81,7 @@ data class StatusCard(
                         progress = total.toInt() to left.coerceAtMost(total).toInt(),
                         countdownTo = endsMillis,
                         promoted = true,
-                        tear = if (canTear) "Add ${i.unlockMinutes} min" else null,
+                        tear = if (canTear) "Add ${i.tearMinutes} min" else null,
                     )
                 }
                 else -> StatusCard(
@@ -89,7 +91,7 @@ data class StatusCard(
                     progress = goalBar,
                     countdownTo = null,
                     promoted = false,
-                    tear = if (canTear) "Unlock ${i.unlockMinutes} min" else null,
+                    tear = if (canTear) "Unlock ${i.tearMinutes} min" else null,
                 )
             }
         }
