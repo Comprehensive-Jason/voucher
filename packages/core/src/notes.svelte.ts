@@ -1,8 +1,9 @@
 // What Trends knows besides the numbers: Markers (dated notes, some written
 // by the Ledger when a rule changed), the Curfew question's answers, why
-// Unlocks happened. Markers are loaded once and shared by every card that
-// draws them.
-import { ledger } from "./api";
+// Unlocks happened. Markers are shared by every card that draws them: loaded
+// by the first, and refreshed with the numbers, since another device may have
+// added one.
+import { ledger, sameAnswer } from "./api";
 import { curfew } from "./curfew.svelte";
 import { clock as clockIn, dayOf } from "./time";
 import type { Marker, Verdict } from "./types";
@@ -10,16 +11,26 @@ import type { Marker, Verdict } from "./types";
 class Notes {
   markers = $state.raw<Marker[]>([]);
   #loading: Promise<void> | null = null;
+  /** Goes up with every request and every change made here, so an answer from before either is dropped. */
+  #turn = 0;
 
   /** Loads Markers once; later calls wait on the same load. */
   load(again = false) {
     if (!this.#loading || again) {
       this.#loading = (async () => {
-        try { this.markers = await ledger<Marker[]>("GET", "/markers"); } catch { /* an older Ledger has none */ }
+        const turn = ++this.#turn;
+        try {
+          const markers = await ledger<Marker[]>("GET", "/markers");
+          // The same Markers again keep what's drawn.
+          if (turn === this.#turn && !sameAnswer(markers, this.markers)) this.markers = markers;
+        } catch { /* an older Ledger has none */ }
       })();
     }
     return this.#loading;
   }
+
+  /** Asks again, once a card has asked at all. */
+  refresh() { return this.#loading ? this.load(true) : null; }
 
   async add(text: string, at?: string) {
     await ledger("POST", "/marker", at ? { text, at } : { text });
@@ -27,7 +38,9 @@ class Notes {
   }
 
   async remove(at: string) {
-    this.markers = await ledger<Marker[]>("POST", `/marker/remove?at=${encodeURIComponent(at)}`);
+    const markers = await ledger<Marker[]>("POST", `/marker/remove?at=${encodeURIComponent(at)}`);
+    this.#turn++;
+    this.markers = markers;
   }
 
   /** Markers in a Day, oldest first. */

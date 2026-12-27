@@ -11,6 +11,8 @@
   import { wide } from "$core/wide.svelte";
   import { sheet, whenIdle } from "$core/sheet.svelte";
   import { historyDays } from "$core/time";
+  import { notes } from "$core/notes.svelte";
+  import { insights } from "$core/insights/store.svelte";
   import { setCurfew } from "$core/curfew.svelte";
   import { fillSlots } from "$core/fit.svelte";
   import TodayColumn from "$lib/panels/TodayColumn.svelte";
@@ -69,6 +71,7 @@
       soon.worked();
       const u = await deviceUsage();
       if (changed("usage", u)) usage = kept.usage = u;
+      notes.refresh(); insights.refresh();
     } catch { if (answered && !kept.history) soon.failed(); /* the Today column shows the error */ }
   }
 
