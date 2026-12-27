@@ -12,11 +12,9 @@
   import { zoomFade } from "$core/motion";
   import { inCurfew } from "$core/curfew.svelte";
   import ScrollCue from "$core/components/ScrollCue.svelte";
-  import { fitsSlot } from "$core/fit.svelte";
   import type { DayTotal } from "$core/types";
 
   let { history }: { history: DayTotal[] } = $props();
-  const fit = fitsSlot();
   let scroller = $state<HTMLDivElement>();
   type Span = "28" | "84" | "182" | "all";
   let span = $state<Span>("84");
@@ -67,7 +65,7 @@
     <p class="empty">Each source's hours show here as the log fills.</p>
   {:else}
     {#key span}
-    <div class="grid" class:fit in:zoomFade={{ out: widened }}>
+    <div class="grid" in:zoomFade={{ out: widened }}>
       <div class="frame">
       <!-- Over the names, so the lower pill hangs over the hours' empty first column, not the hours. -->
       <ScrollCue target={scroller} x="42px" />
@@ -91,20 +89,16 @@
 </TrendCard>
 
 <style>
-  .grid { display: flex; flex-direction: column; gap: 4px; }
-  .grid.fit { flex: 1; min-height: 0; }
-  .row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: end; gap: 8px; }
-  .frame { position: relative; display: flex; flex-direction: column; min-height: 0; }
-  .rows { position: relative; display: flex; flex-direction: column; gap: 6px; }
-  .grid.fit .frame, .grid.fit .rows { flex: 1; min-height: 0; }
-  /* In a tablet slot the rows share the height left, so the peaks' times don't push the last row out of view;
+  .grid { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+  /* The rows share the height left, so the peaks' times don't push the last row out of view;
      past a few sources they keep a floor and scroll. */
-  .grid.fit .row { flex: 1 1 0; min-height: 34px; }
-  .grid.fit .ridge { height: auto; align-self: stretch; }
+  .row { flex: 1 1 0; min-height: 34px; display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: end; gap: 8px; }
+  .frame { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+  .rows { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; gap: 6px; }
   /* Centred on the ridge, below the peak's time. */
   .name { margin-top: 11px; font-size: 13.5px; color: var(--ink); align-self: center; }
   /* The top 11px holds the peak's time, over the ridge rather than on it. */
-  .ridge { height: 26px; margin-top: 11px; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; align-items: end; border-bottom: 1px solid var(--line); }
+  .ridge { align-self: stretch; margin-top: 11px; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 2px; align-items: end; border-bottom: 1px solid var(--line); }
   .ridge .hour { position: relative; height: 100%; display: flex; align-items: flex-end; }
   /* Curfew's hours, in the night colour behind the ridge. */
   .ridge .hour.night { background: var(--night-band); }

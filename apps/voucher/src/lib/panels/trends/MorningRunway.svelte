@@ -31,7 +31,6 @@
   import { inCurfew } from "$core/curfew.svelte";
   import { clock, hoursAndMinutes, shortDate } from "$core/time";
   import { clockOfHours, median, mondayOf } from "$core/trends";
-  import { fitsSlot } from "$core/fit.svelte";
   import type { DayTotal, Marker } from "$core/types";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
   import { selection } from "$core/selection.svelte";
@@ -42,7 +41,6 @@
 
   let { history, timeZone }: { history: DayTotal[]; timeZone: string } = $props();
   const arrangement = useArrangement();
-  const fit = fitsSlot();
   const START = 6, END = 30;
   const hoursAt = (at: string) => { const [h, m] = clock(at, timeZone).split(":").map(Number); return (h < START ? h + 24 : h) + m / 60; };
 
@@ -184,7 +182,7 @@
   {#if !weeks.length}
     <p class="empty">{fromWake && items.length ? "From wake needs Days with a tracked wake-up. Turn it off in Arrange mode to see every Day." : "First Unlocks show here as the log fills."}</p>
   {:else}
-    <div class="wrap" class:fit bind:clientWidth={width}>
+    <div class="wrap" bind:clientWidth={width}>
       <!-- The usual times, over their lines and outside the scroller, so they stay in view.
            With both drawn, each reads outward from its line so the two never overlap. -->
       {#if !Number.isNaN(recent)}
@@ -256,12 +254,9 @@
 </TrendCard>
 
 <style>
-  .wrap { display: flex; flex-direction: column; gap: 2px; }
-  /* About eight weeks in view on a phone; in a tablet slot, whatever height is left. */
+  .wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
   /* Room at the top for a Marker's flag on the oldest week's first Days, which rises past the row. */
-  .rows { max-height: 190px; padding-top: 4px; }
-  .wrap.fit { flex: 1; min-height: 0; }
-  .wrap.fit .rows { flex: 1; min-height: 0; max-height: none; }
+  .rows { flex: 1; min-height: 0; padding-top: 4px; }
   .axis, .times { flex: none; }
   /* Two classes deep, to outrank TrendCard's axis-ink for chart text. */
   .times text.time { fill: var(--muted); }

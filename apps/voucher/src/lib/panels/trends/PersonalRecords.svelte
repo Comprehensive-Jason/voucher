@@ -6,8 +6,6 @@
   import { goalRuns, mondayOf } from "$core/trends";
   import { styleOf } from "$core/sources";
   import ScrollCue from "$core/components/ScrollCue.svelte";
-  import { fitsSlot } from "$core/fit.svelte";
-  const fit = fitsSlot();
   let list = $state<HTMLDivElement>();
   import type { DayTotal } from "$core/types";
 
@@ -37,10 +35,10 @@
 </script>
 
 <TrendCard title="Personal records">
-  <div class="frame" class:fit>
+  <div class="frame">
   <!-- Its rows, so one that grows (a longer source name) recounts. -->
   <ScrollCue target={list} rows=".rec" />
-  <div class="list" class:fit class:scrolly={fit} bind:this={list}>
+  <div class="list scrolly" bind:this={list}>
     {#each records as r (r.name)}
       <div class="rec">
         <span class="name">{r.name}{#if r.day === today}<em>New</em>{/if}</span>
@@ -55,11 +53,8 @@
 </TrendCard>
 
 <style>
-  /* In a tablet slot the list takes the spare height and scrolls, under pills for what's out of view. */
-  .frame { position: relative; display: flex; flex-direction: column; }
-  .frame.fit { flex: 1; min-height: 0; }
-  .list.fit { flex: 1; min-height: 0; }
-  .list { position: relative; display: flex; flex-direction: column; }
+  /* The list takes the spare height and scrolls, under pills for what's out of view. */
+  .frame, .list { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
   .rec { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 12px; padding: 4px 0; border-top: 1px solid var(--well); }
   .rec:first-child { border-top: 0; }
   .name { font-size: 13.5px; display: flex; align-items: center; gap: 8px; }

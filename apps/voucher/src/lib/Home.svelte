@@ -14,7 +14,6 @@
   import { notes } from "$core/notes.svelte";
   import { insights } from "$core/insights/store.svelte";
   import { setCurfew } from "$core/curfew.svelte";
-  import { fillSlots } from "$core/fit.svelte";
   import TodayColumn from "$lib/panels/TodayColumn.svelte";
   import RulesNotices from "$lib/components/RulesNotices.svelte";
   import MarkerSheet from "$core/components/MarkerSheet.svelte";
@@ -26,8 +25,6 @@
   import type { DayTotal, DeviceUsage, Status } from "$core/types";
 
   const live = new Live();
-  // Panels here fill their slots (thirds of a column).
-  fillSlots();
   // What the columns last showed, so coming back from Rules shows it at once.
   const kept0 = keptNow();
   let status = $state.raw<Status | null>(kept0.status);

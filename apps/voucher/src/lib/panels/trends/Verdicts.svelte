@@ -13,13 +13,11 @@
   // colour), the texts in its tooltip.
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
-  import { fitsSlot } from "$core/fit.svelte";
   import type { DayTotal, Marker, Verdict } from "$core/types";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
   import { shortDate } from "$core/time";
 
   let { history }: { history: DayTotal[] } = $props();
-  const fit = fitsSlot();
   const recent = $derived(history.slice(-56));
   const answered = $derived(recent.filter((d) => d.verdict));
   const count = (met: boolean, v: Verdict) => answered.filter((d) => d.goal_met === met && d.verdict === v).length;
@@ -61,7 +59,7 @@
   {#if answered.length < 3}
     <p class="empty">Your answers to the Curfew question ("Did today go the way you wanted?") show here after a few nights.</p>
   {:else}
-    <div class="table" class:fit role="table" aria-label="Curfew answers on goal Days and missed Days, last 8 weeks">
+    <div class="table" role="table" aria-label="Curfew answers on goal Days and missed Days, last 8 weeks">
       <span class="cap corner">Last 8 weeks</span><span class="q">"Did today go the way you wanted?"</span>
       <span class="blank"></span>{#each ["yes", "mostly", "no"] as v}<span class="cap h"><i class="key {v}"></i>{LABEL[v as Verdict]}</span>{/each}
       <span class="cap row gold">Goal met</span>{#each ["yes", "mostly", "no"] as v}<b class="statbox {v}">{count(true, v as Verdict)}</b>{/each}
@@ -83,12 +81,9 @@
 </TrendCard>
 
 <style>
-  .table { display: grid; grid-template-columns: auto repeat(3, minmax(0, 1fr)); gap: 6px 8px; align-items: center; }
-  /* It keeps its rows' height: in a short slot the line under the card gives way instead (TrendCard). */
-  .table.fit { flex: 1; align-content: center; row-gap: 4px; }
-  .table.fit .statbox { padding-block: 4px; }
-  /* The question stands clear of the table it heads: 8 px, and more in a card with height to spare (a share of it, so a short card stays at 8). */
-  .table.fit { grid-template-rows: minmax(min-content, 20%); }
+  /* It keeps its rows' height: in a short slot the line under the card gives way instead (TrendCard).
+     The question stands clear of the table it heads: 8 px, and more in a card with height to spare (a share of it, so a short card stays at 8). */
+  .table { flex: 1; display: grid; grid-template: minmax(min-content, 20%) / auto repeat(3, minmax(0, 1fr)); gap: 4px 8px; align-content: center; align-items: center; }
   .h { text-align: center; white-space: nowrap; color: var(--muted); }
   .key { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 3px; }
   /* The question over the answer columns, so the counts say what they count. */
@@ -111,7 +106,7 @@
   .row { color: var(--muted); }
   .row.gold { color: var(--goal); }
   /* Each count in a box with the shared stat boxes' look (theme.css .stats). */
-  .statbox { text-align: center; }
+  .statbox { padding-block: 4px; text-align: center; }
   .statbox.yes { color: var(--voucher); } .statbox.mostly { color: var(--mostly-ink); } .statbox.no { color: var(--worse-text); }
   .strip { display: grid; grid-template-columns: repeat(28, minmax(0, 1fr)); gap: 3px; }
   .strip i { position: relative; aspect-ratio: 1; border-radius: 3px; background: var(--well); box-sizing: border-box; }

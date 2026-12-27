@@ -16,13 +16,12 @@
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { median, mondayOf, monthOf, quantile } from "$core/trends";
   import { shortDate } from "$core/time";
-  import { drawHeight, fitsSlot } from "$core/fit.svelte";
+  import { drawHeight } from "$core/fit.svelte";
   import { zoomFade } from "$core/motion";
   import type { DayTotal, Marker } from "$core/types";
   import { clock, dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
 
   let { history }: { history: DayTotal[] } = $props();
-  const fit = fitsSlot();
   let pw = $state(0), ph = $state(0);
   type Range = "week" | "month" | "half";
   let range = $state<Range>("month");
@@ -60,7 +59,7 @@
   const W = 600;
   /** A Marker flag's pole, in screen pixels (the bar graph's flag). */
   const FLAG = 14;
-  const H = $derived(fit ? drawHeight(pw, ph, 180) : 180);
+  const H = $derived(drawHeight(pw, ph, 180));
   const y0 = $derived(H - 22);
   /** Drawing units per screen pixel: chart text is 11px on screen, 11 * k here. */
   const k = $derived(W / (pw || W));

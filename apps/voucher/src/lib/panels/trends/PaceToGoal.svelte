@@ -19,8 +19,7 @@
   import { inCurfew } from "$core/curfew.svelte";
   import { selection } from "$core/selection.svelte";
   import { markerKeys, notes } from "$core/notes.svelte";
-  import { drawHeight, fitsSlot } from "$core/fit.svelte";
-  const fit = fitsSlot();
+  import { drawHeight } from "$core/fit.svelte";
   let pw = $state(0), ph = $state(0);
 
   let { history, today, timeZone }: { history: DayTotal[]; today: DaySummary; timeZone: string } = $props();
@@ -89,7 +88,7 @@
   });
 
   const W = 600, x1 = 592, FLAG_Y = 3;
-  const H = $derived(fit ? drawHeight(pw, ph, 240) : 240);
+  const H = $derived(drawHeight(pw, ph, 240));
   const y0 = $derived(H - 28);
   /** Drawing units per screen pixel: chart text is 11px on screen, 11 * k here. */
   const k = $derived(W / (pw || W));

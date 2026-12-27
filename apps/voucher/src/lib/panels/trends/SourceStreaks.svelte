@@ -27,12 +27,10 @@
   import { MONTHS } from "$core/trends";
   import { shortDate } from "$core/time";
   import { selection } from "$core/selection.svelte";
-  import { fitsSlot } from "$core/fit.svelte";
   import { heat } from "$core/heat.svelte";
   import type { DayTotal, Marker, SourceProgress } from "$core/types";
   import { drawnWithFocus, endDrawn, firstDrawn } from "./drawn";
   import { scrollView } from "./scrollview.svelte";
-  const fit = fitsSlot();
 
   let { history, sources }: { history: DayTotal[]; sources: SourceProgress[] } = $props();
   /** Days the log still holds earnings by source for, oldest first (at least four weeks). */
@@ -170,7 +168,7 @@
 </script>
 
 <TrendCard title="Source streaks" date={{ day: selection.day ?? today, today, oldest: dates[0], onpick: (d) => selection.set("sourcestreaks-step", { day: d === today ? null : d, picked: false }) }}>
-  <div class="frame" class:fit>
+  <div class="frame">
   <!-- Over the names, so the upper pill sits in the empty corner beside the dates, not on them. -->
   <ScrollCue target={scroller} rows=".name" x="52px" />
   <!-- Between the pinned columns, sliding as the Days do. -->
@@ -181,7 +179,7 @@
       </div>
     </div>
   </div>
-  <div class="grid noscrollbar" class:fit bind:this={scroller} use:wheelScroll use:view.follow onfocusin={(e) => { focused = (e.target as HTMLElement).dataset.day ?? focused; }} style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
+  <div class="grid noscrollbar" bind:this={scroller} use:wheelScroll use:view.follow onfocusin={(e) => { focused = (e.target as HTMLElement).dataset.day ?? focused; }} style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
       {#each rows as r, ri (r.id)}
         <span class="name ellip" style="grid-area: {ri + 1} / 1" data-wheel="updown" class:top={ri === 0} class:best={longest > 0 && r.run === longest}>{r.name}</span>
@@ -202,11 +200,9 @@
      slot (tablet or PC); the names, the runs, and the dates are pinned to its
      edges. */
   /* Room under it, with the gap, for the lower pill hanging over its edge (ScrollCue). */
-  .frame { position: relative; display: flex; flex-direction: column; margin-bottom: 6px; timeline-scope: --days; }
-  .frame.fit { flex: 1; min-height: 0; }
+  .frame { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; margin-bottom: 6px; timeline-scope: --days; }
   /* Positioned, so the pills measure the rows from its top. */
-  .grid { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
-  .grid.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .grid { flex: 1; min-height: 0; position: relative; overflow: auto; overscroll-behavior: contain; }
   /* A row is a square tall, or a line of names tall when Activity's squares
      are smaller than that, so the names never overlap. As wide as its Days
      and pinned columns, or the card, so the runs sit at its right edge.

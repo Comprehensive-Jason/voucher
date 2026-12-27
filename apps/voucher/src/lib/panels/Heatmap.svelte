@@ -15,10 +15,7 @@
   import { shiftDay, shortDate } from "$core/time";
   import { easeOut, ms } from "$core/motion";
   import { wheelScroll } from "$core/wheel";
-  import { fitsSlot } from "$core/fit.svelte";
   import { markerKeys, dayOfMoment, notes } from "$core/notes.svelte";
-  /** In a tablet slot, the squares also fit the slot's height. */
-  const inSlot = fitsSlot();
   let graphHeight = $state(0);
 
   let { history, goal, firstDay, selected, onpick }: {
@@ -47,10 +44,10 @@
   let width = $state(0); // the grid's width, right of the weekday labels
   const GAP = 4, YGAP = 2, PAD = 3, YEAR_WEEKS = 53;
   const fromWidth = $derived(width ? Math.max(14, Math.floor((width - 50) / 12 - 12 / 7)) : 20);
-  // In a slot, no taller than its height allows: the month row (14) and the
+  // No taller than the card's height allows: the month row (14) and the
   // outline room (6), then 7 rows of a square and the gap above it. Squares
   // stop shrinking at 8px while the gaps can still give way.
-  const row = $derived(inSlot && graphHeight ? Math.floor((graphHeight - 20) / 7) : Infinity);
+  const row = $derived(graphHeight ? Math.floor((graphHeight - 20) / 7) : Infinity);
   const gap = $derived(Math.max(1, Math.min(GAP, row - 8)));
   const cell = $derived(Math.max(1, Math.min(fromWidth, row - gap)));
   const pitch = $derived(cell + gap);
@@ -139,7 +136,7 @@
   {#snippet tools()}
     <ZoomSwitch options={[{ id: "weeks", label: `${fit} weeks` }, { id: "year", label: "Year" }]} value={zoom} onchange={(z) => setZoom(z as "weeks" | "year")} />
   {/snippet}
-  <div class="graph" class:fit={inSlot} style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px" bind:clientHeight={graphHeight}>
+  <div class="graph" style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px" bind:clientHeight={graphHeight}>
     <!-- Shared by both views and outside the scroller, so they never move or bounce. -->
     <div class="labels" aria-hidden="true">
       <span></span>
@@ -183,9 +180,8 @@
 <style>
   /* Weekday labels beside the grid; the rows (--cell tall, set from the
      card's width in the script) are the same in both views. */
-  .graph { display: flex; gap: 4px; }
-  /* In a tablet slot the grid takes the spare height and sizes its squares to it. */
-  .graph.fit { flex: 1; min-height: 0; overflow: hidden; }
+  /* The grid takes the spare height and sizes its squares to it. */
+  .graph { flex: 1; min-height: 0; overflow: hidden; display: flex; gap: 4px; }
   .labels { flex: none; width: 26px; display: grid; grid-template-rows: 14px repeat(7, var(--cell)); gap: var(--gap); padding: 3px 0; }
   .weekday, .month { font: 500 var(--axis-size)/1 var(--mono); color: var(--faint); display: flex; align-items: center; white-space: nowrap; }
   /* The two views overlap here. Clipped on the left only, where a squeezing

@@ -21,11 +21,9 @@
   import { untrack } from "svelte";
   import type { DayTotal, Marker } from "$core/types";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
-  import { fitsSlot } from "$core/fit.svelte";
   import { shortDate } from "$core/time";
   import { endDrawn, firstDrawn } from "./drawn";
   import { scrollView } from "./scrollview.svelte";
-  const fit = fitsSlot();
 
   let { history }: { history: DayTotal[] } = $props();
   type By = "day" | "week" | "month";
@@ -190,7 +188,7 @@
   {:else}
     <!-- Each switch zooms in like the bar graph's Day, Week, and Month. -->
     {#key by}
-    <div class="grid" class:fit style="--lead: {lead}px" in:zoomFade={{ out: widened }}>
+    <div class="grid" style="--lead: {lead}px" in:zoomFade={{ out: widened }}>
       <div class="stage">
         <!-- The busiest hour: a label beside its column, on the same columns as the rows. -->
         {#if busiest !== null}
@@ -220,7 +218,10 @@
 </TrendCard>
 
 <style>
-  .grid { display: flex; flex-direction: column; gap: 4px; }
+  .grid { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+  /* The rows scroll in whatever height is left. Too few to fill it, they
+     keep their own, so the outline and the hours stop at the last one. */
+  .stage, .rows { flex: 0 1 auto; min-height: 0; }
   .stage { position: relative; display: flex; flex-direction: column; gap: 3px; }
   /* The rows' columns, for the busiest hour's label and outline. */
   .cols { display: grid; grid-template-columns: var(--lead) repeat(24, minmax(0, 1fr)); column-gap: 2px; pointer-events: none; }
@@ -232,14 +233,10 @@
   .outline { position: absolute; inset: 0; }
   .outline i { margin: 0 -1px; border: 1px solid var(--hatch-key); border-radius: 4px; }
   .row { flex: none; height: 14px; display: grid; grid-template-columns: var(--lead) repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
-  /* In a slot the rows scroll in whatever height is left. Too few to fill it,
-     they keep their own, so the outline and the hours stop at the last one. */
-  .grid.fit { flex: 1; min-height: 0; }
-  .grid.fit .stage, .grid.fit .rows { flex: 0 1 auto; min-height: 0; max-height: none; }
   /* Room past the squares for the picked row's 1px outline, which the
      scroller would cut off (a second px below, where the scroll's end can
      round short); the margin takes it back, so nothing moves. */
-  .rows { max-height: 263px; margin: -1px -1px -2px 0; padding: 1px 1px 2px 0; }
+  .rows { margin: -1px -1px -2px 0; padding: 1px 1px 2px 0; }
   /* As tall as every row together, whichever are drawn: padding stands in
      for the ones before them. It changes as rows come and go, which mustn't
      nudge the scroll. */

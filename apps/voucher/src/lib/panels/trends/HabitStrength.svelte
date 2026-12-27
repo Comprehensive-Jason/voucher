@@ -22,8 +22,7 @@
   import { finishedDays } from "$core/insights";
   import { monthOf } from "$core/trends";
   import type { DayTotal } from "$core/types";
-  import { drawHeight, fitsSlot } from "$core/fit.svelte";
-  const fit = fitsSlot();
+  import { drawHeight } from "$core/fit.svelte";
   let pw = $state(0), ph = $state(0);
 
   let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
@@ -83,7 +82,7 @@
   });
 
   const W = 600;
-  const H = $derived(fit ? drawHeight(pw, ph, 170) : 170);
+  const H = $derived(drawHeight(pw, ph, 170));
   /** Drawing units per screen pixel: chart text is 11px on screen, 11 * k here. */
   const k = $derived(W / (pw || W));
   /** The Markers' flags, above the plot: lower when the lapse label needs its lane over them. */
