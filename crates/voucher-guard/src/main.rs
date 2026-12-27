@@ -217,10 +217,7 @@ pub fn run(stop: mpsc::Receiver<()>) {
     updates::start(Arc::clone(&state));
 
     let mut system = System::new();
-    // Not some minutes before now: Windows counts an Instant from about when
-    // the PC started, and going back past that panics, so a guard started with
-    // the PC would crash until it had been on that long.
-    let mut last_check_in: Option<Instant> = None;
+    let mut last_check_in = Instant::now() - Duration::from_secs(120);
     let mut last = LastStatus::load(data_dir().join("status.json"));
     loop {
         let began = Instant::now();
@@ -234,10 +231,10 @@ pub fn run(stop: mpsc::Receiver<()>) {
                 .ok()
                 .and_then(|mut r| r.body_mut().read_to_string().ok())
                 .is_some_and(|text| last.take(text));
-            if fresh && last_check_in.is_none_or(|at| at.elapsed() > Duration::from_secs(60)) {
+            if fresh && last_check_in.elapsed() > Duration::from_secs(60) {
                 let device = device_name();
                 let _ = c.post(&format!("/check-in?device={device}")).send_empty();
-                last_check_in = Some(Instant::now());
+                last_check_in = Instant::now();
             }
         }
         let status = last.status.as_ref();
