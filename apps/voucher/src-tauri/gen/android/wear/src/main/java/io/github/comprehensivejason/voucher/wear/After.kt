@@ -62,8 +62,9 @@ fun Torn(minutes: Int, keeps: String?, onAnswer: (String) -> Unit) {
                 item { Text(Glance.question(keeps), color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold, maxLines = 1) }
                 items(rows) { row -> Answers(grid, row, keeps, onAnswer) }
             }
+            // Over the answers, and under the scroll bar.
+            EdgeRing(Ink.spend, Ink.spend, 1f)
         }
-        EdgeRing(Ink.spend, Ink.spend, 1f)
     }
 }
 
