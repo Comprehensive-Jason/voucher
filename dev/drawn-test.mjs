@@ -27,6 +27,11 @@ assert.equal(endDrawn(10_259, 17, 30, OVER), 30);
 // Before the scroller is measured, the first rows.
 assert.equal(firstDrawn(0, 17, 183, OVER), 0);
 assert(endDrawn(0, 17, 183, OVER) >= OVER);
+// Or the last ones, for a list that opens at its end (scrollView).
+assert.equal(firstDrawn(Infinity, 17, 183, OVER), 183 - OVER);
+assert.equal(endDrawn(Infinity, 17, 183, OVER), 183);
+assert.equal(firstDrawn(Infinity, 17, 3, OVER), 0);
+assert.equal(endDrawn(Infinity, 17, 0, OVER), 0);
 
 // The ends, and the focused row with its neighbors, each once and in order.
 assert.deepEqual(drawnWithFocus(10, 13, 100, -1), [0, 10, 11, 12, 99]);
