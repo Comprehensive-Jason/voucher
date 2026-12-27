@@ -28,6 +28,8 @@ class Goals {
           this.list = await ledger<Goal[]>("GET", "/goals");
           this.kept = true;
         } catch {
+          // A failed refresh tells us nothing about goals already returned.
+          if (this.kept && this.list.length) return;
           this.kept = false;
           if (daily !== undefined) this.list = [dailyGoal(daily)];
         }
