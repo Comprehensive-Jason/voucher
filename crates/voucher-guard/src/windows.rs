@@ -165,10 +165,12 @@ pub fn install() -> Result<(), String> {
         Ok(false) => {}
         Err(e) => eprintln!("voucher-guard: couldn't add Voucher's Local Group Policy setting ({e})"),
     }
-    // Started again each time it's found stopped, for up to 10 seconds: an
-    // older guard may still be stopping, which refuses the first start. It
-    // counts as running once the same process is seen running twice, half a
-    // second apart, since a guard that crashes at once says it's running first.
+    // Tried for up to 10 seconds: an older guard may still be stopping, which
+    // refuses the first start. Once a start is accepted there is no second
+    // one, since whoever stops the guard then means it. It counts as running
+    // once the same process is seen running twice, half a second apart: a
+    // guard that crashes at once says it's running first.
+    let mut accepted = false;
     let mut refused = None;
     let mut seen = None;
     for look in 0..22 {
@@ -179,13 +181,19 @@ pub fn install() -> Result<(), String> {
             return Ok(());
         }
         seen = running;
-        // Not on the last two looks, which are for the last start to show.
-        if look < 20 && status.is_some_and(|s| s.current_state == ServiceState::Stopped) {
-            refused = service.start::<&str>(&[]).err().map(why);
+        if status.is_some_and(|s| s.current_state == ServiceState::Stopped) {
+            if accepted {
+                return Err("the service started, then stopped".into());
+            }
+            // Not on the last two looks, which are for the last start to show.
+            if look < 20 {
+                refused = service.start::<&str>(&[]).err().map(why);
+                accepted = refused.is_none();
+            }
         }
         std::thread::sleep(Duration::from_millis(500));
     }
-    Err(format!("the service didn't start ({})", refused.unwrap_or("it stopped by itself".into())))
+    Err(format!("the service didn't start ({})", refused.unwrap_or("Windows didn't say why".into())))
 }
 
 /// What Windows said went wrong, which the service library leaves out.
