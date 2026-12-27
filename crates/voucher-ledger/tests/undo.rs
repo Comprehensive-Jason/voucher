@@ -2,7 +2,7 @@
 
 use ed25519_dalek::SigningKey;
 use jiff::{Timestamp, civil::time, tz::TimeZone};
-use voucher_ledger::{Change, Completion, Ledger, Scheduled, Settings, Undone, default_sources};
+use voucher_ledger::{Change, Completion, Entry, Ledger, Scheduled, Settings, Undone, default_sources};
 
 fn at(moment: &str) -> Timestamp {
     format!("2026-10-07T{moment}-07:00").parse().unwrap()
@@ -259,4 +259,83 @@ fn undoing_a_second_tick_that_day_leaves_the_first_counted_and_unmarks_its_block
     assert_eq!(ledger.bank(), 1);
     let done: Vec<_> = ledger.today(at("20:00")).planned.iter().map(|p| p.done_at).collect();
     assert_eq!(done, [None, Some(at("09:10"))]);
+}
+
+/// Many made-up Days: tasks done, undone, and done again while the rate
+/// changes and Tasks goes on and off. Each must end as if the undone ones
+/// had never been done.
+#[test]
+fn any_mix_of_undoing_ends_as_if_the_undone_tasks_were_never_done() {
+    // A small random generator (xorshift), seeded so a failure repeats.
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    let mut pick = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    for round in 0..3000 {
+        // A Bank of 2 fills up; there, only the totals can be compared.
+        let small = pick(2) == 0;
+        let limit = if small { 2 } else { 1000 };
+        let mut ledger = fresh(limit, true);
+        enum Step {
+            Task(String, String, u32),
+            Rate(u32, bool, String),
+        }
+        let mut steps: Vec<Step> = Vec::new();
+        for i in 0..8 {
+            let moment = format!("08:{:02}", i * 2);
+            let done: Vec<usize> = (0..steps.len())
+                .filter(|&j| matches!(steps[j], Step::Task(..)))
+                .collect();
+            match pick(6) {
+                0 => {
+                    let (every, on) = ([20, 30, 60][pick(3) as usize], pick(4) > 0);
+                    let change = Change::Source { id: "tasks".into(), on, every };
+                    ledger.request(change, at(&moment));
+                    steps.push(Step::Rate(every, on, moment));
+                }
+                1 | 2 if !done.is_empty() => {
+                    let gone = done[pick(done.len() as u64) as usize];
+                    if let Step::Task(task, moment, _) = steps.remove(gone) {
+                        undo(&mut ledger, &task, &moment);
+                    }
+                }
+                _ => {
+                    let (task, minutes) = (format!("t{i}"), pick(10) as u32 * 10);
+                    finish(&mut ledger, &task, &moment, minutes);
+                    steps.push(Step::Task(task, moment, minutes));
+                }
+            }
+        }
+        let mut never = fresh(limit, true);
+        for step in &steps {
+            match step {
+                Step::Task(task, moment, minutes) => finish(&mut never, task, moment, *minutes),
+                Step::Rate(every, on, moment) => {
+                    let change = Change::Source { id: "tasks".into(), on: *on, every: *every };
+                    never.request(change, at(moment));
+                }
+            }
+        }
+        let (got, want) = (stands(&mut ledger), stands(&mut never));
+        assert_eq!((got.1, got.2, got.3), (want.1, want.2, want.3), "round {round}");
+        // Which task each Voucher is logged under, and whether it was kept.
+        let entries = |ledger: &mut Ledger| {
+            let mut list: Vec<(String, bool)> = Vec::new();
+            for e in ledger.today(at("20:00")).log {
+                if let Entry::Earned { task, kept, .. } = e {
+                    list.push((task, small || kept));
+                }
+            }
+            list.sort();
+            list
+        };
+        assert_eq!(entries(&mut ledger), entries(&mut never), "round {round}");
+        // Nothing was torn, so the Bank holds exactly the kept ones.
+        let log = ledger.today(at("20:00")).log;
+        let kept = log.iter().filter(|e| matches!(e, Entry::Earned { kept: true, .. }));
+        assert_eq!(ledger.bank() as usize, kept.count(), "round {round}");
+    }
 }

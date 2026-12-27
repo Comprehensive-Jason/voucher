@@ -800,7 +800,8 @@ struct TaskCredit {
     source: String,
     /// Minutes it added toward the source's next Voucher.
     minutes: u32,
-    /// The source's rate then.
+    /// The source's rate then, or 0 if it wasn't counted at all (the source
+    /// was off, or Curfew didn't pay).
     every: u32,
     /// The source's progress just before it counted.
     before: u32,
@@ -814,8 +815,12 @@ fn recount(credits: &mut [&mut TaskCredit]) -> (Vec<u64>, u32) {
     let mut earned = Vec::new();
     for credit in credits {
         credit.before = progress;
+        if credit.every == 0 {
+            earned.push(0);
+            continue;
+        }
         let total = u64::from(progress) + u64::from(credit.minutes);
-        let every = u64::from(credit.every.max(1));
+        let every = u64::from(credit.every);
         earned.push(total / every);
         progress = (total % every) as u32;
     }
@@ -1619,7 +1624,7 @@ impl Ledger {
             // None if never counted here, taken back already, or too old.
             self.unmark_done(&u.task, u.at);
             if let Some(found) = found {
-                self.uncount(found);
+                self.uncount(found, now);
             }
         }
     }
@@ -1627,7 +1632,7 @@ impl Ledger {
     /// Takes back one of `task_credits`, by counting its source's Day again
     /// without it. Subtracting its minutes instead would go wrong once the
     /// rate had changed during the Day.
-    fn uncount(&mut self, index: usize) {
+    fn uncount(&mut self, index: usize, now: Timestamp) {
         let credits = &mut self.state.task_credits;
         let (day, source) = (credits[index].day, credits[index].source.clone());
         let same = |c: &&mut TaskCredit| c.day == day && c.source == source;
@@ -1652,10 +1657,14 @@ impl Ledger {
         let log = &mut self.state.log;
         let mut free = |credit: &TaskCredit, count: u64| {
             for _ in 0..count {
-                let entry = log.iter().rposition(|e| {
-                    matches!(e, Entry::Earned { at, task, .. }
-                        if *task == credit.task && *at == credit.at)
-                });
+                // One the full Bank lost goes before one that is in it.
+                let find = |lost: bool| {
+                    log.iter().rposition(|e| {
+                        matches!(e, Entry::Earned { at, task, kept, .. }
+                            if *task == credit.task && *at == credit.at && *kept != lost)
+                    })
+                };
+                let entry = find(true).or_else(|| find(false));
                 if let Some(entry) = entry {
                     freed.push(log.remove(entry));
                 }
@@ -1668,23 +1677,29 @@ impl Ledger {
         // Ones the full Bank lost go last here, so they are the first to go.
         freed.sort_by_key(|e| matches!(e, Entry::Earned { kept: false, .. }));
         let mut freed = VecDeque::from(freed);
+        let mut moved = Vec::new();
         for ((credit, was), now) in left.iter().zip(&was).zip(&now_earned) {
             for _ in 0..now.saturating_sub(*was) {
-                if let Some(Entry::Earned { kept, .. }) = freed.pop_front() {
-                    let entry = Entry::Earned {
-                        at: credit.at,
-                        task: credit.task.clone(),
-                        title: credit.title.clone(),
-                        kept,
-                    };
-                    let log = &mut self.state.log;
-                    let after = log.iter().rposition(|e| e.at() <= credit.at);
-                    log.insert(after.map_or(0, |i| i + 1), entry);
-                }
+                moved.push((credit.at, credit.task.clone(), credit.title.clone()));
             }
         }
-
         self.state.earned.remove(&(undone.task, day));
+        for (at, task, title) in moved {
+            let kept = match freed.pop_front() {
+                Some(Entry::Earned { kept, .. }) => kept,
+                // After the rate got easier, minutes carried further can earn
+                // more than they did, so there can be more than were freed.
+                _ => {
+                    if let Some(score) = self.state.days.get_mut(&day) {
+                        score.earned += 1;
+                    }
+                    self.credit(1, now).kept == 1
+                }
+            };
+            let log = &mut self.state.log;
+            let after = log.iter().rposition(|e| e.at() <= at).map_or(0, |i| i + 1);
+            log.insert(after, Entry::Earned { at, task, title, kept });
+        }
         if let Some(score) = self.state.days.get_mut(&day) {
             score.earned = score.earned.saturating_sub(freed.len() as u32);
             score.progress.insert(source, progress);
@@ -1756,17 +1771,15 @@ impl Ledger {
             let config = self.state.settings.sources.get(&source);
             let score = self.state.days.get(&day);
             let before = score.and_then(|s| s.progress.get(&source)).copied();
+            let every = config.filter(|s| s.on && !unpaid).map_or(0, |s| s.every.max(1));
             self.state.task_credits.push(TaskCredit {
                 task: completion.task.clone(),
                 title: completion.title.clone(),
                 at: completion.at,
                 day,
                 source: source.clone(),
-                minutes: match config {
-                    Some(s) if s.on && !unpaid => completion.minutes,
-                    _ => 0,
-                },
-                every: config.map_or(1, |s| s.every.max(1)),
+                minutes: completion.minutes,
+                every,
                 before: before.unwrap_or(0),
             });
             if unpaid {
