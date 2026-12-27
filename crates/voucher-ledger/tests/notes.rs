@@ -142,11 +142,11 @@ fn given(list: &[(u32, &str)]) -> Vec<(u32, String)> {
 #[test]
 fn a_tear_that_carries_on_an_unlock_keeps_its_reason_unless_answered() {
     let mut ledger = banked();
-    ledger.redeem(at("2026-10-02T14:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T14:00-07:00")).unwrap();
     ledger.add_reason("bored", at("2026-10-02T14:00:10-07:00"));
     // During the Unlock, and again just after it ended: both ignored.
-    ledger.redeem(at("2026-10-02T14:08-07:00")).unwrap();
-    ledger.redeem(at("2026-10-02T14:24-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T14:08-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T14:24-07:00")).unwrap();
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (14, "bored")]));
 
     // An answer takes the carried one's place, however late, across a save.
@@ -156,7 +156,7 @@ fn a_tear_that_carries_on_an_unlock_keeps_its_reason_unless_answered() {
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (14, "anxious")]));
 
     // And is what the next one carries.
-    ledger.redeem(at("2026-10-02T14:30-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T14:30-07:00")).unwrap();
     assert_eq!(
         reasons(&mut ledger),
         given(&[(14, "bored"), (14, "bored"), (14, "anxious"), (14, "anxious")])
@@ -166,9 +166,9 @@ fn a_tear_that_carries_on_an_unlock_keeps_its_reason_unless_answered() {
 #[test]
 fn answering_seconds_after_a_carried_reason_leaves_the_first_alone() {
     let mut ledger = banked();
-    ledger.redeem(at("2026-10-02T14:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T14:00-07:00")).unwrap();
     ledger.add_reason("bored", at("2026-10-02T14:00:10-07:00"));
-    ledger.redeem(at("2026-10-02T14:00:20-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T14:00:20-07:00")).unwrap();
     ledger.add_reason("tired", at("2026-10-02T14:00:30-07:00"));
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "tired")]));
 }
@@ -176,12 +176,12 @@ fn answering_seconds_after_a_carried_reason_leaves_the_first_alone() {
 #[test]
 fn a_separate_unlock_or_one_without_a_reason_carries_nothing() {
     let mut ledger = banked();
-    ledger.redeem(at("2026-10-02T14:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T14:00-07:00")).unwrap();
     ledger.add_reason("bored", at("2026-10-02T14:00:10-07:00"));
-    ledger.redeem(at("2026-10-02T14:05-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T14:05-07:00")).unwrap();
     // Ended 14:20. A new Unlock later is a new reason, and nobody gives one.
-    ledger.redeem(at("2026-10-02T15:30-07:00")).unwrap();
-    ledger.redeem(at("2026-10-02T15:35-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T15:30-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T15:35-07:00")).unwrap();
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored")]));
     // Its answer is its own, not a change to the one carried at 14:05.
     ledger.add_reason("waiting", at("2026-10-02T15:36-07:00"));

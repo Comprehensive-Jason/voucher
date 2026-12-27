@@ -107,7 +107,7 @@ fn phone_reports(
     let mut hours = vec![0; 24];
     hours[13] = 5;
     let apps = BTreeMap::from([("Instagram".to_string(), hours)]);
-    assert!(ledger.report_usage("phone", day, apps, now));
+    assert!(ledger.report_usage("phone", day, apps, BTreeMap::new(), now));
     assert!(ledger.report_timed_stretches("phone", day, stretches, now));
     let spans = spans.into_iter().map(|(a, b)| (at(a), at(b))).collect();
     assert!(ledger.report_distraction_spans("phone", day, spans, now));
@@ -115,10 +115,6 @@ fn phone_reports(
 
 /// A split's four parts that add up to the block: sources, Distraction,
 /// other, unknown.
-fn split_of(sources: u32, distraction: u32, other: u32, unknown: u32) -> [u32; 4] {
-    [sources, distraction, other, unknown]
-}
-
 fn parts(s: Split) -> [u32; 4] {
     [s.sources, s.distraction, s.other, s.unknown]
 }
@@ -142,11 +138,11 @@ fn a_state_saved_before_time_blocks_loads_and_takes_them() {
     let saved = include_str!("fixtures/state-before-planned.json");
     let mut ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
     let now = at("2026-10-10T23:30-07:00");
-    assert_eq!(day.distraction_spans.as_ref().map(Vec::len), Some(1));
     let day = history_day(&mut ledger, date(2026, 10, 10), now);
     // What the old state held is all still there, and no blocks yet.
     assert_eq!(day.earned, 2);
     assert_eq!(day.timed_stretches.len(), 2);
+    assert_eq!(day.distraction_spans.as_ref().map(Vec::len), Some(1));
     assert_eq!(day.energy, Some(3));
     assert!(day.planned.is_empty());
     assert!(ledger.day(date(2026, 10, 10), now).planned.is_empty());
@@ -157,8 +153,8 @@ fn a_state_saved_before_time_blocks_loads_and_takes_them() {
         "todoist",
         &[block("6XGgmA", "2026-10-10T13:30-07:00", 60)],
         covers("2026-10-10"),
-        now
-    ));
+        now,
+    );
     let mut again = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
     let planned = planned_on(&mut again, date(2026, 10, 10), now);
     assert_eq!(planned.len(), 1);
@@ -166,7 +162,7 @@ fn a_state_saved_before_time_blocks_loads_and_takes_them() {
     assert_eq!(planned[0].minutes, 60);
     // The fixture's phone: the reading stretch 14:00 to 14:40 and a Gap from
     // 15:00 to 16:00, so 13:30 to 14:00 is other, 14:00 to 14:30 in sources.
-    assert_eq!(parts(planned[0].split), split_of(30, 0, 30, 0));
+    assert_eq!(parts(planned[0].split), [30, 0, 30, 0]);
     assert_eq!(planned[0].source_minutes.get("reading"), Some(&30));
 }
 
@@ -407,7 +403,7 @@ fn distraction_comes_before_sources_and_the_rest_is_other_or_unknown() {
     // Devices reported until 10:50.
     let covered = [s("2026-10-05T06:00-07:00", "2026-10-05T10:50-07:00")];
     let got = planned::split(blk, &sources, &distraction, &[], &covered);
-    assert_eq!(parts(got), split_of(20, 15, 15, 10));
+    assert_eq!(parts(got), [20, 15, 15, 10]);
 }
 
 #[test]
@@ -415,7 +411,7 @@ fn nothing_reported_is_unknown_and_parts_always_add_up() {
     let blk = s("2026-10-05T10:00-07:00", "2026-10-05T10:45-07:00");
     assert_eq!(
         parts(planned::split(blk, &[], &[], &[], &[])),
-        split_of(0, 0, 0, 45)
+        [0, 0, 0, 45]
     );
     // Seconds round to minutes without the parts overshooting the block.
     let sources = [s("2026-10-05T10:00:00-07:00", "2026-10-05T10:20:31-07:00")];
@@ -458,7 +454,7 @@ fn a_block_crossing_the_days_end_reads_both_days() {
     assert_eq!(planned.len(), 1);
     // 30 + 20 in sources, 10 Distraction, the rest other: both Days' phone
     // reports cover the whole block.
-    assert_eq!(parts(planned[0].split), split_of(50, 10, 60, 0));
+    assert_eq!(parts(planned[0].split), [50, 10, 60, 0]);
     assert_eq!(
         planned[0].source_minutes,
         BTreeMap::from([("obsidian".to_string(), 30), ("reading".to_string(), 20)])
@@ -489,8 +485,8 @@ fn overlapping_blocks_each_count_the_same_minutes() {
         at("2026-10-05T23:00-07:00"),
     );
     let planned = planned_on(&mut ledger, day, at("2026-10-05T23:30-07:00"));
-    assert_eq!(parts(planned[0].split), split_of(0, 10, 50, 0));
-    assert_eq!(parts(planned[1].split), split_of(0, 10, 50, 0));
+    assert_eq!(parts(planned[0].split), [0, 10, 50, 0]);
+    assert_eq!(parts(planned[1].split), [0, 10, 50, 0]);
 }
 
 #[test]
@@ -506,7 +502,7 @@ fn an_unused_unlock_costs_nothing_and_gaps_and_the_future_are_unknown() {
     );
     ledger.credit(2, at("2026-10-05T09:00-07:00"));
     // A 10-minute Unlock at 14:00, with no Distraction app open in it.
-    ledger.redeem(at("2026-10-05T14:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-05T14:00-07:00")).unwrap();
     // The phone checks in, is silent from 14:30 to 15:00, then checks in
     // every ten minutes again.
     for moment in ["14:30", "15:00", "15:10", "15:20"] {
@@ -523,7 +519,7 @@ fn an_unused_unlock_costs_nothing_and_gaps_and_the_future_are_unknown() {
     let planned = ledger.day(day, at("2026-10-05T15:30-07:00")).planned;
     assert_eq!(planned.len(), 1);
     // The Unlock's 10 minutes are other, as the phone saw them, not lost.
-    assert_eq!(parts(planned[0].split), split_of(0, 0, 60, 60));
+    assert_eq!(parts(planned[0].split), [0, 0, 60, 60]);
     assert_eq!(unlocked(planned[0].split), [10, 0, 0, 10, 0]);
 }
 
@@ -540,7 +536,7 @@ fn unlock_block(spans: Vec<(&str, &str)>) -> Planned {
         at("2026-10-05T08:00-07:00"),
     );
     ledger.credit(2, at("2026-10-05T09:00-07:00"));
-    ledger.redeem(at("2026-10-05T14:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-05T14:00-07:00")).unwrap();
     phone_reports(
         &mut ledger,
         day,
@@ -557,7 +553,7 @@ fn unlock_block(spans: Vec<(&str, &str)>) -> Planned {
 fn a_used_unlock_counts_only_the_distraction_used_in_it() {
     // 6 of the Unlock's 10 minutes in a Distraction app.
     let b = unlock_block(vec![("2026-10-05T14:02-07:00", "2026-10-05T14:08-07:00")]);
-    assert_eq!(parts(b.split), split_of(0, 6, 54, 0));
+    assert_eq!(parts(b.split), [0, 6, 54, 0]);
     assert_eq!(unlocked(b.split), [10, 6, 0, 4, 0]);
 }
 
@@ -566,7 +562,7 @@ fn distraction_outside_an_unlock_counts_without_one() {
     // A device that wasn't enforcing: 15 minutes of Distraction after the
     // Unlock ended, none in it.
     let b = unlock_block(vec![("2026-10-05T14:30-07:00", "2026-10-05T14:45-07:00")]);
-    assert_eq!(parts(b.split), split_of(0, 15, 45, 0));
+    assert_eq!(parts(b.split), [0, 15, 45, 0]);
     assert_eq!(unlocked(b.split), [10, 0, 0, 10, 0]);
 }
 
@@ -582,7 +578,7 @@ fn the_unlock_overlay_says_what_its_minutes_went_to_and_adds_up() {
     let got = planned::split(blk, &sources, &distraction, &unlocks, &covered);
     // Sources 10:05-10:20, Distraction 10:25-10:50, other 10:00-10:05 and
     // 10:20-10:25, unknown 10:50-11:00.
-    assert_eq!(parts(got), split_of(15, 25, 10, 10));
+    assert_eq!(parts(got), [15, 25, 10, 10]);
     // In the Unlock: 10 in sources, 15 Distraction, 5 other, none unknown.
     assert_eq!(unlocked(got), [30, 15, 10, 5, 0]);
     // Odd seconds still round so every sum agrees.

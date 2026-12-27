@@ -143,12 +143,12 @@ fn stretches_outside_the_day_or_of_no_length_are_dropped() {
 fn unlocks_run_from_each_tear_and_a_stacked_tear_continues_one() {
     let mut ledger = fresh();
     ledger.credit(6, at("2026-10-02T08:00-07:00"));
-    ledger.redeem(at("2026-10-02T10:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T10:00-07:00")).unwrap();
     // Torn again five minutes in: it runs on from 10:10.
     ledger.redeem_many(2, at("2026-10-02T10:05-07:00")).unwrap();
-    ledger.redeem(at("2026-10-02T15:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T15:00-07:00")).unwrap();
     // Curfew cuts the last one short.
-    ledger.redeem(at("2026-10-02T21:55-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-02T21:55-07:00")).unwrap();
     let d = &ledger.history(1, at("2026-10-02T23:00-07:00"))[0];
     assert_eq!(
         d.unlocks,
@@ -167,7 +167,7 @@ fn spans_merge_across_devices_and_count_only_when_every_device_sent_them() {
     let mut ledger = fresh();
     let now = at("2026-10-02T15:30-07:00");
     let day = date(2026, 10, 2);
-    assert!(ledger.report_usage("phone", day, some_usage(), now));
+    assert!(ledger.report_usage("phone", day, some_usage(), BTreeMap::new(), now));
     assert!(ledger.report_distraction_spans(
         "phone",
         day,
@@ -190,7 +190,7 @@ fn spans_merge_across_devices_and_count_only_when_every_device_sent_them() {
         ])
     );
     // A tablet reports minutes but no spans: the Day's spans are unknown.
-    assert!(ledger.report_usage("tablet", day, some_usage(), now));
+    assert!(ledger.report_usage("tablet", day, some_usage(), BTreeMap::new(), now));
     assert_eq!(ledger.history(1, now)[0].distraction_spans, None);
     // Once it sends them too, both devices' spans are merged.
     assert!(ledger.report_distraction_spans(
@@ -215,7 +215,7 @@ fn a_day_with_no_distraction_report_has_no_spans_and_a_quiet_one_has_none_in_the
     let day = date(2026, 10, 2);
     assert_eq!(ledger.history(1, now)[0].distraction_spans, None);
     // Measured, and nothing used: known to be empty.
-    assert!(ledger.report_usage("phone", day, BTreeMap::new(), now));
+    assert!(ledger.report_usage("phone", day, BTreeMap::new(), BTreeMap::new(), now));
     assert!(ledger.report_distraction_spans("phone", day, vec![], now));
     assert_eq!(ledger.history(1, now)[0].distraction_spans, Some(vec![]));
 }
@@ -225,7 +225,7 @@ fn starts_and_spans_are_forgotten_with_the_hourly_log() {
     let mut ledger = fresh();
     let now = at("2026-10-02T15:30-07:00");
     let day = date(2026, 10, 2);
-    assert!(ledger.report_usage("phone", day, some_usage(), now));
+    assert!(ledger.report_usage("phone", day, some_usage(), BTreeMap::new(), now));
     assert!(ledger.report_timed_stretches(
         "phone",
         day,
@@ -240,13 +240,13 @@ fn starts_and_spans_are_forgotten_with_the_hourly_log() {
     ));
     // 183 Days on, it is still kept; a Day later it is gone.
     let kept = at("2027-04-03T12:00-07:00");
-    assert!(ledger.report_usage("phone", date(2027, 4, 3), some_usage(), kept));
+    assert!(ledger.report_usage("phone", date(2027, 4, 3), some_usage(), BTreeMap::new(), kept));
     let old = ledger.history(184, kept).into_iter().next().unwrap();
     assert_eq!(old.day, day);
     assert_eq!(old.timed_stretches.len(), 1);
     assert!(old.distraction_spans.is_some());
     let later = at("2027-04-04T12:00-07:00");
-    assert!(ledger.report_usage("phone", date(2027, 4, 4), some_usage(), later));
+    assert!(ledger.report_usage("phone", date(2027, 4, 4), some_usage(), BTreeMap::new(), later));
     let old = ledger.history(185, later).into_iter().next().unwrap();
     assert_eq!(old.day, day);
     assert!(old.timed_stretches.is_empty());

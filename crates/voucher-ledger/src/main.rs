@@ -147,17 +147,13 @@ fn main() {
     let config = Arc::new(config);
     poll_services(&config, &ledger, &state_path);
     let lists_path = config.data_dir.join("lists.json");
-    if let Ok(saved) = fs::read_to_string(&lists_path)
-        && let Ok(lists) = serde_json::from_str(&saved)
-    {
-        *LISTS.lock().unwrap() = lists;
-    }
-    ledger
-        .lock()
-        .unwrap()
-        .set_lists(LISTS.lock().unwrap().clone());
+    let lists: MaintainedLists = fs::read_to_string(&lists_path)
+        .ok()
+        .and_then(|saved| serde_json::from_str(&saved).ok())
+        .unwrap_or_default();
+    ledger.lock().unwrap().set_lists(lists.clone());
     let lists_ledger = Arc::clone(&ledger);
-    thread::spawn(move || refresh_lists_forever(&lists_path, &lists_ledger));
+    thread::spawn(move || refresh_lists_forever(&lists_path, lists, &lists_ledger));
     let (held_ledger, held_state_path) = (Arc::clone(&ledger), state_path.clone());
     thread::spawn(move || answer_held_forever(&held_ledger, &held_state_path));
 
@@ -176,54 +172,48 @@ fn main() {
 }
 
 /// Domains of each maintained list (`list:invidious`), refreshed daily.
-static LISTS: Mutex<BTreeMap<String, Vec<String>>> = Mutex::new(BTreeMap::new());
+type MaintainedLists = BTreeMap<String, Vec<String>>;
+
+type ListParser = fn(&str) -> Result<Vec<String>, serde_json::Error>;
+
+/// Each maintained list's name, where it is fetched from, and how it is read.
+const LIST_SOURCES: [(&str, &str, ListParser); 2] = [
+    (
+        "invidious",
+        "https://api.invidious.io/instances.json?sort_by=type,users",
+        voucher_ledger::instances::invidious,
+    ),
+    (
+        "piped",
+        "https://raw.githubusercontent.com/TeamPiped/documentation/main/content/docs/public-instances/index.md",
+        |markdown| Ok(voucher_ledger::instances::piped(markdown)),
+    ),
+];
 
 /// Keeps the maintained lists fresh, and kept in `path` (loaded at start):
 /// a Ledger that starts without internet blocks the last lists it had, not
 /// none, and tries again in ten minutes instead of a day.
-fn refresh_lists_forever(path: &Path, ledger: &Mutex<Ledger>) {
+fn refresh_lists_forever(path: &Path, mut lists: MaintainedLists, ledger: &Mutex<Ledger>) {
+    let fetch = |url: &str, parse: ListParser| -> Result<Vec<String>, Box<dyn std::error::Error>> {
+        Ok(parse(&AGENT.get(url).call()?.body_mut().read_to_string()?)?)
+    };
     loop {
         let mut failed = false;
-        let fetch = |url: &str| -> Result<String, Box<dyn std::error::Error>> {
-            Ok(AGENT.get(url).call()?.body_mut().read_to_string()?)
-        };
-        match fetch("https://api.invidious.io/instances.json?sort_by=type,users")
-            .and_then(|json| Ok(voucher_ledger::instances::invidious(&json)?))
-        {
-            Ok(domains) if !domains.is_empty() => {
-                LISTS.lock().unwrap().insert("invidious".into(), domains);
-            }
-            Ok(_) => {
-                eprintln!("invidious list came back empty; keeping the last one");
-                failed = true;
-            }
-            Err(error) => {
-                eprintln!("invidious list: {error}");
-                failed = true;
-            }
-        }
-        match fetch(
-            "https://raw.githubusercontent.com/TeamPiped/documentation/main/content/docs/public-instances/index.md",
-        ) {
-            Ok(markdown) => match voucher_ledger::instances::piped(&markdown) {
-                domains if !domains.is_empty() => {
-                    LISTS.lock().unwrap().insert("piped".into(), domains);
+        for (name, url, parse) in LIST_SOURCES {
+            match fetch(url, parse) {
+                Ok(domains) if !domains.is_empty() => {
+                    lists.insert(name.into(), domains);
+                    continue;
                 }
-                _ => {
-                    eprintln!("piped list came back empty; keeping the last one");
-                    failed = true;
-                }
-            },
-            Err(error) => {
-                eprintln!("piped list: {error}");
-                failed = true;
+                Ok(_) => eprintln!("{name} list came back empty; keeping the last one"),
+                Err(error) => eprintln!("{name} list: {error}"),
             }
+            failed = true;
         }
-        let lists = LISTS.lock().unwrap().clone();
         if let Err(error) = replace(path, &json(&lists)) {
             eprintln!("{}: {error}", path.display());
         }
-        ledger.lock().unwrap().set_lists(lists);
+        ledger.lock().unwrap().set_lists(lists.clone());
         let minutes = if failed { 10 } else { 24 * 60 };
         thread::sleep(Duration::from_secs(minutes * 60));
     }
@@ -484,7 +474,7 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 let opens = u.opens.map(|o| (o, u.walked.unwrap_or(0)));
                 let kept = match u.apps {
                     Some(apps) => {
-                        ledger.report_usage_in_lists(&u.device, u.day, apps, u.lists, now)
+                        ledger.report_usage(&u.device, u.day, apps, u.lists, now)
                     }
                     None => opens.is_some() || u.timed_stretches.is_some(),
                 };
@@ -1137,25 +1127,9 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
     let settings = ledger.settings(now).clone();
     let unlock = ledger.current_unlock(now).cloned();
     let bank = ledger.bank();
-    let curfew_active = ledger.curfew_active(now);
+    let curfew_active = ledger.in_curfew(now);
     let today = ledger.today(now);
-    let mut blocked = ledger.blocked(now);
-    // Maintained lists stay named, and their current domains follow them.
-    let lists = LISTS.lock().unwrap();
-    let named: Vec<String> = blocked
-        .sites
-        .iter()
-        .filter_map(|s| s.strip_prefix("list:").map(String::from))
-        .collect();
-    for name in named {
-        blocked
-            .sites
-            .extend(lists.get(&name).into_iter().flatten().cloned());
-    }
-    drop(lists);
-    // A list's domain is blocked even where a blocklist allows it.
-    let sites = &blocked.sites;
-    blocked.allowed_sites.retain(|s| !sites.contains(s));
+    let blocked = ledger.blocked(now);
     let setup_complete = ledger.setup_complete();
     let last_seen = ledger.last_seen().clone();
     let first_day = ledger.first_day(now);
@@ -1514,27 +1488,15 @@ fn poll_todoist(
             None
         }
     };
+    let done = [
+        ("object_type", "item"),
+        ("event_type", "completed"),
+        ("date_from", &since),
+        ("limit", "100"),
+    ];
     let mut completions = Vec::new();
-    let mut cursor: Option<String> = None;
-    loop {
-        let mut request = AGENT
-            .get("https://api.todoist.com/api/v1/activities")
-            .header("Authorization", format!("Bearer {token}"))
-            .query("object_type", "item")
-            .query("event_type", "completed")
-            .query("date_from", &since)
-            .query("limit", "100");
-        if let Some(cursor) = &cursor {
-            request = request.query("cursor", cursor);
-        }
-        let page = request.call_counted()?.body_mut().read_to_string()?;
+    for page in todoist_pages(&token, "activities", &done)? {
         completions.extend(todoist::completions(&page, &excluded)?);
-        cursor = serde_json::from_str::<serde_json::Value>(&page)?["next_cursor"]
-            .as_str()
-            .map(String::from);
-        if cursor.is_none() {
-            break;
-        }
     }
     let completions = completions
         .into_iter()
@@ -1599,23 +1561,39 @@ fn todoist_blocks(
 ) -> Result<Blocks, Box<dyn std::error::Error>> {
     let covers = today_and_tomorrow(zone, now)?;
     let mut blocks = Vec::new();
+    let near = [("query", "today | tomorrow"), ("limit", "200")];
+    for page in todoist_pages(token, "tasks/filter", &near)? {
+        blocks.extend(todoist::scheduled(&page, excluded, zone)?);
+    }
+    Ok((blocks, covers))
+}
+
+/// Every page of a Todoist endpoint's answer, each asked for with the cursor
+/// the last one gave.
+fn todoist_pages(
+    token: &str,
+    path: &str,
+    filters: &[(&str, &str)],
+) -> Result<Vec<String>, Box<dyn std::error::Error>> {
+    let mut pages = Vec::new();
     let mut cursor: Option<String> = None;
     loop {
         let mut request = AGENT
-            .get("https://api.todoist.com/api/v1/tasks/filter")
-            .header("Authorization", format!("Bearer {token}"))
-            .query("query", "today | tomorrow")
-            .query("limit", "200");
+            .get(format!("https://api.todoist.com/api/v1/{path}"))
+            .header("Authorization", format!("Bearer {token}"));
+        for (key, value) in filters {
+            request = request.query(*key, *value);
+        }
         if let Some(cursor) = &cursor {
             request = request.query("cursor", cursor);
         }
         let page = request.call_counted()?.body_mut().read_to_string()?;
-        blocks.extend(todoist::scheduled(&page, excluded, zone)?);
         cursor = serde_json::from_str::<serde_json::Value>(&page)?["next_cursor"]
             .as_str()
             .map(String::from);
+        pages.push(page);
         if cursor.is_none() {
-            return Ok((blocks, covers));
+            return Ok(pages);
         }
     }
 }

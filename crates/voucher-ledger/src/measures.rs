@@ -20,7 +20,7 @@ use jiff::{
 };
 use serde::{Deserialize, Serialize};
 
-use crate::{LOG_DAYS, Ledger, day_of, days_before};
+use crate::{LOG_DAYS, Ledger, day_of, days_before, merge_spans};
 
 /// One sleep session as a device read it from Health Connect.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,10 +293,10 @@ impl Ledger {
                 covered.push((a, b));
             }
         }
-        load.busy = merge(covered);
+        load.busy = merge_spans(covered);
         let mut seconds = [0i64; 24];
         for &(a, b) in &load.busy {
-            for_each_hour(tz, a, b, |hour, s| seconds[hour] += s);
+            for_each_hour(tz, a, b, |_, hour, s| seconds[hour] += s);
         }
         load.busy_hours = seconds
             .iter()
@@ -363,28 +363,21 @@ pub(crate) fn moment(tz: &TimeZone, date: Date, time: Time) -> Option<Timestamp>
         .map(|z| z.timestamp())
 }
 
-/// Calls `add(hour, seconds)` for each local clock hour [a, b) covers.
-fn for_each_hour(tz: &TimeZone, a: Timestamp, b: Timestamp, mut add: impl FnMut(usize, i64)) {
+/// Calls `add(from, hour, seconds)` for each local clock hour [a, b) covers:
+/// the moment its part of it starts, the hour, and how long that part is.
+pub(crate) fn for_each_hour(
+    tz: &TimeZone,
+    a: Timestamp,
+    b: Timestamp,
+    mut add: impl FnMut(Timestamp, usize, i64),
+) {
     let mut at = a;
     while at < b {
         let local = at.to_zoned(tz.clone());
         let next = crate::next_hour(tz, at).min(b);
-        add(local.hour() as usize, at.duration_until(next).as_secs());
+        add(at, local.hour() as usize, at.duration_until(next).as_secs());
         at = next;
     }
-}
-
-/// Stretches with overlaps (and touching ends) merged, oldest first.
-fn merge(mut stretches: Vec<(Timestamp, Timestamp)>) -> Vec<(Timestamp, Timestamp)> {
-    stretches.sort();
-    let mut out: Vec<(Timestamp, Timestamp)> = Vec::new();
-    for (a, b) in stretches {
-        match out.last_mut() {
-            Some(last) if a <= last.1 => last.1 = last.1.max(b),
-            _ => out.push((a, b)),
-        }
-    }
-    out
 }
 
 /// One device's sessions, with a night split by a wake-up (two sessions from

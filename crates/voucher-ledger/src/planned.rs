@@ -170,12 +170,11 @@ fn apportion<const N: usize>(total: u32, seconds: &[i64; N]) -> [u32; N] {
 
 /// Merged parts of `spans` inside `block`.
 fn clip(spans: &[Span], (from, to): Span) -> Vec<Span> {
-    let mut inside: Vec<Span> = spans
+    let inside = spans
         .iter()
         .map(|&(a, b)| (a.max(from), b.min(to)))
         .filter(|(a, b)| a < b)
         .collect();
-    inside.sort();
     merge_spans(inside)
 }
 

@@ -216,10 +216,10 @@ fn focused_minutes_earn_one_voucher_per_thirty_and_resending_a_total_pays_nothin
     let mut ledger = fresh();
     let day = "2026-10-07".parse().unwrap();
 
-    ledger.report("obsidian", day, 25, None, at("2026-10-07T10:00-07:00"));
+    ledger.report_from("", "obsidian", day, 25, None, at("2026-10-07T10:00-07:00"));
     assert_eq!(ledger.bank(), 0);
-    ledger.report("obsidian", day, 64, None, at("2026-10-07T11:00-07:00"));
-    ledger.report("obsidian", day, 64, None, at("2026-10-07T11:05-07:00"));
+    ledger.report_from("", "obsidian", day, 64, None, at("2026-10-07T11:00-07:00"));
+    ledger.report_from("", "obsidian", day, 64, None, at("2026-10-07T11:05-07:00"));
     assert_eq!(ledger.bank(), 2);
 
     let today = ledger.today(at("2026-10-07T11:10-07:00"));
@@ -234,7 +234,8 @@ fn focused_minutes_earn_one_voucher_per_thirty_and_resending_a_total_pays_nothin
 fn a_report_for_a_day_already_over_is_ignored() {
     let mut ledger = fresh();
 
-    ledger.report(
+    ledger.report_from(
+        "",
         "anki",
         "2026-10-05".parse().unwrap(),
         90,
@@ -250,7 +251,8 @@ fn a_workout_report_carries_its_session_name_into_the_log() {
     let mut ledger = fresh();
     let day = "2026-10-07".parse().unwrap();
 
-    ledger.report(
+    ledger.report_from(
+        "",
         "workout",
         day,
         16,
@@ -455,14 +457,14 @@ fn a_new_group_waits_for_morning_then_its_apps_add_up_toward_one_voucher() {
         at("2026-10-07T10:00-07:00"),
     );
     assert!(matches!(effect, Effect::At(_)));
-
-    // The phone sends the group's running total: 20 min of Pleco, then 10 of Duolingo.
     let early = ledger.settings(at("2026-10-08T05:59-07:00"));
     assert!(!early.sources.contains_key("chinese"));
+
+    // The phone sends the group's running total: 20 min of Pleco, then 10 of Duolingo.
     let day = "2026-10-08".parse().unwrap();
-    ledger.report("chinese", day, 20, None, at("2026-10-08T09:00-07:00"));
+    ledger.report_from("", "chinese", day, 20, None, at("2026-10-08T09:00-07:00"));
     assert_eq!(ledger.bank(), 0);
-    ledger.report("chinese", day, 30, None, at("2026-10-08T09:10-07:00"));
+    ledger.report_from("", "chinese", day, 30, None, at("2026-10-08T09:10-07:00"));
     assert_eq!(ledger.bank(), 1);
     assert_eq!(
         ledger.settings(at("2026-10-08T09:10-07:00")).sources["chinese"].name,
@@ -869,7 +871,7 @@ fn only_an_ended_recent_plan_of_a_day_or_less_on_a_plans_source_counts() {
     // Not a Plans source.
     ledger.report_plan("obsidian", "d", at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"), None, now);
     // A running total for Plans, as other sources send, is refused.
-    ledger.report("plans", "2026-10-07".parse().unwrap(), 120, None, now);
+    ledger.report_from("", "plans", "2026-10-07".parse().unwrap(), 120, None, now);
     assert_eq!(ledger.bank(), 0);
 }
 

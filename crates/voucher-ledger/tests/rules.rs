@@ -63,7 +63,7 @@ fn redeeming_spends_one_voucher_for_a_signed_ten_minute_unlock() {
     ledger.credit(3, at("2026-10-06T15:00-07:00"));
     let now = at("2026-10-06T19:00-07:00");
 
-    let redeemed = ledger.redeem(now).unwrap();
+    let redeemed = ledger.redeem_many(1, now).unwrap();
 
     assert_eq!(ledger.bank(), 2);
     assert_eq!(redeemed.ends_at, at("2026-10-06T19:10-07:00"));
@@ -81,7 +81,7 @@ fn an_empty_bank_cannot_be_redeemed() {
     let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
 
     assert_eq!(
-        ledger.redeem(at("2026-10-06T19:00-07:00")),
+        ledger.redeem_many(1, at("2026-10-06T19:00-07:00")),
         Err(Refusal::EmptyBank)
     );
 }
@@ -97,9 +97,9 @@ fn stocked() -> Ledger {
 fn redeeming_during_an_unlock_stacks_another_unlock_length() {
     let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
     ledger.credit(3, at("2026-10-06T15:00-07:00"));
-    ledger.redeem(at("2026-10-06T19:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-06T19:00-07:00")).unwrap();
 
-    let stacked = ledger.redeem(at("2026-10-06T19:05-07:00")).unwrap();
+    let stacked = ledger.redeem_many(1, at("2026-10-06T19:05-07:00")).unwrap();
 
     assert_eq!(stacked.ends_at, at("2026-10-06T19:20-07:00"));
     assert_eq!(ledger.bank(), 1);
@@ -108,10 +108,10 @@ fn redeeming_during_an_unlock_stacks_another_unlock_length() {
 #[test]
 fn a_voucher_that_would_add_no_time_before_curfew_is_refused() {
     let mut ledger = stocked();
-    ledger.redeem(at("2026-10-06T21:55-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-06T21:55-07:00")).unwrap();
 
     assert_eq!(
-        ledger.redeem(at("2026-10-06T21:57-07:00")),
+        ledger.redeem_many(1, at("2026-10-06T21:57-07:00")),
         Err(Refusal::Curfew)
     );
     assert_eq!(ledger.bank(), 11);
@@ -119,21 +119,21 @@ fn a_voucher_that_would_add_no_time_before_curfew_is_refused() {
 
 #[test]
 fn nothing_can_be_redeemed_during_curfew() {
-    assert!(stocked().redeem(at("2026-10-06T21:59-07:00")).is_ok());
+    assert!(stocked().redeem_many(1, at("2026-10-06T21:59-07:00")).is_ok());
     assert_eq!(
-        stocked().redeem(at("2026-10-06T22:00-07:00")),
+        stocked().redeem_many(1, at("2026-10-06T22:00-07:00")),
         Err(Refusal::Curfew)
     );
     assert_eq!(
-        stocked().redeem(at("2026-10-07T05:59-07:00")),
+        stocked().redeem_many(1, at("2026-10-07T05:59-07:00")),
         Err(Refusal::Curfew)
     );
-    assert!(stocked().redeem(at("2026-10-07T06:00-07:00")).is_ok());
+    assert!(stocked().redeem_many(1, at("2026-10-07T06:00-07:00")).is_ok());
 }
 
 #[test]
 fn an_unlock_redeemed_just_before_curfew_ends_when_curfew_starts() {
-    let redeemed = stocked().redeem(at("2026-10-06T21:55-07:00")).unwrap();
+    let redeemed = stocked().redeem_many(1, at("2026-10-06T21:55-07:00")).unwrap();
 
     assert_eq!(redeemed.ends_at, at("2026-10-06T22:00-07:00"));
 }
@@ -141,15 +141,15 @@ fn an_unlock_redeemed_just_before_curfew_ends_when_curfew_starts() {
 #[test]
 fn curfew_follows_the_wall_clock_across_daylight_saving_changes() {
     // Clocks fell back at 02:00 on 2026-11-01: Pacific time is now UTC-8.
-    assert!(stocked().redeem(at("2026-11-01T21:30-08:00")).is_ok());
+    assert!(stocked().redeem_many(1, at("2026-11-01T21:30-08:00")).is_ok());
     assert_eq!(
-        stocked().redeem(at("2026-11-01T22:00-08:00")),
+        stocked().redeem_many(1, at("2026-11-01T22:00-08:00")),
         Err(Refusal::Curfew)
     );
     // Clocks sprang forward at 02:00 on 2027-03-14: Pacific time is UTC-7 again.
-    assert!(stocked().redeem(at("2027-03-14T21:30-07:00")).is_ok());
+    assert!(stocked().redeem_many(1, at("2027-03-14T21:30-07:00")).is_ok());
     assert_eq!(
-        stocked().redeem(at("2027-03-14T22:00-07:00")),
+        stocked().redeem_many(1, at("2027-03-14T22:00-07:00")),
         Err(Refusal::Curfew)
     );
 }
@@ -161,7 +161,7 @@ fn a_tightening_takes_effect_immediately() {
     let effect = ledger.request(Change::UnlockMinutes(5), at("2026-10-06T21:00-07:00"));
 
     assert_eq!(effect, Effect::Now);
-    let redeemed = ledger.redeem(at("2026-10-06T21:01-07:00")).unwrap();
+    let redeemed = ledger.redeem_many(1, at("2026-10-06T21:01-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-06T21:06-07:00"));
 }
 
@@ -172,9 +172,9 @@ fn a_loosening_requested_at_night_waits_for_the_morning_boundary() {
     let effect = ledger.request(Change::UnlockMinutes(60), at("2026-10-06T21:00-07:00"));
 
     assert_eq!(effect, Effect::At(at("2026-10-07T06:00-07:00")));
-    let before = ledger.redeem(at("2026-10-06T21:01-07:00")).unwrap();
+    let before = ledger.redeem_many(1, at("2026-10-06T21:01-07:00")).unwrap();
     assert_eq!(before.ends_at, at("2026-10-06T21:11-07:00"));
-    let after = ledger.redeem(at("2026-10-07T06:00-07:00")).unwrap();
+    let after = ledger.redeem_many(1, at("2026-10-07T06:00-07:00")).unwrap();
     assert_eq!(after.ends_at, at("2026-10-07T07:00-07:00"));
 }
 
@@ -211,7 +211,7 @@ fn shrinking_curfew_waits_but_widening_it_is_immediate() {
         Effect::At(at("2026-10-07T06:00-07:00"))
     );
     assert_eq!(
-        ledger.redeem(at("2026-10-06T22:30-07:00")),
+        ledger.redeem_many(1, at("2026-10-06T22:30-07:00")),
         Err(Refusal::Curfew)
     );
 
@@ -225,7 +225,7 @@ fn shrinking_curfew_waits_but_widening_it_is_immediate() {
         Effect::Now
     );
     assert_eq!(
-        ledger.redeem(at("2026-10-06T21:30-07:00")),
+        ledger.redeem_many(1, at("2026-10-06T21:30-07:00")),
         Err(Refusal::Curfew)
     );
 }
@@ -270,7 +270,7 @@ fn a_tightening_cancels_a_pending_loosening_of_the_same_setting() {
 
     ledger.request(Change::UnlockMinutes(10), at("2026-10-06T21:05-07:00"));
 
-    let redeemed = ledger.redeem(at("2026-10-07T07:00-07:00")).unwrap();
+    let redeemed = ledger.redeem_many(1, at("2026-10-07T07:00-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-07T07:10-07:00"));
 }
 
@@ -286,7 +286,7 @@ fn a_newer_loosening_replaces_one_waiting_for_the_same_setting() {
     assert!(matches!(pending[0].0, Change::UnlockMinutes(25)));
     // Cancelling the newer one leaves nothing waiting.
     assert!(ledger.cancel_pending(0, at("2026-10-06T21:10-07:00")));
-    let redeemed = ledger.redeem(at("2026-10-07T07:00-07:00")).unwrap();
+    let redeemed = ledger.redeem_many(1, at("2026-10-07T07:00-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-07T07:10-07:00"));
 }
 
@@ -351,7 +351,7 @@ fn a_saved_ledger_reloads_exactly_as_it_was() {
         at("2026-10-06T08:10-07:00"),
     );
     original.credit(4, at("2026-10-06T09:00-07:00"));
-    original.redeem(at("2026-10-06T19:00-07:00")).unwrap();
+    original.redeem_many(1, at("2026-10-06T19:00-07:00")).unwrap();
     original.request(Change::UnlockMinutes(30), at("2026-10-06T19:01-07:00"));
 
     let mut reloaded = Ledger::load(&original.save(), ledger_key()).unwrap();
@@ -360,7 +360,7 @@ fn a_saved_ledger_reloads_exactly_as_it_was() {
     // The running Unlock survived the restart: stacking extends it.
     assert_eq!(
         reloaded
-            .redeem(at("2026-10-06T19:05-07:00"))
+            .redeem_many(1, at("2026-10-06T19:05-07:00"))
             .unwrap()
             .ends_at,
         at("2026-10-06T19:20-07:00")
@@ -372,7 +372,7 @@ fn a_saved_ledger_reloads_exactly_as_it_was() {
     );
     assert_eq!(reloaded.bank(), 3);
     // The queued Loosening still lands at 06:00.
-    let redeemed = reloaded.redeem(at("2026-10-07T06:00-07:00")).unwrap();
+    let redeemed = reloaded.redeem_many(1, at("2026-10-07T06:00-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-07T06:30-07:00"));
 }
 
@@ -435,7 +435,7 @@ fn a_pending_loosening_can_be_cancelled() {
 
     assert!(ledger.cancel_pending(0, at("2026-10-06T21:05-07:00")));
 
-    let redeemed = ledger.redeem(at("2026-10-07T07:00-07:00")).unwrap();
+    let redeemed = ledger.redeem_many(1, at("2026-10-07T07:00-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-07T07:10-07:00"));
 }
 
@@ -535,7 +535,7 @@ fn room_before_curfew_shrinks_as_unlocks_stack_and_is_zero_once_they_reach_it() 
     assert_eq!(ledger.room_before_curfew(at("2026-10-07T21:30-07:00")), 30);
     ledger.redeem_many(2, at("2026-10-07T21:30-07:00")).unwrap();
     assert_eq!(ledger.room_before_curfew(at("2026-10-07T21:31-07:00")), 10);
-    ledger.redeem(at("2026-10-07T21:32-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-07T21:32-07:00")).unwrap();
     assert_eq!(ledger.room_before_curfew(at("2026-10-07T21:33-07:00")), 0);
     assert_eq!(ledger.room_before_curfew(at("2026-10-07T23:00-07:00")), 0);
 }
@@ -640,14 +640,14 @@ fn with_curfew_earning_off_minutes_reported_in_curfew_never_pay() {
     let mut ledger = no_curfew_pay();
     let day = "2026-10-06".parse().unwrap();
 
-    ledger.report("obsidian", day, 30, None, at("2026-10-06T21:30-07:00"));
+    ledger.report_from("", "obsidian", day, 30, None, at("2026-10-06T21:30-07:00"));
     assert_eq!(ledger.bank(), 1);
     // An hour more, reported in Curfew: nothing, then or the next morning.
-    ledger.report("obsidian", day, 90, None, at("2026-10-06T23:00-07:00"));
-    ledger.report("obsidian", day, 90, None, at("2026-10-07T06:30-07:00"));
+    ledger.report_from("", "obsidian", day, 90, None, at("2026-10-06T23:00-07:00"));
+    ledger.report_from("", "obsidian", day, 90, None, at("2026-10-07T06:30-07:00"));
     assert_eq!(ledger.bank(), 1);
     // Minutes added after Curfew pay as usual.
-    ledger.report("obsidian", day, 120, None, at("2026-10-07T06:35-07:00"));
+    ledger.report_from("", "obsidian", day, 120, None, at("2026-10-07T06:35-07:00"));
     assert_eq!(ledger.bank(), 2);
 }
 

@@ -125,7 +125,7 @@ fn todays_log_lists_earnings_and_redemptions_newest_first() {
         &[done("clickup:b", "2026-10-07T09:00-07:00")],
         at("2026-10-07T09:05-07:00"),
     );
-    ledger.redeem(at("2026-10-07T12:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-07T12:00-07:00")).unwrap();
 
     let log = ledger.today(at("2026-10-07T13:00-07:00")).log;
 
@@ -161,7 +161,7 @@ fn a_past_day_keeps_its_totals_and_when_its_goal_was_met() {
     earn(&mut ledger, "c", 1, "2026-10-06T14:00-07:00");
     ledger.redeem_many(2, at("2026-10-06T15:00-07:00")).unwrap();
     // Clipped by Curfew: one Voucher, but only 5 minutes.
-    ledger.redeem(at("2026-10-06T21:55-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-06T21:55-07:00")).unwrap();
 
     let day = ledger.day("2026-10-06".parse().unwrap(), at("2026-10-07T09:00-07:00"));
 
