@@ -70,8 +70,12 @@
         <button class="dot pressdim" style="background: {list.color}" aria-label="{list.name} color" onclick={(e) => { coloring = id; colorDot = e.currentTarget; }}></button>
         <a class="open" href="/rules/distractions/edit?id={id}" aria-label="Edit {list.name} blocklist">
           <span class="rowtext">
-            <span class="title"><span class="rowname">{list.name}</span><Tag premade={list.premade} /></span>
-            <span class="rowsub" class:warn={waitingOff(id)}>{waitingOff(id) ? `Off at ${hhmm(status.settings.morning_boundary)}` : summary(list)}</span>
+            <span class="rowname">{list.name}</span>
+            <!-- The tag sits on this line, since a long name leaves it no room. A waiting change needs the line to itself. -->
+            <span class="about">
+              {#if waitingOff(id)}<span class="rowsub warn">Off at {hhmm(status.settings.morning_boundary)}</span>
+              {:else}<Tag premade={list.premade} /><span class="rowsub">{summary(list)}</span>{/if}
+            </span>
           </span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg>
         </a>
@@ -98,7 +102,9 @@
   /* A 30 px target around the 14 px dot: a shadow is drawn but not tapped, so the room is a box of its own. */
   button.dot::before { content: ""; position: absolute; inset: -8px; }
   .dot:focus-visible { outline-offset: 3px; }
-  .title { display: flex; align-items: center; gap: 8px; }
+  .about { container-type: inline-size; display: flex; align-items: center; gap: 8px; min-height: 20px; }
+  /* In a narrow window only "App …" would fit beside the tag, so the summary goes. */
+  @container (max-width: 135px) { .rowsub:not(.warn) { display: none; } }
   .footnote { font-size: 12px; color: var(--muted); line-height: 1.4; }
   .error { margin: 0; color: var(--danger-text); }
 </style>
