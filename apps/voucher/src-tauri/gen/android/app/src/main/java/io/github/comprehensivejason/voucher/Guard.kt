@@ -7,9 +7,9 @@ import android.content.Context
  * Recognises the settings pages that could switch Voucher off: its App info
  * (Force stop, Uninstall, Clear data), its Accessibility page, its device
  * admin page, and the prompt to uninstall it (not the one to update it).
- * Only those are guarded; the rest of Settings stays usable (ADR 0012,
- * option B). It goes by the words on screen, in English and in whatever
- * Settings itself calls its buttons.
+ * Only those are guarded; the rest of Settings stays usable (ADR 0012).
+ * It goes by the words on screen, in English and in whatever Settings itself
+ * calls its buttons.
  */
 object Guard {
     /**

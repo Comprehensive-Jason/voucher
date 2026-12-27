@@ -90,6 +90,12 @@ object VoucherColors {
     fun source(s: org.json.JSONObject): Int =
         parse(s.optString("color")) ?: defaultOf(s.optString("id"))
 
+    /** [share] of [color] over [ground], as an opaque color. */
+    fun over(color: Int, share: Float, ground: Int): Int {
+        fun part(shift: Int) = Math.round(((color shr shift) and 0xFF) * share + ((ground shr shift) and 0xFF) * (1 - share)) shl shift
+        return (0xFF shl 24) or part(16) or part(8) or part(0)
+    }
+
     /** A saved "#rrggbb" as an opaque color, through LEGACY; null when it isn't one. */
     fun parse(hex: String): Int? {
         if (hex.length != 7 || !hex.startsWith("#")) return null

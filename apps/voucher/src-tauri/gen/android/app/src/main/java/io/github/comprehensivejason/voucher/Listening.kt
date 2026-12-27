@@ -30,12 +30,12 @@ object Listening {
         }
     }
 
-    /** `windows` merged where they touch or overlap, oldest first, empty ones dropped. */
-    fun union(windows: List<Window>): List<Window> {
+    /** `windows` merged where they overlap or are at most `gap` milliseconds apart, oldest first, empty ones dropped. */
+    fun union(windows: List<Window>, gap: Long = 0): List<Window> {
         val out = mutableListOf<Window>()
         for (w in windows.filter { it.to > it.from }.sortedBy { it.from }) {
             val last = out.lastOrNull()
-            if (last != null && w.from <= last.to) out[out.size - 1] = Window(last.from, maxOf(last.to, w.to)) else out.add(w)
+            if (last != null && w.from - last.to <= gap) out[out.size - 1] = Window(last.from, maxOf(last.to, w.to)) else out.add(w)
         }
         return out
     }
