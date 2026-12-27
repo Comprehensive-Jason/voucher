@@ -249,5 +249,8 @@
   .label .flag { flex: none; }
   /* The row holding the Day picked on any card. */
   .row.chosen .label { color: var(--ink); font-weight: 700; }
-  .row.chosen i { box-shadow: 0 0 0 1px var(--hatch-key); }
+  /* The second, unseen px is for scaled screens (Windows at 125%): once the pick
+     moves on, Chrome repaints only as far as the shadow reached, and a 1px one
+     left a faint line above and below the row. */
+  .row.chosen i { box-shadow: 0 0 0 1px var(--hatch-key), 0 0 0 2px transparent; }
 </style>
