@@ -38,7 +38,7 @@ The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are in
 
 | Step | What | State |
 | --- | --- | --- |
-| 1 | Ledger, Todoist and ClickUp Activity sources, manual CLI Enforcer | Running against real accounts |
+| 1 | Ledger, Todoist and ClickUp Activity sources, manual CLI Enforcer (since replaced by the real ones) | Running against real accounts |
 | 2 | Android app (Tauri v2 with Kotlin plugins, Accessibility blocking): phone and tablet layouts, blocked-app screen, notification with the Unlock as a Live Update, tile, homescreen widget, wallpaper, All apps, and the Galaxy Watch app | In daily use on a phone, a tablet, and a watch |
 | 3 | Windows app (same Tauri project) and Enforcer service | In daily use: guard service, tray pop-up, blocked window, All apps, and updates that install themselves |
 | 4 | Focused time (usage stats), workouts and steps (Health Connect), and Tasks scored by Todoist duration or ClickUp tracked or estimated minutes | In daily use |
