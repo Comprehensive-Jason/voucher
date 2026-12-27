@@ -13,7 +13,6 @@
   import { historyDays } from "$core/time";
   import { notes } from "$core/notes.svelte";
   import { insights } from "$core/insights/store.svelte";
-  import { setCurfew } from "$core/curfew.svelte";
   import TodayColumn from "$lib/panels/TodayColumn.svelte";
   import RulesNotices from "$lib/components/RulesNotices.svelte";
   import MarkerSheet from "$core/components/MarkerSheet.svelte";
@@ -61,7 +60,7 @@
     try {
       const s = await ledger<Status>("GET", "/status");
       answered = true;
-      if (changed("status", s)) { status = kept.status = s; setCurfew(s.settings.curfew_start, s.settings.curfew_end, s.settings.time_zone); }
+      if (changed("status", s)) status = kept.status = s;
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
       if (changed("history", h)) history = h;
       kept.history = history;

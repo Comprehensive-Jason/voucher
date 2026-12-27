@@ -24,9 +24,8 @@
 // Week goals need at least 4 weeks on each side as well.
 import type { Run } from "../about";
 import { correlate, type Tested } from "../correlate";
-import { evaluate, measureInfo, type Goal, type GoalRecord, type MeasureInfo, type Named, type PeriodOf } from "../goals";
+import { evaluate, measureInfo, type Goal, type GoalRecord, type MeasureInfo, type PeriodOf } from "../goals";
 import { mondayOf } from "../trends";
-import { styleOf } from "../sources";
 import { clamp, signed, type Context } from "./context";
 import { goalPair, goalPairNote, goalShift, goalShiftNote } from "./text";
 import type { Finding } from "./types";
@@ -72,10 +71,9 @@ export function goalRuns(g: Goal, info: MeasureInfo, all: { g: Goal; info: Measu
 
 /** Each goal with its measure and record, where its measure is known. */
 export function goalRecords(ctx: Context): { g: Goal; info: MeasureInfo; rec: GoalRecord }[] {
-  const named = (id: string): Named => { const s = styleOf(id); return { name: s.name, color: s.color }; };
   const history = ctx.current ? [...ctx.days, ctx.current] : ctx.days;
   return (ctx.goals ?? []).flatMap((g) => {
-    const info = measureInfo(g.measure, ctx.sources ?? {}, named);
+    const info = measureInfo(g.measure, ctx.sources ?? {});
     return info ? [{ g, info, rec: evaluate(g, history, info, { timeZone: ctx.timeZone, logFirstDay: ctx.logFirstDay }) }] : [];
   });
 }

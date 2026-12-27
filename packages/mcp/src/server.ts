@@ -10,10 +10,9 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { z } from "zod";
 import { DAILY, measureInfo, type Goal, type NewGoal } from "$core/goals";
 import type { InsightsState } from "$core/insights/types";
-import { styleOf } from "$core/sources";
 import { dayOf, HISTORY_DAYS_MAX, historyDays } from "$core/time";
 import type { DaySummary, Marker, Status } from "$core/types";
-import { connection, ledger, LedgerError, type Connection } from "./ledger";
+import { connection, ledger, type Connection } from "./ledger";
 import { blocklistsOf, compactDay, dayDetail, daysBack, findings, goalsWithRates, history, sourcesOf, status } from "./read";
 
 const VERSION = "0.1.0";
@@ -49,7 +48,7 @@ function ledgerTarget(measure: string, t: number | string): number {
 }
 
 const json = (value: unknown) => ({ content: [{ type: "text" as const, text: JSON.stringify(value) }] });
-const failed = (e: unknown) => ({ isError: true, content: [{ type: "text" as const, text: e instanceof LedgerError || e instanceof Error ? e.message : String(e) }] });
+const failed = (e: unknown) => ({ isError: true, content: [{ type: "text" as const, text: e instanceof Error ? e.message : String(e) }] });
 
 /** Runs a tool's work, answering its JSON or its error in words. */
 const run = async (work: () => Promise<unknown>) => { try { return json(await work()); } catch (e) { return failed(e); } };
@@ -171,7 +170,7 @@ export function server(c: Connection): McpServer {
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, ({ measure, direction, target: t, period }) => run(async () => {
     const s = await status(c);
-    if (!measureInfo(measure, s.settings.sources, (id) => ({ name: styleOf(id).name, color: "" }))) throw new Error(`Unknown measure ${measure}. Measures: ${MEASURES}.`);
+    if (!measureInfo(measure, s.settings.sources)) throw new Error(`Unknown measure ${measure}. Measures: ${MEASURES}.`);
     const g: NewGoal = { measure, direction, target: ledgerTarget(measure, t), period };
     await ledger<Goal[]>(c, "POST", "/goal", g);
     return { goals: await goalList(s) };

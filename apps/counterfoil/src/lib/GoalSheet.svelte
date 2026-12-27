@@ -18,9 +18,8 @@
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import Visual from "$core/insights/Visual.svelte";
   import { goalRuns, weeklyRates } from "$core/insights/goals";
-  import { evaluate, measureChoices, measureInfo, showValue, type Direction, type Goal, type MeasureInfo, type Named, type NewGoal, type Period } from "$core/goals";
+  import { evaluate, measureChoices, measureInfo, showValue, type Direction, type Goal, type MeasureInfo, type NewGoal, type Period } from "$core/goals";
   import { goals } from "$core/goals.svelte";
-  import { styleOf } from "$core/sources";
   import { actionFailed } from "$core/toast.svelte";
   import { clock } from "$core/time";
   import type { DayTotal, Status } from "$core/types";
@@ -30,8 +29,7 @@
    *  reload of the list while the sheet is open doesn't reset the fields. */
   const goal = untrack(() => opened);
 
-  const named = (id: string): Named => { const s = styleOf(id); return { name: s.name, color: s.color }; };
-  const choices = $derived(measureChoices(status.settings.sources, named).filter((m) => !m.id.startsWith("source") || status.settings.sources[m.id.split(":")[1]]?.on || m.id === goal?.measure));
+  const choices = $derived(measureChoices(status.settings.sources).filter((m) => !m.id.startsWith("source") || status.settings.sources[m.id.split(":")[1]]?.on || m.id === goal?.measure));
   const daily = goal?.daily ?? false;
 
   /** Where a new goal of a measure starts, by period. */
@@ -50,10 +48,10 @@
   let direction = $state<Direction>(goal?.direction ?? "at_least");
   let period = $state<Period>(goal?.period ?? "day");
   let target = $state(goal ? goal.pending?.target ?? goal.target : 90);
-  const info = $derived(measureInfo(measure, status.settings.sources, named)!);
+  const info = $derived(measureInfo(measure, status.settings.sources)!);
 
   function pick(id: string) {
-    const next = measureInfo(id, status.settings.sources, named);
+    const next = measureInfo(id, status.settings.sources);
     if (!next) return;
     measure = id;
     direction = next.direction;
@@ -78,17 +76,16 @@
   // The last 12 weeks at this target.
   const reading = $derived({ timeZone: status.settings.time_zone, logFirstDay: status.log_first_day });
   const preview = $derived.by(() => {
-    if (!info) return null;
     const asked = daily ? { ...draft, daily: false } : draft;
     const r = evaluate(asked, history, info, reading);
     return { rates: weeklyRates(r.periods, period, 12), r };
   });
-  const rate12 = $derived(preview?.r.rate12 ? Math.round((preview.r.rate12.met / preview.r.rate12.of) * 100) : null);
+  const rate12 = $derived(preview.r.rate12 ? Math.round((preview.r.rate12.met / preview.r.rate12.of) * 100) : null);
 
   const clockWords = $derived(info.unit !== "clock" ? null : `${info.id === "bedtime" ? "In bed" : "Up"} ${direction === "at_most" ? "by" : "at or after"}${period === "week" ? ", on average" : ""}`);
   const format = (v: number) => (info.unit === "clock" ? showValue({ ...info, id: "wake" }, v) : showValue(info, v, { units: true }));
   const per = $derived(info.unit === "clock" ? "" : period === "day" ? "a Day" : info.week === "mean" ? "a night, on average" : "a week");
-  const title = $derived(goal ? goalRuns(goal, measureInfo(goal.measure, status.settings.sources, named)!, []).map((r) => r.text).join("") : "New goal");
+  const title = $derived(goal ? goalRuns(goal, measureInfo(goal.measure, status.settings.sources)!, []).map((r) => r.text).join("") : "New goal");
   const when = (at: string) => clock(at, status.settings.time_zone);
 
   let saving = $state(false), removing = $state(false), previewW = $state(0);
@@ -141,12 +138,10 @@
       {format} unit={daily ? "" : per} onchange={(v) => (target = v)} />
   </div>
 
-  {#if preview}
-    <div class="preview" bind:clientWidth={previewW}>
-      <div class="phead"><span class="cap">Last 12 weeks at this target</span><b>{rate12 === null ? "–" : `${rate12}%`}</b></div>
-      {#if previewW}<Visual v={{ kind: "rates", rates: preview.rates, recent: 0, good: true }} w={previewW - 24} h={30} />{/if}
-    </div>
-  {/if}
+  <div class="preview" bind:clientWidth={previewW}>
+    <div class="phead"><span class="cap">Last 12 weeks at this target</span><b>{rate12 === null ? "–" : `${rate12}%`}</b></div>
+    {#if previewW}<Visual v={{ kind: "rates", rates: preview.rates, recent: 0, good: true }} w={previewW - 24} h={30} />{/if}
+  </div>
 
   {#if !daily && info.night}
     <p class="why">Your health app may have its own goal for this. Counterfoil doesn't read it, so set the same target here.</p>

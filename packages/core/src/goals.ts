@@ -28,6 +28,7 @@
 // from it: the goal sheet asks the user to set matching ones here (ADR 0013).
 import { distractionOf } from "./beforeAfter";
 import { measured } from "./notes.svelte";
+import { styleOf } from "./sources";
 import { hoursAndMinutes, minutesIntoDay } from "./time";
 import { mondayOf } from "./trends";
 import type { DayTotal, Source, SourceKind } from "./types";
@@ -81,9 +82,6 @@ export type MeasureInfo = {
   night?: boolean;
 };
 
-/** A source's name and color, as the app draws it. */
-export type Named = { name: string; color: string };
-
 const FIXED: Record<string, Omit<MeasureInfo, "id">> = {
   vouchers: { name: "Vouchers", goal: "Voucher", unit: "vouchers", week: "sum", direction: "at_least", productive: true },
   focus: { name: "Focus minutes", goal: "Focus", unit: "minutes", week: "sum", direction: "at_least", productive: true },
@@ -99,20 +97,20 @@ const FIXED: Record<string, Omit<MeasureInfo, "id">> = {
 const WORK: SourceKind[] = ["tasks", "focus"];
 
 /** What a goal's measure is, or null for one this app doesn't know. */
-export function measureInfo(measure: string, sources: Record<string, Pick<Source, "kind">>, named: (id: string) => Named): MeasureInfo | null {
+export function measureInfo(measure: string, sources: Record<string, Pick<Source, "kind">>): MeasureInfo | null {
   if (FIXED[measure]) return { id: measure, ...FIXED[measure] };
   const [kind, id] = measure.split(/:(.*)/s);
   if ((kind !== "source" && kind !== "source_days") || !id) return null;
-  const n = named(id), work = sources[id] ? WORK.includes(sources[id].kind) : true;
+  const n = styleOf(id), work = sources[id] ? WORK.includes(sources[id].kind) : true;
   if (kind === "source") return { id: measure, name: `${n.name} Vouchers`, goal: n.name, unit: "vouchers", week: "sum", direction: "at_least", productive: work, color: n.color };
   return { id: measure, name: `Days with ${n.name}`, goal: `${n.name} Days`, unit: "days", week: "sum", direction: "at_least", weeklyOnly: true, productive: work, color: n.color };
 }
 
 /** Every measure a goal can have, for the editor: the fixed ones, then each
  *  source's Vouchers and the Days it earned. */
-export function measureChoices(sources: Record<string, Pick<Source, "kind" | "on">>, named: (id: string) => Named): MeasureInfo[] {
+export function measureChoices(sources: Record<string, Pick<Source, "kind" | "on">>): MeasureInfo[] {
   const ids = [...Object.keys(FIXED), ...Object.keys(sources).flatMap((id) => [`source:${id}`, `source_days:${id}`])];
-  return ids.map((m) => measureInfo(m, sources, named)!).filter(Boolean);
+  return ids.map((m) => measureInfo(m, sources)!).filter(Boolean);
 }
 
 /** Where a Day's log-based values are known from: GET /status's log_first_day. */
