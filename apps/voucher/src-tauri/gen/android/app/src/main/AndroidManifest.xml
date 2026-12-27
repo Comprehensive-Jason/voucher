@@ -34,11 +34,13 @@
         <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
+    <!-- The Ledger is plain HTTP inside Tailscale, which already encrypts the link
+         (ADR 0006), so cleartext traffic is allowed, in release builds too. -->
     <application
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:theme="@style/Theme.voucher_app"
-        android:usesCleartextTraffic="${usesCleartextTraffic}">
+        android:usesCleartextTraffic="true">
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"

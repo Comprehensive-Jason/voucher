@@ -1,4 +1,3 @@
-import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 // Voucher on the Galaxy Watch. It shares the phone app's id and signing key,
@@ -8,18 +7,6 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
-}
-
-// Release builds are signed with Voucher's own key, kept outside the repo: the
-// file named by VOUCHER_SIGNING_PROPERTIES, or ~/.config/voucher/
-// android-signing.properties (storeFile, storePassword, keyAlias, keyPassword).
-// The phone and the watch must share this key, or Wear OS won't let them talk.
-// Without the file a release build comes out unsigned.
-val releaseSigning = Properties().apply {
-    val path = System.getenv("VOUCHER_SIGNING_PROPERTIES")
-        ?: "${System.getProperty("user.home")}/.config/voucher/android-signing.properties"
-    val f = file(path)
-    if (f.exists()) f.inputStream().use { load(it) }
 }
 
 // The watch app carries the phone app's version (tauri.conf.json), and the
@@ -38,21 +25,7 @@ android {
         versionCode = appVersion[1].toInt() * 1_000_000 + appVersion[2].toInt() * 1_000 + appVersion[3].toInt()
         versionName = "${appVersion[1]}.${appVersion[2]}.${appVersion[3]}"
     }
-    signingConfigs {
-        if (releaseSigning.getProperty("storeFile") != null) {
-            create("release") {
-                storeFile = file(releaseSigning.getProperty("storeFile"))
-                storePassword = releaseSigning.getProperty("storePassword")
-                keyAlias = releaseSigning.getProperty("keyAlias")
-                keyPassword = releaseSigning.getProperty("keyPassword")
-            }
-        }
-    }
-    buildTypes {
-        getByName("release") {
-            signingConfigs.findByName("release")?.let { signingConfig = it }
-        }
-    }
+    signReleases(project)
     buildFeatures { compose = true }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
