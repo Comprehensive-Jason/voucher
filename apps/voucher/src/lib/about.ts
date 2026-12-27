@@ -132,7 +132,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "The {gold:gold line} is a habit score from 0% to 100%. Each goal Day nudges it up and each miss nudges it down, so a miss dents it but never resets it.",
       "{green:Green ticks} along the bottom are goal Days. A {crimson:red bar} is a lapse: missed Days in a row between two goal Days. A {crimson:faint red band} marks a lapse longer than usual.",
-      "The number at the right is the latest score. The {gold:ring} two weeks back shows that Day's score, to compare.",
+      "The number at the right is the latest score.",
       "Once you've had 3 lapses, the top right says how long they usually last, such as \"Lapses: usually 2 Days\". From 9 lapses on, it covers the last 6 and adds how the earlier ones differed, for example \"down from 3\".",
       "{marker:Thin lines} with flags mark Markers. Today joins once it's over.",
     ],
