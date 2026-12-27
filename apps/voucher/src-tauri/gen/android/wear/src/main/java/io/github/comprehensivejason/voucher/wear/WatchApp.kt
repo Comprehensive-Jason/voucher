@@ -79,7 +79,7 @@ fun WatchApp() {
         scope.launch {
             val answer = Phone.ask(ctx, Glance.TEAR, id.toByteArray())
             // The phone sends the kept reason just after its answer: a short wait, so the question opens with it.
-            if (answer == Glance.TORN) withTimeoutOrNull(KEPT_MS) { snapshotFlow { glance?.unlockEndsAt }.first { it != endedAt } }
+            if (answer == Glance.TORN) withTimeoutOrNull(KEPT_MS) { snapshotFlow { glance?.unlockEndsAt }.first { it != null && it != endedAt } }
             tearing = false
             // Never sent (no phone in reach), a new tear didn't land; one asked
             // about again still may have, the first time it was sent.
