@@ -157,7 +157,7 @@
   // ---- The weeks drawn ----
   /** Spare weeks drawn past each edge, so a fast scroll never runs out of them. */
   const OVER = 6;
-  const view = scrollView("y", { fromEnd: true });
+  const view = scrollView("y");
   /** The Day whose dot had the keyboard's focus last. */
   let focused = $state("");
   /** A week's row on screen, in px. */

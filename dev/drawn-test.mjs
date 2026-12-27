@@ -27,7 +27,7 @@ assert.equal(endDrawn(10_259, 17, 30, OVER), 30);
 // Before the scroller is measured, the first rows.
 assert.equal(firstDrawn(0, 17, 183, OVER), 0);
 assert(endDrawn(0, 17, 183, OVER) >= OVER);
-// Or the last ones, for a list that opens at its end (scrollView's fromEnd).
+// Or the last ones, for a list that opens at its end (scrollView).
 assert.equal(firstDrawn(Infinity, 17, 183, OVER), 183 - OVER);
 assert.equal(endDrawn(Infinity, 17, 183, OVER), 183);
 assert.equal(firstDrawn(Infinity, 17, 3, OVER), 0);

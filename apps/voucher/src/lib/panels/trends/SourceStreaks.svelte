@@ -111,12 +111,15 @@
   // ---- The Days drawn ----
   /** Spare columns drawn past each edge, so a fast scroll never runs out of them. */
   const OVER = 8;
-  const view = scrollView("x", { fromEnd: true });
+  const view = scrollView("x");
   /** The Day whose square had the keyboard's focus last. */
   let focused = $state("");
   // The Days show between the pinned columns, so the first in view is as many columns along as the scroll.
-  const first = $derived(firstDrawn(view.at, CELL + GAP, dates.length, OVER));
-  const end = $derived(endDrawn(view.at + Math.max(0, view.size - namesW - runsW), CELL + GAP, dates.length, OVER));
+  // Until there are Days and the card has gone to one, only the last few.
+  let opened = $state(false);
+  const at = $derived(opened ? view.at : Infinity);
+  const first = $derived(firstDrawn(at, CELL + GAP, dates.length, OVER));
+  const end = $derived(endDrawn(at + Math.max(0, view.size - namesW - runsW), CELL + GAP, dates.length, OVER));
   /** The columns drawn, by their place among the Days. */
   const cols = $derived(drawnWithFocus(first, end, dates.length, dates.indexOf(focused)));
   /** Scrolls a Day's column to the middle (or the end, for today). */
@@ -128,7 +131,7 @@
     if (!smooth) view.sync();
   }
   // Again when Activity resizes the squares (after this has opened), which moves the end.
-  $effect(() => { dates.length; CELL; GAP; if (scroller) untrack(() => reveal(chosen, false)); });
+  $effect(() => { dates.length; CELL; GAP; if (scroller) untrack(() => { reveal(chosen, false); opened = dates.length > 0; }); });
   $effect(() => {
     selection.seq;
     const day = chosen;

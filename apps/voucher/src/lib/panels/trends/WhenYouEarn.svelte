@@ -103,7 +103,7 @@
   const ROW = 14, SPACE = 3, PITCH = ROW + SPACE;
   /** Spare rows drawn past each edge, so a fast scroll never runs out of them. */
   const OVER = 10;
-  const view = scrollView("y", { fromEnd: true });
+  const view = scrollView("y");
   const first = $derived(firstDrawn(view.at, PITCH, rows.length, OVER));
   const end = $derived(endDrawn(view.at + view.size, PITCH, rows.length, OVER));
   const drawnRows = $derived(rows.slice(first, end));
