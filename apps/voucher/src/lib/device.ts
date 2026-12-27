@@ -372,7 +372,7 @@ export function missingProtection(guard: Protection | null) {
     text: onWindows ? "The Voucher guard isn't running, so nothing is closed or blocked." : "Voucher's Accessibility switch is off, so nothing is paused.",
     action: onWindows ? "See how to fix it" : "Turn blocking on" };
   if (guard.unwritten?.length) return { level: "partial", part: "blocking" as const, title: "Protection partly on",
-    text: `The Voucher guard couldn't change the site blocklist in ${guard.unwritten.join(", ").replace(/, ([^,]+)$/, guard.unwritten.length > 2 ? ", and $1" : " and $1")}, so sites may stay open or blocked there when they shouldn't. It keeps trying. If this stays, restart the PC.` };
+    text: `The Voucher guard couldn't change the site blocklist in ${guard.unwritten.join(", ").replace(/, ([^,]+)$/, guard.unwritten.length > 2 ? ", and $1" : " and $1")}, so sites there may be open or blocked when they shouldn't be. It keeps trying; if this stays, restart the PC.` };
   if (!guard.admin) return { level: "partial", part: "admin" as const, title: "Protection partly on",
     text: "Uninstall protection is off, so Voucher can be uninstalled.", action: "Turn uninstall protection on" };
   if (!guard.battery) return { level: "partial", part: "battery" as const, title: "Protection partly on",
