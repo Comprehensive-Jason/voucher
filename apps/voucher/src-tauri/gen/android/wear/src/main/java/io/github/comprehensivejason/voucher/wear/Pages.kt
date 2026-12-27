@@ -10,8 +10,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -21,6 +19,7 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.foundation.pager.PagerState
 import androidx.wear.compose.foundation.pager.VerticalPager
 import androidx.wear.compose.foundation.pager.rememberPagerState
+import androidx.wear.compose.foundation.requestFocusOnHierarchyActive
 import androidx.wear.compose.material3.AnimatedPage
 import androidx.wear.compose.material3.VerticalPageIndicator
 import androidx.wear.compose.material3.VerticalPagerScaffold
@@ -45,12 +44,8 @@ fun Pages(slip: @Composable (toToday: () -> Unit) -> Unit, today: @Composable (l
     // Opens at the top, the heading first.
     val list = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val scope = rememberCoroutineScope()
-    val focus = remember { FocusRequester() }
     val turned = remember { floatArrayOf(0f) }
-    LaunchedEffect(pages.currentPage) {
-        turned[0] = 0f
-        if (pages.currentPage == 0) runCatching { focus.requestFocus() }
-    }
+    LaunchedEffect(pages.currentPage) { turned[0] = 0f }
 
     Box(
         Modifier
@@ -76,8 +71,6 @@ fun Pages(slip: @Composable (toToday: () -> Unit) -> Unit, today: @Composable (l
                     else -> { turned[0] = 0f; false }
                 }
             }
-            .focusRequester(focus)
-            .focusable()
             .pullBack(pages, atTop = { !list.canScrollBackward }, scope),
     ) {
         VerticalPagerScaffold(
@@ -88,7 +81,10 @@ fun Pages(slip: @Composable (toToday: () -> Unit) -> Unit, today: @Composable (l
         ) {
             VerticalPager(state = pages, rotaryScrollableBehavior = null) { page ->
                 AnimatedPage(page, pages) {
-                    if (page == 0) slip { scope.launch { pages.animateScrollToPage(1) } }
+                    // The slip holds the bezel only while it's the front screen: behind "Why now?", mid-swipe, it must not take it.
+                    if (page == 0) Box(Modifier.fillMaxSize().requestFocusOnHierarchyActive().focusable()) {
+                        slip { scope.launch { pages.animateScrollToPage(1) } }
+                    }
                     else today(list)
                 }
             }

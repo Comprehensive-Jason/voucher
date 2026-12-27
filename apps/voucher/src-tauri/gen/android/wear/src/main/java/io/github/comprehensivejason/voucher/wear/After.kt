@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -25,36 +27,58 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.items
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
 import io.github.comprehensivejason.voucher.watch.Glance
 
-/** Just torn, for `minutes`: "Why now?", with the watch's answers (Glance).
- *  Swipe it away to skip. A tear that carries on an Unlock [keeps] the last
- *  reason by itself, so it asks "Still bored?" with that answer outlined. */
+/** Just torn, for `minutes`: "Why now?", with every answer; the bezel scrolls
+ *  to the last ones. Swipe it away to skip. A tear that carries on an Unlock
+ *  [keeps] the last reason by itself, so it asks "Still bored?" with that
+ *  answer outlined. */
 @Composable
 fun Torn(minutes: Int, keeps: String?, onAnswer: (String) -> Unit) {
+    val list = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    // Set once: a kept reason that arrives late is outlined where it is, so no answer moves under a finger.
+    val rows = remember { Glance.reasonRows(keeps) }
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
         val grid = Grid(maxWidth.value)
-        EdgeRing(Ink.spend, Ink.spend, 1f)
-        Line(grid, 46) {
-            Text("Unlocked", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold)
-            Text("$minutes min", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
-        }
-        Line(grid, 88) { Text(Glance.question(keeps), color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold) }
-        Column(Modifier.offset(grid.d(82), grid.d(132)).width(grid.d(290)), verticalArrangement = Arrangement.spacedBy(grid.d(8))) {
-            Glance.REASON_ROWS.forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(grid.d(8))) {
-                    row.forEach { reason ->
-                        Box(
-                            Modifier.weight(1f).height(grid.d(80)).clip(CircleShape).background(Ink.raised)
-                                .then(if (reason.lowercase() == keeps) Modifier.border(grid.d(3), Ink.ink, CircleShape) else Modifier)
-                                .clickable(role = Role.Button) { onAnswer(reason) },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(reason, color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Medium)
-                        }
+        ScreenScaffold(scrollState = list, timeText = {}) {
+            ScalingLazyColumn(
+                state = list,
+                contentPadding = PaddingValues(start = grid.d(82), end = grid.d(82), top = grid.d(42), bottom = grid.d(96)),
+                autoCentering = null,
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(grid.d(8)),
+            ) {
+                item {
+                    Row(horizontalArrangement = Arrangement.spacedBy(grid.d(10)), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Unlocked", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold)
+                        Text("$minutes min", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
                     }
                 }
+                item { Text(Glance.question(keeps), color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold, maxLines = 1) }
+                items(rows) { row -> Answers(grid, row, keeps, onAnswer) }
+            }
+            // Over the answers, and under the scroll bar.
+            EdgeRing(Ink.spend, Ink.spend, 1f)
+        }
+    }
+}
+
+@Composable
+private fun Answers(grid: Grid, row: List<String>, keeps: String?, onAnswer: (String) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(grid.d(8))) {
+        row.forEach { reason ->
+            Box(
+                Modifier.weight(1f).height(grid.d(80)).clip(CircleShape).background(Ink.raised)
+                    .then(if (reason.lowercase() == keeps) Modifier.border(grid.d(3), Ink.ink, CircleShape) else Modifier)
+                    .clickable(role = Role.Button) { onAnswer(reason) },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(reason, color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Medium)
             }
         }
     }
