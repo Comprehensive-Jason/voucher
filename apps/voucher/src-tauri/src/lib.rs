@@ -72,8 +72,6 @@ pub struct Today {
     pub kept_reason: Option<String>,
     /// Minutes a tear could still add before Curfew; none from older Ledgers.
     pub curfew_room_minutes: Option<u32>,
-    /// Colours chosen on Rules, by source id.
-    pub source_colors: std::collections::BTreeMap<String, String>,
     /// Names of the switched-on blocklists.
     pub blocklists: Vec<String>,
     /// Differs once anything has changed; none from older Ledgers.

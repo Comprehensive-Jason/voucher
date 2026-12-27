@@ -63,14 +63,6 @@ struct Settings {
     curfew_start: String,
     curfew_end: String,
     blocklists: std::collections::BTreeMap<String, BlocklistName>,
-    #[serde(default)]
-    sources: std::collections::BTreeMap<String, SourceColor>,
-}
-
-/// A source's chosen colour, if any; the rest of a source the app doesn't need here.
-#[derive(Deserialize)]
-struct SourceColor {
-    color: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -179,12 +171,6 @@ impl Client {
             unlock_vouchers: unlock.as_ref().map_or(0, |(_, u)| u.vouchers),
             kept_reason: unlock.and_then(|(_, u)| u.kept_reason),
             curfew_room_minutes: status.room_before_curfew,
-            source_colors: status
-                .settings
-                .sources
-                .iter()
-                .filter_map(|(id, s)| Some((id.clone(), s.color.clone()?)))
-                .collect(),
             blocklists: status
                 .settings
                 .blocklists
