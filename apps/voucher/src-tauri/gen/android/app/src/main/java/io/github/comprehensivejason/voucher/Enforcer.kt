@@ -77,7 +77,7 @@ object Enforcer {
     private const val SETTLING_MS = 12 * 60 * 60_000L
     /** How many Days back [reportApps] sends: Android keeps about ten, less today and the one its log starts in. */
     private const val APP_DAYS = 8L
-    /** When one last did, by [SystemClock.elapsedRealtime]; null for not yet. */
+    /** When a pass last reported everything, by [SystemClock.elapsedRealtime]; null for not yet. */
     private var reportedAt: Long? = null
     /** When yesterday's totals were last sent, on the same clock as `reportedAt`. */
     private var settledAt: Long? = null
@@ -246,9 +246,7 @@ object Enforcer {
         val day = (if (local.toLocalTime() < end) local.toLocalDate().minusDays(1) else local.toLocalDate()).toString()
         val wire = status?.optJSONObject("unlock")?.optString("wire")
         val unlockEndsAt = if (connection != null && !wire.isNullOrEmpty()) LedgerClient.verifyUnlock(wire, connection.key, now) else null
-        val released = settings?.optJSONArray("released_devices")?.let { arr ->
-            (0 until arr.length()).any { arr.getString(it) == Store.deviceId(ctx) }
-        } ?: false
+        val released = strings(settings?.optJSONArray("released_devices")).any { it == Store.deviceId(ctx) }
         return Decision(status, unlockEndsAt, curfew, released, day, end.toString())
     }
 
@@ -351,26 +349,21 @@ object Enforcer {
             val rate = workout.optInt("workout_heart_rate").takeIf { it > 0 }
                 ?: workout.optInt("max_heart_rate").takeIf { it > 0 }?.let { (it * 77 + 50) / 100 }
                 ?: DEFAULT_WORKOUT_HEART_RATE
-            Health.since(ctx, java.time.Instant.ofEpochMilli(dayStart), rate, to)?.let { w ->
-                if (w.zoneMinutes > Store.reported(ctx, "workout", day)) {
-                    val body = JSONObject().put("source", "workout").put("day", day).put("minutes", w.zoneMinutes)
-                        .put("device", Store.deviceId(ctx))
-                    w.title?.let { body.put("title", it) }
-                    if (runCatching { LedgerClient.post(c, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, "workout", day, w.zoneMinutes)
-                }
-            }
+            Health.since(ctx, Instant.ofEpochMilli(dayStart), rate, to)?.let { sendTotal(ctx, c, "workout", day, it.zoneMinutes, it.title) }
         }
         // Steps walked this Day, as a running total like zone minutes.
         val steps = sources.optJSONObject("steps")
         if (steps != null && steps.optBoolean("on")) {
-            Health.stepsSince(ctx, java.time.Instant.ofEpochMilli(dayStart), to)?.toInt()?.let { n ->
-                if (n > Store.reported(ctx, "steps", day)) {
-                    val body = JSONObject().put("source", "steps").put("day", day).put("minutes", n)
-                        .put("device", Store.deviceId(ctx))
-                    if (runCatching { LedgerClient.post(c, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, "steps", day, n)
-                }
-            }
+            Health.stepsSince(ctx, Instant.ofEpochMilli(dayStart), to)?.let { sendTotal(ctx, c, "steps", day, it.toInt()) }
         }
+    }
+
+    /** Sends a source's running total on `day` if it has grown since the Ledger last took it. */
+    private fun sendTotal(ctx: Context, c: Connection, source: String, day: String, total: Int, title: String? = null) {
+        if (total <= Store.reported(ctx, source, day)) return
+        val body = JSONObject().put("source", source).put("day", day).put("minutes", total)
+            .put("device", Store.deviceId(ctx)).putOpt("title", title)
+        if (runCatching { LedgerClient.post(c, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, source, day, total)
     }
 
     /** Whether Focused time could be growing: there are sources of it, and the screen is on or sound is playing. */
@@ -393,11 +386,7 @@ object Enforcer {
             val millis = windows.sumOf { it.to - it.from }
             // Still counting when the log was read: note when its next minute is up.
             if (until == null && windows.lastOrNull()?.let { UsageLog.now() - it.to < 1_000 } == true) untilMinute = minOf(untilMinute ?: 60_000L, 60_000 - millis % 60_000)
-            val total = (millis / 60_000).toInt()
-            if (total <= Store.reported(ctx, id, day)) continue
-            val body = JSONObject().put("source", id).put("day", day).put("minutes", total)
-                .put("device", Store.deviceId(ctx))
-            if (runCatching { LedgerClient.post(c, "/report", body) }.getOrNull() == 200) Store.setReported(ctx, id, day, total)
+            sendTotal(ctx, c, id, day, (millis / 60_000).toInt())
         }
     }
 
@@ -469,7 +458,7 @@ object Enforcer {
      * front when the window opened. Null without usage access.
      */
     private fun foregroundSpans(
-        ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long = System.currentTimeMillis(),
+        ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long,
     ): List<UsageLog.ForegroundSpan>? {
         if (!Permissions.usageAccess(ctx)) return null
         val events = UsageLog.events(ctx, fromMillis - UsageLog.LOOKBACK_MS, toMillis)
@@ -502,7 +491,7 @@ object Enforcer {
      * access, or if the service never logged a site.
      */
     private fun siteSpans(
-        ctx: Context, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, String, Long, Long, Long) -> Unit,
+        ctx: Context, fromMillis: Long, toMillis: Long, span: (String, String, Long, Long, Long) -> Unit,
     ) {
         val marks = Store.siteMarks(ctx)
         if (marks.isEmpty()) return
@@ -548,7 +537,7 @@ object Enforcer {
             val services = mutableMapOf<String, MutableList<Presence.Window>>()
             serviceSpans(ctx, apps, from, to) { pkg, a, b -> services.getOrPut(focus.getValue(pkg)) { mutableListOf() }.add(Presence.Window(a, b)) }
             if (services.isNotEmpty()) {
-                val distractions = distractionSpans(ctx, status, blockedPackages(ctx, status), from, to).map { (a, b) -> Presence.Window(a, b) }
+                val distractions = distractionSpans(ctx, status, blockedPackages(ctx, status), from, to)
                 for ((id, running) in Listening.exclusive(services, from)) {
                     val busy = distractions + inFront.filterKeys { it != id }.values.flatten()
                     counted.getOrPut(id) { mutableListOf() }.addAll(Listening.spans(running, sound, busy, bedtime))
@@ -572,10 +561,10 @@ object Enforcer {
      * Calls `span` for each stretch one of `packages` ran a foreground service
      * between `fromMillis` and `toMillis`, as Android logs them: how an app
      * keeps playing with the screen off or another app in front. Keep starts
-     * before `fromMillis` for [Listening.exclusive]. Null without usage access.
+     * before `fromMillis` for [Listening.exclusive]. Nothing without usage access.
      */
-    private fun serviceSpans(ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long, span: (String, Long, Long) -> Unit): Unit? {
-        if (!Permissions.usageAccess(ctx)) return null
+    private fun serviceSpans(ctx: Context, packages: Set<String>, fromMillis: Long, toMillis: Long, span: (String, Long, Long) -> Unit) {
+        if (!Permissions.usageAccess(ctx)) return
         // A Day back, for a service started earlier and still running.
         val events = UsageLog.events(ctx, fromMillis - UsageLog.LOOKBACK_MS, toMillis)
         val running = mutableMapOf<String, MutableSet<String>>()
@@ -602,7 +591,6 @@ object Enforcer {
             }
         }
         since.keys.toList().forEach { close(it, minOf(toMillis, UsageLog.now())) }
-        return Unit
     }
 
     /**
@@ -644,12 +632,11 @@ object Enforcer {
             val from = LocalDate.parse(d).atTime(end).atZone(zone).toInstant().toEpochMilli()
             val to = if (d == yesterday) dayStart else LocalDate.parse(d).plusDays(1).atTime(end).atZone(zone).toInstant().toEpochMilli()
             val hours = if (packages.isEmpty()) emptyMap() else hoursOf(blockedAppSpans(ctx, status, packages, from, to) ?: return, zone)
-            val pm = ctx.packageManager
             val apps = JSONObject()
             val lists = JSONObject()
             for ((pkg, h) in hours.toSortedMap()) {
                 if (h.all { it == 0 }) continue
-                val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+                val label = ctx.appLabel(pkg)
                 apps.put(label, JSONArray(h.toList()))
                 blocklistOf(ctx, status, pkg)?.let { lists.put(label, it) }
             }
@@ -760,22 +747,16 @@ object Enforcer {
 
     /**
      * When Distraction apps (`packages`) and blocked sites were in front with
-     * the screen on between `from` and `to`, as [start, end] in epoch
-     * milliseconds, oldest first: the same spans the minutes per hour are
-     * added up from, with overlaps and gaps under a minute joined. Empty
-     * without usage access.
+     * the screen on between `from` and `to`, oldest first: the same spans the
+     * minutes per hour are added up from, with overlaps and gaps under a
+     * minute joined. Empty without usage access.
      */
-    private fun distractionSpans(ctx: Context, status: JSONObject, packages: Set<String>, from: Long, to: Long): List<Pair<Long, Long>> {
-        val spans = mutableListOf<Pair<Long, Long>>()
-        if (packages.isNotEmpty()) foregroundSpans(ctx, packages, from, to)?.forEach { spans.add(it.start to it.end) }
+    private fun distractionSpans(ctx: Context, status: JSONObject, packages: Set<String>, from: Long, to: Long): List<Presence.Window> {
+        val spans = mutableListOf<Presence.Window>()
+        if (packages.isNotEmpty()) foregroundSpans(ctx, packages, from, to)?.forEach { spans.add(Presence.Window(it.start, it.end)) }
         val rules = SiteRules(status)
-        if (rules.sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b, _ -> if (rules.blocking(host) != null) spans.add(a to b) }
-        val out = mutableListOf<Pair<Long, Long>>()
-        for ((a, b) in spans.sortedBy { it.first }) {
-            val last = out.lastOrNull()
-            if (last != null && a - last.second < 60_000) out[out.size - 1] = last.first to maxOf(last.second, b) else out.add(a to b)
-        }
-        return out
+        if (rules.sites.isNotEmpty()) siteSpans(ctx, from, to) { _, host, a, b, _ -> if (rules.blocking(host) != null) spans.add(Presence.Window(a, b)) }
+        return Listening.union(spans, gap = 59_999)
     }
 
     /**
@@ -819,10 +800,7 @@ object Enforcer {
             minutes = minutesOf(blockedAppSpans(ctx, status, apps, from, UsageLog.now()) ?: emptyList())
             sites = siteHours(ctx, status, from, UsageLog.now(), zone)
         }
-        val pm = ctx.packageManager
-        val labelled = minutes.map { (pkg, m) ->
-            runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) to m
-        } + sites.map { (domain, h) -> domain to h.sum() }
+        val labelled = minutes.map { (pkg, m) -> ctx.appLabel(pkg) to m } + sites.map { (domain, h) -> domain to h.sum() }
         val list = JSONArray()
         labelled.filter { it.second > 0 }.sortedByDescending { it.second }.forEach { (label, m) ->
             list.put(JSONObject().put("label", label).put("minutes", m))
@@ -831,8 +809,7 @@ object Enforcer {
         val opened = JSONArray()
         attempts.filterKeys { it != "unknown" }.entries.sortedByDescending { it.value }.forEach { (pkg, n) ->
             // A blocked site counts as "site:youtube.com"; it shows as its domain.
-            val label = if (pkg.startsWith(Sites.PREFIX)) pkg.removePrefix(Sites.PREFIX)
-                else runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg)
+            val label = if (pkg.startsWith(Sites.PREFIX)) pkg.removePrefix(Sites.PREFIX) else ctx.appLabel(pkg)
             opened.put(JSONObject().put("label", label).put("count", n))
         }
         return JSONObject()
@@ -881,11 +858,11 @@ object Enforcer {
         return (if (local.toLocalTime() < end) local.toLocalDate().minusDays(1) else local.toLocalDate()).toString()
     }
 
-    /** Asks the Ledger to Redeem `count` Vouchers, then applies the result at once:
+    /** Asks the Ledger to Redeem a Voucher, then applies the result at once:
      *  as [redeem] answers. What the phone has to report goes out after, so
      *  "Why now?" doesn't wait for it. */
-    fun tear(ctx: Context, count: Int = 1): Boolean? {
-        val torn = redeem(ctx, count) ?: return null
+    fun tear(ctx: Context): Boolean? {
+        val torn = redeem(ctx) ?: return null
         val app = ctx.applicationContext
         afterTear(applyNow = { apply(app) }) { tick(app) }
         return torn

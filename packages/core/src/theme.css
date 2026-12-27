@@ -29,7 +29,7 @@
   --faint: #7b8187;            /* axis labels, axis names, chart notes, Earlier bars (4.5:1 on cards) */
   --muted: #a3a8ad;            /* labels and secondary text */
   --other: var(--muted);       /* Other and Distraction fills in charts */
-  --ink-soft: #c9cdd1;         /* legend text, the widget's fallback dot */
+  --ink-soft: #c9cdd1;         /* legend text */
   --ink: #f2f2f0;              /* main text */
   --scrim: rgb(0 0 0 / .6);    /* behind a sheet */
   --shadow: rgb(0 0 0 / .5);   /* under a floating pill, toast, or cue */

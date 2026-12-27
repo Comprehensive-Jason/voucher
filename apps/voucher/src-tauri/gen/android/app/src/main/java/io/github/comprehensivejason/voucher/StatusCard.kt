@@ -15,10 +15,9 @@ data class StatusCard(
     val subText: String?,
     /** The bar as (max, value), or null for no bar. */
     val progress: Pair<Int, Int>?,
-    /** When the countdown in the header reaches zero, in ms since 1970, or null for no countdown. */
+    /** When the countdown in the header reaches zero, in ms since 1970, or null for no countdown.
+     *  With one, the notification is a Live Update too (Android 16). */
     val countdownTo: Long?,
-    /** Ask Android 16 and later to show it as a Live Update (One UI's Now Bar, a status bar chip). */
-    val promoted: Boolean,
     /** The tear button's label, or null for none. */
     val tear: String?,
 ) {
@@ -47,7 +46,7 @@ data class StatusCard(
         private val HM = DateTimeFormatter.ofPattern("HH:mm")
 
         fun of(i: Input): StatusCard {
-            if (!i.connected) return StatusCard("Connecting to your Ledger", null, null, null, null, false, null)
+            if (!i.connected) return StatusCard("Connecting to your Ledger", null, null, null, null, null)
             val vouchers = "${i.bank} ${if (i.bank == 1) "voucher" else "vouchers"}"
             // The goal bar is unlabelled in the compact row, so the header names it.
             val goalLabel = if (i.goal > 0) "${i.earned} of ${i.goal} today" else null
@@ -56,11 +55,11 @@ data class StatusCard(
             val canTear = i.bank > 0 && !i.curfew && !i.released && i.tearMinutes > 0
             // One word per state: the title says it, so the header and body don't again.
             return when {
-                i.released -> StatusCard("Not blocking on this device", "Released in Rules", null, null, null, false, null)
+                i.released -> StatusCard("Not blocking on this device", "Released in Rules", null, null, null, null)
                 i.curfew -> StatusCard(
                     "Curfew until ${i.curfewEnd.take(5)}",
                     if (i.bank > 0) "$vouchers kept for the morning" else "Sleep well",
-                    null, null, null, false, null,
+                    null, null, null, null,
                 )
                 i.unlockEndsAt != null -> {
                     val endsMillis = i.unlockEndsAt * 1000
@@ -80,7 +79,6 @@ data class StatusCard(
                         subText = null,
                         progress = total.toInt() to left.coerceAtMost(total).toInt(),
                         countdownTo = endsMillis,
-                        promoted = true,
                         tear = if (canTear) "Add ${i.tearMinutes} min" else null,
                     )
                 }
@@ -90,7 +88,6 @@ data class StatusCard(
                     subText = goalLabel,
                     progress = goalBar,
                     countdownTo = null,
-                    promoted = false,
                     tear = if (canTear) "Unlock ${i.tearMinutes} min" else null,
                 )
             }

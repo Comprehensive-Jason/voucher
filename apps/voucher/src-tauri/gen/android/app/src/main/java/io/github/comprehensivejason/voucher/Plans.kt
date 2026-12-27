@@ -143,23 +143,14 @@ object Plans {
     /**
      * The same plan on two chosen calendars (an invite copied to both) is
      * one plan, offered once: the copy with the lowest event id stands for
-     * it. A check-in at either copy counts ([Event.checkedIn]).
+     * it. A check-in at either copy counts ([Event.checkedInAt]).
      */
     fun oncePerPlan(events: List<Event>): List<Event> =
         events.sortedWith(compareBy({ it.begin }, { it.id })).distinctBy { it.ledgerId }
 
     /** Timed, not declined, not cancelled events with a place on those calendars, between two moments. */
     private fun events(ctx: Context, cals: Set<Pair<String, String>>, from: Long, to: Long): List<Event> {
-        if (!Calendars.granted(ctx)) return emptyList()
-        val rows = mutableListOf<Triple<Long, String, String>>()
-        runCatching {
-            ctx.contentResolver.query(
-                CalendarContract.Calendars.CONTENT_URI,
-                arrayOf(CalendarContract.Calendars._ID, CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME),
-                null, null, null,
-            )?.use { c -> while (c.moveToNext()) rows.add(Triple(c.getLong(0), c.getString(1) ?: "", c.getString(2) ?: "")) }
-        }
-        val ids = chosenIds(rows, cals)
+        val ids = chosenIds(Calendars.all(ctx).map { Triple(it.id, it.account, it.name) }, cals)
         if (ids.isEmpty()) return emptyList()
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon().also {
             ContentUris.appendId(it, from)

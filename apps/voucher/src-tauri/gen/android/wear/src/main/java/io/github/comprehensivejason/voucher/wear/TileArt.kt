@@ -114,7 +114,7 @@ class TileArt(context: Context) {
             x += GOAL + GAP
         }
         for (s in sources) {
-            small(c, x + SOURCE / 2, SOURCE, over(s.color, 0.25f, VoucherColors.SURFACE), s.color, s.share.toFloat(), s.earned, VoucherColors.INK)
+            small(c, x + SOURCE / 2, SOURCE, VoucherColors.over(s.color, 0.25f, VoucherColors.SURFACE), s.color, s.share.toFloat(), s.earned, VoucherColors.INK)
             x += SOURCE + GAP
         }
     }
@@ -186,11 +186,5 @@ class TileArt(context: Context) {
         private fun curfewStart(g: Glance) = clock((g.curfewStartsAt ?: 0) * 1000)
 
         private fun faded(color: Int, alpha: Float) = (Math.round(alpha * 255) shl 24) or (color and 0xFFFFFF)
-
-        /** [share] of [color] over [ground], solid. */
-        private fun over(color: Int, share: Float, ground: Int): Int {
-            fun part(shift: Int) = Math.round(((color shr shift) and 255) * share + ((ground shr shift) and 255) * (1 - share)) shl shift
-            return (255 shl 24) or part(16) or part(8) or part(0)
-        }
     }
 }

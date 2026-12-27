@@ -34,16 +34,16 @@
         <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
+    <!-- The Ledger is plain HTTP inside Tailscale, which already encrypts the link
+         (ADR 0006), so cleartext traffic is allowed, in release builds too. -->
     <application
         android:icon="@mipmap/ic_launcher"
-        android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
         android:theme="@style/Theme.voucher_app"
-        android:usesCleartextTraffic="${usesCleartextTraffic}">
+        android:usesCleartextTraffic="true">
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"
-            android:label="@string/main_activity_title"
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>
@@ -134,7 +134,6 @@
 
         <service
             android:name=".TearTileService"
-            android:label="@string/tile_label"
             android:icon="@drawable/ic_voucher"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
@@ -153,7 +152,6 @@
         <!-- The live wallpaper: the Bank as a fill in today's source colours. -->
         <service
             android:name=".VoucherWallpaper"
-            android:label="@string/wallpaper_label"
             android:permission="android.permission.BIND_WALLPAPER"
             android:exported="true">
             <intent-filter>

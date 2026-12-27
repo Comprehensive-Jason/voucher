@@ -2,7 +2,6 @@ package io.github.comprehensivejason.voucher.wear
 
 import android.os.SystemClock
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -118,5 +117,4 @@ fun WatchApp() {
             }
         } }
     }
-    LaunchedEffect(Unit) { if (glance == null) Glances.fetch(ctx) }
 }

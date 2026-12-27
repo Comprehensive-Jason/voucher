@@ -15,7 +15,6 @@ object VoucherColors {
     const val LINE_STRONG = 0xFF3A3F45.toInt()   // --line-strong
     const val FAINT = 0xFF7B8187.toInt()         // --faint
     const val MUTED = 0xFFA3A8AD.toInt()         // --muted
-    const val INK_SOFT = 0xFFC9CDD1.toInt()      // --ink-soft
     const val INK = 0xFFF2F2F0.toInt()           // --ink
 
     // Voucher green and gold
@@ -89,6 +88,12 @@ object VoucherColors {
      *  Ledger sends each source's name, and its colour once one is chosen. */
     fun source(s: org.json.JSONObject): Int =
         parse(s.optString("color")) ?: defaultOf(s.optString("id"))
+
+    /** [share] of [color] over [ground], as an opaque color. */
+    fun over(color: Int, share: Float, ground: Int): Int {
+        fun part(shift: Int) = Math.round(((color shr shift) and 0xFF) * share + ((ground shr shift) and 0xFF) * (1 - share)) shl shift
+        return (0xFF shl 24) or part(16) or part(8) or part(0)
+    }
 
     /** A saved "#rrggbb" as an opaque color, through LEGACY; null when it isn't one. */
     fun parse(hex: String): Int? {

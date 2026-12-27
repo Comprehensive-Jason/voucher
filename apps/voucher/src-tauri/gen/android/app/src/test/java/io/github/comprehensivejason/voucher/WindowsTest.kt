@@ -14,14 +14,11 @@ class WindowsTest {
     private val settings = "com.android.settings"
 
     private fun app(pkg: String?, active: Boolean = false) =
-        Windows.Entry(pkg = pkg, isApplication = true, isActive = active)
-
-    private fun system(pkg: String?) =
-        Windows.Entry(pkg = pkg, isApplication = false)
+        Windows.Entry(pkg = pkg, isActive = active)
 
     @Test
     fun singleBlockedAppIsFound() {
-        val windows = listOf(system("com.android.systemui"), app(clock, active = true))
+        val windows = listOf(app(clock, active = true))
         assertEquals(clock, Windows.blockedPackage(windows, setOf(clock), voucher, launcher, clock))
     }
 
@@ -41,7 +38,6 @@ class WindowsTest {
     fun unfocusedBlockedAppInSplitScreenIsFound() {
         val windows = listOf(
             app(settings, active = true),
-            system("com.android.systemui"),
             app(clock, active = false),
         )
         assertEquals(clock, Windows.blockedPackage(windows, setOf(clock), voucher, launcher, settings))
@@ -91,13 +87,11 @@ class WindowsTest {
             app(clock, active = false),
         )
         assertEquals(clock, Windows.blockedPackage(windows, setOf(clock), voucher, launcher, voucher))
-        assertFalse(Windows.alreadyCovered(windows, voucher, voucher, clock))
     }
 
     @Test
-    fun nonApplicationWindowsAndNullPackagesAreIgnored() {
+    fun nullPackagesAreIgnored() {
         val windows = listOf(
-            system(clock),
             app(null, active = false),
             app(settings, active = true),
         )
@@ -114,15 +108,6 @@ class WindowsTest {
     }
 
     @Test
-    fun alreadyCoveredOnlyWhenBlockedAppIsGoneAndVoucherIsActive() {
-        assertTrue(Windows.alreadyCovered(listOf(app(voucher, active = true)), voucher, voucher, clock))
-        assertFalse(Windows.alreadyCovered(listOf(app(voucher, active = true), app(clock, active = false)), voucher, voucher, clock))
-        assertFalse(Windows.alreadyCovered(listOf(app(clock, active = true)), clock, voucher, clock))
-        assertTrue(Windows.alreadyCovered(emptyList(), voucher, voucher, clock))
-        assertFalse(Windows.alreadyCovered(emptyList(), clock, voucher, clock))
-    }
-
-    @Test
     fun onlyOtherDisplaysGetOverlaysAndEachCountsItsOwnOpeningOnce() {
         val screens = mapOf(0 to listOf(app(youtube)), 2 to listOf(app(clock)), 7 to listOf(app(clock)))
         val first = Windows.overlays(emptyMap(), screens, blocked, voucher, launcher)
@@ -135,7 +120,7 @@ class WindowsTest {
     fun displaysIgnoreBothLaunchersSystemUiAndVoucher() {
         val desktop = "com.example.desktop"
         val ignored = listOf(voucher, launcher, desktop, "com.android.systemui")
-        val windows = ignored.map { app(it) } + system(clock) + app(null)
+        val windows = ignored.map { app(it) } + app(null)
         val overlays = Windows.overlays(emptyMap(), mapOf(5 to windows), blocked + ignored, voucher, launcher, desktop)
         assertTrue(overlays.isEmpty())
     }
@@ -166,7 +151,7 @@ class WindowsTest {
     private val instagram = "com.instagram.android"
     private val blocked = setOf(clock, youtube, instagram)
 
-    private fun pip(pkg: String) = Windows.Entry(pkg = pkg, isApplication = true, isPip = true)
+    private fun pip(pkg: String) = Windows.Entry(pkg = pkg, isPip = true)
 
     /** Runs looks at [steps] (time, windows, Voucher split), returning every action taken and the memory after. */
     private fun run(
@@ -316,10 +301,20 @@ class WindowsTest {
     }
 
     @Test
+    fun aLateEventFromAnAppVoucherAlreadyCoversDoesNothing() {
+        // Voucher fills the screen, whether the window list shows it or came back empty.
+        for (windows in listOf(listOf(app(voucher, active = true)), emptyList())) {
+            val (action, _) = Windows.decide(Windows.Memory(), 0L, windows, blocked, voucher, launcher, voucher, voucherInMultiWindow = false, hint = clock)
+            assertNull(action)
+        }
+    }
+
+    @Test
     fun voucherActiveWithAnotherActivePackageReportedIsStillCovered() {
-        // alreadyCovered's second branch: the active package reported is not Voucher's, but Voucher's window is active.
-        val windows = listOf(app(voucher, active = true), app(settings))
-        assertTrue(Windows.alreadyCovered(windows, settings, voucher, clock))
+        // The active package reported is not Voucher's, but Voucher's window is active over the closing clock.
+        val windows = listOf(app(voucher, active = true), app(clock))
+        val (action, _) = Windows.decide(Windows.Memory(), 0L, windows, blocked, voucher, launcher, settings, voucherInMultiWindow = false)
+        assertNull(action)
     }
 
     @Test

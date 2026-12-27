@@ -14,25 +14,10 @@ val tauriProperties = Properties().apply {
     }
 }
 
-// Release builds are signed with Voucher's own key, kept outside the repo: the
-// file named by VOUCHER_SIGNING_PROPERTIES, or ~/.config/voucher/
-// android-signing.properties (storeFile, storePassword, keyAlias, keyPassword).
-// The phone and the watch must share this key, or Wear OS won't let them talk.
-// Without the file a release build comes out unsigned.
-val releaseSigning = Properties().apply {
-    val path = System.getenv("VOUCHER_SIGNING_PROPERTIES")
-        ?: "${System.getProperty("user.home")}/.config/voucher/android-signing.properties"
-    val f = file(path)
-    if (f.exists()) f.inputStream().use { load(it) }
-}
-
 android {
     compileSdk = 37
     namespace = "io.github.comprehensivejason.voucher"
     defaultConfig {
-        // The Ledger is plain HTTP inside Tailscale, which already encrypts the
-        // link (ADR 0006), so release builds allow it too.
-        manifestPlaceholders["usesCleartextTraffic"] = "true"
         applicationId = "io.github.comprehensivejason.voucher"
         minSdk = 33
         targetSdk = 37
@@ -40,22 +25,10 @@ android {
         versionName = tauriProperties.getProperty("tauri.android.versionName", "1.0")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
-    signingConfigs {
-        if (releaseSigning.getProperty("storeFile") != null) {
-            create("release") {
-                storeFile = file(releaseSigning.getProperty("storeFile"))
-                storePassword = releaseSigning.getProperty("storePassword")
-                keyAlias = releaseSigning.getProperty("keyAlias")
-                keyPassword = releaseSigning.getProperty("keyPassword")
-            }
-        }
-    }
+    signReleases(project)
     buildTypes {
         getByName("debug") {
-            manifestPlaceholders["usesCleartextTraffic"] = "true"
-            isDebuggable = true
             isJniDebuggable = true
-            isMinifyEnabled = false
             packaging {
                 jniLibs.keepDebugSymbols.add("*/arm64-v8a/*.so")
                 jniLibs.keepDebugSymbols.add("*/armeabi-v7a/*.so")
@@ -64,7 +37,6 @@ android {
             }
         }
         getByName("release") {
-            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                enable = true
             }

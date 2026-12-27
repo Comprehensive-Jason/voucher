@@ -17,7 +17,7 @@ import java.time.ZoneId
  * and end, nothing else (no titles, people, or places). All-day events,
  * events marked free, declined ones, and cancelled ones are left out.
  *
- * Calendars are chosen in the app (Rules, Sources, Calendars) and kept on the
+ * Calendars are chosen in the app (Rules, Sources, Busy time) and kept on the
  * Ledger as account plus display name, the same on every device that syncs
  * them. Only the device the choice was saved on reports, so an event never
  * counts twice. It sends the last three Days on every pass when they change,
@@ -31,9 +31,10 @@ object Calendars {
     fun granted(ctx: Context): Boolean =
         ctx.checkSelfPermission(Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED
 
-    private data class Calendar(val id: Long, val account: String, val name: String, val color: Int)
+    internal data class Calendar(val id: Long, val account: String, val name: String, val color: Int)
 
-    private fun all(ctx: Context): List<Calendar> {
+    /** Every calendar on this device; none without the permission. */
+    internal fun all(ctx: Context): List<Calendar> {
         if (!granted(ctx)) return emptyList()
         val out = mutableListOf<Calendar>()
         val projection = arrayOf(

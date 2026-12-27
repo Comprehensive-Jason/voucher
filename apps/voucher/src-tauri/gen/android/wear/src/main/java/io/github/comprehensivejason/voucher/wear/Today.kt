@@ -28,7 +28,6 @@ import io.github.comprehensivejason.voucher.watch.Glance
  * Today: every switched-on source, closest to its next Voucher first, with
  * what's left to it and how many it has earned today. The bezel scrolls it.
  * [state] comes from [Pages], which needs to know when the list is at its top.
- * The design canvas's row 3, A.
  */
 @Composable
 fun Today(g: Glance, state: ScalingLazyListState) {

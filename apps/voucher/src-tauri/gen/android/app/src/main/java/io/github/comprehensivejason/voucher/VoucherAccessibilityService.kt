@@ -137,7 +137,7 @@ class VoucherAccessibilityService : AccessibilityService() {
             return
         }
         val pkg = event.packageName?.toString() ?: return
-        // Inputs only say someone is here; blocking and site time go on window and content changes, as before.
+        // Inputs only say someone is here; blocking and site time go on window and content changes.
         if (type in INPUTS) return noteInput()
         // Cover an opening on the main display at once, before the burst settles.
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && Windows.isBlockedApp(pkg, Store.blockedApps(this), packageName, homePackage())) {
@@ -186,7 +186,7 @@ class VoucherAccessibilityService : AccessibilityService() {
     /**
      * The windows on each display, distilled for [Windows]. Only app windows:
      * the status bar, navigation bar, keyboard, and split divider never
-     * matter. Each window's package is asked for once, without its contents.
+     * matter.
      */
     private fun visibleWindows(): Map<Int, List<Windows.Entry>> = runCatching {
         val displays = windowsOnAllDisplays
@@ -196,11 +196,9 @@ class VoucherAccessibilityService : AccessibilityService() {
             result[displays.keyAt(i)] = displays.valueAt(i).mapNotNull { w ->
                 if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) return@mapNotNull null
                 if (w.id >= 0) seen.add(w.id)
-                val pkg = packagesById[w.id]
-                    ?: runCatching { w.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS)?.packageName?.toString() }.getOrNull()
-                        ?.also { if (w.id >= 0) packagesById[w.id] = it }
+                val pkg = packageOf(w)
                 Windows.Entry(
-                    pkg = pkg, isApplication = true, isActive = w.isActive, isPip = w.isInPictureInPictureMode,
+                    pkg = pkg, isActive = w.isActive, isPip = w.isInPictureInPictureMode,
                     title = if (pkg == null) w.title?.toString() else null,
                 )
             }
@@ -208,6 +206,11 @@ class VoucherAccessibilityService : AccessibilityService() {
         packagesById.keys.retainAll(seen)
         result
     }.getOrDefault(emptyMap())
+
+    /** A window's package, asked for once, without its contents. */
+    private fun packageOf(w: AccessibilityWindowInfo): String? = packagesById[w.id]
+        ?: runCatching { w.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS)?.packageName?.toString() }.getOrNull()
+            ?.also { if (w.id >= 0) packagesById[w.id] = it }
 
     private fun homePackage(): String? {
         val now = SystemClock.uptimeMillis()
@@ -307,19 +310,19 @@ class VoucherAccessibilityService : AccessibilityService() {
         val route = blockedRoute(pkg, label)
         when (action.way) {
             Windows.Way.COVER -> showBlocked(route, after = 0)
-            // SplitExitActivity sets the route as it hands off, so a hop cut short leaves none behind.
-            Windows.Way.HOP -> {
-                startActivity(
-                    Intent(this, SplitExitActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-                        .putExtra("route", route),
-                )
-            }
+            Windows.Way.HOP -> hop(route)
             Windows.Way.EXPAND -> packageManager.getLaunchIntentForPackage(pkg)?.let { open ->
                 runCatching { startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)) }
             }
         }
     }
+
+    /** Opens [route] through [SplitExitActivity], which sets it as it hands off, so a hop cut short leaves none behind. */
+    private fun hop(route: String) = startActivity(
+        Intent(this, SplitExitActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+            .putExtra("route", route),
+    )
 
     private fun blockedRoute(pkg: String, label: String) =
         "/blocked?pkg=${Uri.encode(pkg)}&label=${Uri.encode(label)}"
@@ -345,14 +348,7 @@ class VoucherAccessibilityService : AccessibilityService() {
      */
     private fun showBlockedWhole(route: String) {
         if (!MainActivity.isInMultiWindow()) return showBlocked(route)
-        // SplitExitActivity sets the route as it hands off, so a hop cut short leaves none behind.
-        main.postDelayed({
-            startActivity(
-                Intent(this, SplitExitActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
-                    .putExtra("route", route),
-            )
-        }, 400)
+        main.postDelayed({ hop(route) }, 400)
     }
 
     private fun recentlyBlocked(what: String): Boolean {
@@ -460,16 +456,7 @@ class VoucherAccessibilityService : AccessibilityService() {
      */
     private fun readFront(root: AccessibilityNodeInfo, pkg: String) {
         // A preview covers the tab, whose address bar still shows the page under it.
-        preview(root, pkg)?.let { (origin, close) ->
-            val text = origin.text?.toString()
-            val host = Sites.site(text)
-            val blocked = Sites.blockingPage(text, Store.enforcedSites(this), Store.allowedSites(this))
-            if (blocked != null) {
-                log(pkg, null)
-                leaveSite(pkg, blocked, close)
-            } else log(pkg, host, Sites.keys(text))
-            return
-        }
+        preview(root, pkg)?.let { (origin, close) -> return leaveOrLog(pkg, origin.text?.toString(), close) }
         // No bar, as in full-screen video: the page, and so the host, is
         // unchanged. One that became blocked while it played (an Unlock
         // ended) is left all the same.
@@ -483,32 +470,28 @@ class VoucherAccessibilityService : AccessibilityService() {
         }
         // While it is being typed in, the bar shows the typing, not the page.
         if (bar.isFocused) return
-        val text = if (bar.isShowingHintText) null else bar.text?.toString()
-        val host = Sites.site(text)
+        leaveOrLog(pkg, if (bar.isShowingHintText) null else bar.text?.toString())
+    }
+
+    /** Leaves the page at the address [text] if its site is blocked (with [close], a preview's own button), or logs its host. */
+    private fun leaveOrLog(pkg: String, text: String?, close: AccessibilityNodeInfo? = null) {
         val blocked = Sites.blockingPage(text, Store.enforcedSites(this), Store.allowedSites(this))
-        if (blocked != null) {
-            // Time on a blocked page isn't time on the site.
-            log(pkg, null)
-            leaveSite(pkg, blocked)
-            return
-        }
-        log(pkg, host, Sites.keys(text))
+            ?: return log(pkg, Sites.site(text), Sites.keys(text))
+        // Time on a blocked page isn't time on the site.
+        log(pkg, null)
+        leaveSite(pkg, blocked, close)
     }
 
     /**
-     * Browser windows on screen without focus, with their contents. Each
-     * window's package is asked for once, without its contents (as in
-     * [visibleWindows]); only browsers' contents are fetched.
+     * Browser windows on screen without focus, with their contents: only
+     * browsers' contents are fetched.
      */
     private fun browsersWithoutFocus(): List<Pair<AccessibilityNodeInfo, String>> = runCatching {
         val all = windowsOnAllDisplays
         packagesById.keys.retainAll((0 until all.size()).flatMap { i -> all.valueAt(i).map { it.id } }.toSet())
         // Only the main display: browsers on another display are not read.
         windows.filter { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && !it.isActive && !it.isFocused }.mapNotNull { w ->
-            val known = w.id >= 0
-            val pkg = (if (known) packagesById[w.id] else null)
-                ?: runCatching { w.getRoot(AccessibilityNodeInfo.FLAG_PREFETCH_ANCESTORS)?.packageName?.toString() }.getOrNull()
-                    ?.also { if (known) packagesById[w.id] = it }
+            val pkg = packageOf(w)
             if (pkg !in Sites.BROWSERS) return@mapNotNull null
             w.root?.let { it to pkg!! }
         }

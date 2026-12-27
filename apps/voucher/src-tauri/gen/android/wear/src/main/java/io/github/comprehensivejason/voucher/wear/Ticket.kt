@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.PathOperation
 /**
  * A Voucher's shape, as Today and the widget draw it: notches above and below
  * the tear line, and the tear line a row of dashes. Both are cut out rather
- * than painted, so whatever is behind shows through. In the design canvas's
+ * than painted, so whatever is behind shows through. In the drawing's
  * units (Grid), with Today's 116 px tall Voucher scaled to 140.
  */
 object Ticket {

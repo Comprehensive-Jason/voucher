@@ -24,7 +24,6 @@ import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.roundToInt
 
 /**
  * The home-screen widget, in each of the Today screen's five states: locked,
@@ -391,12 +390,6 @@ class VoucherWidget : AppWidgetProvider() {
         private fun RemoteViews.sp(id: Int, size: Float) = setTextViewTextSize(id, TypedValue.COMPLEX_UNIT_SP, size)
         private fun id(ctx: Context, name: String) = ctx.resources.getIdentifier(name, "id", ctx.packageName)
 
-        /** [color] at [alpha] over the widget's background, as an opaque colour. */
-        private fun over(color: Int, alpha: Float, bg: Int): Int {
-            fun ch(shift: Int) = (((color shr shift) and 0xFF) * alpha + ((bg shr shift) and 0xFF) * (1 - alpha)).roundToInt()
-            return (0xFF shl 24) or (ch(16) shl 16) or (ch(8) shl 8) or ch(0)
-        }
-
         internal fun build(ctx: Context, d: Decision, fit: Fit, week: List<Week.Day> = Week.cached): RemoteViews {
             val v = RemoteViews(ctx.packageName, fit.layout)
             val zone = runCatching { ZoneId.of(d.status?.optJSONObject("settings")?.optString("time_zone")) }.getOrElse { ZoneId.systemDefault() }
@@ -634,7 +627,7 @@ class VoucherWidget : AppWidgetProvider() {
                     val count = SpannableString("$done$of").apply {
                         val from = length - of.length
                         setSpan(RelativeSizeSpan(0.72f), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                        setSpan(ForegroundColorSpan(over(VoucherColors.GOAL, 0.7f, surface)), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        setSpan(ForegroundColorSpan(VoucherColors.over(VoucherColors.GOAL, 0.7f, surface)), from, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                     }
                     v.setTextViewText(R.id.goalcount, count)
                     // JetBrains Mono at 0.6 em a character; the denominator at 0.72 of that.
@@ -698,7 +691,7 @@ class VoucherWidget : AppWidgetProvider() {
                 v.setTextViewText(name, b.name)
                 val counted = fit.counts && b.name.isNotEmpty()
                 val none = counted && b.earned == 0
-                v.setColorStateList(sq, "setBackgroundTintList", ColorStateList.valueOf(if (none) over(b.color, 0.18f, surface) else b.color))
+                v.setColorStateList(sq, "setBackgroundTintList", ColorStateList.valueOf(if (none) VoucherColors.over(b.color, 0.18f, surface) else b.color))
                 v.setTextViewText(sq, if (counted) b.earned.toString() else "")
                 v.setTextColor(sq, if (none) VoucherColors.MUTED else VoucherColors.SOURCE_ON)
                 // In dp, not sp: the square is a fixed size, so a large system font
@@ -788,7 +781,7 @@ class VoucherWidget : AppWidgetProvider() {
                 val fill = id(ctx, "src${i}_fill")
                 v.setProgressBar(fill, 100, b.percent, false)
                 v.setColorStateList(fill, "setProgressTintList", ColorStateList.valueOf(b.color))
-                v.setColorStateList(fill, "setProgressBackgroundTintList", ColorStateList.valueOf(over(b.color, 0.25f, surface)))
+                v.setColorStateList(fill, "setProgressBackgroundTintList", ColorStateList.valueOf(VoucherColors.over(b.color, 0.25f, surface)))
                 val named = b.name.isNotEmpty()
                 v.ringCount(id(ctx, "src${i}_badge"), fit.ring, if (named) b.earned.toString() else "", if (b.earned == 0) VoucherColors.MUTED else VoucherColors.INK)
                 v.setContentDescription(row, if (!named) null else
@@ -826,8 +819,8 @@ class VoucherWidget : AppWidgetProvider() {
                 val alpha = if (today) 1f else 0.8f
                 v.setProgressBar(id(ctx, "earned$i"), 4 * step, day?.earned ?: 0, false)
                 v.setProgressBar(id(ctx, "spent$i"), 4 * step, day?.spent ?: 0, false)
-                v.setColorStateList(id(ctx, "earned$i"), "setProgressTintList", ColorStateList.valueOf(over(VoucherColors.VOUCHER, alpha, surface)))
-                v.setColorStateList(id(ctx, "spent$i"), "setProgressTintList", ColorStateList.valueOf(over(VoucherColors.SPEND, alpha, surface)))
+                v.setColorStateList(id(ctx, "earned$i"), "setProgressTintList", ColorStateList.valueOf(VoucherColors.over(VoucherColors.VOUCHER, alpha, surface)))
+                v.setColorStateList(id(ctx, "spent$i"), "setProgressTintList", ColorStateList.valueOf(VoucherColors.over(VoucherColors.SPEND, alpha, surface)))
                 val letter = id(ctx, "letter$i")
                 v.setTextViewText(letter, day?.date?.dayOfWeek?.name?.take(1) ?: "")
                 v.setTextColor(letter, if (today && !blank) VoucherColors.INK else VoucherColors.FAINT)
@@ -883,10 +876,7 @@ object Week {
                     // Not connected: look again in a minute.
                     val c = Store.connection(app) ?: run { fetchedAt = System.currentTimeMillis() - 14 * 60_000; return@Thread }
                     runCatching {
-                        val conn = java.net.URL("${c.url}/history?days=7").openConnection() as java.net.HttpURLConnection
-                        conn.connectTimeout = 5000; conn.readTimeout = 5000
-                        c.code?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
-                        val json = org.json.JSONArray(conn.inputStream.bufferedReader().readText())
+                        val json = LedgerClient.getArray(c, "/history?days=7")
                         (0 until json.length()).map { json.getJSONObject(it) }.map {
                             Day(LocalDate.parse(it.getString("day")), it.optInt("earned"), it.optInt("redeemed"))
                         }

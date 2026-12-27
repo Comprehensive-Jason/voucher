@@ -7,6 +7,7 @@ import androidx.health.connect.client.PermissionController
 import androidx.health.connect.client.permission.HealthPermission
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.HeartRateRecord
+import androidx.health.connect.client.records.Record
 import androidx.health.connect.client.records.SleepSessionRecord
 import androidx.health.connect.client.records.StepsRecord
 import androidx.health.connect.client.request.AggregateRequest
@@ -102,33 +103,29 @@ object Health {
         val range = TimeRangeFilter.between(from, until)
         val perMinute = if (!heart) emptyMap() else runCatching {
             runBlocking {
-                // A long workout Day is more records than one page holds.
-                val beats = mutableListOf<HeartRateRecord.Sample>()
-                var page: String? = null
-                do {
-                    val reply = client.readRecords(ReadRecordsRequest(HeartRateRecord::class, range, pageToken = page))
-                    // A record that runs past either end brings all its samples; only those inside count,
-                    // so a workout across Curfew's end isn't counted on both Days.
-                    reply.records.forEach { r -> r.samples.filterTo(beats) { !it.time.isBefore(from) && it.time.isBefore(until) } }
-                    page = reply.pageToken
-                } while (page != null)
-                beats.groupBy { it.time.epochSecond / 60 }.mapValues { (_, s) -> s.map { it.beatsPerMinute }.average() }
+                // A record that runs past either end brings all its samples; only those inside count,
+                // so a workout across Curfew's end isn't counted on both Days.
+                client.readAll<HeartRateRecord>(range).flatMap { r -> r.samples.filter { !it.time.isBefore(from) && it.time.isBefore(until) } }
+                    .groupBy { it.time.epochSecond / 60 }.mapValues { (_, s) -> s.map { it.beatsPerMinute }.average() }
             }
         }.getOrNull() ?: return null
         val sessions = if (!exercise) emptyList() else runCatching {
-            runBlocking {
-                val out = mutableListOf<ExerciseSessionRecord>()
-                var page: String? = null
-                do {
-                    val reply = client.readRecords(ReadRecordsRequest(ExerciseSessionRecord::class, range, pageToken = page))
-                    reply.records.filterTo(out) { isWorkout(it.exerciseType) }
-                    page = reply.pageToken
-                } while (page != null)
-                out
-            }
+            runBlocking { client.readAll<ExerciseSessionRecord>(range).filter { isWorkout(it.exerciseType) } }
         }.getOrNull() ?: return null
         val zone = zoneMinutes(perMinute, workoutHeartRate, sessions.map { minutesOf(it.startTime, it.endTime, from, until) })
         return Workout(zone, sessions.maxByOrNull { it.startTime }?.title)
+    }
+
+    /** Every record in [range], over as many pages as they take: a long workout Day is more than one. */
+    private suspend inline fun <reified T : Record> HealthConnectClient.readAll(range: TimeRangeFilter): List<T> {
+        val out = mutableListOf<T>()
+        var page: String? = null
+        do {
+            val reply = readRecords(ReadRecordsRequest(T::class, range, pageToken = page))
+            out += reply.records
+            page = reply.pageToken
+        } while (page != null)
+        return out
     }
 
     /** Steps from `from` to `until`, from every app writing to Health Connect, or null without access. */
@@ -149,24 +146,13 @@ object Health {
     fun sleepSince(ctx: Context, from: Instant): List<Night>? {
         val client = client(ctx) ?: return null
         if (!has(ctx, setOf(SLEEP))) return null
-        val pm = ctx.packageManager
-        val label = { pkg: String -> runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrDefault(pkg) }
         return runCatching {
             runBlocking {
-                val out = mutableListOf<Night>()
-                var page: String? = null
-                do {
-                    val reply = client.readRecords(
-                        ReadRecordsRequest(SleepSessionRecord::class, TimeRangeFilter.between(from, Instant.now()), pageToken = page),
-                    )
-                    for (r in reply.records) {
-                        val awake = r.stages.filter { it.stage in AWAKE }.sumOf { it.endTime.toEpochMilli() - it.startTime.toEpochMilli() }
-                        val asleep = ((r.endTime.toEpochMilli() - r.startTime.toEpochMilli() - awake) / 60_000).toInt().coerceAtLeast(0)
-                        out.add(Night(r.startTime, r.endTime, asleep, r.stages.isNotEmpty(), label(r.metadata.dataOrigin.packageName)))
-                    }
-                    page = reply.pageToken
-                } while (page != null)
-                out
+                client.readAll<SleepSessionRecord>(TimeRangeFilter.between(from, Instant.now())).map { r ->
+                    val awake = r.stages.filter { it.stage in AWAKE }.sumOf { it.endTime.toEpochMilli() - it.startTime.toEpochMilli() }
+                    val asleep = ((r.endTime.toEpochMilli() - r.startTime.toEpochMilli() - awake) / 60_000).toInt().coerceAtLeast(0)
+                    Night(r.startTime, r.endTime, asleep, r.stages.isNotEmpty(), ctx.appLabel(r.metadata.dataOrigin.packageName))
+                }
             }
         }.getOrNull()
     }
