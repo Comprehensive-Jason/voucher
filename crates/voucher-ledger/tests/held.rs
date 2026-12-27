@@ -2,6 +2,7 @@
 
 use std::{
     net::TcpStream,
+    path::Path,
     process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
@@ -163,4 +164,26 @@ fn a_second_ledger_on_the_same_data_stops_before_writing() {
         .unwrap();
     assert!(!second.success(), "the port is taken");
     assert_eq!(written(&ledger), before);
+}
+
+#[test]
+fn a_change_that_came_due_is_saved_though_no_device_asks_and_the_check_fails() {
+    let mut ledger = start();
+    let state = |dir: &Path| -> serde_json::Value {
+        serde_json::from_str(&std::fs::read_to_string(dir.join("state.json")).unwrap()).unwrap()
+    };
+    assert_ne!(state(&ledger.dir)["settings"]["bank_limit"], 7);
+    ledger.restart(|dir| {
+        let mut saved = state(dir);
+        saved["pending"] = serde_json::json!([[{ "BankLimit": 7 }, "2026-01-01T00:00:00Z"]]);
+        std::fs::write(dir.join("state.json"), saved.to_string()).unwrap();
+    });
+
+    // Neither service is connected, so every check here fails.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while state(&ledger.dir)["settings"]["bank_limit"] != 7 {
+        assert!(Instant::now() < deadline, "the change that came due wasn't saved");
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(state(&ledger.dir)["pending"], serde_json::json!([]));
 }

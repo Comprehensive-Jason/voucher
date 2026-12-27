@@ -160,7 +160,8 @@ fn main() {
     let (held_ledger, held_state_path) = (Arc::clone(&ledger), state_path.clone());
     thread::spawn(move || answer_held_forever(&held_ledger, &held_state_path));
 
-    eprintln!("voucher-ledger listening on {}", config.listen);
+    // The address it got, not the one asked for: port 0 takes any free one.
+    eprintln!("voucher-ledger listening on {}", server.server_addr());
     // Each request on its own thread, so one slow device waits alone.
     let state_path = Arc::new(state_path);
     for request in server.incoming_requests() {
@@ -1353,7 +1354,13 @@ fn poll_forever(
         let started = Instant::now();
         REQUESTS.with(|n| n.set(0));
         let now = Timestamp::now();
-        let zone = ledger.lock().unwrap().settings(now).time_zone.clone();
+        // Changes due by now are kept even if this check then fails.
+        let zone = {
+            let mut ledger = ledger.lock().unwrap();
+            let zone = ledger.settings(now).time_zone.clone();
+            save(&ledger, state_path);
+            zone
+        };
         let trouble = match check(config, &zone, now, ledger) {
             Ok(found) => {
                 note_poll(source, &Ok(()));
