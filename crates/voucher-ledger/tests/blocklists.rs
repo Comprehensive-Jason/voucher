@@ -571,6 +571,21 @@ fn allowing_a_site_inside_a_maintained_list_waits_for_morning() {
 }
 
 #[test]
+fn a_maintained_lists_domains_are_blocked_even_where_another_list_allows_one() {
+    let mut ledger = fresh();
+    // Asked for before the list is fetched, so nothing refuses it.
+    ledger.request(Change::BlockSite { list: "youtube".into(), site: site("yewtu.be", true, true) }, at(NOON));
+    let morning = "2026-10-08T12:00-07:00";
+    assert!(allowed(&mut ledger, morning, "yewtu.be"));
+
+    ledger.set_lists(BTreeMap::from([("invidious".to_string(), vec!["yewtu.be".to_string()])]));
+    let blocked = ledger.blocked(at(morning)).sites;
+    assert!(blocked.contains(&"list:invidious".to_string()));
+    assert!(blocked.contains(&"yewtu.be".to_string()));
+    assert!(!allowed(&mut ledger, morning, "yewtu.be"));
+}
+
+#[test]
 fn a_new_list_allowing_a_site_outside_the_maintained_lists_is_immediate() {
     let news = Blocklist {
         name: "News".into(),

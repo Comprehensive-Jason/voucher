@@ -1,8 +1,9 @@
-use jiff::{civil::time};
+use jiff::civil::time;
 use std::collections::BTreeMap;
 
 use voucher_ledger::{
-    Change, Completion, Effect, Ledger, Settings, Source, SourceKind, };
+    Change, Completion, Effect, Ledger, Settings, Source, SourceKind,
+};
 
 mod common;
 use common::{at, key};
@@ -585,6 +586,20 @@ fn waiting_changes_that_will_never_apply_dont_keep_apps_from_an_edited_new_sourc
 
     let settings = ledger.settings(at("2026-10-08T06:00-07:00"));
     assert_eq!(settings.sources["chinese"].packages, ["app.a", "app.b", "app.c"]);
+}
+
+#[test]
+fn a_new_source_sent_again_waits_once_and_can_be_cancelled() {
+    let mut ledger = fresh();
+    let now = at("2026-10-07T10:00-07:00");
+    let add = |name: &str| Change::AddSource { id: "chinese".into(), source: group(name, &["app.a"]) };
+    let first = ledger.request(add("Chinese"), now);
+    // Editing it while it waits starts it no sooner.
+    assert_eq!(ledger.request(add("Mandarin"), at("2026-10-07T21:00-07:00")), first);
+    assert_eq!(ledger.pending(now).len(), 1);
+
+    assert!(ledger.cancel_pending_of(0, &add("Mandarin"), now));
+    assert!(!ledger.settings(at("2026-10-08T06:00-07:00")).sources.contains_key("chinese"));
 }
 
 #[test]
