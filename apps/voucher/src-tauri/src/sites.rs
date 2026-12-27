@@ -581,7 +581,11 @@ pub fn host_of(text: &str) -> Option<String> {
     if text.is_empty() || text.contains(char::is_whitespace) {
         return None;
     }
-    let rest = match text.split_once("://") {
+    // A later "://" can belong to a link in the path, query, or fragment.
+    let rest = match text.split_once("://").filter(|(scheme, _)| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'.' | b'-'))
+    }) {
         Some((scheme, rest)) if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") => rest,
         Some(_) => return None,
         None => text,
@@ -1169,6 +1173,8 @@ mod tests {
 
     #[test]
     fn hosts_come_from_what_address_bars_show() {
+        assert_eq!(host_of("google.com/url?q=https://youtube.com").as_deref(), Some("google.com"));
+        assert_eq!(host_of("reddit.com/?u=https://a.b").as_deref(), Some("reddit.com"));
         assert_eq!(host_of("youtube.com/watch?v=abc").as_deref(), Some("youtube.com"));
         assert_eq!(host_of("https://www.Example.COM/a#b").as_deref(), Some("example.com"));
         assert_eq!(host_of("http://user@news.ycombinator.com:8080/item").as_deref(), Some("news.ycombinator.com"));
