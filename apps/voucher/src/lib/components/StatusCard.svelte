@@ -4,6 +4,7 @@
   // 218px (a small phone, or a window just wide enough for three columns), so there
   // the timer shrinks and words it can do without (.opt) go whole, rather than an
   // ellipsis hiding a time.
+  import { untrack } from "svelte";
   import { styleOf } from "$core/sources";
   import { tearLength, tearMinutes, type Mode, type Today } from "$core/types";
 
@@ -18,6 +19,12 @@
     const start = data.unlockStartedAt ?? data.unlockEndsAt - data.unlockMinutes * 60;
     return Math.min(1, left / Math.max(1, data.unlockEndsAt - start));
   });
+  // The bar slides when a tear moves the end, and then steps with the clock:
+  // sliding each second's step, less than a pixel, would keep the screen
+  // drawing for a third of the Unlock.
+  const ends = $derived(data.unlockEndsAt);
+  const endsSince = $derived.by(() => { void ends; return untrack(() => now); });
+  const stepping = $derived(now - endsSince > 1);
   // How far through tonight's Curfew we are.
   const curfewFraction = $derived.by(() => {
     const mins = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5));
@@ -49,7 +56,7 @@
     <div class="row"><span class="cap" style="color: var(--spend)">Unlocked</span>
       <span class="mono small ellip">{#if data.unlockVouchers}{data.unlockVouchers} <span class="opt">{data.unlockVouchers === 1 ? "Voucher" : "Vouchers"}</span> torn{/if}</span></div>
     <div class="row timed"><span class="mono timer" style="--digits: {mmss.length}">{mmss}</span><span class="mono small ellip">{data.unlockEndsAt ? `locks ${hm(data.unlockEndsAt)}` : ""}</span></div>
-    <div class="bar"><i style="width: {runFraction * 100}%; background: var(--spend)"></i></div>
+    <div class="bar"><i class:stepping style="width: {runFraction * 100}%; background: var(--spend)"></i></div>
   {:else if mode === "curfew"}
     <div class="row"><span class="cap" style="color: var(--night-ink)">Curfew</span><span class="mono small ellip">{data.curfewStart} to {data.curfewEnd}</span></div>
     <div class="line big"><span class="roomy">Sleep well.</span> Opens at {data.curfewEnd}.</div>
@@ -90,6 +97,7 @@
   .timer { flex: none; font-size: clamp(24px, calc((100cqi - 90px) / (var(--digits) * .6)), 38px); font-weight: 700; line-height: 1; }
   .line { font-size: 15px; line-height: 1.35; text-wrap: balance; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; }
   .line.big { font-size: 20px; line-height: 1.2; font-weight: 700; }
+  .stepping { transition: none; }
   .brief { display: none; }
   /* Curfew's line stays on one line, or it crowds the bar: "Sleep well." only
      where both fit (a maximized window or a tablet, never a phone). */
