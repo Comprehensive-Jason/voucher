@@ -100,6 +100,11 @@ export const MARKER_CHOICES = ["New medication or dose", "Sick", "Travel", "Exam
 /** The reasons offered after an Unlock; the phone's notification offers the same ones (WhyNow.kt). */
 export const REASONS = ["Bored", "Avoiding a task", "Tired", "Waiting", "Anxious", "Urgent", "Habit"];
 
+/** What's asked after an Unlock. `kept` is the reason a tear that carries on an
+ *  Unlock keeps unless another is tapped (Glance.question asks the same). */
+export const whyQuestion = (kept: string | null) =>
+  !kept ? "Why now?" : kept === "habit" ? "Still out of habit?" : `Still ${kept}?`;
+
 /** Records why the Unlock just now happened. */
 export const giveReason = (reason: string) => ledger("POST", "/reason", { reason: reason.toLowerCase() });
 

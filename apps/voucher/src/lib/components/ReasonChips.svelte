@@ -1,14 +1,16 @@
 <script lang="ts">
   // "Why now?", just after an Unlock from this screen: one optional tap that
   // Trends' Why you unlock card counts. It goes after a minute and a half if
-  // ignored (a tear that carries on an Unlock then keeps the last reason,
-  // which the Ledger sees to), and a tap shows "Kept" before it goes. Unlocks from the phone's
-  // notification, tile, or widget ask the same in a notification instead.
+  // ignored, and a tap shows "Kept" before it goes. A tear that carries on an
+  // Unlock keeps the last reason by itself (the Ledger does that), so it asks
+  // "Still bored?" with that one marked, and a tap is only for another.
+  // Unlocks from the phone's notification, tile, or widget ask the same in a
+  // notification instead.
   import { slide, fade } from "svelte/transition";
   import { easeOut, ms } from "$core/motion";
-  import { REASONS, giveReason } from "$core/notes.svelte";
+  import { REASONS, giveReason, whyQuestion } from "$core/notes.svelte";
 
-  let { tornAt }: { tornAt: number } = $props();
+  let { tornAt, kept }: { tornAt: number; kept: string | null } = $props();
   let open = $state(false);
   let picked = $state<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -32,10 +34,10 @@
 {#if open}
   <div class="why" transition:slide={{ duration: ms("move"), easing: easeOut }}>
     <div class="inner">
-      <span class="cap q">{picked ? "Kept" : "Why now?"}</span>
+      <span class="cap q">{picked ? "Kept" : whyQuestion(kept)}</span>
       <div class="chips">
         {#each REASONS as r (r)}
-          <button class:on={picked === r} disabled={picked !== null && picked !== r} onclick={() => pick(r)}>{r}</button>
+          <button class:on={picked ? picked === r : kept === r.toLowerCase()} disabled={picked !== null && picked !== r} onclick={() => pick(r)}>{r}</button>
         {/each}
       </div>
       {#if !picked}<button class="iconbtn small bare skip" aria-label="Skip" in:fade={{ duration: ms("base") }} onclick={() => (open = false)}>

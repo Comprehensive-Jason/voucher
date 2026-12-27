@@ -93,7 +93,7 @@ packages/
 crates/
   voucher-protocol/   Unlock format and signature checking, shared by Ledger and Rust Enforcers
   voucher-ledger/     the Ledger
-  voucher-cli/        manual Enforcer
+  voucher-cli/        manual Enforcer for step 1
   voucher-guard/      the Windows Enforcer service
 dev/                  the test portal, palette, import, and UI checks, seeds
 docs/adr/             decision records

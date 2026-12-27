@@ -22,6 +22,8 @@ export interface Today {
   /** When the running Unlock's Vouchers began (Unix seconds), and how many were torn. */
   unlockStartedAt: number | null;
   unlockVouchers: number;
+  /** The reason the running Unlock's last tear kept from the one before, until one is given; null for none. */
+  keptReason: string | null;
   /** Minutes a tear could still add before Curfew; null from older Ledgers. */
   curfewRoomMinutes: number | null;
   /** Names of the switched-on blocklists. */
