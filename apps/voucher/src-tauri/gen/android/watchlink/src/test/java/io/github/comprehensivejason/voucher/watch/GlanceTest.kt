@@ -168,6 +168,16 @@ class GlanceTest {
     }
 
     @Test
+    fun theKeptReasonIsAlwaysOnTheWatchsFirstScreen() {
+        for (kept in Glance.REASONS) {
+            val rows = Glance.reasonRows(kept.lowercase())
+            assertTrue(kept, rows.take(3).any { kept in it })
+            assertEquals(Glance.REASONS.toSet(), rows.flatten().toSet())
+        }
+        assertEquals(Glance.REASONS, Glance.reasonRows(null).flatten())
+    }
+
+    @Test
     fun aGlanceFromAnOlderPhoneFallsBackToTheFlag() {
         val old = JSONObject(Glance.of(status(), null, curfew = true, released = false).toJson().toString())
         assertFalse(old.has("curfewStartsAt"))

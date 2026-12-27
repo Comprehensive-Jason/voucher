@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.wear.compose.material3.AppScaffold
@@ -22,12 +23,16 @@ import androidx.wear.compose.navigation.rememberSwipeDismissableNavController
 import io.github.comprehensivejason.voucher.watch.Glance
 import java.util.UUID
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 private const val HOME = "home"
 /** How long an unanswered tear is asked about again rather than torn anew:
  *  long past any wait on the phone, short of a deliberate second tear. */
 private const val PENDING_MS = 2 * 60_000L
+/** How long a tear waits for the Glance after it. */
+private const val KEPT_MS = 1500L
 private const val TORN = "torn"
 private const val FAILED = "failed"
 
@@ -73,6 +78,8 @@ fun WatchApp() {
         }
         scope.launch {
             val answer = Phone.ask(ctx, Glance.TEAR, id.toByteArray())
+            // The phone sends the kept reason just after its answer: a short wait, so the question opens with it.
+            if (answer == Glance.TORN) withTimeoutOrNull(KEPT_MS) { snapshotFlow { glance?.unlockEndsAt }.first { it != endedAt } }
             tearing = false
             // Never sent (no phone in reach), a new tear didn't land; one asked
             // about again still may have, the first time it was sent.
@@ -98,12 +105,10 @@ fun WatchApp() {
                     )
                 }
                 composable(TORN) {
-                    ScreenScaffold(timeText = {}) {
-                        val keeps = glance?.takeIf { it.unlockEndsAt != endedAt }?.keptReason
-                        Torn(added, keeps) { reason ->
-                            scope.launch { Phone.ask(ctx, Glance.REASON, reason.toByteArray()) }
-                            nav.popBackStack()
-                        }
+                    val keeps = glance?.takeIf { it.unlockEndsAt != endedAt }?.keptReason
+                    Torn(added, keeps) { reason ->
+                        scope.launch { Phone.ask(ctx, Glance.REASON, reason.toByteArray()) }
+                        nav.popBackStack()
                     }
                 }
                 composable(FAILED) {

@@ -120,9 +120,13 @@ data class Glance(
         /** The phone's answer to TEAR when the Ledger Redeemed one. */
         const val TORN = "torn"
 
-        /** The watch's answers to "Why now?", row by row: the four that fit. */
-        val REASON_ROWS = listOf(listOf("Bored", "Tired"), listOf("Avoiding a task"), listOf("Waiting"))
+        /** The answers to "Why now?" (REASONS in notes.svelte.ts), row by row; the watch scrolls to the last. */
+        private val REASON_ROWS = listOf(listOf("Bored", "Tired"), listOf("Avoiding a task"), listOf("Waiting", "Anxious"), listOf("Urgent", "Habit"))
         val REASONS = REASON_ROWS.flatten()
+
+        /** The rows as the watch shows them: the last one first when it holds the [kept] reason, so that one never needs a scroll. */
+        fun reasonRows(kept: String?): List<List<String>> =
+            if (REASON_ROWS.last().any { it.lowercase() == kept }) listOf(REASON_ROWS.last()) + REASON_ROWS.dropLast(1) else REASON_ROWS
 
         /**
          * What's asked after an Unlock. [kept] is the reason a tear that
