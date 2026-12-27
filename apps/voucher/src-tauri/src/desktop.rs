@@ -968,15 +968,8 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
         },
         "installUpdate" => return install_update(),
         "checkUpdate" => return check_update(),
-        "lastBlock" => LAST_BLOCK.lock().unwrap().clone().unwrap_or(Value::Null),
         // Torn: the guard reads the Ledger now, not at its next pass.
         "refresh" => json!(hurry_guard()),
-        "requestHealth" | "healthGranted" => json!(false),
-        // Plans check in from Android only.
-        "locationGranted" => json!(false),
-        "requestLocation" => Value::Null,
-        // Calendars are chosen and read on Android; the sheet shows the choice here.
-        "calendars" | "requestCalendar" => Value::Null,
         "pickProgram" => {
             #[cfg(windows)]
             let owner = app.get_webview_window("main").and_then(|w| w.hwnd().ok()).map(|h| h.0 as isize);
@@ -1019,6 +1012,8 @@ pub fn device(app: &AppHandle, command: &str, args: &Value) -> Result<Value, Str
             let cache = app.path().app_data_dir().ok().map(|dir| dir.join("icons"));
             json!(crate::icons::icon(args["pkg"].as_str().unwrap_or(""), cache.as_deref()))
         }
+        // What only Android has (health, location, calendars): the interface
+        // falls back to "no" on its own.
         other => return Err(format!("{other} isn't available on Windows")),
     })
 }
@@ -1061,7 +1056,6 @@ fn usage(app: &AppHandle) -> Value {
     let distraction = today
         .map(|today| sites::distraction(today, &programs, &blocked_sites, &allowed_sites))
         .unwrap_or_default();
-    let measured = sites::sampling();
     let mut apps: Vec<(String, u32)> = distraction
         .programs
         .into_iter()
@@ -1072,7 +1066,7 @@ fn usage(app: &AppHandle) -> Value {
         .collect();
     apps.sort_by_key(|a| std::cmp::Reverse(a.1));
     json!({
-        "measured": measured,
+        "measured": true,
         "apps": apps.into_iter().map(|(label, minutes)| json!({ "label": label, "minutes": minutes })).collect::<Vec<_>>(),
         "blockedOpens": opens,
         "closedWithoutTearing": 0,

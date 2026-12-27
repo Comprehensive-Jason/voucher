@@ -27,10 +27,8 @@ struct Status {
     settings: Settings,
     today: Score,
     /// Minutes a tear could still add before Curfew; older Ledgers omit it.
-    #[serde(default)]
     room_before_curfew: Option<u32>,
     /// Differs once anything has changed; older Ledgers omit it.
-    #[serde(default)]
     revision: Option<String>,
 }
 
@@ -69,7 +67,6 @@ struct Settings {
 /// A source's chosen colour, if any; the rest of a source the app doesn't need here.
 #[derive(Deserialize)]
 struct SourceColor {
-    #[serde(default)]
     color: Option<String>,
 }
 
