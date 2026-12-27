@@ -181,3 +181,13 @@ test("Nothing changes under a second slide either, nor when a change goes throug
   sheet.end();
   await vi.waitFor(() => expect(notes.markers).toEqual([]));
 });
+
+test("Markers: asked just as one read ends, only the one already due follows", async () => {
+  const { notes } = await import("$core/notes.svelte");
+  notes.load().then(() => notes.refresh()); notes.refresh();
+  next("/markers").answer([]); await settle();
+  expect(asked("/markers")).toBe(1);
+  next("/markers").answer([marker("one")]); await settle();
+  expect(notes.markers.length).toBe(1);
+  expect(waiting.length).toBe(0);
+});

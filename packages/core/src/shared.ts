@@ -36,6 +36,7 @@ export class Shared<T> {
   /** Reads it once, and later calls wait on the same read; `again` asks afresh. */
   load(again = false): Promise<void> {
     if (!this.#reading) {
+      if (this.#next) return this.#next; // one has just ended, and the next is about to start
       if (this.#askedThis && !again) return Promise.resolve();
       return this.#start();
     }
