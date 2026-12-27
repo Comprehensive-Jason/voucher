@@ -24,12 +24,14 @@ export const toast = $state<{ current: Flash | null }>({ current: null });
  *  can take a moment, but a message shouldn't land by something tapped
  *  minutes ago. */
 const RECENT_TAP_MS = 15_000;
-let lastTap: { el: Element; at: number } | null = null;
+/** Held weakly: a tap that closes a page must not keep that whole page in
+ *  memory until the next one. */
+let lastTap: { el: WeakRef<Element>; at: number } | null = null;
 if (typeof window !== "undefined") {
   // Capture, so a control that stops the event still counts.
   window.addEventListener("pointerdown", (e) => {
     // The control tapped (a card, a chip, a switch), not the word inside it.
-    if (e.target instanceof Element) lastTap = { el: e.target.closest("button, a, input, select, textarea, label, [role=slider], [role=button]") ?? e.target, at: Date.now() };
+    if (e.target instanceof Element) lastTap = { el: new WeakRef(e.target.closest("button, a, input, select, textarea, label, [role=slider], [role=button]") ?? e.target), at: Date.now() };
   }, { capture: true });
 }
 
@@ -42,7 +44,8 @@ function anchorFor(given?: Element | null): Element | null {
     return r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight;
   };
   if (onScreen(given)) return given;
-  if (lastTap && Date.now() - lastTap.at < RECENT_TAP_MS && onScreen(lastTap.el)) return lastTap.el;
+  const tapped = lastTap && Date.now() - lastTap.at < RECENT_TAP_MS ? lastTap.el.deref() : null;
+  if (onScreen(tapped)) return tapped;
   const focused = document.activeElement;
   if (focused && focused !== document.body && onScreen(focused)) return focused;
   return null;
