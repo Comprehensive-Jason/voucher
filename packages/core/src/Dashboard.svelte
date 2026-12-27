@@ -505,6 +505,9 @@
   .snap { grid-row: 1; align-self: start; height: 0; scroll-snap-align: start; pointer-events: none; }
   /* Out of view and not next to it: kept in place, not drawn. */
   .slot.far { content-visibility: hidden; }
+  /* A long smooth scroll to a snapped page crashes Chromium 145 when it isn't
+     drawn, as when a far Day is picked while the hour graphs are out of view. */
+  .slot.far :global(*) { scroll-snap-type: none; }
   /* Arranging: panels sit still under their buttons, a touch on one drags it
      rather than scrolling, and they jiggle to say they can move. */
   .arranging .slot { touch-action: none; animation: jiggle 280ms ease-in-out infinite alternate; animation-delay: calc(var(--jiggle) * -70ms); } /* ui-lint-allow motion: an endless loop; the --t-* variables drop to 1 ms for reduced motion, which would make it flicker */
