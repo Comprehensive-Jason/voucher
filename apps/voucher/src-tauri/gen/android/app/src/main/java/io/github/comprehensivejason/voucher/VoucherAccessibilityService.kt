@@ -198,7 +198,7 @@ class VoucherAccessibilityService : AccessibilityService() {
                 if (w.id >= 0) seen.add(w.id)
                 val pkg = packageOf(w)
                 Windows.Entry(
-                    pkg = pkg, isApplication = true, isActive = w.isActive, isPip = w.isInPictureInPictureMode,
+                    pkg = pkg, isActive = w.isActive, isPip = w.isInPictureInPictureMode,
                     title = if (pkg == null) w.title?.toString() else null,
                 )
             }

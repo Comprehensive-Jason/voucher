@@ -26,11 +26,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,8 +63,7 @@ private const val TEAR_AT = 0.6f
 /**
  * What the app opens to: the slip (drawn as on the phone), in whichever state
  * the Bank is in. Drag the body right to tear a Voucher. Today is the next
- * screen down (a swipe up or the bezel); [onToday] goes there. Drawn from the
- * design canvas's row 2.
+ * screen down (a swipe up or the bezel); [onToday] goes there.
  */
 @Composable
 fun Home(

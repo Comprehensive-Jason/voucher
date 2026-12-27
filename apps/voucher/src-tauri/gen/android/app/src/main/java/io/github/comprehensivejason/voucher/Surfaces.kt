@@ -110,7 +110,7 @@ object Surfaces {
         // A running Unlock is a Live Update: on the lock screen, in the status bar, and in the Now Bar.
         // Set as the extra, as AndroidX does: Builder.setRequestPromotedOngoing arrived only in
         // Android 16 QPR2, and calling it on the first Android 16 release throws.
-        if (c.promoted && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+        if (c.countdownTo != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             b.addExtras(Bundle().apply { putBoolean(REQUEST_PROMOTED_ONGOING, true) })
         }
         // A tap on the card opens Voucher, so the tear is its only button.

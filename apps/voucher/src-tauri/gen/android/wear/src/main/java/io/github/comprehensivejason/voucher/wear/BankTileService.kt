@@ -132,14 +132,14 @@ class BankTileService : TileService() {
 
         fun <T> done(value: T): ListenableFuture<T> = CallbackToFutureAdapter.getFuture { it.set(value); "tile" }
 
-        fun text(words: String, size: Float, color: Int, bold: Boolean) = Text.Builder()
+        fun text(words: String, size: Float, color: Int) = Text.Builder()
             .setText(words)
             .setMaxLines(3)
             .setFontStyle(
                 FontStyle.Builder()
                     .setSize(sp(size))
                     .setColor(argb(color))
-                    .setWeight(if (bold) LayoutElementBuilders.FONT_WEIGHT_BOLD else LayoutElementBuilders.FONT_WEIGHT_NORMAL)
+                    .setWeight(LayoutElementBuilders.FONT_WEIGHT_NORMAL)
                     .build()
             )
             .build()
@@ -171,7 +171,7 @@ class BankTileService : TileService() {
         fun waiting(size: Float): LayoutElement = Box.Builder()
             .setWidth(expand()).setHeight(expand())
             .setModifiers(Modifiers.Builder().setPadding(Padding.Builder().setAll(dp(size * 0.18f)).build()).build())
-            .addContent(text("Open Voucher on your phone", 15f, VoucherColors.MUTED, bold = false))
+            .addContent(text("Open Voucher on your phone", 15f, VoucherColors.MUTED))
             .build()
     }
 }

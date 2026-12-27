@@ -1,9 +1,7 @@
 package io.github.comprehensivejason.voucher
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.ZoneId
 import java.time.ZonedDateTime
@@ -52,10 +50,9 @@ class StatusCardTest {
         // The Ledger sends 1970 for an Unlock stored before it recorded starts.
         assertEquals(600 to 300, StatusCard.of(unlocked(5 * 60, null).copy(unlockStartedAt = 0)).progress)
 
-    @Test fun unlockedCountsDownAndIsALiveUpdate() {
+    @Test fun unlockedCountsDown() {
         val c = StatusCard.of(unlocked(60, 540))
         assertEquals((now.epochSecond + 60) * 1000, c.countdownTo)
-        assertTrue(c.promoted)
     }
 
     @Test fun tearingDuringAnUnlockAddsTime() =
@@ -64,14 +61,13 @@ class StatusCardTest {
     @Test fun anEmptyBankHasNoTear() =
         assertNull(StatusCard.of(unlocked(60, 540).copy(bank = 0)).tear)
 
-    @Test fun lockedLabelsTheGoalBarAndIsNotALiveUpdate() {
+    @Test fun lockedLabelsTheGoalBarAndHasNoCountdown() {
         val c = StatusCard.of(base)
         assertEquals("3 vouchers banked", c.title)
         assertEquals("10 of 16 today", c.subText)
         assertEquals(16 to 10, c.progress)
         assertEquals("Paused apps tried 7 times", c.text)
         assertNull(c.countdownTo)
-        assertFalse(c.promoted)
         assertEquals("Unlock 10 min", c.tear)
     }
 

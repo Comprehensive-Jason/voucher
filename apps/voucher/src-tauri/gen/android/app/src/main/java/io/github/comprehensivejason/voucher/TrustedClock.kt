@@ -20,12 +20,12 @@ object TrustedClock {
 
     /**
      * The trusted time, from the wall clock, the since-boot timer, this
-     * clock's last answer, and the Ledger's last Date header. A since-boot
-     * timer below a mark's means the phone restarted since it, so that mark
-     * only sets a floor.
+     * clock's last answer, and the Ledger's last Date header, which is held in
+     * memory, so never from before a restart. A since-boot timer below the
+     * last answer's means the phone restarted since, so it only sets a floor.
      */
     fun trusted(wall: Long, elapsed: Long, last: Mark?, ledger: Mark?): Long {
-        if (ledger != null && elapsed >= ledger.elapsed) return ledger.at + (elapsed - ledger.elapsed)
+        if (ledger != null) return ledger.at + (elapsed - ledger.elapsed)
         if (last == null) return wall
         return if (elapsed >= last.elapsed) maxOf(wall, last.at + (elapsed - last.elapsed)) else maxOf(wall, last.at)
     }

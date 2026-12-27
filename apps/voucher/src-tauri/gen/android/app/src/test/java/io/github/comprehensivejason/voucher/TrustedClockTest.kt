@@ -33,9 +33,4 @@ class TrustedClockTest {
         val ledger = Mark(at = 12 * hour, elapsed = 20_000L)
         assertEquals(12 * hour + 30_000L, TrustedClock.trusted(wall = 12 * hour, elapsed = 50_000L, last = last, ledger = ledger))
     }
-
-    @Test fun aLedgerTimeFromBeforeARestartIsIgnored() {
-        val ledger = Mark(at = 12 * hour, elapsed = 900_000L)
-        assertEquals(10 * hour, TrustedClock.trusted(wall = 10 * hour, elapsed = 5_000L, last = null, ledger = ledger))
-    }
 }

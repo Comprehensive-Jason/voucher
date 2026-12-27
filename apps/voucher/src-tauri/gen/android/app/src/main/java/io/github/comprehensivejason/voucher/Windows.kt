@@ -7,10 +7,9 @@ package io.github.comprehensivejason.voucher
  * Voucher itself or the launcher.
  */
 object Windows {
-    /** One interactive window on screen, distilled from AccessibilityWindowInfo. */
+    /** One app window on screen, distilled from AccessibilityWindowInfo. */
     data class Entry(
         val pkg: String?,
-        val isApplication: Boolean,
         val isActive: Boolean = false,
         val isPip: Boolean = false,
         /** The window's title, kept only when its contents can't be read (see [VoucherAccessibilityService]). */
@@ -37,7 +36,7 @@ object Windows {
         skip: Set<String> = emptySet(),
     ): String? {
         if (blocked.isEmpty()) return null
-        val apps = windows.filter { it.isApplication && it.pkg != null }
+        val apps = windows.filter { it.pkg != null }
         if (apps.isEmpty()) {
             return activePackage?.takeIf { isBlockedApp(it, blocked, ownPackage, homePackage) }
         }
@@ -76,26 +75,8 @@ object Windows {
         homePackage: String? = null,
     ): Boolean = pkg != ownPackage && pkg != homePackage && pkg in blocked
 
-    /**
-     * Whether Voucher already covers [pkg] on its own: Voucher is the active
-     * window and [pkg] is no longer visible in any application window. Used to
-     * ignore late events from a covered app without skipping a split-screen or
-     * pop-up half where [pkg] is still showing alongside Voucher.
-     */
-    fun alreadyCovered(
-        windows: List<Entry>,
-        activePackage: String?,
-        ownPackage: String,
-        pkg: String,
-    ): Boolean {
-        val apps = windows.filter { it.isApplication && it.pkg != null }
-        if (apps.isEmpty()) return activePackage == ownPackage
-        if (apps.any { it.pkg == pkg }) return false
-        return voucherActive(windows, activePackage, ownPackage)
-    }
-
     private fun voucherActive(windows: List<Entry>, activePackage: String?, ownPackage: String) =
-        activePackage == ownPackage || windows.any { it.isApplication && it.isActive && it.pkg == ownPackage }
+        activePackage == ownPackage || windows.any { it.isActive && it.pkg == ownPackage }
 
     /** The app named on another display, and whether this opening is new there. */
     data class Overlay(val pkg: String, val count: Boolean)
@@ -179,7 +160,7 @@ object Windows {
         voucherInMultiWindow: Boolean,
         hint: String? = null,
     ): Pair<Action?, Memory> {
-        val pip = windows.filter { it.isApplication && it.isPip }.mapNotNull { it.pkg }.toSet()
+        val pip = windows.filter { it.isPip }.mapNotNull { it.pkg }.toSet()
         // Out of picture-in-picture, an app may be expanded again next time it goes in.
         var next = memory.copy(expanded = memory.expanded intersect pip)
         val voucherWhole = voucherActive(windows, activePackage, ownPackage) && !voucherInMultiWindow
@@ -192,15 +173,14 @@ object Windows {
         }
         // An app already expanded out of picture-in-picture is waited for, never chosen over another blocked app.
         val pkg = blockedPackage(windows, blocked, ownPackage, homePackage, activePackage, stay = next.last, skip = next.expanded)
-            ?: hint?.takeIf { isBlockedApp(it, blocked, ownPackage, homePackage) && windows.none { w -> w.isApplication && w.pkg == it } }
+            ?: hint?.takeIf { isBlockedApp(it, blocked, ownPackage, homePackage) && windows.none { w -> w.pkg == it } }
             ?: return null to next.copy(hops = 0, inSight = false)
         if (pkg != next.last) next = next.copy(inSight = false)
         val inPip = pkg in pip
         // Voucher in front and whole covers everything but picture-in-picture,
         // even while the app's closing window is still listed. In split screen
         // an app not listed yet may be opening in the other half.
-        val covered = (voucherWhole && !inPip) || (!voucherInMultiWindow && alreadyCovered(windows, activePackage, ownPackage, pkg))
-        if (covered) return null to next.copy(inSight = false)
+        if (voucherWhole && !inPip) return null to next.copy(inSight = false)
         val way = when {
             inPip && pkg in next.expanded -> return null to next
             inPip -> Way.EXPAND

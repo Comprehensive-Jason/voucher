@@ -15,7 +15,6 @@ object VoucherColors {
     const val LINE_STRONG = 0xFF3A3F45.toInt()   // --line-strong
     const val FAINT = 0xFF7B8187.toInt()         // --faint
     const val MUTED = 0xFFA3A8AD.toInt()         // --muted
-    const val INK_SOFT = 0xFFC9CDD1.toInt()      // --ink-soft
     const val INK = 0xFFF2F2F0.toInt()           // --ink
 
     // Voucher green and gold

@@ -452,7 +452,7 @@ object Enforcer {
      * front when the window opened. Null without usage access.
      */
     private fun foregroundSpans(
-        ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long = System.currentTimeMillis(),
+        ctx: Context, packages: Set<String>?, fromMillis: Long, toMillis: Long,
     ): List<UsageLog.ForegroundSpan>? {
         if (!Permissions.usageAccess(ctx)) return null
         val events = UsageLog.events(ctx, fromMillis - UsageLog.LOOKBACK_MS, toMillis)
@@ -485,7 +485,7 @@ object Enforcer {
      * access, or if the service never logged a site.
      */
     private fun siteSpans(
-        ctx: Context, fromMillis: Long, toMillis: Long = System.currentTimeMillis(), span: (String, String, Long, Long, Long) -> Unit,
+        ctx: Context, fromMillis: Long, toMillis: Long, span: (String, String, Long, Long, Long) -> Unit,
     ) {
         val marks = Store.siteMarks(ctx)
         if (marks.isEmpty()) return
@@ -852,10 +852,10 @@ object Enforcer {
         return (if (local.toLocalTime() < end) local.toLocalDate().minusDays(1) else local.toLocalDate()).toString()
     }
 
-    /** Asks the Ledger to Redeem `count` Vouchers, then applies the result at once:
+    /** Asks the Ledger to Redeem a Voucher, then applies the result at once:
      *  as [redeem] answers. */
-    fun tear(ctx: Context, count: Int = 1): Boolean? {
-        val torn = redeem(ctx, count) ?: return null
+    fun tear(ctx: Context): Boolean? {
+        val torn = redeem(ctx) ?: return null
         tick(ctx)
         return torn
     }
