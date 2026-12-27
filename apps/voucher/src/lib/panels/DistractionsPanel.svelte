@@ -15,7 +15,7 @@
   import { hhmm } from "../rules";
   import type { Status } from "$core/types";
 
-  let status = $state<Status | null>(statusNow());
+  let status = $state.raw<Status | null>(statusNow());
   let error = $state<string | null>(null);
   let note = $state<string | null>(null);
 

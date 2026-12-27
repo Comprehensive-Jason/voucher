@@ -6,6 +6,13 @@ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 
+/// On Windows, the name of the mutex the Voucher app holds while it is only
+/// in the tray in `session`. The guard, a service, can't see its windows, and
+/// takes the app for open without this.
+pub fn resting_mark(session: u32) -> String {
+    format!("Global\\Voucher.Resting.{session}")
+}
+
 /// A window during which Distractions are allowed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Unlock {

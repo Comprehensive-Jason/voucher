@@ -25,7 +25,7 @@
   import { andList, tokenAction, tokenPending, type TokenNeed } from "../tokens.svelte";
   import type { Source, SourceKind, Status } from "$core/types";
 
-  let status = $state<Status | null>(statusNow());
+  let status = $state.raw<Status | null>(statusNow());
   let error = $state<string | null>(null);
   /** The task services the open token sheet asks for, as they were when it opened. */
   let reconnecting = $state<TokenNeed[] | null>(null);

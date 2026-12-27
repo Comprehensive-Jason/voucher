@@ -23,7 +23,7 @@
 
   const key = (c: CalendarId) => `${c.account}\n${c.name}`;
   /** This device's calendars; undefined while asking, null off Android. */
-  let here = $state<DeviceCalendars | null | undefined>(undefined);
+  let here = $state.raw<DeviceCalendars | null | undefined>(undefined);
   let me = $state("");
   let picked = $state(new Set<string>());
   let saving = $state(false);

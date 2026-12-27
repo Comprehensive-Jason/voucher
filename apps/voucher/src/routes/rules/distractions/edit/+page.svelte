@@ -33,7 +33,7 @@
   // Starts from the last status any screen fetched, so the editor slides up
   // fully drawn instead of empty until its own answer comes (see statusNow).
   // It takes no taps until that answer, so nothing is changed from an old copy.
-  let status = $state<Status | null>(statusNow());
+  let status = $state.raw<Status | null>(statusNow());
   let fresh = $state(false);
   let name = $state(statusNow()?.settings.blocklists[id]?.name ?? "");
   let adding = $state<"app" | "site" | "allow" | null>(null);
@@ -42,7 +42,7 @@
   let coloring = $state(false);
   let confirming = $state(false);
   /** The list as shipped, for Reset; null until loaded, or from an older Ledger. */
-  let shipped = $state<Blocklist | null>(premadeNow(id));
+  let shipped = $state.raw<Blocklist | null>(premadeNow(id));
   /** Asked for it since this editor opened: once is enough, as it only changes with the Ledger's version. */
   let askedShipped = false;
   async function loadShipped() {
@@ -86,11 +86,16 @@
     return null;
   }
 
+  /** Grows each time this editor is seen again; an answer asked for before that is old. */
+  let seen = 0;
   async function load() {
+    const asked = seen;
     // Beside the status, not after it, when the saved copy already says it's premade.
     loadShipped();
     try {
-      status = await ledger<Status>("GET", "/status");
+      const s = await ledger<Status>("GET", "/status");
+      if (asked !== seen) return;
+      status = s;
       name = status.settings.blocklists[id]?.name ?? "";
       fresh = true;
       error = null;
@@ -141,7 +146,7 @@
     else send({ BlockSite: { list: id, site: { ...s, on } } });
   }
 
-  onMount(() => untilFresh(load, () => fresh));
+  onMount(() => untilFresh(load, () => fresh, () => { seen++; fresh = false; }));
 </script>
 
 <main class:split={wide.on}>

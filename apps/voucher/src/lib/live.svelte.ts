@@ -33,7 +33,7 @@ function pause(ms: number, over: AbortSignal): Promise<void> {
 let lastData: Today | null = null;
 
 export class Live {
-  data = $state<Today | null>(lastData);
+  data = $state.raw<Today | null>(lastData);
   error = $state<string | null>(null);
   now = $state(Math.floor(Date.now() / 1000));
   mode = $derived(this.data ? modeOf(this.data, this.now) : "locked");

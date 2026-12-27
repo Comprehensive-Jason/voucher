@@ -78,7 +78,7 @@ fn parse(version: &str) -> Option<(u64, u64, u64)> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OpenApp {
     pub session: u32,
-    /// It has a window, or had one in the last minute. In the tray it has none.
+    /// It has a window on screen, or had one a few seconds ago. In the tray it has none.
     pub window: bool,
     /// Its session is locked, or another account's is in front.
     pub nobody_there: bool,

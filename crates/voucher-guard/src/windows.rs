@@ -27,8 +27,8 @@ use windows_sys::Win32::{
             WTSSessionInfoEx,
         },
         Threading::{
-            CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, GetCurrentProcess, OpenProcessToken,
-            PROCESS_INFORMATION, STARTUPINFOW,
+            CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, GetCurrentProcess, OpenMutexW,
+            OpenProcessToken, PROCESS_INFORMATION, STARTUPINFOW, SYNCHRONIZATION_SYNCHRONIZE,
         },
     },
 };
@@ -551,10 +551,10 @@ fn app_processes(system: &mut System) -> Vec<(&sysinfo::Process, u32)> {
         .collect()
 }
 
-/// How each running copy of the Voucher app is being used. Its windows are
-/// WebView2s, destroyed a minute after they're dismissed, so a copy without
-/// a WebView2 process of its own is only in the tray. A service can't see
-/// windows on a user's desktop, but it can see processes.
+/// How each running copy of the Voucher app is being used. A service can't
+/// see windows on a user's desktop. But a copy that has had no window yet has
+/// no WebView2 process of its own, and one whose windows were all dismissed
+/// says it is only in the tray (`resting`).
 pub fn open_apps() -> Vec<OpenApp> {
     let mut system = System::new();
     let copies: Vec<_> = app_processes(&mut system)
@@ -570,10 +570,20 @@ pub fn open_apps() -> Vec<OpenApp> {
         .into_iter()
         .map(|(pid, session)| OpenApp {
             session,
-            window: has_window(pid),
+            window: has_window(pid) && !resting(session),
             nobody_there: nobody_there(session),
         })
         .collect()
+}
+
+/// Whether the app in this session says that it is only in the tray.
+fn resting(session: u32) -> bool {
+    let name: Vec<u16> = voucher_protocol::resting_mark(session).encode_utf16().chain([0]).collect();
+    // SAFETY: `name` ends in a zero, and the handle is closed once.
+    unsafe {
+        let mark = OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, 0, name.as_ptr());
+        !mark.is_null() && CloseHandle(mark) != 0
+    }
 }
 
 /// Whether a session is locked or not the one in front. False when Windows
