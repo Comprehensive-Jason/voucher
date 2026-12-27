@@ -1,0 +1,42 @@
+# Checks the interface's code on Linux: types, imports, and style rules in every
+# npm workspace (npm run check), and the color rules (dev/palette-test.mjs),
+# which also compare the app's colors with their copies in Kotlin and Rust.
+name: Interface checks
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &paths
+      - "apps/**"
+      - "packages/**"
+      - "dev/**"
+      - "crates/voucher-ledger/src/lib.rs"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/checks.yml"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - run: npm ci
+
+      - run: npm run check
+
+      # Also when the check above fails, so one run shows both.
+      - if: ${{ !cancelled() }}
+        run: node dev/palette-test.mjs

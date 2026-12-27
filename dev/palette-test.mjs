@@ -163,10 +163,15 @@ const mirrors = {
   "dev/test-portal.mjs": legacyOf(read("dev/test-portal.mjs").split("const LEGACY")[1].split("};")[0], /"(#[0-9a-f]{6})": "(#[0-9a-f]{6})"/gi),
 };
 for (const [file, map] of Object.entries(mirrors)) ok(same(map, LEGACY), `${file}'s LEGACY differs from palette.ts`);
+/** A token theme.css mixes from two others (color-mix in oklab), as the hex it comes to. */
+const resolved = (token) => {
+  const mix = theme.match(new RegExp(`^\\s*--${token}: color-mix\\(in oklab, var\\(--([a-z0-9-]+)\\) (\\d+)%, var\\(--([a-z0-9-]+)\\)\\);`, "m"));
+  return mix ? mixOklab(need(mix[1]), need(mix[3]), mix[2] / 100) : undefined;
+};
 let mirrored = 0;
 for (const [, value, token] of kotlin.matchAll(/= 0xFF([0-9A-F]{6})\.toInt\(\)\s*\/\/ --([a-z0-9-]+)(, resolved)?/g)) {
   mirrored++;
-  const want = token === "voucher-wash" ? wash(voucher) : T[token];
+  const want = T[token] ?? resolved(token);
   ok(want === "#" + value.toLowerCase(), `VoucherColors.kt has #${value.toLowerCase()} for --${token}, theme.css ${want}`);
 }
 ok(mirrored >= 15, `VoucherColors.kt mirrors ${mirrored} tokens; expected at least 15`);
