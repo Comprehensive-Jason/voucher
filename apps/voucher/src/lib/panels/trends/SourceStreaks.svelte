@@ -111,7 +111,7 @@
   // ---- The Days drawn ----
   /** Spare columns drawn past each edge, so a fast scroll never runs out of them. */
   const OVER = 8;
-  const view = scrollView("x");
+  const view = scrollView("x", { fromEnd: true });
   /** The Day whose square had the keyboard's focus last. */
   let focused = $state("");
   // The Days show between the pinned columns, so the first in view is as many columns along as the scroll.

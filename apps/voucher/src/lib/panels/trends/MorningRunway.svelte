@@ -157,13 +157,15 @@
   // ---- The weeks drawn ----
   /** Spare weeks drawn past each edge, so a fast scroll never runs out of them. */
   const OVER = 6;
-  const view = scrollView("y");
+  const view = scrollView("y", { fromEnd: true });
   /** The Day whose dot had the keyboard's focus last. */
   let focused = $state("");
   /** A week's row on screen, in px. */
   const rowPx = $derived(ROW / k);
-  const first = $derived(firstDrawn(view.at, rowPx, weeks.length, OVER));
-  const end = $derived(endDrawn(view.at + view.size, rowPx, weeks.length, OVER));
+  // Until the card's width is known, and with it a row's height, only the last few.
+  const at = $derived(width ? view.at : Infinity);
+  const first = $derived(firstDrawn(at, rowPx, weeks.length, OVER));
+  const end = $derived(endDrawn(at + view.size, rowPx, weeks.length, OVER));
   const focusedRow = $derived(focused ? weeks.findIndex((w) => w.monday === mondayOf(focused)) : -1);
   /** The rows drawn, by their place among the weeks. */
   const drawnRows = $derived(drawnWithFocus(first, end, weeks.length, focusedRow));
