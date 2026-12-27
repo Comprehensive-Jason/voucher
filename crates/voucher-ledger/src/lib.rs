@@ -16,7 +16,7 @@ pub mod todoist;
 
 use std::{
     cmp::Reverse,
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
 };
 
 use ed25519_dalek::SigningKey;
@@ -788,10 +788,12 @@ pub struct Undone {
     pub at: Timestamp,
 }
 
-/// What a Completion counted for, so undoing it can take exactly that back.
+/// What a Completion counted for, in the order they counted, so undoing one
+/// can count its Day again without it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct TaskCredit {
     task: String,
+    title: String,
     at: Timestamp,
     /// The Day it counted on.
     day: Date,
@@ -800,6 +802,24 @@ struct TaskCredit {
     minutes: u32,
     /// The source's rate then.
     every: u32,
+    /// The source's progress just before it counted.
+    before: u32,
+}
+
+/// Counts `credits` (one source's on one Day) from the first one's `before`,
+/// setting each one's `before`: how many Vouchers each earned, and the
+/// progress left.
+fn recount(credits: &mut [&mut TaskCredit]) -> (Vec<u64>, u32) {
+    let mut progress = credits.first().map_or(0, |c| c.before);
+    let mut earned = Vec::new();
+    for credit in credits {
+        credit.before = progress;
+        let total = u64::from(progress) + u64::from(credit.minutes);
+        let every = u64::from(credit.every.max(1));
+        earned.push(total / every);
+        progress = (total % every) as u32;
+    }
+    (earned, progress)
 }
 
 /// What happened to a batch of earned Vouchers.
@@ -1556,17 +1576,29 @@ impl Ledger {
     /// Whether `record` could still pay for a task done at `at`: it falls in
     /// the earning window, belongs to a switched-on source, and hasn't
     /// counted on its Day yet. Lets a poll look up the planned minutes of
-    /// those completions only, each once.
-    pub fn would_earn(&self, task: &str, at: Timestamp, now: Timestamp) -> bool {
+    /// those completions only, each once. `undone` are the ones about to be
+    /// taken back (see `undo`), which free their task to count again.
+    pub fn would_earn(
+        &self,
+        task: &str,
+        at: Timestamp,
+        undone: &[Undone],
+        now: Timestamp,
+    ) -> bool {
         let settings = &self.state.settings;
         let day = day_of(settings, at);
         let oldest = days_before(day_of(settings, now), EARNING_WINDOW_DAYS);
         let on = group_of(settings, task)
             .and_then(|id| settings.sources.get(id))
             .is_some_and(|s| s.on);
+        let freed = || {
+            self.state.task_credits.iter().any(|c| {
+                c.task == task && c.day == day && undone.iter().any(|u| u.task == task && u.at == c.at)
+            })
+        };
         on && day >= oldest
             && at >= self.state.started_at
-            && !self.state.earned.contains(&(task.to_string(), day))
+            && (!self.state.earned.contains(&(task.to_string(), day)) || freed())
             && !self.state.counted.contains(&(task.to_string(), at))
             && !self.curfew_unpaid(at)
     }
@@ -1584,54 +1616,82 @@ impl Ledger {
                 .task_credits
                 .iter()
                 .position(|c| c.task == u.task && c.at == u.at);
-            // Never counted here, taken back already, or too old to know.
-            let Some(found) = found else {
-                continue;
-            };
-            let credit = self.state.task_credits.remove(found);
-            self.state.earned.remove(&(credit.task.clone(), credit.day));
-            self.unmark_done(&credit.task, credit.at);
-            self.uncount(&credit);
+            // None if never counted here, taken back already, or too old.
+            self.unmark_done(&u.task, u.at);
+            if let Some(found) = found {
+                self.uncount(found);
+            }
         }
     }
 
-    /// Reverses `count` for one task: lowers its source's progress on its
-    /// Day, taking back a Voucher each time that would fall below zero.
-    fn uncount(&mut self, credit: &TaskCredit) {
-        let Some(progress) = self
-            .state
-            .days
-            .get_mut(&credit.day)
-            .and_then(|score| score.progress.get_mut(&credit.source))
-        else {
-            return;
-        };
-        let short = credit.minutes.saturating_sub(*progress);
-        let vouchers = short.div_ceil(credit.every);
-        *progress = *progress + vouchers * credit.every - credit.minutes;
-        for _ in 0..vouchers {
-            let settings = &self.state.settings;
-            // Its own Voucher, or else the source's latest that Day, which
-            // its minutes helped earn.
-            let own = |e: &Entry| {
-                matches!(e, Entry::Earned { at, task, .. } if *task == credit.task && *at == credit.at)
-            };
-            let helped = |e: &Entry| {
-                matches!(e, Entry::Earned { at, task, .. }
-                    if day_of(settings, *at) == credit.day
-                        && group_of(settings, task) == Some(credit.source.as_str()))
-            };
-            let log = &self.state.log;
-            let entry = log.iter().rposition(own).or_else(|| log.iter().rposition(helped));
-            let kept = match entry.map(|i| self.state.log.remove(i)) {
-                Some(Entry::Earned { kept, .. }) => kept,
-                _ => true,
-            };
-            if let Some(score) = self.state.days.get_mut(&credit.day) {
-                score.earned = score.earned.saturating_sub(1);
+    /// Takes back one of `task_credits`, by counting its source's Day again
+    /// without it. Subtracting its minutes instead would go wrong once the
+    /// rate had changed during the Day.
+    fn uncount(&mut self, index: usize) {
+        let credits = &mut self.state.task_credits;
+        let (day, source) = (credits[index].day, credits[index].source.clone());
+        let same = |c: &&mut TaskCredit| c.day == day && c.source == source;
+        let (mut was, _) = recount(&mut credits.iter_mut().filter(same).collect::<Vec<_>>());
+        let gone = credits[..index]
+            .iter()
+            .filter(|c| c.day == day && c.source == source)
+            .count();
+        let start = credits[index].before;
+        let undone = credits.remove(index);
+        let mut left: Vec<&mut TaskCredit> = credits.iter_mut().filter(same).collect();
+        if gone == 0 && let Some(first) = left.first_mut() {
+            first.before = start;
+        }
+        let (now_earned, progress) = recount(&mut left);
+        // With none left, the Day is back where it was before this one.
+        let progress = if left.is_empty() { start } else { progress };
+
+        // Vouchers earned at tasks that no longer earn them come out of the
+        // log. Those another task now earns instead go back in under its name.
+        let mut freed = Vec::new();
+        let log = &mut self.state.log;
+        let mut free = |credit: &TaskCredit, count: u64| {
+            for _ in 0..count {
+                let entry = log.iter().rposition(|e| {
+                    matches!(e, Entry::Earned { at, task, .. }
+                        if *task == credit.task && *at == credit.at)
+                });
+                if let Some(entry) = entry {
+                    freed.push(log.remove(entry));
+                }
             }
+        };
+        free(&undone, was.remove(gone));
+        for ((credit, was), now) in left.iter().zip(&was).zip(&now_earned) {
+            free(credit, was.saturating_sub(*now));
+        }
+        // Ones the full Bank lost go last here, so they are the first to go.
+        freed.sort_by_key(|e| matches!(e, Entry::Earned { kept: false, .. }));
+        let mut freed = VecDeque::from(freed);
+        for ((credit, was), now) in left.iter().zip(&was).zip(&now_earned) {
+            for _ in 0..now.saturating_sub(*was) {
+                if let Some(Entry::Earned { kept, .. }) = freed.pop_front() {
+                    let entry = Entry::Earned {
+                        at: credit.at,
+                        task: credit.task.clone(),
+                        title: credit.title.clone(),
+                        kept,
+                    };
+                    let log = &mut self.state.log;
+                    let after = log.iter().rposition(|e| e.at() <= credit.at);
+                    log.insert(after.map_or(0, |i| i + 1), entry);
+                }
+            }
+        }
+
+        self.state.earned.remove(&(undone.task, day));
+        if let Some(score) = self.state.days.get_mut(&day) {
+            score.earned = score.earned.saturating_sub(freed.len() as u32);
+            score.progress.insert(source, progress);
+        }
+        for entry in freed {
             // One the full Bank lost was never in it.
-            if !kept {
+            if !matches!(entry, Entry::Earned { kept: true, .. }) {
                 continue;
             }
             if self.state.bank > 0 {
@@ -1694,8 +1754,11 @@ impl Ledger {
             // counted, so it never pays later either.
             let unpaid = self.curfew_unpaid(completion.at);
             let config = self.state.settings.sources.get(&source);
+            let score = self.state.days.get(&day);
+            let before = score.and_then(|s| s.progress.get(&source)).copied();
             self.state.task_credits.push(TaskCredit {
                 task: completion.task.clone(),
+                title: completion.title.clone(),
                 at: completion.at,
                 day,
                 source: source.clone(),
@@ -1704,6 +1767,7 @@ impl Ledger {
                     _ => 0,
                 },
                 every: config.map_or(1, |s| s.every.max(1)),
+                before: before.unwrap_or(0),
             });
             if unpaid {
                 continue;

@@ -1672,7 +1672,10 @@ fn take(source: &str, found: Found, ledger: &Mutex<Ledger>, state_path: &Path) {
     let mut ledger = ledger.lock().unwrap();
     // The check took a while, and the Day may have turned meanwhile.
     let now = Timestamp::now();
-    // Completions first, so a block whose task was just done is marked
+    // Undone ones first, so a task done again since can count again, in the
+    // same step as far as anyone reading the Ledger can tell.
+    ledger.undo(&found.undone, now);
+    // Completions next, so a block whose task was just done is marked
     // done before its task drops out of the planned ones.
     if !found.completions.is_empty() {
         let credited = ledger.record(&found.completions, now);
@@ -1725,6 +1728,8 @@ const LOOK_BACK: Duration = Duration::from_secs(3 * 24 * 60 * 60);
 /// What one check of a task manager found.
 struct Found {
     completions: Vec<voucher_ledger::Completion>,
+    /// Completions since undone, to take back if they counted.
+    undone: Vec<voucher_ledger::Undone>,
     /// Its time blocks, and the span they are all of the blocks for (see
     /// `Ledger::plan`). None when reading them failed this time.
     blocks: Option<Blocks>,
@@ -1766,8 +1771,7 @@ fn clickup_get(token: &str, path: &str) -> Result<serde_json::Value, Box<dyn std
 
 /// Asks the Ledger which completions still need their planned minutes looked
 /// up (see `Ledger::would_earn`); the rest keep 0, which `record` passes over
-/// anyway. Undone ones are taken back first, so a task ticked off again since
-/// is looked up as new; `take` then saves both.
+/// anyway. A task undone and ticked off again since is looked up as new.
 fn poll_todoist(
     config: &Config,
     zone: &TimeZone,
@@ -1814,11 +1818,10 @@ fn poll_todoist(
         }
     }
     let (completions, undone) = todoist::completions(events, &excluded);
-    ledger.lock().unwrap().undo(&undone, now);
     let completions = completions
         .into_iter()
         .filter_map(|mut completion| {
-            if !ledger.lock().unwrap().would_earn(&completion.task, completion.at, now) {
+            if !ledger.lock().unwrap().would_earn(&completion.task, completion.at, &undone, now) {
                 return Some(completion);
             }
             let id = completion.task.trim_start_matches("todoist:");
@@ -1838,6 +1841,7 @@ fn poll_todoist(
         .collect();
     Ok(Found {
         completions,
+        undone,
         blocks,
     })
 }
@@ -1960,6 +1964,8 @@ fn poll_clickup(
     }
     Ok(Found {
         completions,
+        // ClickUp doesn't say when a task is reopened.
+        undone: Vec::new(),
         blocks,
     })
 }
