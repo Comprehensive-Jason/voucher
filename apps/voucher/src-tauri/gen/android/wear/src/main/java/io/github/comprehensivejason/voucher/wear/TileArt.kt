@@ -85,14 +85,15 @@ class TileArt(context: Context) {
             else -> {
                 // What tearing one gives, with the widget's play mark after it.
                 // Close to Curfew, when it ends: the minutes left would soon be wrong.
-                val play = 24f
-                val gap = 8f
+                // No mark once the running Unlock already lasts until then: one more adds nothing.
+                val play = if (time == Time.LATE && runsToCurfew(g)) 0f else 24f
+                val gap = if (play > 0) 8f else 0f
                 val label = if (time == Time.LATE) "to ${curfewStart(g)}" else "${g.unlockMinutes} min"
                 val size = fit(label, 42f, room - 36 - play - gap, number)
                 val long = paint(number, size, look.ink).measureText(label)
                 val from = middle - (long + gap + play) / 2
                 text(c, label, from + long / 2, high, size, long + 1, number, look.ink)
-                c.drawPath(Path().apply {
+                if (play > 0) c.drawPath(Path().apply {
                     val u = play / 12
                     val x = from + long + gap
                     val y = high - play / 2
@@ -172,11 +173,15 @@ class TileArt(context: Context) {
                 g.released -> "Released"
                 time == Time.NIGHT -> "Curfew until ${g.curfewEnd}"
                 g.bank == 0 -> g.rings.firstOrNull()?.let { "Next in ${it.left}" }
+                time == Time.LATE && runsToCurfew(g) -> "Unlocked until Curfew at ${curfewStart(g)}"
                 time == Time.LATE -> "One unlocks until Curfew at ${curfewStart(g)}"
                 else -> "One unlocks ${g.unlockMinutes} minutes"
             },
             if (g.goalTarget > 0) "Today ${g.goalDone} of ${g.goalTarget}" else null,
         ).joinToString(". ")
+
+        /** Whether the running Unlock leaves no whole minute before Curfew for another Voucher. */
+        private fun runsToCurfew(g: Glance) = (g.unlockEndsAt ?: 0) > (g.curfewStartsAt ?: Long.MAX_VALUE) - 60
 
         private fun curfewStart(g: Glance) = clock((g.curfewStartsAt ?: 0) * 1000)
 

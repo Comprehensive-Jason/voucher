@@ -107,9 +107,9 @@
   /** What tearing one gives, in 163 across at most: close to Curfew, when it
    *  ends, as the watch can't count the minutes down (TileArt). */
   const gives = $derived.by(() => {
-    if (!data) return { words: "", size: 42 };
+    if (!data) return { words: "", size: 42, more: false };
     const words = tearMinutes(data) < data.unlockMinutes ? `to ${data.curfewStart}` : `${data.unlockMinutes} min`;
-    return { words, size: Math.min(42, 163 / (0.57 * words.length)) };
+    return { words, size: Math.min(42, 163 / (0.57 * words.length)), more: !data.unlockEndsAt || tearMinutes(data) > 0 };
   });
   /** The row of small rings, centered: the Daily goal, then the sources. */
   const row = $derived.by(() => {
@@ -164,8 +164,8 @@
                   <text x="276.5" y="223" class="num" font-size={Math.min(38, 195 / (0.57 * closest[0].left.length))} fill="var(--ink)">{closest[0].left}</text>
                 {:else}<text x="276.5" y="205" class="word" font-size="38">None yet</text>{/if}
               {:else}
-                <text x="260.5" y="207" class="num" font-size={gives.size}>{gives.words}</text>
-                <path d="M2.2,1.2l8.6,4.8 -8.6,4.8z" transform="translate({268.5 + 0.285 * gives.size * gives.words.length} 180) scale(2)" />
+                <text x={gives.more ? 260.5 : 276.5} y="207" class="num" font-size={gives.size}>{gives.words}</text>
+                {#if gives.more}<path d="M2.2,1.2l8.6,4.8 -8.6,4.8z" transform="translate({268.5 + 0.285 * gives.size * gives.words.length} 180) scale(2)" />{/if}
               {/if}
             </g>
             <!-- The Daily goal, then the three sources closest to their next Voucher, with what each earned today. -->
