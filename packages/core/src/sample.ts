@@ -1,11 +1,11 @@
 // Sample Ledger replies for design checks in a plain browser, where there is
-// no Tauri and no Ledger. Mirrors the round 4 canvas with neutral task names.
+// no Tauri and no Ledger. Its task names are neutral.
 import { swatch } from "./palette";
 import { openedWith } from "./openedWith";
 import { shiftDay } from "./time";
 import type { AppDays, BlockedApp, Blocklist, DaySummary, DayTotal, Entry, Source } from "./types";
 import type { Goal, NewGoal } from "./goals";
-import { measuresRoute, SAMPLE_TODAY, sampleCalendarChoice, sampleExperimentMarkers, sampleOpenExperiments, withMeasures } from "./sampleExtra";
+import { hash, measuresRoute, SAMPLE_TODAY, sampleCalendarChoice, sampleExperimentMarkers, sampleOpenExperiments, withMeasures } from "./sampleExtra";
 
 const app = (pkg: string, label: string, note: string | null = null, added = false) =>
   ({ package: pkg, label, note, on: true, added });
@@ -109,12 +109,7 @@ function history(n: number): DayTotal[] {
     // links for What goes with a good Day to find: Chinese and Reading come
     // more often the Day after a Workout, Obsidian mostly on busy Days, and
     // Tasks take what's left.
-    const dn = Math.round(Date.parse(`${d}T12:00:00Z`) / 86_400_000);
-    const h = (salt: number) => {
-      let x = Math.imul(dn ^ Math.imul(salt, 0x9e3779b9), 0x85ebca6b);
-      x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
-      return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
-    };
+    const h = (salt: number) => hash(d, salt - 101);
     const want: [string, number][] = [
       ["workout", h(1) < 0.42 ? 1 + (h(2) < 0.3 ? 1 : 0) : 0],
       ["chinese", h(3) < (afterWorkout ? 0.85 : 0.35) ? 1 + Math.floor(h(4) * 3) : 0],

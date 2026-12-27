@@ -11,6 +11,7 @@
   import { fade } from "svelte/transition";
   import { ROWS, useArrangement } from "./arrangement.svelte";
   import { fillSlots } from "./fit.svelte";
+  import { HOLD_MS, swallowClick } from "./hold";
   import { EASE, ms } from "./motion";
   import { wheelScroll, wheelTurns } from "./wheel";
   import { pageTurner } from "./pageturn";
@@ -87,7 +88,6 @@
   }
 
   // ---- Dragging ----
-  const HOLD_MS = 450;
   /** A press on a heading that becomes a drag if held. */
   let pressing: { id: PanelId; x: number; y: number; pointer: number; timer: number } | null = null;
   /** The panel following the finger: where the finger holds it, and where the finger is. */
@@ -115,12 +115,6 @@
       startDrag(id, press.x, press.y, press.pointer);
     }, HOLD_MS);
     pressing = press;
-  }
-  /** The release that ends a long press isn't also a tap on what's under it. */
-  function swallowClick() {
-    const stop = (ev: Event) => { ev.preventDefault(); ev.stopPropagation(); };
-    window.addEventListener("click", stop, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
   }
   function startDrag(id: PanelId, x: number, y: number, pointer: number) {
     const el = slotOf(id);
@@ -153,7 +147,7 @@
     const box = strip.getBoundingClientRect();
     const x = d.x - box.left + strip.scrollLeft, y = d.y - box.top;
     const pitch = colWidth() + GAP;
-    const gap = 20, rowH = (strip.clientHeight - gap * (ROWS - 1)) / ROWS;
+    const rowH = (strip.clientHeight - GAP * (ROWS - 1)) / ROWS;
     const colUnder = Math.max(0, Math.floor(x / pitch));
     const others = arrangement.order.filter((p) => p !== d.id);
     const at = others.filter((p) => {
@@ -170,7 +164,7 @@
     const col = cols.findIndex((c) => c.includes(d.id));
     const row = cols[col].slice(0, cols[col].indexOf(d.id)).reduce((n, p) => n + arrangement.size(p), 0);
     const size = arrangement.size(d.id);
-    target = { at, ghost: { left: col * pitch, top: row * (rowH + gap), width: colWidth(), height: size * rowH + (size - 1) * gap } };
+    target = { at, ghost: { left: col * pitch, top: row * (rowH + GAP), width: colWidth(), height: size * rowH + (size - 1) * GAP } };
   }
   /** Held at either edge of the strip while dragging (a quarter second, so
    *  passing near it doesn't count), the strip scrolls. */
@@ -445,7 +439,7 @@
         </div>
       {/each}
       <!-- Where a drop would land. -->
-      {#if dragging && target?.ghost}<div class="dropghost" style="left: {target.ghost.left}px; top: {target.ghost.top}px; width: {target.ghost.width}px; height: {target.ghost.height}px"></div>{/if}
+      {#if dragging && target}<div class="dropghost" style="left: {target.ghost.left}px; top: {target.ghost.top}px; width: {target.ghost.width}px; height: {target.ghost.height}px"></div>{/if}
       <!-- While arranging, one more column at the end: hidden panels come back here.
            Once it has gone, the strip may end sooner, so the bar follows it. -->
       {#if arranging}
@@ -554,7 +548,6 @@
      second wrapping onto a row of its own and pushing the column up. */
   .leftfoot > * { grid-row: 1; }
   .leftfoot > .footleft { grid-column: 1; justify-self: start; display: flex; gap: 8px; }
-  .leftfoot .pages { grid-column: 2; }
   .leftfoot .arrangepill, .leftfoot .donepill { grid-column: 3; justify-self: end; }
   .arrangepill { width: 40px; height: 40px; padding: 0; justify-content: center; border-radius: 999px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 700 13px var(--font); display: flex; align-items: center; gap: 7px; cursor: pointer; }
   .arrangepill.worded { width: auto; height: 30px; padding: 0 14px; }

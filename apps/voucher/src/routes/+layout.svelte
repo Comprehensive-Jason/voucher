@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import { goto, onNavigate } from "$app/navigation";
   import { connection, device } from "$lib/device";
-  import { easeIn, easeOut, motionVars, ms } from "$core/motion";
+  import { applyMotion, easeIn, easeOut, ms } from "$core/motion";
   import { homeView } from "$lib/homeView.svelte";
   import Toast from "$core/components/Toast.svelte";
   import LedgerPanel from "$core/components/LedgerPanel.svelte";
@@ -18,14 +18,7 @@
   import ShortcutsSheet from "$lib/components/ShortcutsSheet.svelte";
   import { onKey, shortcutsSheet } from "$lib/shortcuts.svelte";
 
-  // Every animation's timing comes from $core/motion.ts, as CSS variables on the
-  // root, set before anything draws.
-  if (typeof document !== "undefined") {
-    for (const part of motionVars().split("; ")) {
-      const [name, value] = part.split(": ");
-      document.documentElement.style.setProperty(name, value);
-    }
-  }
+  applyMotion();
 
   let { children } = $props();
   // Voucher's one arrangement of its cards, for the dashboard, the phone's

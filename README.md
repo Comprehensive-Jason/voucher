@@ -26,23 +26,13 @@ The images are drawn from the app's sample data by `dev/readme-images.mjs`; run 
 
 ## How it works
 
-- **Ledger** (runs on a home server): reads your Activity sources, credits Vouchers to the Bank, and signs an Unlock each time you Redeem one.
+- **Ledger** (runs on a home server): reads your Activity sources, credits Vouchers to the Bank, and signs an Unlock each time you Redeem one. A finished task counts by its Todoist duration, or by the minutes ClickUp tracked or estimated.
 - **Enforcers** (one per device): block Distractions unless an Unlock is active. They can verify signatures but cannot create them, and they fail closed.
 - **Commitment rules**: tightening is instant; loosening waits for the next morning. Nothing can be Redeemed during the nightly Curfew.
 - **Trends**: pages of charts (Insights, Activity, the Log, when you earn, streaks, and records) beside sleep and calendar load, so you can see what a good Day looks like. Markers note what you changed; Insights point out patterns in the history, including what goes with a Day that went the way you wanted, and one may suggest an Experiment.
 - **All apps**: every app's hours on your phone, tablet, and PC in one list, each moment counted on the one device in use, so an app taking hours a Day shows up even if it's on no blocklist. Tap an app to see its hours and, unless it's a browser (whose sites have blocklists) or a Focused time app, block it right there ([ADR 0022](docs/adr/0022-every-apps-minutes-are-kept-apart.md), [ADR 0023](docs/adr/0023-all-apps-counts-one-device-at-a-time.md)).
 
 The vocabulary is defined in [GLOSSARY.md](GLOSSARY.md). Design decisions are in [docs/adr](docs/adr).
-
-## Status
-
-| Step | What | State |
-| --- | --- | --- |
-| 1 | Ledger, Todoist and ClickUp Activity sources, manual CLI Enforcer | Running against real accounts |
-| 2 | Android app (Tauri v2 with Kotlin plugins, Accessibility blocking): phone and tablet layouts, blocked-app screen, notification with the Unlock as a Live Update, tile, homescreen widget, wallpaper, All apps, and the Galaxy Watch app | In daily use on a phone, a tablet, and a watch |
-| 3 | Windows app (same Tauri project) and Enforcer service | In daily use: guard service, tray pop-up, blocked window, All apps, and updates that install themselves |
-| 4 | Focused time (usage stats), workouts and steps (Health Connect), and Tasks scored by Todoist duration or ClickUp tracked or estimated minutes | In daily use |
-| 5 | Tamper-hardening | Guarded settings pages, device admin, a clock that can't be wound back, Gaps when blocking is off, fail-closed |
 
 ## Installing on Android
 
@@ -57,6 +47,8 @@ Voucher needs Android 13 or later and a Ledger reachable over Tailscale. It bloc
    - **Keep running:** leaving Voucher out of battery optimization, so One UI doesn't stop its blocking.
    - Health Connect is optional, for workouts, steps, and sleep. When connecting it, allow background and past data access too.
 4. Pick sources, blocklists, and starting limits. Until two days after "Start Voucher", every change applies at once; then anything that loosens a rule waits for 06:00. From "Start Voucher" on, Voucher's App info, its Accessibility switch, its device admin page, and Uninstall send you home.
+
+Besides the app there is a homescreen widget, a tile, a wallpaper, and a notification that shows a running Unlock as a Live Update. Setting the phone's clock back doesn't stretch an Unlock.
 
 Switching the Accessibility service off (in safe mode, say) stops blocking; it can't be prevented, but the Ledger shows it as a Gap. Safe mode is also the way out if Voucher ever misbehaves: it turns off every downloaded app.
 

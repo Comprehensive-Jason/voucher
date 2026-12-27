@@ -49,7 +49,7 @@ function cutOff() {
 // Only when run, not when readme-images.mjs imports DEVICES.
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = Object.fromEntries(process.argv.slice(2).map((a) => { const [k, ...v] = a.replace(/^--/, "").split("="); return [k, v.join("=")]; }));
-  const url = (args.url ?? process.env.SHOOT_URL ?? "http://localhost:1420").replace(/\/$/, "");
+  const url = (args.url ?? "http://localhost:1420").replace(/\/$/, "");
   const out = path.resolve(args.out ?? path.join(import.meta.dirname, "shots"));
   const only = args.only ? args.only.split(",") : Object.keys(DEVICES);
   const pages = args.pages ? args.pages.split(",") : ["/", "/trends", "/rules"];

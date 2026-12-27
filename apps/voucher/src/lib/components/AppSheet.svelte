@@ -65,7 +65,7 @@
       }
     } catch (e) {
       // Half done is worth saying even when the Ledger can't be reached, which actionFailed would say instead.
-      if (done.length) flash(`${label} is blocked on ${sideOf(done[0])}. Blocking it on ${sideOf(open[done.length])} didn't finish.`, null, { detail: String(e) });
+      if (done.length) flash(`${label} is blocked on ${sideOf(done[0])}. Blocking it on ${sideOf(open[done.length])} didn't finish.`, null, String(e));
       else actionFailed(e, "The Ledger turned this app down.");
     }
     if (done.length) applyNow();

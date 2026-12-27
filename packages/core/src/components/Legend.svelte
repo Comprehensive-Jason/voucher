@@ -17,8 +17,8 @@
 <script lang="ts">
   // The legend under a chart, the same on every card: a row of keys, and
   // optionally a small note at the right ("7-day averages"). A `scale` draws
-  // a Fewer-to-More run of colours instead, for heat grids. A flag key is a
-  // hand-written Marker's colour unless given one (rule changes: --muted).
+  // a Fewer-to-More run of colours instead, for heat grids. A flag key is a Marker's
+  // colour unless given one.
   // The keys are set as words in a line with balanced wrapping, so a legend
   // too long for one line splits into two even rows (3 and 3) rather than
   // leaving one or two keys alone on the second. The note comes first so it
@@ -39,7 +39,7 @@
       <span><svg class="flagkey" width="10" height="12" viewBox="0 0 10 12" aria-hidden="true"><MarkerFlag x={1.6} y={1} color={it.color ?? "var(--marker)"} /></svg>{it.label}</span>
     {:else if it.kind === "markerline"}
       <!-- Drawn by the charts' own component, near its size on a tablet, so the key always looks like the mark. -->
-      <span><svg class="flagkey" width="7" height="14" viewBox="0 0 8 16" aria-hidden="true"><MarkerLines marks={[{ x: 0.5, text: it.label, rule: false }]} y0={16} y1={0} /></svg>{it.label}</span>
+      <span><svg class="flagkey" width="7" height="14" viewBox="0 0 8 16" aria-hidden="true"><MarkerLines marks={[{ x: 0.5, text: it.label }]} y0={16} y1={0} /></svg>{it.label}</span>
     {:else if it.kind === "split"}
       <span><i class="split" style="width: {Math.max(16, (it.colors?.length ?? 0) * 5)}px">{#each it.colors ?? [] as c}<b style="background: {c}"></b>{/each}</i>{it.label}</span>
     {:else}

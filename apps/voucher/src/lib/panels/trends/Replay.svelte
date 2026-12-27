@@ -13,17 +13,15 @@
   import { untrack } from "svelte";
   import TrendCard from "$core/components/TrendCard.svelte";
   import { measured } from "$core/notes.svelte";
-  import { hoursAndMinutes } from "$core/time";
+  import { hoursAndMinutes, shiftDay } from "$core/time";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { styleOf } from "$core/sources";
   import { mondayOf } from "$core/trends";
   import { zoomFade } from "$core/motion";
   import { selection } from "$core/selection.svelte";
-  import { fitsSlot } from "$core/fit.svelte";
   import type { DayTotal } from "$core/types";
 
   let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
-  const fit = fitsSlot();
   type Span = "week" | "month" | "year";
   // Opened again, on the span the cards share, when it's Week or Month (even when this card picked it).
   let span = $state<Span>(selection.span === "month" ? "month" : "week");
@@ -36,7 +34,6 @@
   function pick(next: Span) { span = next; if (next !== "year") selection.set("replay", { span: next, picked: false }); }
 
   const today = $derived(history.at(-1)?.day ?? "");
-  const shift = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   const monthStart = (d: string, back = 0) => { const [y, m] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1 - back, 1, 12)).toISOString().slice(0, 10); };
 
   /** The week, month, or year holding the shared Day. */
@@ -45,14 +42,14 @@
     if (!day) return null;
     if (span === "week") {
       const start = mondayOf(day);
-      return { start, end: shift(start, 6) };
+      return { start, end: shiftDay(start, 6) };
     }
     if (span === "year") {
       const y = Number(day.slice(0, 4));
       return { start: `${y}-01-01`, end: `${y}-12-31` };
     }
     const start = monthStart(day);
-    return { start, end: shift(monthStart(day, -1), -1) };
+    return { start, end: shiftDay(monthStart(day, -1), -1) };
   });
   /** The history without the blank Days before the Ledger's first. */
   const real = $derived(firstDay ? history.filter((d) => d.day >= firstDay) : history);
@@ -71,9 +68,8 @@
   /** A source's color as text on a box: as chosen, or (a deep swatch)
    *  mixed toward ink until it reads at 4.5:1 on --raised. */
   function readable(color: string): string {
-    const css = typeof document === "undefined" ? null : getComputedStyle(document.documentElement);
-    // ui-lint-allow color: dark-theme --raised and --ink, for when there is no document to read them from
-    const box = css?.getPropertyValue("--raised").trim() || "#1f2226", ink = css?.getPropertyValue("--ink").trim() || "#f2f2f0";
+    const css = getComputedStyle(document.documentElement);
+    const box = css.getPropertyValue("--raised").trim(), ink = css.getPropertyValue("--ink").trim();
     const hex = /^#[0-9a-f]{6}$/i;
     if (!hex.test(color) || !hex.test(box) || !hex.test(ink)) return color;
     for (let k = 0; k <= 100; k += 5) {
@@ -130,7 +126,7 @@
     <p class="empty">Nothing in this {span} yet.</p>
   {:else}
     {#key `${span}${period?.start}`}
-    <div class="stage" class:fit in:zoomFade={{ out: span === "month" }}>
+    <div class="stage" in:zoomFade={{ out: span === "month" }}>
       <div class="stats eight">
         {#each cards as c, i (i)}
           <div><b style:color={c.color}>{c.big}</b><span>{#if c.short}<span class="long">{c.line}</span><span class="short">{c.short}</span>{:else}{c.line}{/if}</span></div>
@@ -142,14 +138,15 @@
 </TrendCard>
 
 <style>
-  .stage { display: flex; flex-direction: column; gap: 8px; }
-  /* In a tablet slot the boxes fill the card, without scrolling. */
-  .stage.fit { flex: 1; min-height: 0; }
+  /* The boxes fill the card, without scrolling. */
+  .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
   /* The shared stat boxes (theme.css .stats) in rows of 2, 3, and 3: the
      first two each half the row, the rest a third, so every box in a row is
-     the same size. */
-  .eight { grid-auto-flow: row; grid-template-columns: repeat(6, minmax(0, 1fr)); grid-auto-rows: 1fr; }
-  .eight > div { grid-column: span 2; }
+     the same size. They share the card's height, with numbers centred at
+     the stat boxes' own 18px, and little padding above and below, so a
+     phone's third still fits a number and its line. */
+  .eight { flex: 1; min-height: 0; grid-auto-flow: row; grid-template: repeat(3, minmax(0, 1fr)) / repeat(6, minmax(0, 1fr)); }
+  .eight > div { grid-column: span 2; justify-content: center; min-height: 0; overflow: hidden; padding-block: 4px; }
   .eight > div:nth-child(-n + 2) { grid-column: span 3; }
   /* The numbers keep the stat boxes' 18px wherever a third of the card
      fits "Obsidian" or "1000 min" (a tablet slot), and shrink with the card
@@ -161,9 +158,4 @@
     .long { display: none; }
     .short { display: inline; }
   }
-  /* In a tablet slot the boxes share the card's height, numbers centred at
-     the stat boxes' own 18px. */
-  .stage.fit .eight { flex: 1; min-height: 0; grid-template-rows: repeat(3, minmax(0, 1fr)); }
-  /* Little padding above and below, so a phone's third still fits a number and its line. */
-  .stage.fit .eight > div { justify-content: center; min-height: 0; overflow: hidden; padding-block: 4px; }
 </style>

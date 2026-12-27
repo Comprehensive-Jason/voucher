@@ -5,7 +5,7 @@
   // through earlier weeks as far as the Ledger's first Day; Days before it and
   // Days to come stay blank. Zoomed out to Year, the last 53 weeks squeeze
   // into the same width; the rows never change height, so zooming only
-  // squishes the grid sideways. Under either, four numbers for what's in view.
+  // squishes the grid sideways.
   import { heat } from "$core/heat.svelte";
   import type { DayTotal } from "$core/types";
   import { untrack } from "svelte";
@@ -13,12 +13,10 @@
   import Legend from "$core/components/Legend.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { shiftDay, shortDate } from "$core/time";
+  import { mondayOf, monthOf } from "$core/trends";
   import { easeOut, ms } from "$core/motion";
   import { wheelScroll } from "$core/wheel";
-  import { fitsSlot } from "$core/fit.svelte";
-  import { markerKeys, dayOfMoment, notes } from "$core/notes.svelte";
-  /** In a tablet slot, the squares also fit the slot's height. */
-  const inSlot = fitsSlot();
+  import { markerKeys, notes } from "$core/notes.svelte";
   let graphHeight = $state(0);
 
   let { history, goal, firstDay, selected, onpick }: {
@@ -31,7 +29,6 @@
     onpick?: (day: string) => void;
   } = $props();
 
-  const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   const WEEKDAYS = ["Mon", "", "Wed", "", "Fri", "", ""];
   const levelOf = (d: DayTotal) => (d.goal_met ? 4 : d.earned === 0 ? 0 : Math.min(3, 1 + Math.floor((d.earned / goal) * 3)));
   const byDay = $derived(new Map(history.map((d) => [d.day, d])));
@@ -40,17 +37,14 @@
   type Week = { month: string; days: Cell[] };
 
   // ---- Sizes ----
-  // The rows are sized so the card stays as tall as it was with twelve
-  // square weeks and no numbers: the numbers take their height out of the
-  // grid, so the cells are a little smaller and more weeks fit across. Both
-  // views share the rows; only the columns differ.
+  // Both views share the rows; only the columns differ.
   let width = $state(0); // the grid's width, right of the weekday labels
   const GAP = 4, YGAP = 2, PAD = 3, YEAR_WEEKS = 53;
   const fromWidth = $derived(width ? Math.max(14, Math.floor((width - 50) / 12 - 12 / 7)) : 20);
-  // In a slot, no taller than its height allows: the month row (14) and the
+  // No taller than the card's height allows: the month row (14) and the
   // outline room (6), then 7 rows of a square and the gap above it. Squares
   // stop shrinking at 8px while the gaps can still give way.
-  const row = $derived(inSlot && graphHeight ? Math.floor((graphHeight - 20) / 7) : Infinity);
+  const row = $derived(graphHeight ? Math.floor((graphHeight - 20) / 7) : Infinity);
   const gap = $derived(Math.max(1, Math.min(GAP, row - 8)));
   const cell = $derived(Math.max(1, Math.min(fromWidth, row - gap)));
   const pitch = $derived(cell + gap);
@@ -64,7 +58,7 @@
   function weeksBack(count: number): Week[] {
     const last = lastDay;
     if (!last) return [];
-    const monday = shiftDay(last, -((new Date(`${last}T12:00:00Z`).getUTCDay() + 6) % 7));
+    const monday = mondayOf(last);
     const oldest = history[0]?.day ?? last;
     const have = Math.floor((Date.parse(`${monday}T12:00:00Z`) - Date.parse(`${oldest}T12:00:00Z`)) / (7 * 86_400_000)) + 1;
     const n = Math.max(count, have);
@@ -76,7 +70,7 @@
       });
       // A month's name heads the week its first Day falls in.
       const first = days.find((d) => d.day.slice(8) === "01");
-      return { month: first ? MONTHS[Number(first.day.slice(5, 7)) - 1] : "", days };
+      return { month: first ? monthOf(first.day) : "", days };
     });
   }
   const weeks = $derived(weeksBack(fit));
@@ -84,14 +78,12 @@
   // Open on the latest weeks, and stay there as weeks are added, unless scrolled back.
   let scroller = $state<HTMLDivElement>();
   let atEnd = $state(true);
-  let scrollLeft = $state(0);
   $effect(() => {
     weeks.length;
-    if (scroller && untrack(() => atEnd)) { scroller.scrollLeft = scroller.scrollWidth; scrollLeft = scroller.scrollLeft; }
+    if (scroller && untrack(() => atEnd)) scroller.scrollLeft = scroller.scrollWidth;
   });
   function onScroll() {
     if (!scroller) return;
-    scrollLeft = scroller.scrollLeft;
     atEnd = scroller.scrollLeft + scroller.clientWidth >= scroller.scrollWidth - 2;
   }
 
@@ -112,9 +104,6 @@
       css: (t: number) => `transform: scaleX(${from + (1 - from) * t}); opacity: ${t}` };
   }
 
-  // ---- Numbers ----
-  /** The weeks on screen: all of the year, or the weeks scrolled into view. */
-
   // "Today": back to the latest weeks, with today picked.
   const awayFromToday = $derived((zoom === "weeks" && !atEnd) || (!!selected && !!lastDay && selected !== lastDay));
   function backToToday() {
@@ -124,13 +113,8 @@
   // Days with a Marker get a small corner tick, and the Marker's text in the
   // tooltip: in the Marker colour.
   $effect(() => { notes.load(); });
-  const marked = $derived.by(() => {
-    const out = new Map<string, string[]>();
-    for (const m of notes.markers) { const d = dayOfMoment(m.at); out.set(d, [...(out.get(d) ?? []), m.text]); }
-    return out;
-  });
   /** A Day's tooltip: its date, then its Markers. */
-  const tip = (day: string) => [lastDay ? shortDate(day, lastDay) : day, ...(marked.get(day) ?? [])].join("\n");
+  const tip = (day: string) => (lastDay ? shortDate(day, lastDay) : day) + notes.lines(day);
   /** The heat greens, fewer to more, for the cells (h0 to h3) and the legend. */
   const HEAT = ["var(--well)", "var(--heat-1)", "var(--heat-2)", "var(--heat-3)"];
 </script>
@@ -139,7 +123,7 @@
   {#snippet tools()}
     <ZoomSwitch options={[{ id: "weeks", label: `${fit} weeks` }, { id: "year", label: "Year" }]} value={zoom} onchange={(z) => setZoom(z as "weeks" | "year")} />
   {/snippet}
-  <div class="graph" class:fit={inSlot} style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px" bind:clientHeight={graphHeight}>
+  <div class="graph" style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px" bind:clientHeight={graphHeight}>
     <!-- Shared by both views and outside the scroller, so they never move or bounce. -->
     <div class="labels" aria-hidden="true">
       <span></span>
@@ -155,7 +139,7 @@
             <span class="month">{week.month}</span>
             {#each week.days as c (c.day)}
               {#if c.blank}<div class="h blank"></div>
-              {:else}<button class="h h{c.level} pressdim" class:day-picked={c.day === selected} class:marker-corner={marked.has(c.day)} title={tip(c.day)} aria-label="Show {c.day} by hour" onclick={() => onpick?.(c.day)}></button>{/if}
+              {:else}<button class="h h{c.level} pressdim" class:day-picked={c.day === selected} class:marker-corner={notes.on(c.day).length > 0} title={tip(c.day)} aria-label="Show {c.day} by hour" onclick={() => onpick?.(c.day)}></button>{/if}
             {/each}
           {/each}
         </div>
@@ -166,7 +150,7 @@
               <span class="month">{week.month}</span>
               {#each week.days as c (c.day)}
                 {#if c.blank}<div class="h blank"></div>
-                {:else}<button class="h h{c.level} pressdim" class:day-picked={c.day === selected} class:marker-corner={marked.has(c.day)} title={tip(c.day)} aria-label="Show {c.day} by hour" onclick={() => onpick?.(c.day)}></button>{/if}
+                {:else}<button class="h h{c.level} pressdim" class:day-picked={c.day === selected} class:marker-corner={notes.on(c.day).length > 0} title={tip(c.day)} aria-label="Show {c.day} by hour" onclick={() => onpick?.(c.day)}></button>{/if}
               {/each}
             {/each}
           </div>
@@ -183,9 +167,8 @@
 <style>
   /* Weekday labels beside the grid; the rows (--cell tall, set from the
      card's width in the script) are the same in both views. */
-  .graph { display: flex; gap: 4px; }
-  /* In a tablet slot the grid takes the spare height and sizes its squares to it. */
-  .graph.fit { flex: 1; min-height: 0; overflow: hidden; }
+  /* The grid takes the spare height and sizes its squares to it. */
+  .graph { flex: 1; min-height: 0; overflow: hidden; display: flex; gap: 4px; }
   .labels { flex: none; width: 26px; display: grid; grid-template-rows: 14px repeat(7, var(--cell)); gap: var(--gap); padding: 3px 0; }
   .weekday, .month { font: 500 var(--axis-size)/1 var(--mono); color: var(--faint); display: flex; align-items: center; white-space: nowrap; }
   /* The two views overlap here. Clipped on the left only, where a squeezing
@@ -219,7 +202,7 @@
   /* Over the picked Day's ink outline too. */
   button.h:focus-visible { outline-color: var(--voucher); outline-offset: 1px; }
   .h1 { background: var(--heat-1); } .h2 { background: var(--heat-2); } .h3 { background: var(--heat-3); }
-  /* Goal met: gold with a dark dot, since gold and full green merge for protanopes. */
+  /* Goal met. */
   .h4 { background: var(--goal-mark); }
   .h.blank { background: transparent; }
 </style>

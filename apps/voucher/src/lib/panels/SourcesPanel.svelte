@@ -23,7 +23,7 @@
   import { RATE_RANGE, compareSources, defaultColorOf, memberName, needsToken, rateText, serviceOf, styleOf } from "$core/sources";
   import { applyLabel, hhmm, until } from "../rules";
   import { andList, tokenAction, tokenPending, type TokenNeed } from "../tokens.svelte";
-  import type { Source, SourceKind, Status } from "$core/types";
+  import type { Source, Status } from "$core/types";
 
   let status = $state.raw<Status | null>(statusNow());
   let error = $state<string | null>(null);
@@ -70,7 +70,6 @@
     } catch (e) { actionFailed(e, "The Ledger turned this color down.", colorDot); }
   }
 
-  const RANGE = RATE_RANGE;
   // Tasks, Workout, and Steps first, then groups of apps by name (compareSources).
   const groups = $derived(status ? Object.entries(status.settings.sources)
     .sort(([a, x], [b, y]) => compareSources({ id: a, name: x.name || a }, { id: b, name: y.name || b })) : []);
@@ -91,7 +90,6 @@
     const blocks = s.kind === "tasks" ? plannedToday(status) : 0;
     return blocks ? `${list} · ${blocks} time block${blocks === 1 ? "" : "s"} today` : list;
   }
-  const rate = rateText;
   function pendingFor(id: string): { on: boolean; every: number; at: string } | null {
     const hit = [...(status?.pending ?? [])].reverse().find(([c]) => (c as any).Source?.id === id);
     return hit ? { ...(hit[0] as any).Source, at: hit[1] } : null;
@@ -116,15 +114,17 @@
   async function load() {
     try { { const s = await ledger<Status>("GET", "/status"); if (!sameAnswer(s, status)) status = s; } error = null; } catch (e) { error = String(e); }
   }
-  /** Sends a source's switch and rate; false when the Ledger didn't take it. */
-  async function set(id: string, on: boolean, every: number): Promise<boolean> {
+  /** Sends a change; false when the Ledger didn't take it. */
+  async function send(change: Record<string, unknown>): Promise<boolean> {
     try {
-      const effect = await ledger<"Now" | { At: string }>("POST", "/change", { Source: { id, on, every } });
+      const effect = await ledger<"Now" | { At: string }>("POST", "/change", change);
       note = effect === "Now" ? "Applied now." : `Waits for ${hhmm(status!.settings.morning_boundary)}.`;
       await load();
       return true;
     } catch (e) { actionFailed(e, "The Ledger turned this change down."); return false; }
   }
+  /** Sends a source's switch and rate. */
+  const set = (id: string, on: boolean, every: number) => send({ Source: { id, on, every } });
   /** Sends a confirmed rate. The choice stays put if the Ledger didn't take
    *  it, as does a bar moved again meanwhile. */
   async function applyRate(id: string) {
@@ -140,13 +140,7 @@
     }
   });
   /** Higher is stricter and applies now; lower waits for 06:00. */
-  async function workoutHeartRate(bpm: number) {
-    try {
-      const effect = await ledger<"Now" | { At: string }>("POST", "/change", { WorkoutHeartRate: bpm });
-      note = effect === "Now" ? "Applied now." : `Waits for ${hhmm(status!.settings.morning_boundary)}.`;
-      await load();
-    } catch (e) { actionFailed(e, "The Ledger turned this change down."); }
-  }
+  const workoutHeartRate = (bpm: number) => send({ WorkoutHeartRate: bpm });
 
   onMount(() => {
     // Fresh answers once the page has slid in ($core/sheet.svelte.ts).
@@ -183,8 +177,8 @@
         </div>
         {#if s.on && (s.kind !== "tasks" || broken.length < s.packages.length)}
           <div class="rate">
-            <div class="mono rtext" class:preview={(ratePreview[id] ?? chosen[id] ?? s.every) !== s.every}>{rate(s.kind, ratePreview[id] ?? chosen[id] ?? s.every)}</div>
-            <RuleSlider small strict="right" label="{style.name}: to earn a Voucher" {...RANGE[s.kind]} value={s.every} onpreview={(v) => (ratePreview[id] = v)}
+            <div class="mono rtext" class:preview={(ratePreview[id] ?? chosen[id] ?? s.every) !== s.every}>{rateText(s.kind, ratePreview[id] ?? chosen[id] ?? s.every)}</div>
+            <RuleSlider small strict="right" label="{style.name}: to earn a Voucher" {...RATE_RANGE[s.kind]} value={s.every} onpreview={(v) => (ratePreview[id] = v)}
               pending={waiting && waiting.on ? waiting.every : null} chosen={chosen[id]} onchoose={(v) => (chosen[id] = v)} />
           </div>
           {#if chosen[id] != null}
@@ -193,7 +187,7 @@
         {/if}
         {#if s.kind === "workout" && s.on}<WorkoutHeartRate {status} onchange={workoutHeartRate} />{/if}
         {#if waiting}
-          <div class="waiting">{waiting.on ? (s.on ? `${rate(s.kind, waiting.every)}` : "On") : "Off"} at {hhmm(status.settings.morning_boundary)}, {until(waiting.at)}</div>
+          <div class="waiting">{waiting.on ? (s.on ? `${rateText(s.kind, waiting.every)}` : "On") : "Off"} at {hhmm(status.settings.morning_boundary)}, {until(waiting.at)}</div>
         {/if}
         {#if broken.length}
           <button class="btn small" aria-label="{tokenAction(broken)} {andList(broken.map((b) => serviceOf(b.service).name))}" onclick={() => (reconnecting = broken)}>{tokenAction(broken)}</button>
@@ -265,7 +259,6 @@
   .rtext { font-size: 13px; font-weight: 700; white-space: nowrap; }
   .rtext.preview { color: var(--muted); }
   .waiting { font-size: 12px; color: var(--goal); }
-  /* The shared .btn, as a link. */
   .calicon { flex: none; }
   .calbtn { align-self: flex-start; }
   .footnote { font-size: 12px; color: var(--muted); line-height: 1.4; }

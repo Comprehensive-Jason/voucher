@@ -60,7 +60,7 @@
   $effect(() => { notes.load(); });
   const marks = $derived.by(() => {
     const at = new Map(days.map((x, i) => [x.day, i]));
-    return notes.markers.flatMap((m) => { const i = at.get(dayOfMoment(m.at)); return i === undefined ? [] : [{ x: xc(i), text: `${shortDate(dayOfMoment(m.at), today)}: ${m.text}`, rule: m.rule }]; });
+    return notes.markers.flatMap((m) => { const i = at.get(dayOfMoment(m.at)); return i === undefined ? [] : [{ x: xc(i), text: `${shortDate(dayOfMoment(m.at), today)}: ${m.text}` }]; });
   });
   /** The Daily goal as steps across each Day's slot. */
   const goalPath = $derived(days.map((x, i) => (x.d?.goal ? `${i && days[i - 1].d?.goal ? "L" : "M"}${(x0 + slot * i).toFixed(1)},${down(x.d.goal).toFixed(1)}H${(x0 + slot * (i + 1)).toFixed(1)}` : "")).join(""));

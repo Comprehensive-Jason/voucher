@@ -81,9 +81,6 @@ export function running(e: Experiment, day: number): Run[] {
 /** Under a running Experiment: "verdict 10-29", or while it waits for the morning, "starts 06:00". */
 export const runningWhen = (e: Experiment, today: string, waiting: boolean) => (waiting ? "starts 06:00" : `verdict ${shortDate(e.verdict_day, today)}`);
 
-/** Its verdict, once in, on the row: "Curfew at 21:30: late Distraction a Day". */
-export const judged = (e: Experiment, measure: string): Run[] => verdict(e.text, measure);
-
 // ---- Suggestions ----
 
 /** A suggestion's button and the confirm sheet's heading. */
@@ -122,19 +119,6 @@ export function verdictWords(what: string, measure: string, a: string, b: string
   if (outcome === "helped") return { title: `${what} helped`, text: `${moved}. ${rare ? "Swings this big are rare in your history, so it's likely real." : "There's too little history yet to say if that's more than chance."}` };
   if (outcome === "worse") return { title: `${what} didn't help`, text: `${moved}. Keep it anyway, or go back?` };
   return { title: `${what}: too close to call`, text: `${moved}, but ${rare === null ? "there's too little history yet to tell that from chance" : "swings this size are common in your history. It could be chance"}.` };
-}
-
-// ---- Proof sheets ----
-
-/** What the bars mean, under a finding's proof. */
-export function barsNote(kind: "correlation" | "shift" | "verdict" | "planned" | "pattern", share?: number, total?: number): string {
-  switch (kind) {
-    case "correlation": return "The bars say how sure: shuffling whole weeks of your Days thousands of times rarely gives a difference this big. These go together; that doesn't prove one causes the other.";
-    case "shift": return share !== undefined ? `Of ${total} other weeks in your history, ${share}% moved this far from the weeks around them.` : "There's too little history yet to compare this week with others.";
-    case "verdict": return share !== undefined ? `Of ${total} other stretches the same length, ${share}% changed this much just from ordinary ups and downs.` : "There's too little history yet to check this against ordinary ups and downs.";
-    case "planned": return "The bars say how often shuffling which blocks lost time puts this much of it in one stretch of the Day.";
-    case "pattern": return "The bars say how steadily it keeps happening.";
-  }
 }
 
 // ---- The empty state ----

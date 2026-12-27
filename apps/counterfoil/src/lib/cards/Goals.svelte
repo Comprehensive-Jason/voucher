@@ -11,11 +11,10 @@
   import Legend from "$core/components/Legend.svelte";
   import ScrollCue from "$core/components/ScrollCue.svelte";
   import { fitsSlot } from "$core/fit.svelte";
-  import { evaluate, measureInfo, targetText, showValue, type Goal, type Named } from "$core/goals";
+  import { evaluate, measureInfo, targetText, showValue, type Goal } from "$core/goals";
   import { goals } from "$core/goals.svelte";
   import { goalRuns } from "$core/insights/goals";
   import { reveal } from "$core/motion";
-  import { styleOf } from "$core/sources";
   import { clock } from "$core/time";
   import type { DayTotal, Status } from "$core/types";
   import GoalSheet from "../GoalSheet.svelte";
@@ -26,13 +25,12 @@
   // on another device, or by the coach code, shows here too.
   $effect(() => { void history; goals.load(true, status.settings.daily_goal); });
 
-  const named = (id: string): Named => { const s = styleOf(id); return { name: s.name, color: s.color }; };
   /** Finished periods in the strip: 4 weeks of Days, or 12 weeks. */
   const SHOWN = { day: 28, week: 12 } as const;
 
   const rows = $derived.by(() => {
     const reading = { timeZone: status.settings.time_zone, logFirstDay: status.log_first_day };
-    const known = goals.list.flatMap((g) => { const info = measureInfo(g.measure, status.settings.sources, named); return info ? [{ g, info }] : []; });
+    const known = goals.list.flatMap((g) => { const info = measureInfo(g.measure, status.settings.sources); return info ? [{ g, info }] : []; });
     return known.map(({ g, info }) => {
       const r = evaluate(g, history, info, reading);
       const finished = r.periods.filter((p) => !p.current).slice(-SHOWN[g.period]);

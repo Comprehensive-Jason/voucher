@@ -1,7 +1,7 @@
 // Curfew's hours, for charts that shade them. A Day runs from 06:00 to
 // 06:00, and Vouchers earned during Curfew still count, so hourly charts show
-// all 24 hours with Curfew's in the night colour. The pages set these from
-// the Ledger's settings.
+// all 24 hours with Curfew's in the night colour. Every answer to
+// GET /status sets them (api.ts).
 // `zone` is the Ledger's time zone, so Markers fall on the Days the Ledger
 // counts even on a device set to another one; `endAt` is Curfew's end as the
 // Ledger sends it.

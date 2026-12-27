@@ -142,7 +142,7 @@ export function adjust(ps: number[]): number[] {
 }
 
 /** A small seeded generator (mulberry32): the same seed, the same shuffles. */
-function random(seed: number): () => number {
+export function random(seed: number): () => number {
   let a = seed >>> 0;
   return () => {
     a = (a + 0x6d2b79f5) >>> 0;
@@ -154,7 +154,7 @@ function random(seed: number): () => number {
 }
 
 /** A seed from the Days (FNV-1a over the dates). */
-function seedOf(days: string[]): number {
+export function seedOf(days: string[]): number {
   let h = 0x811c9dc5;
   for (const d of days) for (let i = 0; i < d.length; i++) h = Math.imul(h ^ d.charCodeAt(i), 0x01000193);
   return h >>> 0;

@@ -33,10 +33,9 @@
   import { goto } from "$app/navigation";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import RulesNotices from "./RulesNotices.svelte";
-  import { NOTICES_IN_HEADER } from "../notices";
 
   let { active }: { active: RulesTab } = $props();
 </script>
 
 <ZoomSwitch size="large" label="Rules" options={TABS} value={active} onchange={(id) => goto(TABS.find((t) => t.id === id)!.href)} />
-{#if NOTICES_IN_HEADER}<RulesNotices />{/if}
+<RulesNotices />

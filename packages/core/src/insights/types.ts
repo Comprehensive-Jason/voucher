@@ -33,7 +33,7 @@ export type Tone = "good" | "worse" | "neutral";
 
 /** A row's small picture. */
 export type Visual =
-  /** Days without (hollow, always in the middle) and with (filled), as a ratio. */
+  /** Days without (hollow, always in the middle) and with (filled), as a ratio out to ×1.6 each way, as on the Good Day card's scale. */
   | { kind: "dumbbell"; without: number; with: number; color: string; good: boolean }
   /** The last Days' values: this week's in the change's color, the usual dashed. */
   | { kind: "spark"; values: (number | null)[]; week: number; usual: number; good: boolean }
@@ -41,7 +41,7 @@ export type Visual =
   | { kind: "arrow"; before: number; after: number; labels: [string, string]; good: boolean | null }
   /** Minutes by hour of the Day from its start, the named hours in crimson, Curfew's shaded. */
   | { kind: "hours"; minutes: number[]; from: number; to: number; night: number }
-  /** The last Days, met or missed, with the run under it. */
+  /** The last Days, gold met and empty missed, a crimson bar under a lapse's `run`; with Curfew answers, a crimson frame for a goal Day that went badly and green for a missed one that went well. */
   | { kind: "squares"; cells: ("met" | "missed" | "bad" | "good" | "none")[]; run: number }
   /** A goal's hit rate week by week (0 to 1, null unknown), the last `recent` weeks in the change's color. */
   | { kind: "rates"; rates: (number | null)[]; recent: number; good: boolean };
@@ -62,8 +62,6 @@ export type Suggestion = {
   tightens: boolean;
   /** The Before and after measure it will be judged on. */
   measure: MeasureId;
-  /** What Go back says: "Go back to 22:00". */
-  back: string;
 };
 
 /** What a row's proof sheet shows besides its picture: facts as label and value. */
@@ -83,8 +81,6 @@ export type Finding = {
   kind: Kind;
   /** What it's about: "distraction", "earning", "sleep", "planned", "goal", "focus", "unlocks". */
   domain: string;
-  /** The source or blocklist it names, for its color. */
-  subject?: { id: string; color: string };
   /** What and when, with colored names (insights/text.ts). */
   sentence: Run[];
   /** The hours driving this shift run up to Curfew. */

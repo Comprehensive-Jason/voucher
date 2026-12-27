@@ -80,7 +80,6 @@
 
   /* Unlock salmon: Unlocks, and Vouchers torn. Reserved: no source or blocklist may look like it. */
   --spend: #ffa09c;
-  --spend-text: var(--spend);
   --spend-wash: color-mix(in oklab, var(--spend) 15%, var(--ground)); /* a running Unlock's card */
   --spend-line: color-mix(in oklab, var(--spend) 42%, var(--ground));
   --spend-glow: color-mix(in srgb, var(--spend) 25%, transparent);
@@ -99,7 +98,6 @@
 
   /* Marker: by hand or from a rule change. Always a flag or a corner tab. */
   --marker: #d3ccff;
-  --marker-text: var(--marker);
   --marker-on: var(--surface);
 
   /* Sleep: Curfew's sister, since Curfew enforces sleep. A band with a solid top edge, or a bar. */
@@ -113,7 +111,6 @@
 
   /* Curfew (night): one ramp at OKLCH hue 272 to 280. */
   --night: #7d8cff;
-  --night-text: var(--night);
   --night-ground: #0b0d1a;     /* the blocked page in Curfew */
   --night-bg: #151935;         /* the wallpaper and widget in Curfew */
   --night-raised: #1f2440;     /* Curfew sheet buttons and chips */

@@ -11,8 +11,7 @@
   // in view.
   import { phonePages } from "$core/phonepages.svelte";
   import { edgeFade } from "$core/edgefade";
-  // "log" is still accepted from the layout, though the Log is now a card among Trends' pages.
-  let { active }: { active: "today" | "trends" | "log" | "rules" } = $props();
+  let { active }: { active: "today" | "trends" | "rules" } = $props();
   const tabs = [
     { id: "today", href: "/", label: "Today", path: "M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" },
     { id: "trends", href: "/trends", label: "Trends", path: "M5 20V11M12 20V4M19 20v-6" },

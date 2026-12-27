@@ -39,7 +39,7 @@ export function goalRuns(history: DayTotal[]): { length: number; end: string }[]
   return out;
 }
 
-export const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 export const monthOf = (day: string) => MONTHS[Number(day.slice(5, 7)) - 1];
 /** "10:42" from hours after midnight (10.7). */
 // Rounded to the minute first, so 12:59.7 reads 13:00, not 12:00.

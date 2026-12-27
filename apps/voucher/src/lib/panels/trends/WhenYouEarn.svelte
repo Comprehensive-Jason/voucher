@@ -21,11 +21,10 @@
   import { untrack } from "svelte";
   import type { DayTotal, Marker } from "$core/types";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
-  import { fitsSlot } from "$core/fit.svelte";
   import { shortDate } from "$core/time";
   import { endDrawn, firstDrawn } from "./drawn";
+  import { rowKeeper } from "./rowKeeper";
   import { scrollView } from "./scrollview.svelte";
-  const fit = fitsSlot();
 
   let { history }: { history: DayTotal[] } = $props();
   type By = "day" | "week" | "month";
@@ -95,32 +94,9 @@
   /** The Days to average: today, still going, only when it's the only one. */
   const settled = (list: DayTotal[]) => (list.length > 1 ? list.filter((d) => d.day !== lastDay) : list);
   const counted = $derived(settled(kept));
-  // Markers by Day, oldest first.
   $effect(() => { notes.load(); });
-  const marksOn = $derived.by(() => {
-    const out = new Map<string, Marker[]>();
-    for (const m of notes.markers) { const d = dayOfMoment(m.at); out.set(d, [...(out.get(d) ?? []), m]); }
-    return out;
-  });
   type Row = { key: string; label: string; cells: number[]; marks: Marker[] };
-  /** Each row as last drawn, with what it shows as text. A new history
-   *  usually changes only today's numbers: a row that reads the same keeps
-   *  its object, so only the rows that changed are drawn again, and when none
-   *  did, the list itself stays and nothing after it is worked out again. */
-  let drawn = new Map<string, { text: string; row: Row }>(), lastRows: Row[] = [];
-  function keep(list: Row[]): Row[] {
-    const next = new Map<string, { text: string; row: Row }>();
-    const out = list.map((r) => {
-      const text = `${r.label}|${r.cells.join(",")}|${r.marks.map((m) => `${m.at} ${m.text}`).join("|")}`;
-      const old = drawn.get(r.key);
-      const row = old && old.text === text ? old.row : r;
-      next.set(r.key, { text, row });
-      return row;
-    });
-    drawn = next;
-    if (out.length === lastRows.length && out.every((r, i) => r === lastRows[i])) return lastRows;
-    return (lastRows = out);
-  }
+  const keep = rowKeeper<Row>((r) => r.key, (r) => `${r.label}|${r.cells.join(",")}|${r.marks.map((m) => `${m.at} ${m.text}`).join("|")}`);
   const rows = $derived(keep(rowsOf()));
   // ---- The rows drawn ----
   /** A row's height, and from one row's top to the next's The styles below use the same. */
@@ -134,7 +110,7 @@
   /** How many rows there are: the scroll to the shared Day's row (above) follows their number, not each new history. */
   const rowCount = $derived(rows.length);
   function rowsOf(): Row[] {
-    if (by === "day") return kept.map((d) => ({ key: d.day, label: shortDate(d.day, lastDay), cells: cols(d.hours!), marks: marksOn.get(d.day) ?? [] }));
+    if (by === "day") return kept.map((d) => ({ key: d.day, label: shortDate(d.day, lastDay), cells: cols(d.hours!), marks: notes.on(d.day) }));
     const groups = new Map<string, DayTotal[]>();
     for (const d of kept) {
       const key = by === "week" ? mondayOf(d.day) : d.day.slice(0, 7);
@@ -145,7 +121,7 @@
       return {
         key, label: by === "week" ? shortDate(key, lastDay) : `${monthOf(key + "-01")}${key.slice(0, 4) === lastDay.slice(0, 4) ? "" : ` ${key.slice(0, 4)}`}`,
         cells: Array.from({ length: COLS }, (_, c) => hours.reduce((a, r) => a + r[c], 0) / hours.length),
-        marks: list.flatMap((d) => marksOn.get(d.day) ?? []),
+        marks: list.flatMap((d) => notes.on(d.day)),
       };
     });
   }
@@ -190,7 +166,7 @@
   {:else}
     <!-- Each switch zooms in like the bar graph's Day, Week, and Month. -->
     {#key by}
-    <div class="grid" class:fit style="--lead: {lead}px" in:zoomFade={{ out: widened }}>
+    <div class="grid" style="--lead: {lead}px" in:zoomFade={{ out: widened }}>
       <div class="stage">
         <!-- The busiest hour: a label beside its column, on the same columns as the rows. -->
         {#if busiest !== null}
@@ -220,7 +196,10 @@
 </TrendCard>
 
 <style>
-  .grid { display: flex; flex-direction: column; gap: 4px; }
+  .grid { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+  /* The rows scroll in whatever height is left. Too few to fill it, they
+     keep their own, so the outline and the hours stop at the last one. */
+  .stage, .rows { flex: 0 1 auto; min-height: 0; }
   .stage { position: relative; display: flex; flex-direction: column; gap: 3px; }
   /* The rows' columns, for the busiest hour's label and outline. */
   .cols { display: grid; grid-template-columns: var(--lead) repeat(24, minmax(0, 1fr)); column-gap: 2px; pointer-events: none; }
@@ -232,14 +211,10 @@
   .outline { position: absolute; inset: 0; }
   .outline i { margin: 0 -1px; border: 1px solid var(--hatch-key); border-radius: 4px; }
   .row { flex: none; height: 14px; display: grid; grid-template-columns: var(--lead) repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
-  /* In a slot the rows scroll in whatever height is left. Too few to fill it,
-     they keep their own, so the outline and the hours stop at the last one. */
-  .grid.fit { flex: 1; min-height: 0; }
-  .grid.fit .stage, .grid.fit .rows { flex: 0 1 auto; min-height: 0; max-height: none; }
   /* Room past the squares for the picked row's 1px outline, which the
      scroller would cut off (a second px below, where the scroll's end can
      round short); the margin takes it back, so nothing moves. */
-  .rows { max-height: 263px; margin: -1px -1px -2px 0; padding: 1px 1px 2px 0; }
+  .rows { margin: -1px -1px -2px 0; padding: 1px 1px 2px 0; }
   /* As tall as every row together, whichever are drawn: padding stands in
      for the ones before them. It changes as rows come and go, which mustn't
      nudge the scroll. */

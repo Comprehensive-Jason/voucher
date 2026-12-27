@@ -26,8 +26,6 @@ export interface Today {
   keptReason: string | null;
   /** Minutes a tear could still add before Curfew; null from older Ledgers. */
   curfewRoomMinutes: number | null;
-  /** Colours chosen on Rules, by source id. */
-  sourceColors: Record<string, string>;
   /** Names of the switched-on blocklists. */
   blocklists: string[];
   /** Differs once anything has changed; none from older Ledgers. */
@@ -109,9 +107,6 @@ export interface DaySummary {
   sleep?: Sleep | null;
   /** The reporting device's calendar load; null when none was sent. */
   calendar?: CalendarDay | null;
-  /** An old answer to "How was your energy today?", 1 to 5. Deprecated: the
-   *  app no longer asks, but the Ledger still sends answers it kept. */
-  energy?: Energy | null;
   /** Time blocks planned in a task manager that start in this Day, oldest
    *  first, with how their minutes went. Absent from older Ledgers. */
   planned?: PlannedBlock[];
@@ -173,9 +168,6 @@ export interface DayTotal {
   sleep?: Sleep | null;
   /** The reporting device's calendar load; null when none was sent. */
   calendar?: CalendarDay | null;
-  /** An old answer to "How was your energy today?", 1 to 5. Deprecated: the
-   *  app no longer asks, but the Ledger still sends answers it kept. */
-  energy?: Energy | null;
   /** The focus stretches whose Enforcer said when each started and in which
    *  source, oldest first; older Enforcers send lengths only, so these can be
    *  fewer than `stretches`. Absent from older Ledgers, empty past the log. */
@@ -279,9 +271,6 @@ export interface CalendarDay {
   /** Busy stretches, overlaps merged, oldest first, as [start, end]; empty past the kept log. */
   busy: [string, string][];
 }
-
-/** "How was your energy today?": 1 drained to 5 full of energy. Deprecated: no longer asked. */
-export type Energy = 1 | 2 | 3 | 4 | 5;
 
 /** One calendar, named the same on every device that syncs it. */
 export interface CalendarId {

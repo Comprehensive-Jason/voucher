@@ -2,7 +2,7 @@
 // on a dev machine) it serves sample data instead; `?state=` picks which situation.
 import { noteFailure, noteSuccess } from "./health.svelte";
 import { invoke } from "@tauri-apps/api/core";
-import type { Blocklist, CalendarChoice, CalendarDay, CalendarId, DayTotal, Sleep, Status } from "./types";
+import type { Blocklist, CalendarChoice, CalendarId, Status } from "./types";
 import { rememberSources } from "./colors.svelte";
 import { setCurfew } from "./curfew.svelte";
 import { current } from "./palette";
@@ -154,22 +154,7 @@ async function previewReply<T>(method: string, path: string, body: unknown): Pro
   return reply;
 }
 
-// ---- Sleep and calendar load ----
-// What a Day was like besides its Vouchers. The Ledger sends both with each
-// Day in GET /history and GET /day; these read and write them. (It still
-// keeps old energy answers and takes POST /energy, but the app no longer asks.)
-
-/** One Day's sleep and calendar load. */
-export interface DayMeasures { day: string; sleep: Sleep | null; calendar: CalendarDay | null }
-
-/** The last `days` Days' sleep and calendar load, oldest first. */
-export async function dayMeasures(days: number): Promise<DayMeasures[]> {
-  const history = await ledger<DayTotal[]>("GET", `/history?days=${days}`);
-  return history.map((d) => ({ day: d.day, sleep: d.sleep ?? null, calendar: d.calendar ?? null }));
-}
-
-/** Which calendars count toward the calendar load, and the device that reports them. */
-export const calendarChoice = () => ledger<CalendarChoice>("GET", "/calendars");
+// ---- Calendar load ----
 
 /** Saves a choice of calendars made on `device`, which then reports them. */
 export const chooseCalendars = (device: string, calendars: CalendarId[]) =>

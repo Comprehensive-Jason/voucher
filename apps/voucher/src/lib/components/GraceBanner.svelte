@@ -6,7 +6,7 @@
   import { ledger, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
   import { POLL_MS } from "../live.svelte";
   import { hhmm } from "../rules";
-  import { clock, dayLabel } from "$core/time";
+  import { clock, dayLabel, dayOf } from "$core/time";
   import type { Status } from "$core/types";
   import { reveal } from "$core/motion";
   import { actionFailed } from "$core/toast.svelte";
@@ -16,12 +16,11 @@
   let status = $state.raw<Status | null>(statusNow());
   let confirming = $state(false);
   const until = $derived(status?.grace_until ?? null);
-  /** A moment's date on the Ledger's clock, as "2026-10-09". */
-  let days: Intl.DateTimeFormat | null = null;
-  const dayOf = (at: Date | string, timeZone: string) => (days?.resolvedOptions().timeZone === timeZone ? days : (days = new Intl.DateTimeFormat("en-CA", { timeZone }))).format(new Date(at));
+  /** A moment's date on the Ledger's clock, as "2026-10-09": a Day that starts at midnight. */
+  const dateOf = (at: string, timeZone: string) => dayOf(at, timeZone, "00:00:00");
   // "Today 14:00", "Sat 10-10 14:00": the shared date words, on the Ledger's clock.
   const when = $derived(until && status
-    ? `${dayLabel(dayOf(until, status.settings.time_zone), dayOf(new Date(), status.settings.time_zone))} ${clock(until, status.settings.time_zone)}`
+    ? `${dayLabel(dateOf(until, status.settings.time_zone), dateOf(new Date().toISOString(), status.settings.time_zone))} ${clock(until, status.settings.time_zone)}`
     : "");
 
   async function load() { try { { const s = await ledger<Status>("GET", "/status"); if (!sameAnswer(s, status)) status = s; } } catch {} }

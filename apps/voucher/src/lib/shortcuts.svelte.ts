@@ -1,7 +1,7 @@
 // Voucher's keyboard shortcuts, for a PC or a keyboard attached to a tablet
 // or phone. KEYS is the list the shortcuts sheet (Extras > Keyboard
-// shortcuts, or ?) shows, and `onKey` is what the layout runs on every key,
-// so the two can't drift apart. On Windows one more, off until turned on,
+// shortcuts, or ?) shows, and `onKey` is what the layout runs on every key:
+// a key added to one goes in the other too. On Windows one more, off until turned on,
 // opens Voucher from anywhere (`openShortcut`, kept by the Rust side).
 import { goto } from "$app/navigation";
 import { tick } from "svelte";

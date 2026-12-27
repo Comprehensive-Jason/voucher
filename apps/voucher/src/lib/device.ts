@@ -27,8 +27,8 @@ export async function today(): Promise<Today> {
     if (silent) throw new Error("Can't reach the Ledger: the preview's no-read fault");
     return inTauri ? invoke<Today>("today") : sampleToday();
   }, "GET", "today");
-  // Today names each source and carries its colour; older desktop builds send only colours.
-  rememberSources(t.sources?.some((s) => s.name) ? t.sources : t.sourceColors ?? {});
+  // Today names each source and carries its colour. The preview's doesn't: its colours come with /status.
+  if (inTauri) rememberSources(t.sources);
   return t;
 }
 
@@ -40,7 +40,7 @@ export async function nextToday(revision: string): Promise<Today | null> {
   let t: Today;
   try { t = await invoke<Today>("today", { revision }); } catch { return null; }
   noteSuccess();
-  rememberSources(t.sources?.some((s) => s.name) ? t.sources : t.sourceColors ?? {});
+  rememberSources(t.sources);
   return t;
 }
 
@@ -58,7 +58,7 @@ export function tear(count: number): Promise<Today | null> {
   if (inTauri) return watched(() => invoke<Today | null>("tear", { count }));
   return watched(async () => {
     if (noRead) { silent = true; return null; }
-    const t = await sampleToday();
+    const t = sampleToday();
     const now = Math.floor(Date.now() / 1000);
     const from = t.unlockEndsAt && t.unlockEndsAt > now ? t.unlockEndsAt : now;
     return { ...t, bank: t.bank - count, unlockEndsAt: from + count * t.unlockMinutes * 60,
@@ -76,7 +76,7 @@ function sampleSources(): SourceProgress[] {
   ];
 }
 
-async function sampleToday(): Promise<Today> {
+function sampleToday(): Today {
   const state = new URLSearchParams(location.search).get("state") ?? "locked";
   const now = Math.floor(Date.now() / 1000);
   const base: Today = {
@@ -87,7 +87,7 @@ async function sampleToday(): Promise<Today> {
     log: [
       { kind: "earned", at: new Date(Date.now() - 3 * 3600_000).toISOString(), task: "todoist:1", title: "Weekly review", kept: false },
     ],
-    unlockStartedAt: null, unlockVouchers: 0, keptReason: null, curfewRoomMinutes: null, sourceColors: await sampleColors(),
+    unlockStartedAt: null, unlockVouchers: 0, keptReason: null, curfewRoomMinutes: null,
     blocklists: ["Instagram", "YouTube", "Reddit", "Games"],
   };
   switch (state) {
@@ -123,12 +123,6 @@ export async function exportDays(): Promise<string | null> {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
   return null;
-}
-
-async function sampleColors(): Promise<Record<string, string>> {
-  const { sampleLedger } = await import("$core/sample");
-  const sources = (sampleLedger("GET", "/status", null) as { settings: { sources: Record<string, { color?: string }> } }).settings.sources;
-  return Object.fromEntries(Object.entries(sources).filter(([, s]) => s.color).map(([id, s]) => [id, s.color!]));
 }
 
 /**

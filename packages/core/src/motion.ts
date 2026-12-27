@@ -1,5 +1,5 @@
 // Every animation's timing and easing, in one place. CSS reads them as
-// variables on the root (set in +layout.svelte: --t-quick, --t-base,
+// variables on the root (applyMotion: --t-quick, --t-base,
 // --t-move, --t-slow, --t-emphasis, --t-stagger, --t-cascade, --t-trail,
 // --ease-out, --ease-in); Svelte
 // transitions, flips, and timers import them from here. Change a value here
@@ -63,11 +63,14 @@ export function growBar(_node: Element, { on = true } = {}) {
   return { duration: on ? ms("move") : 0, easing: easeOut, css: (t: number) => `height: calc(var(--h) * ${t})` };
 }
 
-/** The CSS variables for the root element. */
-export function motionVars(): string {
-  const r = reduced();
-  return Object.entries(MOTION).map(([k, v]) => `--t-${k}: ${r ? 1 : v}ms`).join("; ")
-    + `; --ease-out: ${EASE.out}; --ease-in: ${EASE.in}; --ease-out-cubic: ${EASE.outCubic}`;
+/** Sets them as CSS variables on the root; each app's layout calls it before anything draws. */
+export function applyMotion() {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement.style, r = reduced();
+  for (const [k, v] of Object.entries(MOTION)) root.setProperty(`--t-${k}`, `${r ? 1 : v}ms`);
+  root.setProperty("--ease-out", EASE.out);
+  root.setProperty("--ease-in", EASE.in);
+  root.setProperty("--ease-out-cubic", EASE.outCubic);
 }
 
 /** Elements driven by `reveal()`, so `revealFrame` waits for their intro instead of snapping open early. */
@@ -77,7 +80,8 @@ const revealing = new WeakSet<Element>();
  *  out and fades in, or folds away and fades out, so the cards below follow
  *  smoothly. In a row ("x"), where its width is shared out, it fades and
  *  grows in place instead. */
-export function reveal(node: Element, { axis = "y" as "x" | "y", duration = ms("base") } = {}) {
+export function reveal(node: Element, { axis = "y" as "x" | "y" } = {}) {
+  const duration = ms("base");
   revealing.add(node);
   if (axis === "x") return { duration, easing: easeOut, css: (t: number) => `opacity: ${t}; transform: scale(${0.96 + 0.04 * t})` };
   const s = slide(node, { axis, duration, easing: easeOut });
