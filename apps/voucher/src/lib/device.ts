@@ -4,6 +4,7 @@
 // plain browser each answers with sample data ($core/sample.ts loads only
 // when it's asked, so never in an installed app). Ledger requests themselves
 // are in $core/api.ts, which every app shares.
+import { getVersion } from "@tauri-apps/api/app";
 import { invoke } from "@tauri-apps/api/core";
 import { forgetPremade, inTauri, ledger, watched } from "$core/api";
 import { goals } from "$core/goals.svelte";
@@ -14,6 +15,11 @@ import type { DeviceCalendars, DeviceUsage, Protection, SourceProgress, Today } 
 /** Calls the phone's own side (Kotlin), through the Rust `device` command. */
 export function device<T>(command: string, args?: Record<string, unknown>): Promise<T> {
   return invoke<T>("device", { command, args: args ?? null });
+}
+
+/** The version of the app installed here ("0.1.57"), or "Preview" in a browser. */
+export function installedVersion(): Promise<string> {
+  return inTauri ? getVersion() : Promise.resolve("Preview");
 }
 
 /** The browser preview's `?fault=no-read`: a tear goes through, and the
