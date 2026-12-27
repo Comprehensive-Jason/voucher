@@ -618,13 +618,15 @@ fn reload_front_tab() {}
 /// source's `site:` members add the time its sites were in front. The first
 /// report is at once, which also teaches the sampler when the Day begins.
 fn report_focus_forever(app: AppHandle) {
+    let mut current = ActivitySent::default();
+    let mut previous = ActivitySent::default();
     loop {
-        let _ = report_focus(&app);
+        let _ = report_focus(&app, &mut current, &mut previous);
         thread::sleep(Duration::from_secs(120));
     }
 }
 
-fn report_focus(app: &AppHandle) -> Option<()> {
+fn report_focus(app: &AppHandle, current: &mut ActivitySent, previous: &mut ActivitySent) -> Option<()> {
     let connection = crate::connection::load(app)?;
     let status = ledger_request(&connection, "GET", "/status", None)?;
     let settings = &status["settings"];
@@ -632,7 +634,11 @@ fn report_focus(app: &AppHandle) -> Option<()> {
     let today: jiff::civil::Date = day.parse().ok()?;
     sites::remember_day_start(&status);
     let device = device_id();
+    let post = |path: &str, body| ledger_request(&connection, "POST", path, Some(body)).is_some();
     report_focus_on(&connection, settings, today, &device);
+    if let Some(activity) = sites::activity(today) {
+        current.send(activity, settings, &device, false, post);
+    }
     // The Day that ended, once: its last minutes may not have been sent
     // before it turned, or this PC was away from the Ledger then. Counted by
     // the sources it ended with, not today's.
@@ -646,15 +652,21 @@ fn report_focus(app: &AppHandle) -> Option<()> {
         // Sent again each pass until the tally has moved on: a few minutes of
         // samples can still be confirmed into yesterday after it ends.
         let settled = sites::moved_past(yesterday);
+        let rules = ended_with.as_ref().unwrap_or(settings);
+        if previous.finished != Some(yesterday)
+            && let Some(activity) = sites::activity(yesterday)
+            && previous.send(activity, rules, &device, true, post)
+            && settled
+        {
+            *previous = ActivitySent { finished: Some(yesterday), ..Default::default() };
+        }
         if *YESTERDAY_SENT.lock().unwrap() != Some(yesterday)
-            && report_focus_on(&connection, ended_with.as_ref().unwrap_or(settings), yesterday, &device)
+            && report_focus_on(&connection, rules, yesterday, &device)
             && settled
         {
             *YESTERDAY_SENT.lock().unwrap() = Some(yesterday);
         }
     }
-    let _ = report_stretches(&connection, &status, today, &device);
-    let _ = report_apps(&connection, today, &device);
     Some(())
 }
 
@@ -716,8 +728,6 @@ fn report_focus_on(
 
 /// Cached program labels and game flags, by tally entry; misses aren't kept.
 static APP_INFO: Mutex<Option<HashMap<String, apps::Info>>> = Mutex::new(None);
-/// The last app-time report sent, so an unchanged Day isn't sent again.
-static APPS_SENT: Mutex<String> = Mutex::new(String::new());
 
 /// Looks up one tally entry's display name and game flag, caching hits only.
 fn describe_program(program: &str) -> Option<apps::Info> {
@@ -735,36 +745,66 @@ fn describe_program(program: &str) -> Option<apps::Info> {
     Some(info)
 }
 
-/// Sends this Day's minutes in every program to `POST /apps` for Distraction
-/// time's All apps view, whenever anything has changed since the last send.
-fn report_apps(connection: &crate::connection::Connection, today: jiff::civil::Date, device: &str) -> Option<()> {
-    let (hours, timeline) = sites::all_apps(today);
-    let mut body = apps::build_report(device, today, &hours, describe_program)?;
-    // The exact times grow with the minutes, so they don't count as a change.
-    let text = body.to_string();
-    if *APPS_SENT.lock().unwrap() == text {
-        return Some(());
-    }
-    // A tally saved before times were kept has none to send.
-    if !timeline.front.is_empty() {
-        body["timeline"] = apps::timeline_of(timeline);
-    }
-    ledger_request(connection, "POST", "/apps", Some(body))?;
-    *APPS_SENT.lock().unwrap() = text;
-    Some(())
+/// Separate receipts for today and yesterday. The bodies include the Day
+/// and device, and only a successful POST replaces a receipt.
+#[derive(Default)]
+struct ActivitySent {
+    apps: String,
+    stretches: String,
+    finished: Option<jiff::civil::Date>,
 }
 
-/// The last stretches sent, so an unchanged Day isn't sent again.
-static STRETCHES_SENT: Mutex<String> = Mutex::new(String::new());
+impl ActivitySent {
+    fn send(
+        &mut self,
+        activity: sites::Activity,
+        settings: &Value,
+        device: &str,
+        final_report: bool,
+        mut post: impl FnMut(&str, Value) -> bool,
+    ) -> bool {
+        let mut sent = true;
+        if let Some(body) = stretch_report(settings, activity.day, device, &activity.spans) {
+            let text = body.to_string();
+            if self.stretches != text {
+                if post("/usage", body) {
+                    self.stretches = text;
+                } else {
+                    sent = false;
+                }
+            }
+        }
+        if let Some(mut body) = apps::build_report(device, activity.day, &activity.hours, describe_program) {
+            // During the Day only changed minutes matter. The final timeline
+            // can still grow after wake-up without changing rounded minutes.
+            let minutes = (!final_report).then(|| body.to_string());
+            if minutes.as_ref() == Some(&self.apps) {
+                return sent;
+            }
+            if !activity.timeline.front.is_empty() {
+                body["timeline"] = apps::timeline_of(activity.timeline);
+            }
+            let text = minutes.unwrap_or_else(|| body.to_string());
+            if self.apps != text {
+                if post("/apps", body) {
+                    self.apps = text;
+                } else {
+                    sent = false;
+                }
+            }
+        }
+        sent
+    }
+}
 
-/// Sends this Day's focus stretches, each with when it started and its
+/// Builds this Day's focus stretches, each with when it started and its
 /// source, as the phone does: programs and sites in front, joined by the
 /// phone's rule (`stretches`). This PC measures
 /// no Distraction time for the Ledger, so the report leaves `apps` out.
-fn report_stretches(connection: &crate::connection::Connection, status: &Value, today: jiff::civil::Date, device: &str) -> Option<()> {
+fn stretch_report(settings: &Value, day: jiff::civil::Date, device: &str, spans: &[sites::Span]) -> Option<Value> {
     let mut programs: Vec<(String, String)> = Vec::new();
     let mut domains: Vec<(String, String)> = Vec::new();
-    for (id, source) in status["settings"]["sources"].as_object()? {
+    for (id, source) in settings["sources"].as_object()? {
         if source["kind"] != "focus" || source["on"] != true {
             continue;
         }
@@ -777,25 +817,19 @@ fn report_stretches(connection: &crate::connection::Connection, status: &Value, 
         }
     }
     if programs.is_empty() && domains.is_empty() {
-        return Some(());
+        return None;
     }
-    let found = stretches::join(stretches::focus_spans(&sites::spans_on(today), &programs, &domains));
+    let found = stretches::join(stretches::focus_spans(spans, &programs, &domains));
     let body = json!({
         "device": device,
-        "day": today.to_string(),
+        "day": day.to_string(),
         "stretches": found.iter().map(|f| f.minutes).collect::<Vec<_>>(),
         "timed_stretches": found.iter().filter_map(|f| {
             let start = jiff::Timestamp::from_millisecond(f.start).ok()?;
             Some(json!({ "start": start, "minutes": f.minutes, "source": f.source }))
         }).collect::<Vec<_>>(),
     });
-    let text = body.to_string();
-    if *STRETCHES_SENT.lock().unwrap() == text {
-        return Some(());
-    }
-    ledger_request(connection, "POST", "/usage", Some(body))?;
-    *STRETCHES_SENT.lock().unwrap() = text;
-    Some(())
+    Some(body)
 }
 
 /// How long the guard may go without hearing from the Ledger, while this
@@ -1117,6 +1151,51 @@ fn program_entries(processes: impl IntoIterator<Item = String>, owners: impl Int
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn final_activity_retries_only_failed_or_changed_reports() {
+        use super::{ActivitySent, sites};
+        use serde_json::json;
+
+        let rules = json!({"sources": {"study": {"kind": "focus", "on": true, "packages": ["win:editor.exe"]}}});
+        let activity = |end: i64| {
+            let mut hours = [0.0; 24];
+            hours[22] = (end - 100) as f64;
+            sites::Activity {
+                day: "2026-10-09".parse().unwrap(),
+                hours: [("editor.exe".into(), hours)].into(),
+                timeline: sites::Timeline {
+                    front: [("editor.exe".into(), vec![(100, end)])].into(),
+                    touched: vec![(100, 130)],
+                },
+                spans: vec![sites::Span { program: "editor.exe".into(), host: None, from: 100, to: end, watched: false }],
+            }
+        };
+        let mut previous = ActivitySent::default();
+        let mut calls = Vec::new();
+        assert!(!previous.send(activity(220), &rules, "pc", true, |path, body| {
+            assert_eq!(body["day"], "2026-10-09");
+            calls.push(path.to_string());
+            if path == "/usage" {
+                assert_eq!(body["stretches"], json!([2]));
+                assert_eq!(body["timed_stretches"][0]["source"], "study");
+                return false;
+            }
+            assert_eq!(body["minutes"]["win:editor.exe"][22], 2);
+            true
+        }));
+        assert!(previous.send(activity(220), &rules, "pc", true, |path, _| {
+            calls.push(path.to_string());
+            true
+        }));
+        // A late sample changes only the exact timeline, not rounded minutes.
+        assert!(previous.send(activity(225), &rules, "pc", true, |path, body| {
+            calls.push(path.to_string());
+            assert_eq!(body["timeline"]["front"]["win:editor.exe"], json!([[100, 225]]));
+            true
+        }));
+        assert_eq!(calls, ["/usage", "/apps", "/usage", "/apps"]);
+    }
+
     use super::{on_another_ledger, out_of_touch, site_in_title};
 
     #[test]
