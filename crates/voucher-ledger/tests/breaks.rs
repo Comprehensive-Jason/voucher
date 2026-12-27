@@ -1,40 +1,20 @@
 // When focus stretches started, and when Unlocks and Distraction happened:
 // what "a break before a stretch" (What goes with a good Day) is read from.
-use ed25519_dalek::SigningKey;
 use jiff::{
-    Timestamp,
-    civil::{date, time},
-    tz::TimeZone,
+    civil::{date},
 };
 use std::collections::BTreeMap;
 use voucher_ledger::{Ledger, Settings, Stretch};
 
-fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 3,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
+mod common;
+use common::{at, key};
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+fn settings() -> Settings {
+    common::settings(24, 3)
 }
 
 fn fresh() -> Ledger {
-    Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    )
+    Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"))
 }
 
 fn stretch(start: &str, minutes: u32, source: &str) -> Stretch {
@@ -56,7 +36,7 @@ fn some_usage() -> BTreeMap<String, Vec<u32>> {
 #[test]
 fn a_state_saved_with_stretch_lengths_only_loads_and_takes_starts() {
     let saved = include_str!("fixtures/state-before-stretch-starts.json");
-    let mut ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(saved, key()).unwrap();
     let now = at("2026-10-10T23:30-07:00");
     let day = ledger.history(1, now).pop().unwrap();
     assert_eq!(day.day, date(2026, 10, 10));
@@ -89,7 +69,7 @@ fn a_state_saved_with_stretch_lengths_only_loads_and_takes_starts() {
         vec![(at("2026-10-10T12:01-07:00"), at("2026-10-10T12:06-07:00"))],
         now
     ));
-    let mut again = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut again = Ledger::load(&ledger.save(), key()).unwrap();
     let day = again.history(1, now).pop().unwrap();
     // The lengths follow the timed report, so the two agree.
     assert_eq!(day.stretches, vec![12, 45]);

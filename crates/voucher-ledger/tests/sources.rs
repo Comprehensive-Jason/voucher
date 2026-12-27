@@ -1,37 +1,18 @@
-use ed25519_dalek::SigningKey;
-use jiff::{Timestamp, civil::time, tz::TimeZone};
+use jiff::{civil::time};
 use std::collections::BTreeMap;
 
 use voucher_ledger::{
-    Change, Completion, Effect, Ledger, Settings, Source, SourceKind, default_sources,
-};
+    Change, Completion, Effect, Ledger, Settings, Source, SourceKind, };
+
+mod common;
+use common::{at, key};
 
 fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 16,
-        earn_in_curfew: true,
-        sources: default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
-
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+    common::settings(24, 16)
 }
 
 fn fresh() -> Ledger {
-    Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    )
+    Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"))
 }
 
 fn done(task: &str, moment: &str) -> Completion {
@@ -147,7 +128,6 @@ fn a_ledger_saved_while_tasks_paid_per_task_converts_its_rate_to_minutes_once() 
     saved["pending"] = serde_json::json!([[{ "Source": { "id": "tasks", "on": true, "every": 1 } }, "2026-10-08T13:00:00Z"]]);
     saved["days"] = serde_json::json!({ "2026-10-07": { "earned": 3, "goal": 16, "progress": { "tasks": 1, "obsidian": 20 } } });
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let now = at("2026-10-07T10:00-07:00");
 
@@ -518,7 +498,7 @@ fn a_site_member_round_trips_and_only_one_group_can_count_it() {
     );
 
     let saved = ledger.save();
-    let mut ledger = Ledger::load(&saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&saved, key()).unwrap();
     let settings = ledger.settings(at("2026-10-09T06:00-07:00"));
     let online = &settings.sources["online"];
     assert_eq!(
@@ -663,7 +643,7 @@ fn sources_saved_before_groups_load_as_groups() {
     });
     saved["pending"] = serde_json::json!([[{ "Source": { "id": "clickup", "on": true, "every": 1 } }, "2026-10-08T13:00:00Z"]]);
 
-    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let settings = ledger.settings(at("2026-10-07T10:00-07:00")).clone();
 
     let tasks = &settings.sources["tasks"];
@@ -828,7 +808,7 @@ fn the_earliest_check_in_counts_whichever_device_reports_first() {
     ledger.report_plan("plans", "p1", begin, end, late, at("2026-10-07T20:01-07:00"));
     assert_eq!(ledger.bank(), 2);
     // The other device's earlier check-in adds what the late one missed, once, across a restart.
-    let mut ledger = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&ledger.save(), key()).unwrap();
     ledger.report_plan("plans", "p1", begin, end, on_time, at("2026-10-07T20:02-07:00"));
     assert_eq!(ledger.bank(), 4);
     ledger.report_plan("plans", "p1", begin, end, on_time, at("2026-10-07T20:03-07:00"));
@@ -853,7 +833,7 @@ fn a_plan_paid_before_minutes_were_kept_is_never_added_to() {
     ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-07T20:01-07:00"));
     let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
     saved.as_object_mut().unwrap().remove("plans_minutes");
-    let mut older = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut older = Ledger::load(&saved.to_string(), key()).unwrap();
     older.report_plan("plans", "p1", begin, end, None, at("2026-10-07T20:05-07:00"));
     assert_eq!(older.bank(), 4);
 }
@@ -880,7 +860,6 @@ fn paid_plans_survive_a_restart_and_an_older_ledger_loads_without_them() {
     let mut ledger = with_plans();
     let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"));
     ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:05-07:00"));
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut reloaded = Ledger::load(&ledger.save(), key()).unwrap();
     reloaded.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:10-07:00"));
     assert_eq!(reloaded.bank(), 2);
@@ -899,7 +878,6 @@ fn a_ledger_saved_before_plans_gets_a_plans_source_switched_off_once() {
     saved.as_object_mut().unwrap().remove("plans");
     saved["settings"]["sources"].as_object_mut().unwrap().remove("plans");
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let now = at("2026-10-07T10:00-07:00");
     let plans = ledger.settings(now).sources["plans"].clone();
@@ -925,7 +903,6 @@ fn a_plans_source_still_called_plans_is_renamed_showing_up_once() {
     // An unnamed one is named by its kind, whatever its id.
     saved["settings"]["sources"]["plans-9"] = serde_json::to_value(plans("")).unwrap();
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let sources = ledger.settings(now).sources.clone();
     assert_eq!(sources["plans"].name, "Showing up");
@@ -951,7 +928,6 @@ fn an_older_ledger_with_its_own_plans_group_keeps_it_and_plans_takes_a_spare_id(
     sources.insert("plans".into(), serde_json::to_value(group("Plans", &["com.todo.app"])).unwrap());
     saved["pending"] = serde_json::json!([[{ "AddSource": { "id": "plans-2", "source": group("Plans 2", &["com.other"]) } }, "2026-10-08T13:00:00Z"]]);
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let now = at("2026-10-07T10:00-07:00");
     let sources = ledger.settings(now).sources.clone();

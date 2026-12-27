@@ -1,35 +1,16 @@
-use ed25519_dalek::SigningKey;
-use jiff::{Timestamp, civil::time, tz::TimeZone};
 use voucher_ledger::{
     Change, Direction, Effect, GoalRefusal, Ledger, NewGoal, Period, Settings, goals::MAX_GOALS,
 };
 
-fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 12,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 16,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
+mod common;
+use common::{at, key};
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+fn settings() -> Settings {
+    common::settings(12, 16)
 }
 
 fn set_up() -> Ledger {
-    let mut ledger = Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    );
+    let mut ledger = Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"));
     ledger.setup(vec![], true, at("2026-10-01T09:00-07:00"));
     ledger.end_grace();
     ledger
@@ -289,13 +270,13 @@ fn goals_are_saved_and_an_older_state_without_them_loads() {
         .unwrap();
 
     let saved = ledger.save();
-    let mut again = Ledger::load(&saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut again = Ledger::load(&saved, key()).unwrap();
     assert_eq!(again.goals(at(NOON)).len(), 2);
 
     let mut older: serde_json::Value = serde_json::from_str(&saved).unwrap();
     older.as_object_mut().unwrap().remove("goals");
     older.as_object_mut().unwrap().remove("goal_ids");
-    let mut old = Ledger::load(&older.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut old = Ledger::load(&older.to_string(), key()).unwrap();
     assert_eq!(old.goals(at(NOON)).len(), 1);
     let next = old
         .save_goal(
@@ -333,7 +314,7 @@ fn a_state_with_samsung_healths_old_goals_loads_without_them() {
         }),
     );
 
-    let mut old = Ledger::load(&older.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut old = Ledger::load(&older.to_string(), key()).unwrap();
     let ids: Vec<String> = old.goals(at(NOON)).into_iter().map(|g| g.id).collect();
     assert_eq!(ids, ["daily", "g1"]);
     assert!(!old.save().contains("external_goals"));

@@ -1,11 +1,9 @@
-use jiff::Timestamp;
 use voucher_ledger::{Completion, todoist};
 
-const ACTIVITIES: &str = include_str!("fixtures/todoist-activities.json");
+mod common;
+use common::at;
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
-}
+const ACTIVITIES: &str = include_str!("fixtures/todoist-activities.json");
 
 #[test]
 fn completed_tasks_outside_excluded_projects_become_completions() {

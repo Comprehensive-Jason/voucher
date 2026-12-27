@@ -1,10 +1,9 @@
 // Time blocks planned in a task manager: how they are snapshotted as they're
 // seen, how edits and completions land, and how each block's minutes split
 // into sources, Distraction, everything else, and not known.
-use ed25519_dalek::SigningKey;
 use jiff::{
     Timestamp,
-    civil::{Date, date, time},
+    civil::{Date, date},
     tz::TimeZone,
 };
 use std::collections::BTreeMap;
@@ -12,32 +11,15 @@ use voucher_ledger::{
     Completion, DayTotal, Ledger, Planned, Scheduled, Settings, Split, Stretch, planned, todoist,
 };
 
-fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 3,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
+mod common;
+use common::{at, key};
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+fn settings() -> Settings {
+    common::settings(24, 3)
 }
 
 fn fresh() -> Ledger {
-    let mut ledger = Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-09-01T00:00-07:00"),
-    );
+    let mut ledger = Ledger::new(settings(), key(), at("2026-09-01T00:00-07:00"));
     ledger.setup(vec![], true, at("2026-09-01T09:00-07:00"));
     ledger
 }
@@ -136,7 +118,7 @@ fn unlocked(s: Split) -> [u32; 5] {
 #[test]
 fn a_state_saved_before_time_blocks_loads_and_takes_them() {
     let saved = include_str!("fixtures/state-before-planned.json");
-    let mut ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(saved, key()).unwrap();
     let now = at("2026-10-10T23:30-07:00");
     let day = history_day(&mut ledger, date(2026, 10, 10), now);
     // What the old state held is all still there, and no blocks yet.
@@ -155,7 +137,7 @@ fn a_state_saved_before_time_blocks_loads_and_takes_them() {
         covers("2026-10-10"),
         now,
     );
-    let mut again = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut again = Ledger::load(&ledger.save(), key()).unwrap();
     let planned = planned_on(&mut again, date(2026, 10, 10), now);
     assert_eq!(planned.len(), 1);
     assert_eq!(planned[0].service, "todoist");

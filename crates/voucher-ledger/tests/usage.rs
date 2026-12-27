@@ -1,39 +1,19 @@
 // Distraction minutes the phone measured, hour by hour, for Trends.
-use ed25519_dalek::SigningKey;
 use jiff::{
-    Timestamp,
-    civil::{date, time},
-    tz::TimeZone,
+    civil::{date},
 };
 use std::collections::BTreeMap;
 use voucher_ledger::{Ledger, Settings, Stretch};
 
-fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 3,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
+mod common;
+use common::{at, key};
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+fn settings() -> Settings {
+    common::settings(24, 3)
 }
 
 fn fresh() -> Ledger {
-    Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    )
+    Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"))
 }
 
 /// Minutes in the given clock hours, zero elsewhere.

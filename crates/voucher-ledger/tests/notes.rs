@@ -1,40 +1,20 @@
 // Markers, the Curfew question, Unlock reasons, silences,
 // and the export: what Trends uses to tell a rule change, a lapse, or a
 // missing report apart from real behaviour.
-use ed25519_dalek::SigningKey;
 use jiff::{
-    Timestamp,
-    civil::{date, time},
-    tz::TimeZone,
+    civil::{date},
 };
 use voucher_ledger::{Change, Ledger, Settings, Verdict};
 
-fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 3,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
+mod common;
+use common::{at, key};
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+fn settings() -> Settings {
+    common::settings(24, 3)
 }
 
 fn set_up() -> Ledger {
-    let mut ledger = Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    );
+    let mut ledger = Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"));
     ledger.setup(vec![], true, at("2026-10-01T09:00-07:00"));
     ledger
 }
@@ -68,11 +48,7 @@ fn changes_minutes_apart_share_one_marker() {
 
 #[test]
 fn setup_leaves_no_markers() {
-    let mut ledger = Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    );
+    let mut ledger = Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"));
     ledger.setup(vec![Change::DailyGoal(4)], false, at("2026-10-01T09:00-07:00"));
     assert!(ledger.markers().is_empty());
 }
@@ -150,7 +126,7 @@ fn a_tear_that_carries_on_an_unlock_keeps_its_reason_unless_answered() {
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (14, "bored")]));
 
     // An answer takes the carried one's place, however late, across a save.
-    ledger = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    ledger = Ledger::load(&ledger.save(), key()).unwrap();
     ledger.add_reason("tired", at("2026-10-02T14:26:30-07:00"));
     ledger.add_reason("anxious", at("2026-10-02T14:26:50-07:00"));
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (14, "anxious")]));
@@ -191,7 +167,7 @@ fn a_separate_unlock_or_one_without_a_reason_carries_nothing() {
 #[test]
 fn a_state_saved_before_carried_reasons_loads_with_its_reasons_as_answers() {
     let saved = include_str!("fixtures/state-before-planned.json");
-    let ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let ledger = Ledger::load(saved, key()).unwrap();
     let state: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
     assert_eq!(state["reasons"][0]["reason"], "bored");
     assert_eq!(state["reasons"][0]["carried"], false);
