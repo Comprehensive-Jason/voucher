@@ -170,12 +170,11 @@ fn apportion<const N: usize>(total: u32, seconds: &[i64; N]) -> [u32; N] {
 
 /// Merged parts of `spans` inside `block`.
 fn clip(spans: &[Span], (from, to): Span) -> Vec<Span> {
-    let mut inside: Vec<Span> = spans
+    let inside = spans
         .iter()
         .map(|&(a, b)| (a.max(from), b.min(to)))
         .filter(|(a, b)| a < b)
         .collect();
-    inside.sort();
     merge_spans(inside)
 }
 
@@ -239,15 +238,14 @@ impl Ledger {
     /// started follow it: moved, resized, or dropped if no longer there
     /// (only inside `covers`, and never once done). Started ones stay as
     /// they were planned at their start. A block not kept yet is added if
-    /// its Day is yesterday, today, or tomorrow. Returns whether anything
-    /// changed.
+    /// its Day is yesterday, today, or tomorrow.
     pub fn plan(
         &mut self,
         service: &str,
         seen: &[Scheduled],
         covers: Span,
         now: Timestamp,
-    ) -> bool {
+    ) {
         let settings = &self.state.settings;
         let today = day_of(settings, now);
         let (first, last) = (days_before(today, 1), days_before(today, -1));
@@ -263,7 +261,6 @@ impl Ledger {
                 fresh.entry(s.task.as_str()).or_insert(s);
             }
         }
-        let mut changed = false;
         let mut moved: Vec<PlannedBlock> = Vec::new();
         for blocks in self.state.planned.values_mut() {
             blocks.retain(|b| {
@@ -279,14 +276,9 @@ impl Ledger {
                             minutes: s.minutes,
                             done_at: None,
                         });
-                        changed = true;
                         false
                     }
-                    None if covers.0 <= b.start && b.start < covers.1 => {
-                        changed = true;
-                        false
-                    }
-                    None => true,
+                    None => b.start < covers.0 || covers.1 <= b.start,
                 }
             });
         }
@@ -303,7 +295,6 @@ impl Ledger {
                     minutes: s.minutes,
                     done_at: None,
                 });
-                changed = true;
             }
         }
         for block in moved {
@@ -318,7 +309,6 @@ impl Ledger {
         self.state.planned.retain(|_, list| !list.is_empty());
         let oldest = days_before(today, crate::LOG_DAYS);
         self.state.planned.retain(|day, _| *day >= oldest);
-        changed
     }
 
     /// Notes when each block's task was done. A completion goes to the

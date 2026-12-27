@@ -2,12 +2,11 @@ use jiff::{Timestamp, tz::TimeZone};
 use serde_json::json;
 use voucher_ledger::{Completion, Scheduled, clickup};
 
+mod common;
+use common::at;
+
 const TASKS: &str = include_str!("fixtures/clickup-tasks.json");
 const ME: u64 = 111;
-
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
-}
 
 #[test]
 fn only_done_tasks_assigned_to_me_become_completions() {

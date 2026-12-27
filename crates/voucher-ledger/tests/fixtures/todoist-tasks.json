@@ -19,15 +19,6 @@
       "duration": { "amount": 45, "unit": "minute" }
     },
     {
-      "id": "6XGgmDatetime01",
-      "project_id": "6ExampleProject0",
-      "content": "Example task from the older API",
-      "checked": false,
-      "is_deleted": false,
-      "due": { "date": "2026-10-06", "datetime": "2026-10-06T14:00:00", "string": "tomorrow at 2pm", "lang": "en", "is_recurring": false },
-      "duration": { "amount": 30, "unit": "minute" }
-    },
-    {
       "id": "6XGgmFullDay001",
       "project_id": "6ExampleProject0",
       "content": "A full Day, no time",

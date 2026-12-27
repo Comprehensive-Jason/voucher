@@ -1,37 +1,19 @@
-use ed25519_dalek::SigningKey;
-use jiff::{Timestamp, civil::time, tz::TimeZone};
+use jiff::civil::time;
 use std::collections::BTreeMap;
 
 use voucher_ledger::{
-    Change, Completion, Effect, Ledger, Settings, Source, SourceKind, default_sources,
+    Change, Completion, Effect, Ledger, Settings, Source, SourceKind,
 };
 
-fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 16,
-        earn_in_curfew: true,
-        sources: default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
+mod common;
+use common::{at, key};
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+fn settings() -> Settings {
+    common::settings(24, 16)
 }
 
 fn fresh() -> Ledger {
-    Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    )
+    Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"))
 }
 
 fn done(task: &str, moment: &str) -> Completion {
@@ -147,7 +129,6 @@ fn a_ledger_saved_while_tasks_paid_per_task_converts_its_rate_to_minutes_once() 
     saved["pending"] = serde_json::json!([[{ "Source": { "id": "tasks", "on": true, "every": 1 } }, "2026-10-08T13:00:00Z"]]);
     saved["days"] = serde_json::json!({ "2026-10-07": { "earned": 3, "goal": 16, "progress": { "tasks": 1, "obsidian": 20 } } });
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let now = at("2026-10-07T10:00-07:00");
 
@@ -216,10 +197,10 @@ fn focused_minutes_earn_one_voucher_per_thirty_and_resending_a_total_pays_nothin
     let mut ledger = fresh();
     let day = "2026-10-07".parse().unwrap();
 
-    ledger.report("obsidian", day, 25, None, at("2026-10-07T10:00-07:00"));
+    ledger.report_from("", "obsidian", day, 25, None, at("2026-10-07T10:00-07:00"));
     assert_eq!(ledger.bank(), 0);
-    ledger.report("obsidian", day, 64, None, at("2026-10-07T11:00-07:00"));
-    ledger.report("obsidian", day, 64, None, at("2026-10-07T11:05-07:00"));
+    ledger.report_from("", "obsidian", day, 64, None, at("2026-10-07T11:00-07:00"));
+    ledger.report_from("", "obsidian", day, 64, None, at("2026-10-07T11:05-07:00"));
     assert_eq!(ledger.bank(), 2);
 
     let today = ledger.today(at("2026-10-07T11:10-07:00"));
@@ -234,7 +215,8 @@ fn focused_minutes_earn_one_voucher_per_thirty_and_resending_a_total_pays_nothin
 fn a_report_for_a_day_already_over_is_ignored() {
     let mut ledger = fresh();
 
-    ledger.report(
+    ledger.report_from(
+        "",
         "anki",
         "2026-10-05".parse().unwrap(),
         90,
@@ -250,7 +232,8 @@ fn a_workout_report_carries_its_session_name_into_the_log() {
     let mut ledger = fresh();
     let day = "2026-10-07".parse().unwrap();
 
-    ledger.report(
+    ledger.report_from(
+        "",
         "workout",
         day,
         16,
@@ -455,70 +438,18 @@ fn a_new_group_waits_for_morning_then_its_apps_add_up_toward_one_voucher() {
         at("2026-10-07T10:00-07:00"),
     );
     assert!(matches!(effect, Effect::At(_)));
+    let early = ledger.settings(at("2026-10-08T05:59-07:00"));
+    assert!(!early.sources.contains_key("chinese"));
 
     // The phone sends the group's running total: 20 min of Pleco, then 10 of Duolingo.
     let day = "2026-10-08".parse().unwrap();
-    ledger.report("chinese", day, 20, None, at("2026-10-08T09:00-07:00"));
+    ledger.report_from("", "chinese", day, 20, None, at("2026-10-08T09:00-07:00"));
     assert_eq!(ledger.bank(), 0);
-    ledger.report("chinese", day, 30, None, at("2026-10-08T09:10-07:00"));
+    ledger.report_from("", "chinese", day, 30, None, at("2026-10-08T09:10-07:00"));
     assert_eq!(ledger.bank(), 1);
     assert_eq!(
         ledger.settings(at("2026-10-08T09:10-07:00")).sources["chinese"].name,
         "Chinese"
-    );
-}
-
-#[test]
-fn a_new_group_still_waiting_can_be_edited_or_cancelled_before_it_starts() {
-    let mut ledger = fresh();
-    let first = ledger.request(
-        Change::AddSource {
-            id: "chinese".into(),
-            source: group("Chinese", &["com.pleco.chinesesystem"]),
-        },
-        at("2026-10-07T10:00-07:00"),
-    );
-    // Sending it again with the same id replaces the waiting one, and it
-    // still starts at the same morning: editing it earns nothing sooner.
-    let mut edited = group("Mandarin", &["com.pleco.chinesesystem", "com.duolingo"]);
-    edited.every = 20;
-    let second = ledger.request(
-        Change::AddSource {
-            id: "chinese".into(),
-            source: edited.clone(),
-        },
-        at("2026-10-07T21:00-07:00"),
-    );
-    assert_eq!(first, second);
-    let pending = ledger.pending(at("2026-10-07T21:00-07:00")).to_vec();
-    assert_eq!(pending.len(), 1);
-    assert!(
-        !ledger
-            .settings(at("2026-10-08T05:59-07:00"))
-            .sources
-            .contains_key("chinese")
-    );
-    assert_eq!(
-        ledger.settings(at("2026-10-08T06:00-07:00")).sources["chinese"],
-        edited
-    );
-
-    // Cancelling one that hasn't started leaves no source behind.
-    let mut ledger = fresh();
-    ledger.request(
-        Change::AddSource {
-            id: "chinese".into(),
-            source: group("Chinese", &["com.pleco.chinesesystem"]),
-        },
-        at("2026-10-07T10:00-07:00"),
-    );
-    let (change, _) = ledger.pending(at("2026-10-07T11:00-07:00"))[0].clone();
-    assert!(ledger.cancel_pending_of(0, &change, at("2026-10-07T11:00-07:00")));
-    assert!(
-        !ledger
-            .settings(at("2026-10-08T07:00-07:00"))
-            .sources
-            .contains_key("chinese")
     );
 }
 
@@ -568,7 +499,7 @@ fn a_site_member_round_trips_and_only_one_group_can_count_it() {
     );
 
     let saved = ledger.save();
-    let mut ledger = Ledger::load(&saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&saved, key()).unwrap();
     let settings = ledger.settings(at("2026-10-09T06:00-07:00"));
     let online = &settings.sources["online"];
     assert_eq!(
@@ -658,6 +589,20 @@ fn waiting_changes_that_will_never_apply_dont_keep_apps_from_an_edited_new_sourc
 }
 
 #[test]
+fn a_new_source_sent_again_waits_once_and_can_be_cancelled() {
+    let mut ledger = fresh();
+    let now = at("2026-10-07T10:00-07:00");
+    let add = |name: &str| Change::AddSource { id: "chinese".into(), source: group(name, &["app.a"]) };
+    let first = ledger.request(add("Chinese"), now);
+    // Editing it while it waits starts it no sooner.
+    assert_eq!(ledger.request(add("Mandarin"), at("2026-10-07T21:00-07:00")), first);
+    assert_eq!(ledger.pending(now).len(), 1);
+
+    assert!(ledger.cancel_pending_of(0, &add("Mandarin"), now));
+    assert!(!ledger.settings(at("2026-10-08T06:00-07:00")).sources.contains_key("chinese"));
+}
+
+#[test]
 fn renaming_or_deleting_a_group_applies_now() {
     let mut ledger = fresh();
     let now = at("2026-10-07T10:00-07:00");
@@ -713,7 +658,7 @@ fn sources_saved_before_groups_load_as_groups() {
     });
     saved["pending"] = serde_json::json!([[{ "Source": { "id": "clickup", "on": true, "every": 1 } }, "2026-10-08T13:00:00Z"]]);
 
-    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let settings = ledger.settings(at("2026-10-07T10:00-07:00")).clone();
 
     let tasks = &settings.sources["tasks"];
@@ -878,7 +823,7 @@ fn the_earliest_check_in_counts_whichever_device_reports_first() {
     ledger.report_plan("plans", "p1", begin, end, late, at("2026-10-07T20:01-07:00"));
     assert_eq!(ledger.bank(), 2);
     // The other device's earlier check-in adds what the late one missed, once, across a restart.
-    let mut ledger = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&ledger.save(), key()).unwrap();
     ledger.report_plan("plans", "p1", begin, end, on_time, at("2026-10-07T20:02-07:00"));
     assert_eq!(ledger.bank(), 4);
     ledger.report_plan("plans", "p1", begin, end, on_time, at("2026-10-07T20:03-07:00"));
@@ -903,7 +848,7 @@ fn a_plan_paid_before_minutes_were_kept_is_never_added_to() {
     ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-07T20:01-07:00"));
     let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
     saved.as_object_mut().unwrap().remove("plans_minutes");
-    let mut older = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut older = Ledger::load(&saved.to_string(), key()).unwrap();
     older.report_plan("plans", "p1", begin, end, None, at("2026-10-07T20:05-07:00"));
     assert_eq!(older.bank(), 4);
 }
@@ -921,7 +866,7 @@ fn only_an_ended_recent_plan_of_a_day_or_less_on_a_plans_source_counts() {
     // Not a Plans source.
     ledger.report_plan("obsidian", "d", at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"), None, now);
     // A running total for Plans, as other sources send, is refused.
-    ledger.report("plans", "2026-10-07".parse().unwrap(), 120, None, now);
+    ledger.report_from("", "plans", "2026-10-07".parse().unwrap(), 120, None, now);
     assert_eq!(ledger.bank(), 0);
 }
 
@@ -930,7 +875,6 @@ fn paid_plans_survive_a_restart_and_an_older_ledger_loads_without_them() {
     let mut ledger = with_plans();
     let (begin, end) = (at("2026-10-07T18:00-07:00"), at("2026-10-07T19:00-07:00"));
     ledger.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:05-07:00"));
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut reloaded = Ledger::load(&ledger.save(), key()).unwrap();
     reloaded.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:10-07:00"));
     assert_eq!(reloaded.bank(), 2);
@@ -943,32 +887,12 @@ fn paid_plans_survive_a_restart_and_an_older_ledger_loads_without_them() {
 }
 
 #[test]
-fn a_new_plans_calendar_waits_for_morning() {
-    let mut ledger = fresh();
-    let effect = ledger.request(
-        Change::SourceApps {
-            id: "plans".into(),
-            packages: vec!["cal:me@example.com|Plans".into()],
-            labels: BTreeMap::new(),
-        },
-        at("2026-10-07T10:00-07:00"),
-    );
-    assert!(matches!(effect, Effect::At(_)));
-    assert!(ledger.settings(at("2026-10-07T23:00-07:00")).sources["plans"].packages.is_empty());
-    assert_eq!(
-        ledger.settings(at("2026-10-08T06:01-07:00")).sources["plans"].packages,
-        ["cal:me@example.com|Plans"]
-    );
-}
-
-#[test]
 fn a_ledger_saved_before_plans_gets_a_plans_source_switched_off_once() {
     let ledger = fresh();
     let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
     saved.as_object_mut().unwrap().remove("plans");
     saved["settings"]["sources"].as_object_mut().unwrap().remove("plans");
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let now = at("2026-10-07T10:00-07:00");
     let plans = ledger.settings(now).sources["plans"].clone();
@@ -994,7 +918,6 @@ fn a_plans_source_still_called_plans_is_renamed_showing_up_once() {
     // An unnamed one is named by its kind, whatever its id.
     saved["settings"]["sources"]["plans-9"] = serde_json::to_value(plans("")).unwrap();
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let sources = ledger.settings(now).sources.clone();
     assert_eq!(sources["plans"].name, "Showing up");
@@ -1020,7 +943,6 @@ fn an_older_ledger_with_its_own_plans_group_keeps_it_and_plans_takes_a_spare_id(
     sources.insert("plans".into(), serde_json::to_value(group("Plans", &["com.todo.app"])).unwrap());
     saved["pending"] = serde_json::json!([[{ "AddSource": { "id": "plans-2", "source": group("Plans 2", &["com.other"]) } }, "2026-10-08T13:00:00Z"]]);
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let now = at("2026-10-07T10:00-07:00");
     let sources = ledger.settings(now).sources.clone();

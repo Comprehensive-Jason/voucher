@@ -211,11 +211,6 @@ async fn device(app: tauri::AppHandle, command: String, args: Option<serde_json:
         let args = args.unwrap_or(serde_json::json!({}));
         blocking(move || desktop::device(&app, &command, &args)).await
     }
-    #[cfg(not(any(target_os = "android", desktop)))]
-    {
-        let _ = (app, command, args);
-        Err("Not on this platform".into())
-    }
 }
 
 #[cfg(target_os = "android")]

@@ -1,39 +1,19 @@
 // Distraction minutes the phone measured, hour by hour, for Trends.
-use ed25519_dalek::SigningKey;
 use jiff::{
-    Timestamp,
-    civil::{date, time},
-    tz::TimeZone,
+    civil::{date},
 };
 use std::collections::BTreeMap;
-use voucher_ledger::{Ledger, Settings};
+use voucher_ledger::{Ledger, Settings, Stretch};
+
+mod common;
+use common::{at, key};
 
 fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 3,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
-
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+    common::settings(24, 3)
 }
 
 fn fresh() -> Ledger {
-    Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    )
+    Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"))
 }
 
 /// Minutes in the given clock hours, zero elsewhere.
@@ -63,6 +43,7 @@ fn a_days_usage_shows_by_hour_and_in_the_history() {
             ("Instagram", hours(&[(9, 12), (14, 30)])),
             ("YouTube", hours(&[(14, 8)]))
         ]),
+        BTreeMap::new(),
         now
     ));
     let summary = ledger.day(day, now);
@@ -79,12 +60,13 @@ fn a_new_report_replaces_that_devices_last_one_and_devices_add_up() {
     let mut ledger = fresh();
     let now = at("2026-10-02T15:30-07:00");
     let day = date(2026, 10, 2);
-    ledger.report_usage("phone", day, apps(&[("Instagram", hours(&[(9, 12)]))]), now);
-    ledger.report_usage("phone", day, apps(&[("Instagram", hours(&[(9, 20)]))]), now);
+    ledger.report_usage("phone", day, apps(&[("Instagram", hours(&[(9, 12)]))]), BTreeMap::new(), now);
+    ledger.report_usage("phone", day, apps(&[("Instagram", hours(&[(9, 20)]))]), BTreeMap::new(), now);
     ledger.report_usage(
         "tablet",
         day,
         apps(&[("Instagram", hours(&[(9, 15)]))]),
+        BTreeMap::new(),
         now,
     );
     // Two screens in the same hour can't add past the hour.
@@ -93,6 +75,7 @@ fn a_new_report_replaces_that_devices_last_one_and_devices_add_up() {
         "tablet",
         day,
         apps(&[("Instagram", hours(&[(9, 50)]))]),
+        BTreeMap::new(),
         now,
     );
     assert_eq!(ledger.day(day, now).usage["Instagram"], hours(&[(9, 60)]));
@@ -106,19 +89,22 @@ fn only_today_and_yesterday_take_reports_and_bad_ones_are_refused() {
         "phone",
         date(2026, 10, 4),
         apps(&[("X", hours(&[(23, 5)]))]),
+        BTreeMap::new(),
         now
     ));
     assert!(!ledger.report_usage(
         "phone",
         date(2026, 10, 2),
         apps(&[("X", hours(&[(9, 5)]))]),
+        BTreeMap::new(),
         now
     ));
-    assert!(!ledger.report_usage("phone", date(2026, 10, 5), apps(&[("X", vec![1; 25])]), now));
+    assert!(!ledger.report_usage("phone", date(2026, 10, 5), apps(&[("X", vec![1; 25])]), BTreeMap::new(), now));
     assert!(!ledger.report_usage(
         "phone",
         date(2026, 10, 5),
         apps(&[("X", hours(&[(9, 61)]))]),
+        BTreeMap::new(),
         now
     ));
 }
@@ -131,6 +117,7 @@ fn usage_is_kept_as_long_as_the_log() {
         "phone",
         day,
         apps(&[("X", hours(&[(9, 5)]))]),
+        BTreeMap::new(),
         at("2026-10-02T15:30-07:00"),
     );
     // Half a year on, a new report lets the old Day's minutes go.
@@ -139,6 +126,7 @@ fn usage_is_kept_as_long_as_the_log() {
         "phone",
         date(2027, 4, 10),
         apps(&[("X", hours(&[(9, 1)]))]),
+        BTreeMap::new(),
         later,
     );
     assert!(ledger.day(day, later).usage.is_empty());
@@ -205,7 +193,7 @@ fn apps_keep_the_blocklist_their_device_named() {
     let day = date(2026, 10, 2);
     let lists: BTreeMap<String, String> =
         [("Candy Crush Saga".to_string(), "games".to_string())].into();
-    assert!(ledger.report_usage_in_lists(
+    assert!(ledger.report_usage(
         "phone",
         day,
         apps(&[("Candy Crush Saga", hours(&[(20, 30)]))]),
@@ -224,10 +212,16 @@ fn focus_stretches_and_blocked_opens_add_up_across_devices() {
     let mut ledger = fresh();
     let now = at("2026-10-02T15:30-07:00");
     let day = date(2026, 10, 2);
-    assert!(ledger.report_focus_and_opens("phone", day, Some(vec![12, 40]), Some((10, 7)), now));
-    assert!(ledger.report_focus_and_opens("tablet", day, Some(vec![25]), Some((3, 1)), now));
+    let mut report = |device: &str, minutes: &[u32], opens: (u32, u32)| {
+        let start = at("2026-10-02T09:00-07:00");
+        let list = minutes.iter().map(|&minutes| Stretch { start, minutes, source: "obsidian".into() });
+        assert!(ledger.report_timed_stretches(device, day, list.collect(), now));
+        assert!(ledger.report_opens(device, day, opens, now));
+    };
+    report("phone", &[12, 40], (10, 7));
+    report("tablet", &[25], (3, 1));
     // A new report from a device replaces its last one.
-    assert!(ledger.report_focus_and_opens("phone", day, Some(vec![12, 45]), Some((11, 8)), now));
+    report("phone", &[12, 45], (11, 8));
     let d = &ledger.history(1, now)[0];
     let mut s = d.stretches.clone();
     s.sort();
