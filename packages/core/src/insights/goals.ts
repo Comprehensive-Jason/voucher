@@ -168,7 +168,6 @@ function shiftFinding(t: Tested, b: One, all: One[]): Finding {
     id: `goal:shift:${b.g.id}`,
     kind: "goal",
     domain: "goal",
-    subject: b.info.color ? { id: b.g.measure.split(":")[1], color: b.info.color } : undefined,
     sentence: goalShift(goalRuns(b.g, b.info, all)),
     size: clamp(t.effect * 2, 0, 3),
     confidence: t.confidence as 1 | 2 | 3,

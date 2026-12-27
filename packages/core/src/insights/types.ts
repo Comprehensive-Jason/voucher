@@ -62,8 +62,6 @@ export type Suggestion = {
   tightens: boolean;
   /** The Before and after measure it will be judged on. */
   measure: MeasureId;
-  /** What Go back says: "Go back to 22:00". */
-  back: string;
 };
 
 /** What a row's proof sheet shows besides its picture: facts as label and value. */
@@ -83,8 +81,6 @@ export type Finding = {
   kind: Kind;
   /** What it's about: "distraction", "earning", "sleep", "planned", "goal", "focus", "unlocks". */
   domain: string;
-  /** The source or blocklist it names, for its color. */
-  subject?: { id: string; color: string };
   /** What and when, with colored names (insights/text.ts). */
   sentence: Run[];
   /** How big, in comparable units (about how many usual swings), for ranking. */

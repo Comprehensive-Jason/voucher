@@ -73,7 +73,7 @@ const voucher = need("voucher");
 const wash = (hex) => mixOklab(hex, ground, 0.15);
 
 const paletteTs = read("packages/core/src/palette.ts");
-const rows = [...paletteTs.slice(paletteTs.indexOf("export const PALETTE"), paletteTs.indexOf("export const COLORS")).matchAll(/^\s*\[(.*)\],?$/gm)]
+const rows = [...paletteTs.slice(paletteTs.indexOf("export const PALETTE"), paletteTs.indexOf("export type SwatchName")).matchAll(/^\s*\[(.*)\],?$/gm)]
   .map(([, row]) => [...row.matchAll(/color: "(#[0-9a-f]{6})", name: "([^"]+)"/gi)].map(([, color, name]) => ({ color: color.toLowerCase(), name })));
 const legacyOf = (text, re) => Object.fromEntries([...text.matchAll(re)].map(([, a, b]) => [a.toLowerCase(), b.toLowerCase()]));
 const legacyBlock = paletteTs.slice(paletteTs.indexOf("export const LEGACY"), paletteTs.indexOf("};", paletteTs.indexOf("export const LEGACY")));

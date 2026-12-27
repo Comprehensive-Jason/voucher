@@ -19,8 +19,6 @@ export const PALETTE: Swatch[][] = [
   [{ color: "#088988", name: "Deep teal" }, { color: "#1284a0", name: "Deep cyan" }, { color: "#3c7cb5", name: "Deep blue" }, { color: "#8169a9", name: "Deep violet" }, { color: "#9b6090", name: "Deep purple" }, { color: "#966973", name: "Deep rose" }, { color: "#a5663a", name: "Deep orange" }, { color: "#737f34", name: "Deep olive" }, { color: "#75787b", name: "Deep grey" }],
 ];
 
-export const COLORS = PALETTE.flat().map((s) => s.color);
-
 export type SwatchName =
   | "Light teal" | "Light cyan" | "Light blue" | "Light orchid" | "Light purple" | "Pale rose" | "Pale orange" | "Light olive" | "Light grey"
   | "Teal" | "Cyan" | "Blue" | "Violet" | "Purple" | "Rose" | "Orange" | "Olive" | "Grey"
