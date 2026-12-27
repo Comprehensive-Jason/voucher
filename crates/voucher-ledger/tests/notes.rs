@@ -7,7 +7,7 @@ use jiff::{
     civil::{date, time},
     tz::TimeZone,
 };
-use voucher_ledger::{Change, Ledger, Settings, Verdict};
+use voucher_ledger::{Change, Ledger, Redeemed, Settings, Verdict};
 
 fn settings() -> Settings {
     Settings {
@@ -145,13 +145,17 @@ fn a_tear_that_carries_on_an_unlock_keeps_its_reason_unless_answered() {
     ledger.redeem(at("2026-10-02T14:00-07:00")).unwrap();
     ledger.add_reason("bored", at("2026-10-02T14:00:10-07:00"));
     // During the Unlock, and again just after it ended: both ignored.
-    ledger.redeem(at("2026-10-02T14:08-07:00")).unwrap();
+    let kept = |redeemed: Redeemed| redeemed.kept_reason;
+    assert_eq!(kept(ledger.redeem(at("2026-10-02T14:08-07:00")).unwrap()).as_deref(), Some("bored"));
     ledger.redeem(at("2026-10-02T14:24-07:00")).unwrap();
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (14, "bored")]));
 
     // An answer takes the carried one's place, however late, across a save.
     ledger = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
-    ledger.add_reason("tired", at("2026-10-02T14:26:30-07:00"));
+    let asked = at("2026-10-02T14:26:30-07:00");
+    assert_eq!(ledger.current_unlock(asked).unwrap().kept_reason.as_deref(), Some("bored"));
+    ledger.add_reason("tired", asked);
+    assert_eq!(ledger.current_unlock(asked).unwrap().kept_reason, None);
     ledger.add_reason("anxious", at("2026-10-02T14:26:50-07:00"));
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (14, "anxious")]));
 
@@ -180,7 +184,7 @@ fn a_separate_unlock_or_one_without_a_reason_carries_nothing() {
     ledger.add_reason("bored", at("2026-10-02T14:00:10-07:00"));
     ledger.redeem(at("2026-10-02T14:05-07:00")).unwrap();
     // Ended 14:20. A new Unlock later is a new reason, and nobody gives one.
-    ledger.redeem(at("2026-10-02T15:30-07:00")).unwrap();
+    assert_eq!(ledger.redeem(at("2026-10-02T15:30-07:00")).unwrap().kept_reason, None);
     ledger.redeem(at("2026-10-02T15:35-07:00")).unwrap();
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored")]));
     // Its answer is its own, not a change to the one carried at 14:05.

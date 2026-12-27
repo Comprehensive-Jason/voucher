@@ -68,6 +68,8 @@ pub struct Today {
     /// When the running Unlock's Vouchers began, and how many were torn.
     pub unlock_started_at: Option<i64>,
     pub unlock_vouchers: u32,
+    /// The reason its last tear kept from the one before, until one is given.
+    pub kept_reason: Option<String>,
     /// Minutes a tear could still add before Curfew; none from older Ledgers.
     pub curfew_room_minutes: Option<u32>,
     /// Colours chosen on Rules, by source id.

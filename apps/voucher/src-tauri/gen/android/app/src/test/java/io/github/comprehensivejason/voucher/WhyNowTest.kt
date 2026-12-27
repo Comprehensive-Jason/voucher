@@ -27,6 +27,11 @@ class WhyNowTest {
         assertEquals(top("bored", "tired", "waiting"), top("waiting", "waiting", "tired", "bored"))
     }
 
+    @Test fun theKeptReasonAlwaysHasAPlace() {
+        val given = listOf("bored", "bored", "tired", "tired", "waiting", "waiting", "habit")
+        assertEquals(listOf("Tired", "Waiting", "Habit"), WhyNow.top(given, "habit").map { it.label })
+    }
+
     @Test fun answersNoButtonHasAreIgnored() {
         assertEquals(top(), top("something else", "something else"))
     }

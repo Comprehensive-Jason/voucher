@@ -2,6 +2,7 @@ package io.github.comprehensivejason.voucher.wear
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,9 +28,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.wear.compose.material3.Text
 import io.github.comprehensivejason.voucher.watch.Glance
 
-/** Just torn: "Why now?", with the watch's answers (Glance). Swipe it away to skip. */
+/** Just torn: "Why now?", with the watch's answers (Glance). Swipe it away to
+ *  skip. A tear that carries on an Unlock [keeps] the last reason by itself,
+ *  so it asks "Still bored?" with that answer outlined. */
 @Composable
-fun Torn(g: Glance, onAnswer: (String) -> Unit) {
+fun Torn(g: Glance, keeps: String?, onAnswer: (String) -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(Ink.black)) {
         val grid = Grid(maxWidth.value)
         EdgeRing(Ink.spend, Ink.spend, 1f)
@@ -37,13 +40,14 @@ fun Torn(g: Glance, onAnswer: (String) -> Unit) {
             Text("Unlocked", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold)
             Text("${g.unlockMinutes} min", color = Ink.spend, fontSize = grid.t(28), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
         }
-        Line(grid, 88) { Text("Why now?", color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold) }
+        Line(grid, 88) { Text(Glance.question(keeps), color = Ink.ink, fontSize = grid.t(26), fontWeight = FontWeight.Bold) }
         Column(Modifier.offset(grid.d(82), grid.d(132)).width(grid.d(290)), verticalArrangement = Arrangement.spacedBy(grid.d(8))) {
             Glance.REASON_ROWS.forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(grid.d(8))) {
                     row.forEach { reason ->
                         Box(
                             Modifier.weight(1f).height(grid.d(80)).clip(CircleShape).background(Ink.raised)
+                                .then(if (reason.lowercase() == keeps) Modifier.border(grid.d(3), Ink.ink, CircleShape) else Modifier)
                                 .clickable(role = Role.Button) { onAnswer(reason) },
                             contentAlignment = Alignment.Center,
                         ) {

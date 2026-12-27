@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import io.github.comprehensivejason.voucher.watch.Glance
 import org.json.JSONObject
 
 /**
@@ -14,7 +15,8 @@ import org.json.JSONObject
  * today go the way you wanted?", and just after an Unlock from the
  * notification, tile, or widget, "Why now?". Both are skippable, and neither
  * earns or costs anything. Ignoring one records nothing, except that a tear
- * carrying on an Unlock keeps the last reason (the Ledger does that). An
+ * carrying on an Unlock keeps the last reason (the Ledger does that), so it
+ * asks "Still bored?" instead. An
  * answer to the Curfew question turns its notification into the optional "Anything new
  * today?", whose "Add a Marker" opens the app on the Curfew sheet's Marker
  * chips (it doesn't fit beside the three answers). Swiping it away skips it.
@@ -126,7 +128,7 @@ object Questions {
         PendingIntent.getActivity(ctx, code, Intent(ctx, MainActivity::class.java).putExtra("route", "/?ask=$ask"),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** After an Unlock from outside the app: why now? Gone after three minutes if ignored. Off the main thread. */
+    /** After an Unlock from outside the app, and the pass that read the Ledger after it: why now? Gone after three minutes if ignored. Off the main thread. */
     fun askReason(ctx: Context) {
         channel(ctx)
         // The Ledger knows the answers given on every device. A slow one doesn't
@@ -137,10 +139,9 @@ object Questions {
         latest.join(1500)
         val b = Notification.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_voucher)
-            .setContentTitle("Unlocked. Why now?")
             .setAutoCancel(true)
             .setTimeoutAfter(3 * 60 * 1000L)
-        WhyNow.draw(ctx, b, Store.reasonsGiven(ctx)) { reason ->
+        WhyNow.draw(ctx, b, Store.reasonsGiven(ctx), Glance.keptReason(Store.lastStatus(ctx))) { reason ->
             val intent = Intent(ctx, QuestionReceiver::class.java).setAction(REASON).putExtra("answer", reason.label)
             PendingIntent.getBroadcast(ctx, 20 + WhyNow.ALL.indexOf(reason), intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }

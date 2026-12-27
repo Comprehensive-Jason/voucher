@@ -43,6 +43,8 @@ data class Glance(
      */
     val curfewStartsAt: Long? = null,
     val curfewEndsAt: Long? = null,
+    /** The reason the running Unlock's last tear kept from the one before, until one is given. */
+    val keptReason: String? = null,
 ) {
     /** Whether it's Curfew at [now] (seconds since 1970), by the watch's own clock when it can. */
     fun curfewAt(now: Long): Boolean =
@@ -97,6 +99,7 @@ data class Glance(
                 .put("progress", it.progress).put("every", it.every).put("earned", it.earned)
         }))
         .apply { if (curfewStartsAt != null && curfewEndsAt != null) put("curfewStartsAt", curfewStartsAt).put("curfewEndsAt", curfewEndsAt) }
+        .apply { if (keptReason != null) put("keptReason", keptReason) }
 
     companion object {
         /** Where the phone puts the Glance in the Wear OS data layer. */
@@ -113,6 +116,21 @@ data class Glance(
         /** The watch's answers to "Why now?", row by row: the four that fit. */
         val REASON_ROWS = listOf(listOf("Bored", "Tired"), listOf("Avoiding a task"), listOf("Waiting"))
         val REASONS = REASON_ROWS.flatten()
+
+        /**
+         * What's asked after an Unlock. [kept] is the reason a tear that
+         * carries on an Unlock keeps unless another is tapped (whyQuestion in
+         * notes.svelte.ts asks the same).
+         */
+        fun question(kept: String?): String = when (kept) {
+            null -> "Why now?"
+            "habit" -> "Still out of habit?"
+            else -> "Still $kept?"
+        }
+
+        /** The kept reason in the Ledger's `/status` answer; null for none, or from an older Ledger. */
+        fun keptReason(status: JSONObject?): String? =
+            status?.optJSONObject("unlock")?.optString("kept_reason")?.ifEmpty { null }
 
         /** The Bank's size when the Ledger doesn't say (the app's own fallback). */
         private const val DEFAULT_LIMIT = 24
@@ -176,6 +194,7 @@ data class Glance(
                 sources = sources,
                 curfewStartsAt = window?.first,
                 curfewEndsAt = window?.second,
+                keptReason = if (unlockEndsAt != null) keptReason(status) else null,
             )
         }
 
@@ -198,6 +217,7 @@ data class Glance(
                 },
                 curfewStartsAt = if (j.has("curfewStartsAt")) j.optLong("curfewStartsAt") else null,
                 curfewEndsAt = if (j.has("curfewEndsAt")) j.optLong("curfewEndsAt") else null,
+                keptReason = j.optString("keptReason").ifEmpty { null },
             )
         }
     }

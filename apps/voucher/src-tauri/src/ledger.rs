@@ -53,6 +53,9 @@ struct Redeemed {
     /// Sent as `tickets`, the old name.
     #[serde(default, rename = "tickets")]
     vouchers: u32,
+    /// The reason the last tear kept from the one before; older Ledgers omit it.
+    #[serde(default)]
+    kept_reason: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -177,6 +180,7 @@ impl Client {
             log: status.today.log,
             unlock_started_at: unlock.as_ref().map(|(_, u)| u.started_at.as_second()),
             unlock_vouchers: unlock.as_ref().map_or(0, |(_, u)| u.vouchers),
+            kept_reason: unlock.and_then(|(_, u)| u.kept_reason),
             curfew_room_minutes: status.room_before_curfew,
             source_colors: status
                 .settings
