@@ -185,8 +185,8 @@
   const summaryOf = (day: string) => (day === today.day ? today : pastDays.get(day));
 
   /** Whether to offer Health Connect on a Day without a night: only on a
-   *  phone or tablet without access, while no Day in view has a night (one
-   *  would mean another device already reads it). */
+   *  phone or tablet without access, while no Day looked at has a night
+   *  (one would mean another device already reads it). */
   let healthHere = $state<boolean | null>(null);
   $effect(() => {
     if (onWindows) return;
@@ -196,7 +196,7 @@
     document.addEventListener("visibilitychange", recheck);
     return () => document.removeEventListener("visibilitychange", recheck);
   });
-  const askHealth = $derived(healthHere === false && !days.some((d) => summaryOf(d)?.sleep));
+  const askHealth = $derived(healthHere === false && !today.sleep && !pastDays.slept);
   const current = $derived(summaryOf(days[shown]));
   // ---- Drawing only what's near ----
   // Every Day back to the Ledger's first keeps its page in the row, so
