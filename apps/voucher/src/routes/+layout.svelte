@@ -7,12 +7,12 @@
   import { goto, onNavigate } from "$app/navigation";
   import { connection, device } from "$lib/device";
   import { easeIn, easeOut, motionVars, ms } from "$core/motion";
-  import Home from "$lib/Home.svelte";
+  import { homeView } from "$lib/homeView.svelte";
   import Toast from "$core/components/Toast.svelte";
   import LedgerPanel from "$core/components/LedgerPanel.svelte";
   import { health } from "$core/health.svelte";
   import { LEDGER_NOTICE } from "$lib/notices";
-  import { sheet } from "$core/sheet.svelte";
+  import { sheet, whenIdle } from "$core/sheet.svelte";
   import { setArrangementContext } from "$core/arrangement.svelte";
   import { arrangement } from "$lib/cards";
   import ShortcutsSheet from "$lib/components/ShortcutsSheet.svelte";
@@ -33,7 +33,9 @@
   setArrangementContext(arrangement);
   // Setup and the blocked-app screen stand alone, without the tab bar.
   const setup = $derived(page.url.pathname.startsWith("/setup"));
-  const alone = $derived(setup || ["/blocked", "/locked", "/tray", "/pc-blocked"].some((p) => page.url.pathname.startsWith(p)));
+  /** A window or screen that never shows Today: the tray pop-up, a blocked or locked screen. */
+  const small = $derived(["/blocked", "/locked", "/tray", "/pc-blocked"].some((p) => page.url.pathname.startsWith(p)));
+  const alone = $derived(setup || small);
   /** The Ledger this device uses, for the Ledger panel. */
   let address = $state<string | null>(null);
   // Before the Ledger has answered once, a problem leaves every page empty:
@@ -131,6 +133,18 @@
     root.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     if (had === null) root.removeAttribute("tabindex"); else root.setAttribute("tabindex", had);
   }
+  // Going to Today waits for its screen (+layout.ts); on any other page of the
+  // app it loads when there's a moment, so that wait is over before it's
+  // needed, and the tablet has it under Rules.
+  const Home = $derived(homeView.view);
+  $effect(() => { if (!small) return whenIdle(homeView.load); });
+  // If it couldn't load, Today is empty: reload the page to ask again. Only on
+  // Today, so an edit on another page is never lost.
+  $effect(() => {
+    if (!atHome || !homeView.failed) return;
+    const timer = setTimeout(() => location.reload(), 1000);
+    return () => clearTimeout(timer);
+  });
   const keepHome = $derived(atHome || (wide.on && page.url.pathname.startsWith("/rules")));
   /** Rules is over the dashboard and not sliding: the dashboard is inert,
    *  so Tab can't reach it. Switched only between the slides, never during
@@ -161,7 +175,7 @@
        only once Rules has landed (until it starts to leave), so a keyboard
        can't reach the Voucher under it. Switching inert restyles every
        element on it, a long pause, so never while Rules slides. -->
-  {#if keepHome}<div class="body home" class:under={!atHome} aria-hidden={!atHome} inert={covered}><Home /></div>{/if}
+  {#if keepHome}<div class="body home" class:under={!atHome} aria-hidden={!atHome} inert={covered}>{#if Home}<Home />{/if}</div>{/if}
   {#if !atHome}<div class="body" class:over={keepHome} in:sheetSlide={{ on: overHome }} out:sheetSlide={{ on: overHome, leaving: true }} onintroend={landed} onoutroend={() => sheet.end()}>{@render children()}</div>{/if}
   {/if}
   <!-- Short messages at the spot when an action doesn't go through ($core/toast.svelte.ts). -->

@@ -1,5 +1,6 @@
 // Builds the server for Node: one file, dist/server.js, with core's source
-// (the goal measures and the Insights engine) compiled in. Core's
+// (the goal measures and the Insights engine) compiled in, and what core
+// loads on demand inlined, so it stays one file. Core's
 // .svelte.ts modules use runes, so Svelte's compiler runs over them, for
 // the server, where $state is a plain value. The MCP SDK and zod stay
 // outside, loaded from node_modules.
@@ -19,6 +20,6 @@ export default defineConfig({
     target: "node22",
     emptyOutDir: true,
     minify: false,
-    rollupOptions: { output: { entryFileNames: "server.js", banner: "#!/usr/bin/env node" } },
+    rollupOptions: { output: { entryFileNames: "server.js", codeSplitting: false, banner: "#!/usr/bin/env node" } },
   },
 });

@@ -3,7 +3,6 @@
 import { noteFailure, noteSuccess } from "./health.svelte";
 import { invoke } from "@tauri-apps/api/core";
 import type { Blocklist, CalendarChoice, CalendarDay, CalendarId, DayTotal, Sleep, Status } from "./types";
-import { sampleLedger } from "./sample";
 import { rememberSources } from "./colors.svelte";
 import { setCurfew } from "./curfew.svelte";
 import { current } from "./palette";
@@ -140,8 +139,11 @@ export async function premadeList(id: string): Promise<Blocklist | null> {
   try { return (lastPremade[id] = await ledger<Blocklist>("GET", `/premade?id=${encodeURIComponent(id)}`)); } catch { delete lastPremade[id]; return null; }
 }
 
-/** The sample Ledger's answer, with `?fault=token` turning Todoist's token down. */
-function previewReply<T>(method: string, path: string, body: unknown): T {
+/** The sample Ledger's answer, with `?fault=token` turning Todoist's token
+ *  down. Its data loads the first time it's asked, so an installed app, which
+ *  never asks, never loads it. */
+async function previewReply<T>(method: string, path: string, body: unknown): Promise<T> {
+  const { sampleLedger } = await import("./sample");
   const reply = sampleLedger(method, path, body) as T;
   if (previewFault === "token" && path === "/status") {
     const s = reply as Status;
