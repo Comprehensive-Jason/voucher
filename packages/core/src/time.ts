@@ -1,5 +1,6 @@
 // Dates and times for display. The Ledger sends moments in UTC; they are shown
 // on the Ledger's clock (its time zone), in 24-hour time.
+import { mondayOf, monthOf } from "./trends";
 
 /** "2026-10-07" shifted by `days`. */
 export function shiftDay(day: string, days: number): string {
@@ -66,9 +67,6 @@ export function dayLabel(day: string, today: string): string {
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const sameYear = (a: string, b: string) => a.slice(0, 4) === b.slice(0, 4);
-const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** The Monday of `day`'s week. */
-const mondayOf = (day: string) => shiftDay(day, -((new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7));
 
 /** What a date switcher shows for the Day, week, or month holding `day`:
  *  "Today", "This week", "Last week", "Week of 09-14", "This month", "Sep",
@@ -88,14 +86,14 @@ export function periodLabel(unit: "day" | "week" | "month" | "year", day: string
   const [y, m] = day.split("-").map(Number), [ty, tm] = today.split("-").map(Number);
   if (y === ty && m === tm) return "This month";
   if (y * 12 + m === ty * 12 + tm - 1) return "Last month";
-  return `${MONTH_NAMES[m - 1]}${y !== ty ? ` ${y}` : ""}`;
+  return `${monthOf(day)}${y !== ty ? ` ${y}` : ""}`;
 }
 
 /** The same Day, week, or month in as few letters as it takes, for a date
  *  switcher with no room for `periodLabel`: "09-18", a week by its Monday
  *  ("09-14"), or "Sep". Today stays "Today". */
 export function periodShort(unit: "day" | "week" | "month", day: string, today: string): string {
-  if (unit === "month") return `${MONTH_NAMES[Number(day.slice(5, 7)) - 1]}${sameYear(day, today) ? "" : ` ${day.slice(0, 4)}`}`;
+  if (unit === "month") return `${monthOf(day)}${sameYear(day, today) ? "" : ` ${day.slice(0, 4)}`}`;
   return unit === "day" && day === today ? "Today" : shortDate(unit === "week" ? mondayOf(day) : day, today);
 }
 

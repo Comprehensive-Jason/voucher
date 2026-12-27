@@ -44,32 +44,26 @@
   // ---- Lapses ----
   /** Settled Days: today only once its goal is met, since it can still be. */
   const settled = $derived(history.at(-1)?.goal_met ? [...days, history.at(-1)!] : days);
-  /** Lengths of finished lapses: missed Days in a row, ended by a goal Day. */
-  const lapses = $derived.by(() => {
-    const out: number[] = [];
-    let run = 0, seenGoal = false;
-    for (const d of settled) {
-      if (d.goal_met) { if (run && seenGoal) out.push(run); run = 0; seenGoal = true; }
-      else run++;
-    }
-    return out;
-  });
-  /** The middle length (the upper one of an even count), so it's always a whole number of Days. */
-  const middle = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
-  const nDays = (n: number) => `${n} ${n === 1 ? "Day" : "Days"}`;
-  /** The finished lapses on the chart, as first and last Day: missed Days in a row, after a goal Day and ended by one. */
-  const runs = $derived.by(() => {
+  /** The finished lapses in a list of Days, as first and last Day: missed Days in a row, after a goal Day and ended by one. */
+  function lapsesIn(list: DayTotal[]) {
     const out: { from: number; to: number }[] = [];
     let start = -1, seenGoal = false;
-    days.forEach((d, i) => {
+    list.forEach((d, i) => {
       if (d.goal_met) { if (start >= 0 && seenGoal) out.push({ from: start, to: i - 1 }); start = -1; seenGoal = true; }
       else if (start < 0) start = i;
     });
     return out;
-  });
+  }
+  const daysOf = (r: { from: number; to: number }) => r.to - r.from + 1;
+  const lapses = $derived(lapsesIn(settled).map(daysOf));
+  /** The middle length (the upper one of an even count), so it's always a whole number of Days. */
+  const middle = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  const nDays = (n: number) => `${n} ${n === 1 ? "Day" : "Days"}`;
+  /** The ones on the chart. */
+  const runs = $derived(lapsesIn(days));
   const usualRun = $derived(lapses.length ? middle(lapses) : Infinity);
   /** Whether a lapse on the chart ran longer than the usual one (it gets a band). */
-  const isLong = (r: { from: number; to: number }) => r.to - r.from + 1 > usualRun;
+  const isLong = (r: { from: number; to: number }) => daysOf(r) > usualRun;
   const lapse = $derived.by(() => {
     if (lapses.length < 3) return null;
     if (lapses.length >= 9) {

@@ -38,10 +38,15 @@ class Notes {
   /** Starts over, for a newly connected Ledger. */
   forget() { this.#kept.forget(); this.markers = []; }
 
+  #byDay = $derived.by(() => {
+    const out = new Map<string, Marker[]>();
+    for (const m of this.markers) { const d = dayOfMoment(m.at); out.set(d, [...(out.get(d) ?? []), m]); }
+    return out;
+  });
   /** Markers in a Day, oldest first. */
-  on(day: string) {
-    return this.markers.filter((m) => dayOfMoment(m.at) === day);
-  }
+  on(day: string): Marker[] { return this.#byDay.get(day) ?? []; }
+  /** A Day's Markers as tooltip lines, after the Day's own line. */
+  lines(day: string) { return this.on(day).map((m) => `\n${m.text}`).join(""); }
 }
 
 export const notes = new Notes();

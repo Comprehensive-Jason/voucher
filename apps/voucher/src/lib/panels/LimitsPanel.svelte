@@ -9,10 +9,8 @@
   import { sheet } from "$core/sheet.svelte";
   import { ledger, RULES_CHANGED, sameAnswer, statusNow } from "$core/api";
   import { deviceAccess, deviceAccessNow, missingProtection, onWindows, protection, protectionNow } from "$lib/device";
-  import RulesNotices from "../components/RulesNotices.svelte";
   import RulesColumn from "../components/RulesColumn.svelte";
   import RulesCard from "../components/RulesCard.svelte";
-  import { NOTICES_IN_HEADER } from "../notices";
   import ApplyRow from "../components/ApplyRow.svelte";
   import RuleSlider from "../components/RuleSlider.svelte";
   import CurfewSlider from "../components/CurfewSlider.svelte";
@@ -156,8 +154,6 @@
 <RulesColumn title="Limits" column={heading}>
 
   {#if error && !shownByNotice(error)}<p class="error">{error}</p>{/if}
-
-  {#if !NOTICES_IN_HEADER}<RulesNotices />{/if}
 
   {#if status}
     {@const s = status.settings}

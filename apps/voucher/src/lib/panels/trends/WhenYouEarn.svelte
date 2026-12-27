@@ -23,6 +23,7 @@
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
   import { shortDate } from "$core/time";
   import { endDrawn, firstDrawn } from "./drawn";
+  import { rowKeeper } from "./rowKeeper";
   import { scrollView } from "./scrollview.svelte";
 
   let { history }: { history: DayTotal[] } = $props();
@@ -93,32 +94,9 @@
   /** The Days to average: today, still going, only when it's the only one. */
   const settled = (list: DayTotal[]) => (list.length > 1 ? list.filter((d) => d.day !== lastDay) : list);
   const counted = $derived(settled(kept));
-  // Markers by Day, oldest first.
   $effect(() => { notes.load(); });
-  const marksOn = $derived.by(() => {
-    const out = new Map<string, Marker[]>();
-    for (const m of notes.markers) { const d = dayOfMoment(m.at); out.set(d, [...(out.get(d) ?? []), m]); }
-    return out;
-  });
   type Row = { key: string; label: string; cells: number[]; marks: Marker[] };
-  /** Each row as last drawn, with what it shows as text. A new history
-   *  usually changes only today's numbers: a row that reads the same keeps
-   *  its object, so only the rows that changed are drawn again, and when none
-   *  did, the list itself stays and nothing after it is worked out again. */
-  let drawn = new Map<string, { text: string; row: Row }>(), lastRows: Row[] = [];
-  function keep(list: Row[]): Row[] {
-    const next = new Map<string, { text: string; row: Row }>();
-    const out = list.map((r) => {
-      const text = `${r.label}|${r.cells.join(",")}|${r.marks.map((m) => `${m.at} ${m.text}`).join("|")}`;
-      const old = drawn.get(r.key);
-      const row = old && old.text === text ? old.row : r;
-      next.set(r.key, { text, row });
-      return row;
-    });
-    drawn = next;
-    if (out.length === lastRows.length && out.every((r, i) => r === lastRows[i])) return lastRows;
-    return (lastRows = out);
-  }
+  const keep = rowKeeper<Row>((r) => r.key, (r) => `${r.label}|${r.cells.join(",")}|${r.marks.map((m) => `${m.at} ${m.text}`).join("|")}`);
   const rows = $derived(keep(rowsOf()));
   // ---- The rows drawn ----
   /** A row's height, and from one row's top to the next's The styles below use the same. */
@@ -132,7 +110,7 @@
   /** How many rows there are: the scroll to the shared Day's row (above) follows their number, not each new history. */
   const rowCount = $derived(rows.length);
   function rowsOf(): Row[] {
-    if (by === "day") return kept.map((d) => ({ key: d.day, label: shortDate(d.day, lastDay), cells: cols(d.hours!), marks: marksOn.get(d.day) ?? [] }));
+    if (by === "day") return kept.map((d) => ({ key: d.day, label: shortDate(d.day, lastDay), cells: cols(d.hours!), marks: notes.on(d.day) }));
     const groups = new Map<string, DayTotal[]>();
     for (const d of kept) {
       const key = by === "week" ? mondayOf(d.day) : d.day.slice(0, 7);
@@ -143,7 +121,7 @@
       return {
         key, label: by === "week" ? shortDate(key, lastDay) : `${monthOf(key + "-01")}${key.slice(0, 4) === lastDay.slice(0, 4) ? "" : ` ${key.slice(0, 4)}`}`,
         cells: Array.from({ length: COLS }, (_, c) => hours.reduce((a, r) => a + r[c], 0) / hours.length),
-        marks: list.flatMap((d) => marksOn.get(d.day) ?? []),
+        marks: list.flatMap((d) => notes.on(d.day)),
       };
     });
   }

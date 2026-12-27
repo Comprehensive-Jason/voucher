@@ -145,7 +145,7 @@
     markers = now;
     untrack(load);
   });
-  /** Removing one changes notes.markers, which asks for the Day again below. */
+  /** Removing one changes notes.markers, which asks for the Day again above. */
   async function removeMarker(at: string) {
     await notes.remove(at);
   }

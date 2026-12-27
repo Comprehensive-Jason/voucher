@@ -99,7 +99,6 @@
   button.dot::before { content: ""; position: absolute; inset: -8px; }
   .dot:focus-visible { outline-offset: 3px; }
   .title { display: flex; align-items: center; gap: 8px; }
-  /* The shared .btn, as a link. */
   .footnote { font-size: 12px; color: var(--muted); line-height: 1.4; }
   .error { margin: 0; color: var(--danger-text); }
 </style>

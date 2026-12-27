@@ -13,8 +13,8 @@
   // colour), the texts in its tooltip.
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
-  import type { DayTotal, Marker, Verdict } from "$core/types";
-  import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
+  import type { DayTotal, Verdict } from "$core/types";
+  import { markerKeys, notes } from "$core/notes.svelte";
   import { shortDate } from "$core/time";
 
   let { history }: { history: DayTotal[] } = $props();
@@ -39,17 +39,9 @@
   });
   const strip = $derived(history.slice(-28));
   const today = $derived(history.at(-1)?.day ?? "");
-  // Markers on the strip's Days, by Day, oldest first.
+  // Markers on the strip's Days, for the key.
   $effect(() => { notes.load(); });
-  const marksOn = $derived.by(() => {
-    const have = new Set(strip.map((d) => d.day));
-    const out = new Map<string, Marker[]>();
-    for (const m of notes.markers) { const d = dayOfMoment(m.at); if (have.has(d)) out.set(d, [...(out.get(d) ?? []), m]); }
-    return out;
-  });
-  const marks = $derived([...marksOn.values()].flat());
-  /** A Day's Markers as tooltip lines, after its answer. */
-  const markLines = (day: string) => (marksOn.get(day) ?? []).map((m) => `\n${m.text}`).join("");
+  const marks = $derived(strip.flatMap((d) => notes.on(d.day)));
   const LABEL: Record<Verdict, string> = { yes: "Yes", mostly: "Mostly", no: "No" };
 </script>
 
@@ -67,7 +59,7 @@
     </div>
     <div class="days">
       <div class="strip" aria-label="Each Day's answer, last four weeks">
-        {#each strip as d (d.day)}<i class={d.verdict ?? "none"} class:day-met={d.goal_met} class:marker-corner={marksOn.has(d.day)} title="{shortDate(d.day, today)}: {d.verdict ? LABEL[d.verdict] : 'no answer'}{d.goal_met ? ', goal met' : ''}{markLines(d.day)}"></i>{/each}
+        {#each strip as d (d.day)}<i class={d.verdict ?? "none"} class:day-met={d.goal_met} class:marker-corner={notes.on(d.day).length > 0} title="{shortDate(d.day, today)}: {d.verdict ? LABEL[d.verdict] : 'no answer'}{d.goal_met ? ', goal met' : ''}{notes.lines(d.day)}"></i>{/each}
       </div>
       <div class="ends"><span>{strip[0] ? shortDate(strip[0].day, today) : ""}</span><span>Today</span></div>
     </div>

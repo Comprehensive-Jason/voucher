@@ -13,7 +13,7 @@
   import { untrack } from "svelte";
   import TrendCard from "$core/components/TrendCard.svelte";
   import { measured } from "$core/notes.svelte";
-  import { hoursAndMinutes } from "$core/time";
+  import { hoursAndMinutes, shiftDay } from "$core/time";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { styleOf } from "$core/sources";
   import { mondayOf } from "$core/trends";
@@ -34,7 +34,6 @@
   function pick(next: Span) { span = next; if (next !== "year") selection.set("replay", { span: next, picked: false }); }
 
   const today = $derived(history.at(-1)?.day ?? "");
-  const shift = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
   const monthStart = (d: string, back = 0) => { const [y, m] = d.split("-").map(Number); return new Date(Date.UTC(y, m - 1 - back, 1, 12)).toISOString().slice(0, 10); };
 
   /** The week, month, or year holding the shared Day. */
@@ -43,14 +42,14 @@
     if (!day) return null;
     if (span === "week") {
       const start = mondayOf(day);
-      return { start, end: shift(start, 6) };
+      return { start, end: shiftDay(start, 6) };
     }
     if (span === "year") {
       const y = Number(day.slice(0, 4));
       return { start: `${y}-01-01`, end: `${y}-12-31` };
     }
     const start = monthStart(day);
-    return { start, end: shift(monthStart(day, -1), -1) };
+    return { start, end: shiftDay(monthStart(day, -1), -1) };
   });
   /** The history without the blank Days before the Ledger's first. */
   const real = $derived(firstDay ? history.filter((d) => d.day >= firstDay) : history);
@@ -69,9 +68,8 @@
   /** A source's color as text on a box: as chosen, or (a deep swatch)
    *  mixed toward ink until it reads at 4.5:1 on --raised. */
   function readable(color: string): string {
-    const css = typeof document === "undefined" ? null : getComputedStyle(document.documentElement);
-    // ui-lint-allow color: dark-theme --raised and --ink, for when there is no document to read them from
-    const box = css?.getPropertyValue("--raised").trim() || "#1f2226", ink = css?.getPropertyValue("--ink").trim() || "#f2f2f0";
+    const css = getComputedStyle(document.documentElement);
+    const box = css.getPropertyValue("--raised").trim(), ink = css.getPropertyValue("--ink").trim();
     const hex = /^#[0-9a-f]{6}$/i;
     if (!hex.test(color) || !hex.test(box) || !hex.test(ink)) return color;
     for (let k = 0; k <= 100; k += 5) {

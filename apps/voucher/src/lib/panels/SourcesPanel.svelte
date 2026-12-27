@@ -265,7 +265,6 @@
   .rtext { font-size: 13px; font-weight: 700; white-space: nowrap; }
   .rtext.preview { color: var(--muted); }
   .waiting { font-size: 12px; color: var(--goal); }
-  /* The shared .btn, as a link. */
   .calicon { flex: none; }
   .calbtn { align-self: flex-start; }
   .footnote { font-size: 12px; color: var(--muted); line-height: 1.4; }

@@ -15,7 +15,6 @@
   let { history }: { history: DayTotal[] } = $props();
   const span = $derived(history.slice(-28));
   const all = $derived(span.flatMap((d) => d.reasons ?? []));
-  /** Unlocks in the span: one per Voucher torn, since "Why now?" follows each tear. */
   // Each tear is asked "Why now?" once, so tears (not Vouchers torn) are the Unlocks to count; an older Ledger without them falls back to Vouchers.
   const unlocks = $derived(span.reduce((n, d) => n + (d.tears ?? d.redeemed), 0));
   const name = (r: string) => r.charAt(0).toUpperCase() + r.slice(1);
