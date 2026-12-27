@@ -19,7 +19,8 @@
 // (correlateOff.ts), with the names and colors to say each finding by.
 // Counterfoil's Good Days card lists every finding; Voucher's Insights
 // card shows them among its others.
-import { skippedPairs, STRETCH, type BreakDriver, type Request, type StretchDay, type Tested } from "./correlate";
+import { distractionOf } from "./beforeAfter";
+import { pairKey, skippedPairs, STRETCH, type BreakDriver, type Request, type StretchDay, type Tested } from "./correlate";
 import { measured } from "./notes.svelte";
 import { styleOf } from "./sources";
 import { custom } from "./colors.svelte";
@@ -59,7 +60,7 @@ export const readOf = (d: DayTotal) => JSON.stringify([d.day, d.by_source, d.ope
 /** The Day's longest focus stretch, as Before and after's "Longest focus" takes it. */
 const longest = (d: DayTotal) => (d.stretches?.length ? Math.max(...d.stretches) : NaN);
 /** The Day's Distraction minutes, every app and device together, or NaN when no device reported. */
-const distracted = (d: DayTotal) => (measured(d) ? Object.values(d.used ?? {}).reduce((a, b) => a + b, 0) : NaN);
+const distracted = (d: DayTotal) => (measured(d) ? distractionOf(d) : NaN);
 /** The Curfew answer as Before and after's "Days that went well" counts it:
  *  100 for Yes or Mostly, 0 for No, NaN with no answer, so its average is
  *  the share of answered Days that went well. */
@@ -179,7 +180,7 @@ export function goodDaySetup(days: DayTotal[], timeZone: string, dayStart: numbe
 }
 
 /** A finding as `pairKey` names it. */
-export const findingKey = (f: Tested) => `${f.driver}|${f.outcome}|${f.lag}`;
+export const findingKey = (f: Tested) => pairKey(f.driver, f.outcome, f.lag);
 /** Whether Days with the driver went the good way. */
 export const better = (f: Tested, o: Measure) => (o.up ? f.withAvg > f.withoutAvg : f.withAvg < f.withoutAvg);
 /** A value in its unit: "2.5", "18", "9%". */
