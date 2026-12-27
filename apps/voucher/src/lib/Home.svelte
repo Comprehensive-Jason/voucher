@@ -34,7 +34,7 @@
   fillSlots();
   let status = $state.raw<Status | null>(kept.status);
   let history = $state.raw<DayTotal[]>(kept.history);
-  let usage = $state<DeviceUsage | null>(kept.usage);
+  let usage = $state.raw<DeviceUsage | null>(kept.usage);
 
   // The tablet's other columns refresh when the Ledger changes, and every minute.
   // An answer that hasn't changed is dropped, so the cards don't all redraw

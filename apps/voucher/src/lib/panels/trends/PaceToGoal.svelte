@@ -31,7 +31,7 @@
   // The picked Day: today's live summary, or that Day's fetched from the Ledger.
   const chosen = $derived(selection.day ?? today.day);
   const isToday = $derived(chosen === today.day);
-  let fetched = $state<DaySummary | null>(null);
+  let fetched = $state.raw<DaySummary | null>(null);
   $effect(() => {
     const day = chosen;
     if (day === today.day) return;

@@ -47,7 +47,7 @@
   const status0 = kept.history ? statusNow() : null;
   let status = $state.raw<Status | null>(status0);
   let history = $state.raw<DayTotal[]>(status0 ? kept.history! : []);
-  let usage = $state<DeviceUsage | null>(kept.usage);
+  let usage = $state.raw<DeviceUsage | null>(kept.usage);
   let error = $state<string | null>(null);
   const today = $derived<DaySummary | null>(status?.today ?? null);
   const timeZone = $derived(status?.settings.time_zone ?? "UTC");

@@ -35,9 +35,9 @@
     refuse?: (domain: string) => string | null;
   } = $props();
 
-  let apps = $state<App[]>([]);
+  let apps = $state.raw<App[]>([]);
   let filter = $state("");
-  let picked = $state<App[]>([]);
+  let picked = $state.raw<App[]>([]);
   let site = $state("");
   let loading = $state(false);
   /** An app was marked since the search was typed, so the next tap on the

@@ -39,10 +39,11 @@
   // Focus grow in on top or fold away, so a bar's Distractions read as part of
   // its whole.
   import { tick, untrack } from "svelte";
+  import { SvelteMap } from "svelte/reactivity";
   import { ledger } from "$core/api";
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
   import { blocklistOf } from "$core/blocklists";
-  import { clock, dayLabel, HISTORY_DAYS_MAX, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate, periodShort } from "$core/time";
+  import { clock, dayLabel, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate, periodShort } from "$core/time";
   import TrendCard from "$core/components/TrendCard.svelte";
   import Marker from "$core/components/Marker.svelte";
   import type { Blocklist, DaySummary, DayTotal, DeviceUsage, Entry, Source } from "$core/types";
@@ -97,8 +98,11 @@
     return () => { ro.disconnect(); widths.delete(el); off.abort(); };
   });
 
-  let { today, timeZone, tall = false, firstDay, measure = "earned", blocklists = {}, sources = {}, morning = "06:00:00", device = null }: {
-    today: DaySummary; timeZone: string; tall?: boolean;
+  let { today, history, timeZone, tall = false, firstDay, measure = "earned", blocklists = {}, sources = {}, morning = "06:00:00", device = null }: {
+    today: DaySummary;
+    /** Every Day's totals, fetched and refreshed by the screen that shows the cards; empty until it comes. */
+    history: DayTotal[];
+    timeZone: string; tall?: boolean;
     /** What the bars count: Vouchers earned, or minutes in Distractions. */
     measure?: "earned" | "distraction";
     /** Distraction time only: each app takes its blocklist's colour. */
@@ -171,7 +175,9 @@
     return out;
   });
 
-  let past = $state<Record<string, DaySummary>>({});
+  /** Past Days fetched so far. A map, so one arriving redraws only what
+   *  waits for a Day, and each is kept as it came. */
+  const past = new SvelteMap<string, DaySummary>();
   /** Week and Month: the width of the strip under the bars, for whether each
    *  Day's count of Vouchers torn fits under its bar (below). */
   let stripWidth = $state(0);
@@ -180,7 +186,7 @@
   /** Held to the Days there are: while the card changes width, its scroll can briefly point past them. */
   const shown = $derived(Math.max(0, Math.min(days.length - 1, days.length - 1 - daysBack)));
   let scroller = $state<HTMLDivElement>();
-  const summaryOf = (day: string) => (day === today.day ? today : past[day]);
+  const summaryOf = (day: string) => (day === today.day ? today : past.get(day));
 
   /** Whether to offer Health Connect on a Day without a night: only on a
    *  phone or tablet without access, while no Day in view has a night (one
@@ -425,8 +431,8 @@
 
   async function load(index: number) {
     const day = days[index];
-    if (!day || day === today.day || past[day]) return;
-    try { past[day] = await ledger<DaySummary>("GET", `/day?date=${day}`); } catch { /* stays blank */ }
+    if (!day || day === today.day || past.has(day)) return;
+    try { past.set(day, await ledger<DaySummary>("GET", `/day?date=${day}`)); } catch { /* stays blank */ }
   }
 
   // ---- The shared Day and span ----
@@ -563,7 +569,6 @@
   type Zoom = "day" | "week" | "month";
   let zoom = $state<Zoom>("day");
   let periodPick = $state<number | null>(null);
-  let totals = $state<Record<string, DayTotal>>({});
   let periodScroller = $state<HTMLDivElement>();
   let pagesBack = $state(0);
   const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -593,24 +598,9 @@
     if (!start) return "";
     return periodLabel(zoom === "month" ? "month" : "week", start, today.day);
   }
-  // The whole history, fetched once a Day when Week or Month is first opened
-  // (or at once on Distraction time, whose Day view lists its walk-aways),
-  // and again when a new Day starts; today's numbers come live from `today`.
-  /** The Day the history was fetched on. */
-  let fetched: string | null = null;
-  $effect(() => {
-    if ((zoom === "day" && !minutes) || fetched === today.day) return;
-    const day = (fetched = today.day);
-    const span = firstDay && firstDay < today.day ? Math.round((Date.parse(`${today.day}T12:00:00Z`) - Date.parse(`${firstDay}T12:00:00Z`)) / 86_400_000) + 1 : 1;
-    // An answer for a Day that's since been asked for again (the fetch
-    // before 06:00, landing after the new Day's) is dropped.
-    ledger<DayTotal[]>("GET", `/history?days=${Math.min(HISTORY_DAYS_MAX, span)}`).then((list) => {
-      if (fetched !== day) return;
-      const next: Record<string, DayTotal> = {};
-      for (const t of list) next[t.day] = t;
-      totals = next;
-    }).catch(() => { if (fetched === day) fetched = null; });
-  });
+  // Each Day's totals, from the history the cards share, for Week and Month
+  // and for Distraction time's walk-aways; today's come live from `today`.
+  const totals = $derived<Record<string, DayTotal>>(Object.fromEntries(history.map((t) => [t.day, t])));
   const totalOf = (day: string): DayTotal | undefined => (day === today.day
     ? { day, earned: today.earned, redeemed: today.redeemed, goal_met: today.goal_met, by_source: today.by_source, unlocked_minutes: today.unlocked_minutes,
         used: Object.fromEntries(Object.entries(today.usage ?? {}).map(([app, hours]) => [app, hours.reduce((a, b) => a + b, 0)])), used_lists: today.usage_lists } : totals[day]);
@@ -642,8 +632,8 @@
     });
   }
   /** A Day's blocked opens and how many ended without an Unlock, all devices
-   *  together. Today's history is fetched once, so this device's own live
-   *  counts stand in where they're ahead of it. */
+   *  together. This device's own live counts stand in where they're ahead of
+   *  the history's for today. */
   function opensOf(day: string): { opens: number; walked: number } {
     const t = totals[day];
     let opens = t?.opens ?? 0, walked = t?.walked ?? 0;

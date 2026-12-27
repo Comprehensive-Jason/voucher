@@ -23,8 +23,8 @@
   // and the Ledger notice's "Reconnect" at the Ledger, with ?step=2.
   // Only as far as Protection: later steps need the Ledger's answer first.
   let step = $state(Math.min(3, Math.max(1, Math.trunc(Number(page.url.searchParams.get("step"))) || 1)));
-  let status = $state<Status | null>(null);
-  let guard = $state<Protection | null>(null);
+  let status = $state.raw<Status | null>(null);
+  let guard = $state.raw<Protection | null>(null);
   let health = $state(false);
   let url = $state("");
   let code = $state("");

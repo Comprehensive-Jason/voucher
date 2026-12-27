@@ -18,7 +18,7 @@
 
   let { axis = "y" }: { axis?: "x" | "y" } = $props();
 
-  let status = $state<Status | null>(statusNow());
+  let status = $state.raw<Status | null>(statusNow());
   let now = $state(Date.now());
   /** The services the open token sheet asks for, as they were when it opened. */
   let reconnecting = $state<TokenNeed[] | null>(null);

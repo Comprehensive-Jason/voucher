@@ -21,15 +21,15 @@
   const named = $derived(page.url.searchParams.get("label"));
   // A site arrives as its entry, which may need a name (YouTube in search results).
   const label = $derived(named ? siteName(named) : "This app");
-  let data = $state<Today | null>(null);
-  let usage = $state<DeviceUsage | null>(null);
+  let data = $state.raw<Today | null>(null);
+  let usage = $state.raw<DeviceUsage | null>(null);
   let icon = $state<string | null>(null);
   let error = $state<string | null>(null);
   let clock = $state(new Date().toTimeString().slice(0, 5));
 
   const mode = $derived(data ? modeOf(data, Math.floor(Date.now() / 1000)) : "locked");
   // Each app's bar takes its blocklist's colour, as everywhere else.
-  let blocklists = $state<Record<string, Blocklist>>({});
+  let blocklists = $state.raw<Record<string, Blocklist>>({});
   /** A tile color when the app's own icon can't be read: its blocklist's
    *  color, as on every chart, or a deep swatch by its name. */
   function tileColor(name: string): string {

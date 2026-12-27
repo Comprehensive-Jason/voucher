@@ -15,7 +15,7 @@
 
   let { axis = "y" }: { axis?: "x" | "y" } = $props();
 
-  let status = $state<Status | null>(statusNow());
+  let status = $state.raw<Status | null>(statusNow());
 
   let poll: ReturnType<typeof setInterval> | undefined;
   async function load() {

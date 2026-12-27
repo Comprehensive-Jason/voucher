@@ -24,7 +24,7 @@
   const nameOf = (m: string) => m.slice(4).split("|").slice(1).join("|");
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
   /** This device's calendars; undefined while asking, null off Android. */
-  let here = $state<DeviceCalendars | null | undefined>(undefined);
+  let here = $state.raw<DeviceCalendars | null | undefined>(undefined);
   let picked = $state(new Set<string>());
   let saving = $state(false);
   async function look() { here = await deviceCalendars(); }
