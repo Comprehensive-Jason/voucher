@@ -40,7 +40,8 @@ class AppTime {
   #got = $state.raw<AppDays>({ days: {}, apps: {} });
   /** The Ledger can't answer for all devices: it's older than this view. */
   tooOld = $state(false);
-  /** The Day each month (by its first Day) was last asked for on, so each is fetched once a Day; a failed one is asked for again. */
+  /** The Day each month (by its first Day) was last asked for on, so each is fetched once a Day; a failed one is asked for again.
+   *  Another Ledger gets a map of its own (forget), which marks the last one's late answers. */
   #months = new Map<string, string>();
   /** The months the Ledger has answered for, as in #months. */
   #answered = $state.raw<ReadonlySet<string>>(new Set());
@@ -71,24 +72,34 @@ class AppTime {
 
   /** Fetches the months holding the Days from `from` to `to` that weren't fetched yet on `today`. */
   need(from: string, to: string, today: string) {
+    const months = this.#months;
     for (let first = `${from.slice(0, 7)}-01`; first <= to; first = `${shiftDay(first, 31).slice(0, 7)}-01`) {
       const month = first;
-      if (this.#months.get(month) === today) continue;
-      this.#months.set(month, today);
+      if (months.get(month) === today) continue;
+      months.set(month, today);
       this.fetch(month, shiftDay(`${shiftDay(month, 31).slice(0, 7)}-01`, -1))
-        .then(() => (this.#answered = new Set(this.#answered).add(month)), () => this.#months.delete(month));
+        .then(() => { if (months === this.#months) this.#answered = new Set(this.#answered).add(month); }, () => months.delete(month));
     }
   }
   async fetch(from: string, to: string) {
+    const months = this.#months;
     try {
       const got = await ledger<AppDays>("GET", `/apps?from=${from}&to=${to}`);
+      if (months !== this.#months) return;
       this.#got = { days: { ...this.#got.days, ...got.days }, apps: { ...this.#got.apps, ...got.apps }, first: got.first };
       this.tooOld = false;
     } catch (e) {
       // One without All apps answers 404, and one that only knows single devices 400.
-      this.tooOld = /\((404|400)\)/.test(String(e));
+      if (months === this.#months) this.tooOld = /\((404|400)\)/.test(String(e));
       throw e;
     }
+  }
+  /** Starts over, for a newly connected Ledger. */
+  forget() {
+    this.#got = { days: {}, apps: {} };
+    this.tooOld = false;
+    this.#months = new Map();
+    this.#answered = new Set();
   }
 }
 export const appTime = new AppTime();
