@@ -103,7 +103,7 @@ fn tasks_earn_by_planned_minutes_and_carry_the_rest_to_the_next() {
 fn would_earn_picks_out_the_completions_still_worth_looking_up() {
     let mut ledger = fresh();
     let now = at("2026-10-07T12:00-07:00");
-    let new = |l: &Ledger, task: &str, moment: &str| l.would_earn(task, at(moment), now);
+    let new = |l: &Ledger, task: &str, moment: &str| l.would_earn(task, at(moment), &[], now);
 
     assert!(new(&ledger, "todoist:a", "2026-10-07T08:00-07:00"));
     ledger.record(&[planned("todoist:a", "2026-10-07T08:00-07:00", 30)], now);

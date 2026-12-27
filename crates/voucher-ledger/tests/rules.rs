@@ -597,7 +597,7 @@ fn with_curfew_earning_off_a_task_done_in_curfew_never_earns() {
     let mut ledger = no_curfew_pay();
     let late = done("todoist:essay", "2026-10-06T23:30-07:00");
 
-    assert!(!ledger.would_earn(&late.task, late.at, at("2026-10-06T23:35-07:00")));
+    assert!(!ledger.would_earn(&late.task, late.at, &[], at("2026-10-06T23:35-07:00")));
     ledger.record(std::slice::from_ref(&late), at("2026-10-06T23:35-07:00"));
     // Seen again by the morning's poll, it still counts for nothing.
     ledger.record(&[late], at("2026-10-07T07:00-07:00"));
@@ -610,7 +610,7 @@ fn with_curfew_earning_off_a_task_done_before_curfew_earns_when_polled_after() {
     let mut ledger = no_curfew_pay();
     let task = done("todoist:essay", "2026-10-06T21:55-07:00");
 
-    assert!(ledger.would_earn(&task.task, task.at, at("2026-10-06T22:05-07:00")));
+    assert!(ledger.would_earn(&task.task, task.at, &[], at("2026-10-06T22:05-07:00")));
     ledger.record(&[task], at("2026-10-06T22:05-07:00"));
 
     assert_eq!(ledger.bank(), 1);
