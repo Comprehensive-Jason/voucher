@@ -1,7 +1,7 @@
 //! The Ledger server. Runs on a home server, reachable only over Tailscale.
 //!
 //! Three threads share one Ledger behind a lock: one answers HTTP requests
-//! from Enforcers and the CLI, one answers those held until something changes
+//! from Enforcers, one answers those held until something changes
 //! (see `held`), and one checks Todoist and ClickUp every few minutes, or every
 //! few seconds while someone is looking. The state is saved to disk after
 //! every change.
@@ -417,10 +417,6 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
     let mut content_type = "application/json";
     let (status, body) = match (request.method(), path) {
         (Method::Get, "/status") => (200, status_json(&mut ledger, now)),
-        (Method::Get, "/unlock") => match ledger.current_unlock(now) {
-            Some(unlock) => (200, json(unlock)),
-            None => say(404, "no Unlock is running"),
-        },
         // `?count=3` tears three Vouchers at once; no count means one.
         // `?id=` names this tear, so asking again after a lost reply gets
         // the same answer instead of spending again.
