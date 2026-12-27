@@ -158,13 +158,12 @@
      notice, it left its "N below" pill over that notice's title. */
   :global(.wide > .today > section.next) { flex: 1 0 auto; }
   :global(.wide > .today section.next .frame) { flex: 1 0 48px; min-height: 0; }
-  /* Rules' notices take up to two fifths of the column, less when the list
-     above needs its row, and past that scroll under "N below" (RulesNotices),
-     so the page bar stays in the window. They never get less than the shortest
-     notice's height, so one is never squeezed out of reach: with no room even
-     for that, the page scrolls. */
-  :global(.wide > .today > .noticeframe) { flex: 0 1 auto; max-height: 40%; }
-  :global(.wide > .today > .noticeframe:has(.notice)) { min-height: 76px; }
+  /* Rules' notices keep their height up to two fifths of the column, and
+     past that scroll under "N below" (RulesNotices), so the page bar stays
+     in the window. Two or more also give way to the list's row above, down to
+     a one-line notice's height, so one is never squeezed out of reach. */
+  :global(.wide > .today > .noticeframe) { flex: none; max-height: 40%; }
+  :global(.wide > .today > .noticeframe:has(.notice ~ .notice)) { flex: 0 1 auto; min-height: 58px; }
   :global(.wide > .today > .noticeframe > .notices) { overflow-y: auto; overscroll-behavior-y: contain; scrollbar-width: none; }
   /* 16 px of room at the sides (and 4 at the ends), so a raised row's card
      is never clipped by the scrolling edge. */

@@ -506,7 +506,6 @@
   function settled() {
     const el = zoom === "day" ? scroller : periodScroller;
     if (!el) return;
-    refit(el);
     if (zoom === "day") onScroll(); else onPeriodScroll();
     moving = false;
     if (landing) {
