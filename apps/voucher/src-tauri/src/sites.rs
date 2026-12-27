@@ -1558,6 +1558,14 @@ mod tests {
     }
 
     #[test]
+    fn a_wake_up_with_nothing_in_front_still_keeps_the_video_before_it() {
+        let mut tally = Tally::new();
+        let video = Sample { video: true, ..sample(100, "player.exe") };
+        record_batch(&mut tally, &TimeZone::UTC, Time::constant(1, 0, 0, 0), vec![], vec![video], 3_700_000);
+        assert_eq!(tally.activity(day("1969-12-31")).unwrap().hours["player.exe"][0], 5.0);
+    }
+
+    #[test]
     fn a_video_counts_without_input_but_only_for_all_apps() {
         let video = |end| Sample { video: true, ..sample(end, "vlc.exe") };
         let mut presence = Presence::default();
