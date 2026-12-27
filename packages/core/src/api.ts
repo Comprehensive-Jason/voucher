@@ -3,10 +3,10 @@
 import { noteFailure, noteSuccess } from "./health.svelte";
 import { invoke } from "@tauri-apps/api/core";
 import type { Blocklist, CalendarChoice, CalendarDay, CalendarId, DayTotal, Sleep, Status } from "./types";
-import { sampleLedger } from "./sample";
 import { rememberSources } from "./colors.svelte";
 import { setCurfew } from "./curfew.svelte";
 import { current } from "./palette";
+import { openedWith } from "./openedWith"; // here, not only in the sample data: it must be read before any redirect
 
 /** Fired after any change to the Ledger's settings, for panels to reload. */
 export const RULES_CHANGED = "voucher:rules-changed";
@@ -18,7 +18,7 @@ export const LEDGER_CHANGED = "voucher:ledger-changed";
 export const inTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
 /** The browser preview pretends the Ledger is down with `?ledger=down`, to see the app as a device does then. */
-const previewDown = !inTauri && typeof location !== "undefined" && new URLSearchParams(location.search).get("ledger") === "down";
+const previewDown = !inTauri && openedWith.get("ledger") === "down";
 
 /** The browser preview plays one of the Ledger's test faults with `?fault=`,
  *  to see how the app shows it: `refuse-changes` (a Rules change refused),
@@ -27,7 +27,7 @@ const previewDown = !inTauri && typeof location !== "undefined" && new URLSearch
  *  doesn't parse). Each throws the message the app's Rust side would.
  *  (Voucher's own `no-read`, a tear with no answer after it, is in its $lib/device.ts.) */
 type Fault = "refuse-changes" | "refuse-tear" | "fail-marker" | "fail-export" | "token" | "unauthorized" | "garbled";
-const previewFault = (!inTauri && typeof location !== "undefined" ? new URLSearchParams(location.search).get("fault") : null) as Fault | null;
+const previewFault = (!inTauri ? openedWith.get("fault") : null) as Fault | null;
 
 /** The error a preview fault throws for this request, if any. */
 function faultFor(method: string, path: string): Error | null {
@@ -58,7 +58,7 @@ export async function watched<T>(call: () => Promise<T> | T, method = "GET", pat
 
 /** The browser preview's pretend network delay, from `?latency=200` (ms),
  *  to see screens as a device sees them while the Ledger answers. */
-const previewLatency = !inTauri && typeof location !== "undefined" ? Number(new URLSearchParams(location.search).get("latency")) || 0 : 0;
+const previewLatency = !inTauri ? Number(openedWith.get("latency")) || 0 : 0;
 
 /** The last settings and status any screen fetched. A screen that opens
  *  starts from it, fully drawn, instead of empty until its own answer comes:
@@ -140,8 +140,11 @@ export async function premadeList(id: string): Promise<Blocklist | null> {
   try { return (lastPremade[id] = await ledger<Blocklist>("GET", `/premade?id=${encodeURIComponent(id)}`)); } catch { delete lastPremade[id]; return null; }
 }
 
-/** The sample Ledger's answer, with `?fault=token` turning Todoist's token down. */
-function previewReply<T>(method: string, path: string, body: unknown): T {
+/** The sample Ledger's answer, with `?fault=token` turning Todoist's token
+ *  down. Its data loads the first time it's asked, so an installed app, which
+ *  never asks, never loads it. */
+async function previewReply<T>(method: string, path: string, body: unknown): Promise<T> {
+  const { sampleLedger } = await import("./sample");
   const reply = sampleLedger(method, path, body) as T;
   if (previewFault === "token" && path === "/status") {
     const s = reply as Status;

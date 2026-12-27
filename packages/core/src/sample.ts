@@ -1,6 +1,7 @@
 // Sample Ledger replies for design checks in a plain browser, where there is
 // no Tauri and no Ledger. Mirrors the round 4 canvas with neutral task names.
 import { swatch } from "./palette";
+import { openedWith } from "./openedWith";
 import { shiftDay } from "./time";
 import type { AppDays, BlockedApp, Blocklist, DaySummary, DayTotal, Entry, Source } from "./types";
 import type { Goal, NewGoal } from "./goals";
@@ -12,8 +13,8 @@ const site = (s: string, note: string | null = null, added = false, allowed = fa
 
 const TODAY = SAMPLE_TODAY;
 
-/** A setting from the page's address (`?state=streaklost`); none outside a
- *  browser, where core also runs (the MCP server). */
+/** A setting from the page's address now (`?expired=1`), so a redirect drops
+ *  it; $core/openedWith.ts has those that last. None outside a browser. */
 const asked = (name: string) => (typeof location === "undefined" ? null : new URLSearchParams(location.search).get(name));
 
 const earned = (time: string, task: string, title: string, day = TODAY): Entry =>
@@ -31,7 +32,7 @@ const usage = (apps: Record<string, [number, number][]>): Record<string, number[
 
 /** `?state=crowded`: Unlocks in neighboring hours and two-digit counts on
  *  outlined bars, to check that the Distraction time chart's numbers don't collide. */
-const crowded = asked("state") === "crowded";
+const crowded = openedWith.get("state") === "crowded";
 const crowdedUsage = usage({ YouTube: [[6, 4], [7, 9], [8, 18], [9, 2], [13, 1], [19, 1], [20, 8], [21, 16]], Reddit: [[8, 8], [14, 3], [19, 3], [21, 2]] });
 const crowdedTears = [["06:10", 2], ["07:05", 2], ["08:15", 6], ["11:20", 1], ["13:40", 1], ["19:10", 6], ["20:05", 6], ["21:30", 2], ["22:10", 12]] as const;
 
@@ -57,7 +58,7 @@ const days: Record<string, DaySummary> = {
     ],
   },
   "2026-10-06": {
-    day: "2026-10-06", earned: asked("state") === "streaklost" ? 9 : 17, redeemed: 4, unlocked_minutes: 40, goal: 16, goal_met: asked("state") !== "streaklost",
+    day: "2026-10-06", earned: openedWith.get("state") === "streaklost" ? 9 : 17, redeemed: 4, unlocked_minutes: 40, goal: 16, goal_met: openedWith.get("state") !== "streaklost",
     goal_met_at: "2026-10-06T17:30:00-07:00", streak: 4, by_source: { tasks: 11, obsidian: 3, workout: 1, reading: 2 }, sources: [],
     usage: usage({ Instagram: [[9, 4], [12, 10], [16, 8], [21, 9]], YouTube: [[16, 12], [21, 6]], Reddit: [[12, 6]], Words: [[13, 5]] }),
     log: [
@@ -264,7 +265,7 @@ let pending: [Record<string, unknown>, string][] = [[{ UnlockMinutes: 15 }, next
 /** Sample goals besides the Daily goal (GET /goals lists that first, from
  *  the setting): something of each kind for the Goals card and Insights.
  *  `?goals=none` has none. */
-let goals: Goal[] = asked("goals") === "none" ? [] : [
+let goals: Goal[] = openedWith.get("goals") === "none" ? [] : [
   { id: "g1", measure: "asleep", direction: "at_least", target: 360, period: "day", daily: false, created_at: "2026-08-03T09:00:00-07:00" },
   { id: "g2", measure: "source:tasks", direction: "at_least", target: 6, period: "day", daily: false, created_at: "2026-08-03T09:00:00-07:00" },
   { id: "g4", measure: "source_days:workout", direction: "at_least", target: 3, period: "week", daily: false, created_at: "2026-08-17T08:00:00-07:00" },

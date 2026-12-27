@@ -20,6 +20,7 @@
 // Experiment due for its verdict, and with `?experiment=running` one
 // running instead).
 import type { InsightsState } from "./insights/types";
+import { openedWith } from "./openedWith";
 import type { CalendarChoice, CalendarDay, CalendarId, DaySummary, DayTotal, PlannedBlock, Sleep, TimedStretch } from "./types";
 
 /** The sample's today, as sample.ts serves it. */
@@ -54,7 +55,7 @@ const LATE_P = 0.3, LATE_BED = 135, AFTER_BREAK_P = 0.5, AFTER_BREAK = 0.6;
  *  `later` puts bedtime that many minutes later, for a shorter night. */
 /** The browser preview's `?sleep=none`: no nights at all, as before any
  *  device reads Health Connect. */
-const noSleep = typeof location !== "undefined" && new URLSearchParams(location.search).get("sleep") === "none";
+const noSleep = openedWith.get("sleep") === "none";
 
 export function sampleSleep(day: string, later = 0): Sleep | null {
   if (noSleep || hash(day, 1) < 0.04) return null;

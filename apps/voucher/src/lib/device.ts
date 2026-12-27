@@ -1,14 +1,13 @@
 // What only Voucher does on its own device, through its Rust and Kotlin
 // sides: Today and tearing Vouchers, setup and the connection, protection,
 // on-device usage, installed apps, calendars, and sharing an export. In a
-// plain browser each answers with sample data. Ledger requests themselves
+// plain browser each answers with sample data ($core/sample.ts loads only
+// when it's asked, so never in an installed app). Ledger requests themselves
 // are in $core/api.ts, which every app shares.
 import { invoke } from "@tauri-apps/api/core";
 import { forgetPremade, inTauri, ledger, watched } from "$core/api";
 import { rememberSources } from "$core/colors.svelte";
 import { noteSuccess } from "$core/health.svelte";
-import { sampleLedger } from "$core/sample";
-import { sampleDeviceCalendars } from "$core/sampleExtra";
 import type { DeviceCalendars, DeviceUsage, Protection, SourceProgress, Today } from "$core/types";
 
 /** Calls the phone's own side (Kotlin), through the Rust `device` command. */
@@ -56,9 +55,9 @@ export function applyNow(): void {
  *  through but the Ledger didn't answer the read after it. */
 export function tear(count: number): Promise<Today | null> {
   if (inTauri) return watched(() => invoke<Today | null>("tear", { count }));
-  return watched(() => {
+  return watched(async () => {
     if (noRead) { silent = true; return null; }
-    const t = sampleToday();
+    const t = await sampleToday();
     const now = Math.floor(Date.now() / 1000);
     const from = t.unlockEndsAt && t.unlockEndsAt > now ? t.unlockEndsAt : now;
     return { ...t, bank: t.bank - count, unlockEndsAt: from + count * t.unlockMinutes * 60,
@@ -76,7 +75,7 @@ function sampleSources(): SourceProgress[] {
   ];
 }
 
-function sampleToday(): Today {
+async function sampleToday(): Promise<Today> {
   const state = new URLSearchParams(location.search).get("state") ?? "locked";
   const now = Math.floor(Date.now() / 1000);
   const base: Today = {
@@ -87,7 +86,7 @@ function sampleToday(): Today {
     log: [
       { kind: "earned", at: new Date(Date.now() - 3 * 3600_000).toISOString(), task: "todoist:1", title: "Weekly review", kept: false },
     ],
-    unlockStartedAt: null, unlockVouchers: 0, curfewRoomMinutes: null, sourceColors: sampleColors(),
+    unlockStartedAt: null, unlockVouchers: 0, curfewRoomMinutes: null, sourceColors: await sampleColors(),
     blocklists: ["Instagram", "YouTube", "Reddit", "Games"],
   };
   switch (state) {
@@ -125,7 +124,8 @@ export async function exportDays(): Promise<string | null> {
   return null;
 }
 
-function sampleColors(): Record<string, string> {
+async function sampleColors(): Promise<Record<string, string>> {
+  const { sampleLedger } = await import("$core/sample");
   const sources = (sampleLedger("GET", "/status", null) as { settings: { sources: Record<string, { color?: string }> } }).settings.sources;
   return Object.fromEntries(Object.entries(sources).filter(([, s]) => s.color).map(([id, s]) => [id, s.color!]));
 }
@@ -390,7 +390,7 @@ export async function deviceCalendars(): Promise<DeviceCalendars | null> {
   if (!inTauri) {
     const p = new URLSearchParams(location.search).get("calendars");
     if (p === "ask") return { granted: false, calendars: [] };
-    return p === "pick" ? { granted: true, calendars: sampleDeviceCalendars() } : null;
+    return p === "pick" ? { granted: true, calendars: (await import("$core/sampleExtra")).sampleDeviceCalendars() } : null;
   }
   try { return await device<DeviceCalendars | null>("calendars"); } catch { return null; }
 }
