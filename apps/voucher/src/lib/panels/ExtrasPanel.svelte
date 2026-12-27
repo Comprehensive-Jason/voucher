@@ -1,9 +1,10 @@
 <script lang="ts">
   // Things beside the rules rather than rules: the wallpaper and watch preview,
-  // the Days export, the keyboard shortcuts, and what another device needs to
-  // connect. Rules' fourth column on the tablet, its fourth tab on the phone.
+  // the Days export, the keyboard shortcuts, what another device needs to
+  // connect, and the installed version. Rules' fourth column on the tablet,
+  // its fourth tab on the phone.
   import { actionFailed } from "$core/toast.svelte";
-  import { accessCode, connection, exportDays } from "$lib/device";
+  import { accessCode, connection, exportDays, installedVersion } from "$lib/device";
   import { onDestroy } from "svelte";
   import RulesColumn from "$lib/components/RulesColumn.svelte";
   import RulesCard from "$lib/components/RulesCard.svelte";
@@ -98,6 +99,12 @@
       {:else}<path d="M2 12c1-2.5 5-7 10-7s9 4.5 10 7c-1 2.5-5 7-10 7S3 14.5 2 12z" /><circle cx="12" cy="12" r="3" />{/if}
     </svg>
   </RulesCard>
+  {#await installedVersion() then version}
+    <RulesCard row>
+      <span class="rowtext"><span class="rowname">Version</span></span>
+      <span class="version">{version}</span>
+    </RulesCard>
+  {/await}
 </RulesColumn>
 
 <style>
@@ -105,6 +112,7 @@
   .rowsub { white-space: normal; line-height: 1.35; }
   /* The code is read off this screen and typed on another device. */
   .code { color: var(--ink); font-weight: 700; letter-spacing: 0.04em; }
+  .version { font: 500 13.5px var(--mono); color: var(--muted); user-select: text; }
   /* Every character has to be readable, so the shown values wrap instead of cutting off. */
   .shown { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 </style>
