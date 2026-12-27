@@ -240,6 +240,9 @@ static FAULTS: Mutex<Faults> = Mutex::new(Faults::new());
 /// Requests for the status, held until it changes.
 static HELD: held::Held = held::Held::new();
 
+/// What `state.json` holds, so what changed nothing doesn't write it again.
+static SAVED: Mutex<String> = Mutex::new(String::new());
+
 fn answer_held_forever(ledger: &Mutex<Ledger>, state_path: &Path) {
     loop {
         for request in HELD.due() {
@@ -1457,10 +1460,18 @@ fn json(value: &impl Serialize) -> String {
     serde_json::to_string(value).expect("responses always serialize")
 }
 
-/// Writes the state, then answers the requests waiting to hear of a change,
-/// if there was one.
+/// If the state changed since it was last written, writes it, then answers the
+/// requests waiting to hear of a change. Reads come here too, since the first
+/// one after a Curfew or a Morning boundary settles it.
 fn save(ledger: &Ledger, path: &Path) {
-    replace(path, &ledger.save()).expect("write state.json");
+    let state = ledger.save();
+    let mut saved = SAVED.lock().unwrap();
+    if *saved == state {
+        return;
+    }
+    replace(path, &state).expect("write state.json");
+    *saved = state;
+    drop(saved);
     HELD.changed(|| ledger.revision());
 }
 
@@ -1661,9 +1672,6 @@ fn take(source: &str, found: Found, ledger: &Mutex<Ledger>, state_path: &Path) {
     let mut ledger = ledger.lock().unwrap();
     // The check took a while, and the Day may have turned meanwhile.
     let now = Timestamp::now();
-    // Each check sees three days of completions again, so most change
-    // nothing, and those aren't written.
-    let before = ledger.save();
     // Completions first, so a block whose task was just done is marked
     // done before its task drops out of the planned ones.
     if !found.completions.is_empty() {
@@ -1678,9 +1686,9 @@ fn take(source: &str, found: Found, ledger: &Mutex<Ledger>, state_path: &Path) {
     if let Some((seen, covers)) = found.blocks {
         ledger.plan(source, &seen, covers, now);
     }
-    if ledger.save() != before {
-        save(&ledger, state_path);
-    }
+    // Each check sees three days of completions again, so most change
+    // nothing, and those aren't written.
+    save(&ledger, state_path);
 }
 
 /// Waits until the next check is due: `watched_every` after this one started

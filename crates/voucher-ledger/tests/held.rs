@@ -176,3 +176,30 @@ fn one_that_hangs_up_is_no_trouble() {
     thread::sleep(Duration::from_millis(1500));
     assert_ne!(status(ledger.port), seen);
 }
+
+/// When `state.json` was last replaced.
+fn written(ledger: &Running) -> std::time::SystemTime {
+    std::fs::metadata(ledger.dir.join("state.json"))
+        .unwrap()
+        .modified()
+        .unwrap()
+}
+
+#[test]
+fn asking_writes_nothing_and_a_change_is_on_disk_before_its_answer() {
+    let ledger = start();
+    status(ledger.port);
+    let before = written(&ledger);
+    thread::sleep(Duration::from_millis(50));
+
+    for _ in 0..5 {
+        status(ledger.port);
+    }
+    assert_eq!(read(send(ledger.port, "GET", "/history", "")).0, 200);
+    assert_eq!(written(&ledger), before, "nothing changed");
+
+    marker(ledger.port);
+    assert_ne!(written(&ledger), before);
+    let saved = std::fs::read_to_string(ledger.dir.join("state.json")).unwrap();
+    assert!(saved.contains(r#""text": "x""#), "the Marker is saved");
+}
