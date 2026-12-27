@@ -14,8 +14,8 @@ import org.junit.Test
 class TileTimelineTest {
     private val start = 1_800_000_000L
     private val end = start + 8 * 3600
-    private fun glance(starts: Long? = start, ends: Long? = end) = Glance(
-        bank = 5, limit = 20, curfew = false, released = false, unlockEndsAt = null, unlockMinutes = 15,
+    private fun glance(starts: Long? = start, ends: Long? = end, unlockEndsAt: Long? = null) = Glance(
+        bank = 5, limit = 20, curfew = false, released = false, unlockEndsAt = unlockEndsAt, unlockMinutes = 15,
         curfewEnd = "06:00", goalDone = 0, goalTarget = 3, streak = 0, sources = emptyList(),
         curfewStartsAt = starts, curfewEndsAt = ends,
     )
@@ -72,5 +72,27 @@ class TileTimelineTest {
     fun noWindowWhenItsOverOrUnknown() {
         assertNull(BankTileService.curfewWindow(glance(), end))
         assertNull(BankTileService.curfewWindow(glance(starts = null, ends = null), start))
+    }
+
+    /** The picture the Tile, built at [builtAt], shows at [shownAt]. */
+    private fun time(builtAt: Long, shownAt: Long, g: Glance = glance()) = BankTileService.time(g, drawnAsOf(builtAt, shownAt, g))
+
+    @Test
+    fun aVoucherThatNoLongerFitsBeforeCurfewStopsPromisingItsLength() {
+        val built = start - 3600
+        assertEquals(TileArt.Time.DAY, time(built, start - 15 * 60))
+        assertEquals(TileArt.Time.LATE, time(built, start - 15 * 60 + 1))
+        assertEquals(TileArt.Time.LATE, time(built, start - 1))
+        assertEquals(TileArt.Time.NIGHT, time(built, start))
+        // Built inside it, and once Curfew is over.
+        assertEquals(TileArt.Time.LATE, time(start - 60, start - 60))
+        assertEquals(TileArt.Time.DAY, time(built, end))
+    }
+
+    @Test
+    fun aRunningUnlockThatEndsCloseToCurfewLeavesNoRoomForAFullOne() {
+        val built = start - 3600
+        assertEquals(TileArt.Time.LATE, time(built, built, glance(unlockEndsAt = start - 10 * 60)))
+        assertEquals(TileArt.Time.DAY, time(built, built, glance(unlockEndsAt = start - 15 * 60)))
     }
 }
