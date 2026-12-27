@@ -12,7 +12,7 @@
   import PageHeader from "$lib/components/PageHeader.svelte";
   import { tabHref } from "$lib/components/RulesTabs.svelte";
   import { wide } from "$core/wide.svelte";
-  import type { Today } from "$core/types";
+  import { tearMinutes, type Today } from "$core/types";
 
   const live = new Live();
   onMount(() => live.start());
@@ -104,6 +104,13 @@
   const holes = Array.from({ length: 8 }, (_, i) => (15 + i * 11.25) * T.k);
   /** The front Voucher (0) and as many behind it as the Bank holds, back one first. */
   const levels = $derived(Array.from({ length: 1 + Math.max(0, Math.min((data?.bank ?? 0) - 1, look.stack.length)) }, (_, k) => k).reverse());
+  /** What tearing one gives, in 163 across at most: close to Curfew, when it
+   *  ends, as the watch can't count the minutes down (TileArt). */
+  const gives = $derived.by(() => {
+    if (!data) return { words: "", size: 42 };
+    const words = tearMinutes(data) < data.unlockMinutes ? `to ${data.curfewStart}` : `${data.unlockMinutes} min`;
+    return { words, size: Math.min(42, 163 / (0.57 * words.length)) };
+  });
   /** The row of small rings, centered: the Daily goal, then the sources. */
   const row = $derived.by(() => {
     const d = data;
@@ -157,8 +164,8 @@
                   <text x="276.5" y="223" class="num" font-size={Math.min(38, 195 / (0.57 * closest[0].left.length))} fill="var(--ink)">{closest[0].left}</text>
                 {:else}<text x="276.5" y="205" class="word" font-size="38">None yet</text>{/if}
               {:else}
-                <text x="260.5" y="207" class="num" font-size="42">{data.unlockMinutes} min</text>
-                <path d="M2.2,1.2l8.6,4.8 -8.6,4.8z" transform="translate({268.5 + 0.285 * 42 * `${data.unlockMinutes} min`.length} 180) scale(2)" />
+                <text x="260.5" y="207" class="num" font-size={gives.size}>{gives.words}</text>
+                <path d="M2.2,1.2l8.6,4.8 -8.6,4.8z" transform="translate({268.5 + 0.285 * gives.size * gives.words.length} 180) scale(2)" />
               {/if}
             </g>
             <!-- The Daily goal, then the three sources closest to their next Voucher, with what each earned today. -->

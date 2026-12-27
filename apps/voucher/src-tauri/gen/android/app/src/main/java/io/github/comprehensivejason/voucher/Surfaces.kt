@@ -82,6 +82,7 @@ object Surfaces {
             earned = d?.earned ?: 0,
             goal = d?.goal ?: 0,
             unlockMinutes = d?.unlockMinutes ?: 10,
+            tearMinutes = d?.tearMinutes(nowMillis / 1000) ?: 10,
             tried = d?.let { Store.attempts(ctx, it.day).values.sum() } ?: 0,
             unlockEndsAt = d?.unlockEndsAt,
             unlockStartedAt = startedAt,

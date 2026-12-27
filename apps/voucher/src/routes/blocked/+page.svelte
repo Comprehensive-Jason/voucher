@@ -12,7 +12,7 @@
   import VoucherStack from "$lib/components/VoucherStack.svelte";
   import { tileTint } from "$core/palette";
   import { styleOf, unitOf } from "$core/sources";
-  import { modeOf, type Blocklist, type DeviceUsage, type Status, type Today } from "$core/types";
+  import { modeOf, tearLength, tearMinutes, type Blocklist, type DeviceUsage, type Status, type Today } from "$core/types";
 
   // Derived, not read once: a second block while this screen is open (an
   // app, then a site) reuses the page with new search params.
@@ -148,7 +148,9 @@
       <h1>{label} is paused</h1>
       <p>{data && data.bank === 0
         ? "The Bank is empty. Earn a Voucher to open it, or close it and keep going."
-        : `Tear a Voucher to open every Distraction for ${data?.unlockMinutes ?? 10} minutes, or close it and keep going.`}</p>
+        : data && tearMinutes(data) === 0
+          ? `Curfew is about to start. Everything opens again at ${data.curfewEnd}.`
+          : `Tear a Voucher to open every Distraction for ${data ? tearLength(data) : "10 minutes"}, or close it and keep going.`}</p>
     </div>
 
     {#if usage && usage.attempts.length}
