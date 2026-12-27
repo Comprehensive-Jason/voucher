@@ -20,6 +20,8 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 
 /** What one pass of the Enforcer decided, for the notification, tile, and widgets. */
 data class Decision(
@@ -876,11 +878,20 @@ object Enforcer {
     }
 
     /** Asks the Ledger to Redeem `count` Vouchers, then applies the result at once:
-     *  as [redeem] answers. */
+     *  as [redeem] answers. What the phone has to report goes out after, so
+     *  "Why now?" doesn't wait for it. */
     fun tear(ctx: Context, count: Int = 1): Boolean? {
         val torn = redeem(ctx, count) ?: return null
-        tick(ctx)
+        val app = ctx.applicationContext
+        afterTear(applyNow = { apply(app) }) { tick(app) }
         return torn
+    }
+
+    private val ticks = Executors.newSingleThreadExecutor()
+
+    internal fun afterTear(executor: Executor = ticks, applyNow: () -> Unit, tick: () -> Unit) {
+        applyNow()
+        executor.execute(tick)
     }
 
     /** Asks the Ledger to Redeem `count` Vouchers without applying the result,
