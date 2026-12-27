@@ -6,7 +6,6 @@
   import { goto } from "$app/navigation";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import RulesNotices from "$lib/components/RulesNotices.svelte";
-  import { NOTICES_IN_HEADER } from "$lib/notices";
   import LimitsPanel from "$lib/panels/LimitsPanel.svelte";
   import SourcesPanel from "$lib/panels/SourcesPanel.svelte";
   import DistractionsPanel from "$lib/panels/DistractionsPanel.svelte";
@@ -18,7 +17,7 @@
   <div class="wide">
     <PageHeader title="Rules" back={() => goto("/", { keepFocus: true })} backIcon="down" backLabel="Back to Today">
       <!-- Page-wide notices fill the header beside the title. -->
-      {#if NOTICES_IN_HEADER}<div class="noticeslot"><RulesNotices row /></div>{/if}
+      <div class="noticeslot"><RulesNotices row /></div>
     </PageHeader>
     <div class="cols">
       <div class="col"><LimitsPanel heading /></div>

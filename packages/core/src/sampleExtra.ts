@@ -21,6 +21,7 @@
 // running instead).
 import type { InsightsState } from "./insights/types";
 import { openedWith } from "./openedWith";
+import { shiftDay } from "./time";
 import type { CalendarChoice, CalendarDay, CalendarId, DaySummary, DayTotal, PlannedBlock, Sleep, TimedStretch } from "./types";
 
 /** The sample's today, as sample.ts serves it. */
@@ -29,17 +30,16 @@ export const SAMPLE_TODAY = "2026-10-07";
 const back = (day: string) => Math.round((Date.parse(`${SAMPLE_TODAY}T12:00:00Z`) - Date.parse(`${day}T12:00:00Z`)) / 86_400_000);
 
 /** A number in [0, 1) from a date and a salt. */
-function hash(day: string, salt: number): number {
+export function hash(day: string, salt: number): number {
   const dn = Math.round(Date.parse(`${day}T12:00:00Z`) / 86_400_000);
   let x = Math.imul(dn ^ Math.imul(salt + 101, 0x9e3779b9), 0x85ebca6b);
   x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
   return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
 }
 
-const shift = (day: string, n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 /** A moment on a date in the sample's zone (Los Angeles, on daylight time), from minutes after midnight. */
 const local = (day: string, minutes: number) => {
-  const d = minutes >= 1440 ? shift(day, 1) : minutes < 0 ? shift(day, -1) : day;
+  const d = minutes >= 1440 ? shiftDay(day, 1) : minutes < 0 ? shiftDay(day, -1) : day;
   const m = ((minutes % 1440) + 1440) % 1440;
   return `${d}T${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}:00-07:00`;
 };
@@ -51,20 +51,20 @@ const lateEvening = (day: string) => hash(day, 60) < LATE_P;
 // How strongly the sample's links show (see the top of this file).
 const LATE_P = 0.3, LATE_BED = 135, AFTER_BREAK_P = 0.5, AFTER_BREAK = 0.6;
 
-/** The night ending on `day`'s morning, or null for one with no data at all;
- *  `later` puts bedtime that many minutes later, for a shorter night. */
 /** The browser preview's `?sleep=none`: no nights at all, as before any
  *  device reads Health Connect. */
 const noSleep = openedWith.get("sleep") === "none";
 
+/** The night ending on `day`'s morning, or null for one with no data at all;
+ *  `later` puts bedtime that many minutes later, for a shorter night. */
 export function sampleSleep(day: string, later = 0): Sleep | null {
   if (noSleep || hash(day, 1) < 0.04) return null;
   // Friday and Saturday nights (waking Saturday and Sunday) run later and longer.
   const weekend = weekday(day) === 6 || weekday(day) === 0;
-  const bed = (weekend ? 50 : -15) + Math.round((hash(day, 2) - 0.5) * 90) + (lateEvening(shift(day, -1)) ? LATE_BED : 0) + later;
+  const bed = (weekend ? 50 : -15) + Math.round((hash(day, 2) - 0.5) * 90) + (lateEvening(shiftDay(day, -1)) ? LATE_BED : 0) + later;
   const wake = (weekend ? 9 * 60 + 20 : 7 * 60 + 25) + Math.round((hash(day, 3) - 0.5) * 70);
   const length = wake - bed;
-  return { bedtime: local(shift(day, -1), 1440 + bed), wake: local(day, wake), asleep: Math.round(length * (0.86 + hash(day, 6) * 0.1)),
+  return { bedtime: local(shiftDay(day, -1), 1440 + bed), wake: local(day, wake), asleep: Math.round(length * (0.86 + hash(day, 6) * 0.1)),
     source: "health_connect", origin: "Samsung Health", device: "SM-S928U-4f2a" };
 }
 
@@ -307,12 +307,11 @@ function insightsRoute(method: string, route: string, body: unknown): unknown {
     const b = body as { change: Record<string, unknown>; text: string; measure: string; finding: string };
     if (st.experiments.some((e) => e.status === "running")) throw new Error("The Ledger refused this (409)");
     const now = new Date(), day = SAMPLE_TODAY;
-    const shift = (n: number) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
     const tightens = !("DailyGoal" in b.change);
     const e = {
       id: Math.max(0, ...st.experiments.map((x) => x.id)) + 1, change: b.change, undo: {}, text: b.text, measure: b.measure as InsightsState["experiments"][number]["measure"], finding: b.finding,
-      requested_at: now.toISOString(), starts_at: now.toISOString(), start_day: tightens ? day : shift(1), settle_days: 3, measure_days: 14,
-      verdict_day: shift((tightens ? 0 : 1) + 17), marker_at: tightens ? now.toISOString() : null, status: "running" as const, verdict: null, ended_at: null,
+      requested_at: now.toISOString(), starts_at: now.toISOString(), start_day: tightens ? day : shiftDay(day, 1), settle_days: 3, measure_days: 14,
+      verdict_day: shiftDay(day, (tightens ? 0 : 1) + 17), marker_at: tightens ? now.toISOString() : null, status: "running" as const, verdict: null, ended_at: null,
     };
     st.experiments = [...st.experiments, e];
     return e;

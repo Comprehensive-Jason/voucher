@@ -13,6 +13,6 @@ export const fitsSlot = (): boolean => getContext<boolean>(KEY) ?? false;
 
 /** A chart's drawing height for a box `w` by `h` on a 600-wide drawing, so
  *  the drawing keeps its text size and fills the box; `fallback` without one. */
-export function drawHeight(w: number, h: number, fallback: number, min = 90): number {
-  return w > 0 && h > 0 ? Math.max(min, (600 * h) / w) : fallback;
+export function drawHeight(w: number, h: number, fallback: number): number {
+  return w > 0 && h > 0 ? Math.max(90, (600 * h) / w) : fallback;
 }

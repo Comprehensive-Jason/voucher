@@ -35,7 +35,7 @@
     {#if toast.current}
       {@const t = toast.current}
       <button class="notice danger toast {t.anchor ? "pinned" : "docked"}" title={t.detail} use:place={t.anchor} onclick={() => dismiss(t.id)} transition:reveal={{ axis: "x" }}>
-        <span class="ntext">{#if t.cap}<span class="cap">{t.cap}</span>{/if}<span>{t.text}</span></span>
+        <span class="ntext"><span>{t.text}</span></span>
       </button>
     {/if}
   {/key}
