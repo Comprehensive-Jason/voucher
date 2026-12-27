@@ -33,7 +33,7 @@
   // Starts from the last status any screen fetched, so the editor slides up
   // fully drawn instead of empty until its own answer comes (see statusNow).
   // It takes no taps until that answer, so nothing is changed from an old copy.
-  let status = $state<Status | null>(statusNow());
+  let status = $state.raw<Status | null>(statusNow());
   let fresh = $state(false);
   let name = $state(statusNow()?.settings.blocklists[id]?.name ?? "");
   let adding = $state<"app" | "site" | "allow" | null>(null);
@@ -42,7 +42,7 @@
   let coloring = $state(false);
   let confirming = $state(false);
   /** The list as shipped, for Reset; null until loaded, or from an older Ledger. */
-  let shipped = $state<Blocklist | null>(premadeNow(id));
+  let shipped = $state.raw<Blocklist | null>(premadeNow(id));
   /** Asked for it since this editor opened: once is enough, as it only changes with the Ledger's version. */
   let askedShipped = false;
   async function loadShipped() {

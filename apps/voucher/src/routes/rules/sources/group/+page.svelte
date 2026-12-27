@@ -38,7 +38,7 @@
   import type { Source, Status } from "$core/types";
 
   const id = page.url.searchParams.get("id");
-  let status = $state<Status | null>(null);
+  let status = $state.raw<Status | null>(null);
   let name = $state("");
   let adding = $state<"app" | "site" | null>(null);
   let confirming = $state(false);

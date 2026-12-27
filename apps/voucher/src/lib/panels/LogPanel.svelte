@@ -39,7 +39,7 @@
   let today = $state<string | null>(kept.today);
   let timeZone = $state(kept.timeZone);
   let back = $state(0);
-  let shown = $state<DaySummary | null>(kept.shown);
+  let shown = $state.raw<DaySummary | null>(kept.shown);
   let error = $state<string | null>(null);
 
   const day = $derived(today ? shiftDay(today, -back) : null);

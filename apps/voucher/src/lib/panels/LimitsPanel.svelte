@@ -21,8 +21,8 @@
   import { clock } from "$core/time";
   import type { Protection, Status } from "$core/types";
 
-  let status = $state<Status | null>(statusNow());
-  let guard = $state<Protection | null>(protectionNow());
+  let status = $state.raw<Status | null>(statusNow());
+  let guard = $state.raw<Protection | null>(protectionNow());
   let error = $state<string | null>(null);
   let note = $state<string | null>(null);
 

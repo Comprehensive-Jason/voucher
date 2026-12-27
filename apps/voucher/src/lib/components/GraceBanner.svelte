@@ -13,7 +13,7 @@
 
   let { axis = "y" }: { axis?: "x" | "y" } = $props();
 
-  let status = $state<Status | null>(statusNow());
+  let status = $state.raw<Status | null>(statusNow());
   let confirming = $state(false);
   const until = $derived(status?.grace_until ?? null);
   /** A moment's date on the Ledger's clock, as "2026-10-09". */

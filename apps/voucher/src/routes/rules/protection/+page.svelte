@@ -13,11 +13,11 @@
   // Starts from the last look any screen took, so the page slides up fully
   // drawn (see statusNow). Its buttons are safe on an old copy: each names
   // only this device or a system screen.
-  let guard = $state<Protection | null>(protectionNow());
+  let guard = $state.raw<Protection | null>(protectionNow());
   /** The parts have been looked at: until then none is called on or off. */
   let checked = $state(protectionNow() !== null);
-  let status = $state<Status | null>(statusNow());
-  let access = $state<DeviceAccess | null>(deviceAccessNow());
+  let status = $state.raw<Status | null>(statusNow());
+  let access = $state.raw<DeviceAccess | null>(deviceAccessNow());
   let error = $state<string | null>(null);
   const device = $derived(access?.device ?? "");
   /** Health Connect access, for Workout, Steps, and sleep. Android only. */

@@ -14,7 +14,7 @@ export const dailyGoal = (target: number): Goal => ({ id: DAILY, measure: "vouch
 export type Effect = "Now" | { At: string };
 
 class Goals {
-  list = $state<Goal[]>([]);
+  list = $state.raw<Goal[]>([]);
   /** Whether this Ledger keeps goals at all (false for an older one). */
   kept = $state(true);
   #loading: Promise<void> | null = null;

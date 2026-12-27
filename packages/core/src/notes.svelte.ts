@@ -8,7 +8,7 @@ import { clock as clockIn, dayOf } from "./time";
 import type { Marker, Verdict } from "./types";
 
 class Notes {
-  markers = $state<Marker[]>([]);
+  markers = $state.raw<Marker[]>([]);
   #loading: Promise<void> | null = null;
 
   /** Loads Markers once; later calls wait on the same load. */

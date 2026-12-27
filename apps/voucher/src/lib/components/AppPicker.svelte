@@ -27,7 +27,7 @@
     onadd: (app: { package: string; label: string }) => void;
   } = $props();
 
-  let apps = $state<App[]>([]);
+  let apps = $state.raw<App[]>([]);
   let filter = $state("");
   let loading = $state(false);
   /** An app was added since the search was typed, so the next tap on the

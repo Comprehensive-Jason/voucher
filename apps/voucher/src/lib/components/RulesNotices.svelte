@@ -30,7 +30,7 @@
   let list = $state<HTMLDivElement>();
 
   // Starts from the last check, so the warning is in place before Rules slides up.
-  let guard = $state<Protection | null>(protectionNow());
+  let guard = $state.raw<Protection | null>(protectionNow());
   const missing = $derived(missingProtection(guard));
 
   const check = () => protection().then((g) => { if (!sameAnswer(g, guard)) guard = g; });

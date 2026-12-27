@@ -18,7 +18,7 @@
 
   let { axis = "y" }: { axis?: "x" | "y" } = $props();
 
-  let status = $state<Status | null>(statusNow());
+  let status = $state.raw<Status | null>(statusNow());
   let error = $state<string | null>(null);
 
   async function load() {
@@ -45,7 +45,7 @@
   // its card in place instead of removing it, so nothing moves under a
   // finger. It reflows only when closed and opened again.
   let reviewing = $state(false);
-  let reviewList = $state<Status["pending"]>([]);
+  let reviewList = $state.raw<Status["pending"]>([]);
   let cancelled = $state<boolean[]>([]);
   function openReview() {
     reviewList = [...(status?.pending ?? [])];

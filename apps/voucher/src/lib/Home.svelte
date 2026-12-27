@@ -1,10 +1,3 @@
-<script lang="ts" module>
-  import type { DayTotal as Kept, DeviceUsage as KeptUsage, Status as KeptStatus } from "$core/types";
-  /** What the tablet's columns last showed, so coming back from Rules shows
-   *  it at once (then refreshes) instead of blank tiles for a few seconds. */
-  const kept: { status: KeptStatus | null; history: Kept[]; usage: KeptUsage | null } = { status: null, history: [], usage: null };
-</script>
-
 <script lang="ts">
   // Today. On a phone: one column, with the tab bar below. On a wide screen:
   // the dashboard (Dashboard.svelte), with the Today column first, Rules at
@@ -12,6 +5,7 @@
   import { page } from "$app/state";
   import { ledger, LEDGER_CHANGED, RULES_CHANGED } from "$core/api";
   import { deviceUsage } from "$lib/device";
+  import { keptNow, retrying } from "$lib/kept";
   import { Live, POLL_MS } from "$lib/live.svelte";
   import { REFRESH } from "$lib/shortcuts.svelte";
   import { wide } from "$core/wide.svelte";
@@ -32,9 +26,11 @@
   const live = new Live();
   // Panels here fill their slots (thirds of a column).
   fillSlots();
-  let status = $state.raw<Status | null>(kept.status);
-  let history = $state.raw<DayTotal[]>(kept.history);
-  let usage = $state<DeviceUsage | null>(kept.usage);
+  // What the columns last showed, so coming back from Rules shows it at once.
+  const kept0 = keptNow();
+  let status = $state.raw<Status | null>(kept0.status);
+  let history = $state.raw<DayTotal[]>(kept0.history ?? []);
+  let usage = $state.raw<DeviceUsage | null>(kept0.usage);
 
   // The tablet's other columns refresh when the Ledger changes, and every minute.
   // An answer that hasn't changed is dropped, so the cards don't all redraw
@@ -60,15 +56,22 @@
     loading = false;
     if (again) { again = false; loadWide(); }
   }
+  /** Asks again soon when the Ledger answered but its history didn't come. */
+  const soon = retrying(loadWide);
   async function loadColumns() {
+    const kept = keptNow();
+    let answered = false;
     try {
       const s = await ledger<Status>("GET", "/status");
+      answered = true;
       if (changed("status", s)) { status = kept.status = s; setCurfew(s.settings.curfew_start, s.settings.curfew_end, s.settings.time_zone); }
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
-      if (changed("history", h)) history = kept.history = h;
+      if (changed("history", h)) history = h;
+      kept.history = history;
+      soon.worked();
       const u = await deviceUsage();
       if (changed("usage", u)) usage = kept.usage = u;
-    } catch { /* the Today column shows the error */ }
+    } catch { if (answered && !kept.history) soon.failed(); /* the Today column shows the error */ }
   }
 
   // While Rules covers the dashboard, or slides over it or off it, the
@@ -98,11 +101,12 @@
   });
   $effect(() => {
     if (!wide.on || still) return;
-    const cancel = kept.status ? whenIdle(loadWide) : (loadWide(), undefined);
+    const stop = soon.start();
+    const cancel = keptNow().status ? whenIdle(loadWide) : (loadWide(), undefined);
     const timer = setInterval(loadWide, import.meta.env.DEV ? POLL_MS : 60_000);
     window.addEventListener(LEDGER_CHANGED, loadWide);
     window.addEventListener(RULES_CHANGED, loadWide);
-    return () => { cancel?.(); clearInterval(timer); window.removeEventListener(LEDGER_CHANGED, loadWide); window.removeEventListener(RULES_CHANGED, loadWide); };
+    return () => { cancel?.(); clearInterval(timer); stop(); window.removeEventListener(LEDGER_CHANGED, loadWide); window.removeEventListener(RULES_CHANGED, loadWide); };
   });
 </script>
 
