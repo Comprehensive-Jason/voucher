@@ -75,8 +75,8 @@
     const first = el.firstElementChild;
     return (first && parseFloat(getComputedStyle(first).width)) || el.clientWidth;
   }
-  /** Each scroller's page width, kept by a ResizeObserver (below), so a
-   *  scroll event reads it without making the browser restyle the page. */
+  /** Each scroller's page width as of its last refit (below), which is how a
+   *  refit knows the width has changed. */
   const widths = new WeakMap<Element, number>();
   $effect(() => {
     const el = zoom === "day" ? scroller : periodScroller;
@@ -479,7 +479,11 @@
   }
   /** Keeps a scroller's page width. When it changes (a window resized, a tablet
    *  turned), the same scroll offset is another page, many Days off far back,
-   *  so the chart is put back on the page it was on, or was sliding to. */
+   *  so the chart is put back on the page it was on, or was sliding to.
+   *  The browser moves the scroller itself when its width changes, and that
+   *  scroll event can come before the ResizeObserver, so every scroll handler
+   *  refits before it works out a page: read against the old width, today
+   *  looked like three Days ago, and every card followed it there. */
   function refit(el: HTMLElement) {
     const was = widths.get(el);
     widths.delete(el);
@@ -779,6 +783,7 @@
   }
   function onPeriodScroll() {
     if (!periodScroller) return;
+    refit(periodScroller);
     moving = true;
     const w = pageWidth(periodScroller), now = Math.round(periodScroller.scrollLeft / w);
     if (landing) {
@@ -804,6 +809,7 @@
 
   function onScroll() {
     if (!scroller) return;
+    refit(scroller);
     moving = true;
     const w = pageWidth(scroller), now = Math.round(scroller.scrollLeft / w);
     if (now !== shown) pick = null;
