@@ -31,6 +31,8 @@ pub fn start(code: &str, coach_file: Option<&str>) -> Running {
     static STARTED: AtomicU32 = AtomicU32::new(0);
     let nth = STARTED.fetch_add(1, Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("voucher-ledger-test-{}-{nth}", std::process::id()));
+    // An interrupted run can leave a folder of this name behind.
+    let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     std::fs::write(dir.join("access.code"), code).unwrap();
     if let Some(coach) = coach_file {
