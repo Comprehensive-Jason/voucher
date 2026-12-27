@@ -25,3 +25,11 @@ A Ledger saved before this converts once on load: "one Voucher per N tasks" beco
 ## ClickUp tracked time
 
 As of 2026-12-10, a finished ClickUp task counts the tracked time in `time_spent` when it is positive. Otherwise it counts its estimate. The Ledger selects the value when it first counts the checkoff and rounds it to the nearest minute. Later edits leave that checkoff’s credit in place. Todoist continues to use planned duration.
+
+## Undone tasks
+
+As of 2026-12-27, undoing a finished Todoist task takes back what it counted for. Todoist logs the undoing as its own `uncompleted` event, so the Ledger reads both kinds and pairs each undoing with the task's latest completion before it. If that completion had already counted, its minutes come off its Day, along with any Vouchers they earned: out of the Bank, the Day's score, and the log. The task can then count again when it's really done, the same Day included.
+
+A Voucher torn before the undoing can't be taken back from the Bank, so the next one earned repays it. Leaving the task counted instead would have made ticking, tearing, and unticking a free Unlock.
+
+The Ledger keeps what each completion counted for as long as it remembers the completion, about four Days, so a completion undone later than that, or counted before this existed, stays counted. ClickUp reports no undoing: a reopened task only stops being listed as done, so one that already counted stays counted.

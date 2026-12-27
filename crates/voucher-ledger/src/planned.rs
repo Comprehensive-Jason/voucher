@@ -363,6 +363,15 @@ impl Ledger {
         }
     }
 
+    /// Takes back `mark_done` for a completion since undone.
+    pub(crate) fn unmark_done(&mut self, task: &str, at: Timestamp) {
+        for block in self.state.planned.values_mut().flatten() {
+            if block.task == task && block.done_at == Some(at) {
+                block.done_at = None;
+            }
+        }
+    }
+
     /// Each of `days`' planned blocks, with how its minutes went.
     pub(crate) fn planned_on(
         &self,

@@ -1,6 +1,7 @@
 //! Reads Todoist's activity log (`GET /api/v1/activities`). The log records
 //! each completion as its own event, including every completion of a recurring
-//! task, which the completed-tasks endpoint does not reliably do.
+//! task, which the completed-tasks endpoint does not reliably do. Undoing one
+//! is an event too (`uncompleted`), and it takes the completion back.
 //!
 //! The log doesn't say how long a task was planned for, so the Ledger reads
 //! each newly finished task once (`GET /api/v1/tasks/{id}`, which also
@@ -19,15 +20,16 @@
 use jiff::Timestamp;
 use serde::Deserialize;
 
-use crate::{Completion, Scheduled};
+use crate::{Completion, Scheduled, Undone};
 
 #[derive(Deserialize)]
 struct Page {
     results: Vec<Event>,
 }
 
+/// One event of the activity log.
 #[derive(Deserialize)]
-struct Event {
+pub struct Event {
     object_type: String,
     object_id: String,
     event_type: String,
@@ -43,18 +45,44 @@ struct ExtraData {
     content: String,
 }
 
-/// Turns one page of activity events into Completions, skipping events in
-/// `excluded_projects` (such as Leisure) and anything that is not a task
-/// being completed. Their `minutes` are 0 until filled in from `minutes`.
+/// The events on one page of the activity log.
+pub fn events(page: &str) -> Result<Vec<Event>, serde_json::Error> {
+    Ok(serde_json::from_str::<Page>(page)?.results)
+}
+
+/// Sorts activity events, from every page together and in any order, into
+/// the Completions that stand and the ones since undone. Undoing a task
+/// takes back its latest completion before that. Skips anything that isn't a
+/// task being completed or undone, and completions in `excluded_projects`
+/// (such as Leisure). The Completions' `minutes` are 0 until filled in from
+/// `minutes`.
 pub fn completions(
-    page: &str,
+    mut events: Vec<Event>,
     excluded_projects: &[&str],
-) -> Result<Vec<Completion>, serde_json::Error> {
-    let page: Page = serde_json::from_str(page)?;
-    Ok(page
-        .results
+) -> (Vec<Completion>, Vec<Undone>) {
+    events.retain(|event| event.object_type == "item");
+    // At the same moment, the completion comes before its undoing.
+    events.sort_by_key(|event| (event.event_date, event.event_type == "uncompleted"));
+    let mut standing: Vec<Event> = Vec::new();
+    let mut undone = Vec::new();
+    for event in events {
+        match event.event_type.as_str() {
+            "completed" => standing.push(event),
+            "uncompleted" => {
+                let last = standing.iter().rposition(|e| e.object_id == event.object_id);
+                if let Some(last) = last {
+                    let taken = standing.remove(last);
+                    undone.push(Undone {
+                        task: format!("todoist:{}", taken.object_id),
+                        at: taken.event_date,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+    let completions = standing
         .into_iter()
-        .filter(|event| event.object_type == "item" && event.event_type == "completed")
         .filter(|event| {
             !event
                 .parent_project_id
@@ -67,7 +95,8 @@ pub fn completions(
             at: event.event_date,
             minutes: 0,
         })
-        .collect())
+        .collect();
+    (completions, undone)
 }
 
 /// One page of active tasks (`GET /api/v1/tasks/filter`, whose `results` are

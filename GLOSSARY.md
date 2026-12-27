@@ -59,7 +59,7 @@ One location reading the phone takes when the user taps "Check in" on a Showing 
 _Avoid_: geofence, tracking, attendance
 
 **Task minutes**:
-What a finished task is worth when the Ledger first counts it. ClickUp uses the task’s tracked time, or its estimate if no time was logged. Todoist uses its planned duration. A task with neither tracked nor planned time counts zero. Each piece of work lives in one task manager, so nothing counts twice; a parent task and its subtasks each count their own.
+What a finished task is worth when the Ledger first counts it. ClickUp uses the task’s tracked time, or its estimate if no time was logged. Todoist uses its planned duration. A task with neither tracked nor planned time counts zero. Each piece of work lives in one task manager, so nothing counts twice; a parent task and its subtasks each count their own. Undoing a finished Todoist task takes its minutes back, and any Voucher they earned.
 _Avoid_: task count, estimate, time spent
 
 **Web app**:

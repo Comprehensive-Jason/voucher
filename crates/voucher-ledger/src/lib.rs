@@ -781,6 +781,27 @@ pub struct Completion {
     pub minutes: u32,
 }
 
+/// A Completion since undone: its task was ticked off at `at`, then unticked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Undone {
+    pub task: String,
+    pub at: Timestamp,
+}
+
+/// What a Completion counted for, so undoing it can take exactly that back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+struct TaskCredit {
+    task: String,
+    at: Timestamp,
+    /// The Day it counted on.
+    day: Date,
+    source: String,
+    /// Minutes it added toward the source's next Voucher.
+    minutes: u32,
+    /// The source's rate then.
+    every: u32,
+}
+
 /// What happened to a batch of earned Vouchers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Credited {
@@ -1232,6 +1253,16 @@ struct State {
     /// pay it again.
     #[serde(default)]
     counted: BTreeSet<(String, Timestamp)>,
+    // Added 2026-12-27, empty when an older state.json loads; an older
+    // Ledger reading a newer file ignores them.
+    /// What each recent Completion counted for, kept as long as `counted`.
+    /// One counted before this existed has none, and stays counted if undone.
+    #[serde(default)]
+    task_credits: Vec<TaskCredit>,
+    /// Vouchers from undone tasks that were torn before the undoing: the next
+    /// ones earned pay these back before any reach the Bank.
+    #[serde(default)]
+    owed: u32,
     /// The last few Redemptions, by the id the device sent, so a device
     /// that never got the reply can ask again without spending twice.
     #[serde(default)]
@@ -1369,6 +1400,8 @@ impl Ledger {
                 pending: Vec::new(),
                 earned: BTreeSet::new(),
                 counted: BTreeSet::new(),
+                task_credits: Vec::new(),
+                owed: 0,
                 redeemed: Vec::new(),
                 days: BTreeMap::new(),
                 log: Vec::new(),
@@ -1501,8 +1534,12 @@ impl Ledger {
     }
 
     /// Adds earned Vouchers to the Bank, forfeiting any past the Bank limit.
+    /// Ones owed for undone tasks are paid back first, and count as kept.
     pub fn credit(&mut self, vouchers: u32, now: Timestamp) -> Credited {
         self.settle(now);
+        let repaid = vouchers.min(self.state.owed);
+        self.state.owed -= repaid;
+        let vouchers = vouchers - repaid;
         let room = self
             .state
             .settings
@@ -1511,7 +1548,7 @@ impl Ledger {
         let kept = vouchers.min(room);
         self.state.bank += kept;
         Credited {
-            kept,
+            kept: repaid + kept,
             forfeited: vouchers - kept,
         }
     }
@@ -1534,9 +1571,80 @@ impl Ledger {
             && !self.curfew_unpaid(at)
     }
 
+    /// Takes back what undone Completions counted for: their minutes, the
+    /// Vouchers those earned (out of the Bank, the Day's score, and the log),
+    /// and their time blocks' done marks. A Voucher already torn is owed
+    /// instead. Each is taken back once, so seeing the same undoing again
+    /// changes nothing. Its task is then free to count again that Day.
+    pub fn undo(&mut self, undone: &[Undone], now: Timestamp) {
+        self.settle(now);
+        for u in undone {
+            let found = self
+                .state
+                .task_credits
+                .iter()
+                .position(|c| c.task == u.task && c.at == u.at);
+            // Never counted here, taken back already, or too old to know.
+            let Some(found) = found else {
+                continue;
+            };
+            let credit = self.state.task_credits.remove(found);
+            self.state.earned.remove(&(credit.task.clone(), credit.day));
+            self.unmark_done(&credit.task, credit.at);
+            self.uncount(&credit);
+        }
+    }
+
+    /// Reverses `count` for one task: lowers its source's progress on its
+    /// Day, taking back a Voucher each time that would fall below zero.
+    fn uncount(&mut self, credit: &TaskCredit) {
+        let Some(progress) = self
+            .state
+            .days
+            .get_mut(&credit.day)
+            .and_then(|score| score.progress.get_mut(&credit.source))
+        else {
+            return;
+        };
+        let short = credit.minutes.saturating_sub(*progress);
+        let vouchers = short.div_ceil(credit.every);
+        *progress = *progress + vouchers * credit.every - credit.minutes;
+        for _ in 0..vouchers {
+            let settings = &self.state.settings;
+            // Its own Voucher, or else the source's latest that Day, which
+            // its minutes helped earn.
+            let own = |e: &Entry| {
+                matches!(e, Entry::Earned { at, task, .. } if *task == credit.task && *at == credit.at)
+            };
+            let helped = |e: &Entry| {
+                matches!(e, Entry::Earned { at, task, .. }
+                    if day_of(settings, *at) == credit.day
+                        && group_of(settings, task) == Some(credit.source.as_str()))
+            };
+            let log = &self.state.log;
+            let entry = log.iter().rposition(own).or_else(|| log.iter().rposition(helped));
+            let kept = match entry.map(|i| self.state.log.remove(i)) {
+                Some(Entry::Earned { kept, .. }) => kept,
+                _ => true,
+            };
+            if let Some(score) = self.state.days.get_mut(&credit.day) {
+                score.earned = score.earned.saturating_sub(1);
+            }
+            // One the full Bank lost was never in it.
+            if !kept {
+                continue;
+            }
+            if self.state.bank > 0 {
+                self.state.bank -= 1;
+            } else {
+                self.state.owed += 1;
+            }
+        }
+    }
+
     /// Counts finished tasks' minutes toward their sources, but each
-    /// task counts at most once per Day. Re-polling, or ticking a task off,
-    /// on, and off again, counts nothing extra; a recurring habit done again
+    /// task counts at most once per Day. Re-polling, or doing a task twice,
+    /// counts nothing extra; a recurring habit done again
     /// tomorrow counts again. A source pays one Voucher per `every` task
     /// minutes, carrying the rest toward the next; a task with zero minutes
     /// earns nothing. A switched off source counts nothing, and its tasks
@@ -1556,6 +1664,7 @@ impl Ledger {
         self.state
             .counted
             .retain(|(_, at)| day_of(settings, *at) >= kept_from);
+        self.state.task_credits.retain(|c| c.day >= kept_from);
         let mut credited = Credited {
             kept: 0,
             forfeited: 0,
@@ -1583,7 +1692,20 @@ impl Ledger {
             }
             // Done during Curfew with earning off there: it is marked as
             // counted, so it never pays later either.
-            if self.curfew_unpaid(completion.at) {
+            let unpaid = self.curfew_unpaid(completion.at);
+            let config = self.state.settings.sources.get(&source);
+            self.state.task_credits.push(TaskCredit {
+                task: completion.task.clone(),
+                at: completion.at,
+                day,
+                source: source.clone(),
+                minutes: match config {
+                    Some(s) if s.on && !unpaid => completion.minutes,
+                    _ => 0,
+                },
+                every: config.map_or(1, |s| s.every.max(1)),
+            });
+            if unpaid {
                 continue;
             }
             let paid = self.count(&source, day, completion.minutes, completion.at, now, |_| {
