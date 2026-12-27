@@ -21,3 +21,17 @@ test("the open phone block follows the Ledger out of Curfew", async () => {
     await unmount(component);
   }
 });
+
+test("a block opened in the morning doesn't start from last night's answer", async () => {
+  // The test before left the night's last answer behind; this one never gets one.
+  const { Live } = await import("$lib/live.svelte");
+  expect(new Live().data).not.toBeNull();
+  const target = document.createElement("div");
+  const component = mount(Blocked, { target });
+  try {
+    expect(target.textContent).toContain("is paused");
+    expect(target.textContent).not.toContain("in the Bank");
+  } finally {
+    await unmount(component);
+  }
+});

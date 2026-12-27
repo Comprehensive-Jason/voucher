@@ -38,6 +38,9 @@ class Goals {
     return this.#loading;
   }
 
+  /** Drops them, when this device connects to another Ledger. */
+  forget() { this.list = []; this.kept = true; this.#loading = null; }
+
   /** Adds a goal, or edits one with its id. Not the Daily goal: see `setDaily`. */
   async save(g: NewGoal) {
     this.list = await ledger<Goal[]>("POST", "/goal", g);

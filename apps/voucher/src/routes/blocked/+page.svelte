@@ -2,7 +2,7 @@
   // Voucher's own blocked screen, shown when a paused app or site is opened
   // (ADR 0012). Three states: Vouchers to tear, an empty Bank, and Curfew.
   // Tearing here opens the app (or the site's browser) straight away.
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { page } from "$app/state";
   import { onBackButtonPress } from "@tauri-apps/api/app";
   import { goto } from "$app/navigation";
@@ -22,7 +22,9 @@
   const named = $derived(page.url.searchParams.get("label"));
   // A site arrives as its entry, which may need a name (YouTube in search results).
   const label = $derived(named ? siteName(named) : "This app");
-  const live = new Live();
+  // Not from the last answer, as other screens start: it may be hours old,
+  // from before the Morning boundary, and say "Time to sleep" in the morning.
+  const live = new Live(null);
   const data = $derived(live.data);
   let usage = $state.raw<DeviceUsage | null>(null);
   let icon = $state<string | null>(null);
@@ -57,7 +59,7 @@
   async function onTear(count: number) {
     if (!(await live.tear(count))) return false;
     try { if (pkg) { await device("openApp", { pkg }); leave(); } }
-    catch (e) { error = !live.error ? String(e) : "Torn, but the Ledger hasn't confirmed it yet. Open the app again in a moment."; }
+    catch (e) { error = !live.unconfirmed ? String(e) : "Torn, but the Ledger hasn't confirmed it yet. Open the app again in a moment."; }
     return true;
   }
   const close = (closed: boolean) => device("goHome", { closed }).then(leave, () => history.back());
@@ -91,7 +93,7 @@
     const n = ++block;
     error = null;
     deviceUsage().then((u) => { if (n === block) usage = u; });
-    return live.start();
+    return untrack(() => live.start());
   });
 
   onMount(() => {
