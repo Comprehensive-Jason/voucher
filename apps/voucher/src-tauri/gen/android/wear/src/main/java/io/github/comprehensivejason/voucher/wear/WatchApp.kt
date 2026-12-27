@@ -44,6 +44,9 @@ fun WatchApp() {
     val nav = rememberSwipeDismissableNavController()
     val scope = rememberCoroutineScope()
     var tearing by remember { mutableStateOf(false) }
+    /** When the Unlock ended before the last tear. Until the phone sends one
+     *  that ends later, its kept reason is from an earlier tear. */
+    var endedAt by rememberSaveable { mutableStateOf<Long?>(null) }
     /** A tear the phone didn't answer, and when it was first asked. It may
      *  still land (waiting its turn on the phone), so Try again, and the
      *  next drag for a while, ask about it again by its id, and the phone
@@ -65,7 +68,10 @@ fun WatchApp() {
         val now = SystemClock.elapsedRealtime()
         val unanswered = pending?.takeIf { retry || now - it.second < PENDING_MS }
         val id = unanswered?.first ?: UUID.randomUUID().toString()
-        if (unanswered == null) added = glance?.tearMinutes(System.currentTimeMillis() / 1000) ?: 0
+        if (unanswered == null) {
+            added = glance?.tearMinutes(System.currentTimeMillis() / 1000) ?: 0
+            endedAt = glance?.unlockEndsAt
+        }
         scope.launch {
             val answer = Phone.ask(ctx, Glance.TEAR, id.toByteArray())
             tearing = false
@@ -94,7 +100,8 @@ fun WatchApp() {
                 }
                 composable(TORN) {
                     ScreenScaffold(timeText = {}) {
-                        Torn(added) { reason ->
+                        val keeps = glance?.takeIf { it.unlockEndsAt != endedAt }?.keptReason
+                        Torn(added, keeps) { reason ->
                             scope.launch { Phone.ask(ctx, Glance.REASON, reason.toByteArray()) }
                             nav.popBackStack()
                         }

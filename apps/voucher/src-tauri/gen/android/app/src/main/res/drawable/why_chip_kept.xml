@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- why_chip, outlined: the reason kept unless another is tapped. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?android:attr/colorControlHighlight">
+    <item>
+        <inset android:insetTop="4dp" android:insetBottom="4dp">
+            <shape android:shape="rectangle">
+                <solid android:color="@color/why_chip" />
+                <stroke android:width="1.5dp" android:color="@color/why_chip_kept" />
+                <corners android:radius="20dp" />
+            </shape>
+        </inset>
+    </item>
+</ripple>

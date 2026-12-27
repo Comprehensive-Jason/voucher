@@ -158,6 +158,16 @@ class GlanceTest {
     }
 
     @Test
+    fun theKeptReasonReachesTheWatchWhileItsUnlockRuns() {
+        fun sent(s: JSONObject, endsAt: Long?) =
+            Glance.fromJson(JSONObject(Glance.of(s, endsAt, curfew = false, released = false).toJson().toString())).keptReason
+        val s = status().put("unlock", JSONObject().put("kept_reason", "bored"))
+        assertEquals("bored", sent(s, 100))
+        assertNull(sent(s, null))
+        assertNull(sent(status().put("unlock", JSONObject()), 100))
+    }
+
+    @Test
     fun aGlanceFromAnOlderPhoneFallsBackToTheFlag() {
         val old = JSONObject(Glance.of(status(), null, curfew = true, released = false).toJson().toString())
         assertFalse(old.has("curfewStartsAt"))
