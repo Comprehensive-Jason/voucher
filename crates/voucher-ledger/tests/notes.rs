@@ -7,7 +7,7 @@ use jiff::{
     civil::{date, time},
     tz::TimeZone,
 };
-use voucher_ledger::{Change, Ledger, Redeemed, Settings, Verdict};
+use voucher_ledger::{Change, Ledger, Settings, Verdict};
 
 fn settings() -> Settings {
     Settings {
@@ -145,8 +145,8 @@ fn a_tear_that_carries_on_an_unlock_keeps_its_reason_unless_answered() {
     ledger.redeem(at("2026-10-02T14:00-07:00")).unwrap();
     ledger.add_reason("bored", at("2026-10-02T14:00:10-07:00"));
     // During the Unlock, and again just after it ended: both ignored.
-    let kept = |redeemed: Redeemed| redeemed.kept_reason;
-    assert_eq!(kept(ledger.redeem(at("2026-10-02T14:08-07:00")).unwrap()).as_deref(), Some("bored"));
+    let second = ledger.redeem(at("2026-10-02T14:08-07:00")).unwrap();
+    assert_eq!(second.kept_reason.as_deref(), Some("bored"));
     ledger.redeem(at("2026-10-02T14:24-07:00")).unwrap();
     assert_eq!(reasons(&mut ledger), given(&[(14, "bored"), (14, "bored"), (14, "bored")]));
 
