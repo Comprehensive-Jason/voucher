@@ -1673,10 +1673,12 @@ impl Ledger {
         self.state.earned.remove(&(undone.task, day));
         for (at, task, title) in moved {
             let kept = match freed.pop_front() {
-                Some(Entry::Earned { kept, .. }) => kept,
+                Some(Entry::Earned { kept: true, .. }) => true,
+                // The full Bank lost it then, but may have room for it now.
+                Some(_) => self.credit(1, now).kept == 1,
                 // After the rate got easier, minutes carried further can earn
                 // more than they did, so there can be more than were freed.
-                _ => {
+                None => {
                     if let Some(score) = self.state.days.get_mut(&day) {
                         score.earned += 1;
                     }
@@ -1693,7 +1695,16 @@ impl Ledger {
         }
         for entry in freed {
             // One the full Bank lost was never in it.
-            if !matches!(entry, Entry::Earned { kept: true, .. }) {
+            let Entry::Earned { at, kept: true, .. } = entry else {
+                continue;
+            };
+            // It may have filled the Bank for a later one, which now takes its
+            // place. Not past a tear, which would have made room anyway.
+            let next = self.state.log.iter_mut().find(|e| {
+                e.at() >= at && matches!(e, Entry::Earned { kept: false, .. } | Entry::Redeemed { .. })
+            });
+            if let Some(Entry::Earned { kept, .. }) = next {
+                *kept = true;
                 continue;
             }
             if self.state.bank > 0 {

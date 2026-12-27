@@ -263,7 +263,7 @@ fn any_mix_of_undoing_ends_as_if_the_undone_tasks_were_never_done() {
         seed % n
     };
     for round in 0..3000 {
-        // A Bank of 2 fills up; there, only the totals can be compared.
+        // A Bank of 2 fills up; there, which ones it kept can differ.
         let small = pick(2) == 0;
         let limit = if small { 2 } else { 1000 };
         let mut ledger = fresh(limit, true);
@@ -308,7 +308,7 @@ fn any_mix_of_undoing_ends_as_if_the_undone_tasks_were_never_done() {
             }
         }
         let (got, want) = (stands(&mut ledger), stands(&mut never));
-        assert_eq!((got.1, got.2, got.3), (want.1, want.2, want.3), "round {round}");
+        assert_eq!(got, want, "round {round}");
         // Which task each Voucher is logged under, and whether it was kept.
         let entries = |ledger: &mut Ledger| {
             let mut list: Vec<(String, bool)> = Vec::new();
@@ -326,4 +326,46 @@ fn any_mix_of_undoing_ends_as_if_the_undone_tasks_were_never_done() {
         let kept = log.iter().filter(|e| matches!(e, Entry::Earned { kept: true, .. }));
         assert_eq!(ledger.bank() as usize, kept.count(), "round {round}");
     }
+}
+
+#[test]
+fn a_voucher_lost_only_because_the_undone_one_filled_the_bank_is_kept_after_all() {
+    for torn in [false, true] {
+        let mut ledger = fresh(1, true);
+        finish(&mut ledger, "slip", "08:00", 30);
+        finish(&mut ledger, "b", "08:10", 30);
+        if torn {
+            ledger.redeem_many(1, at("08:15")).unwrap();
+        }
+        undo(&mut ledger, "slip", "08:00");
+        assert_eq!(ledger.bank(), u32::from(!torn));
+        // Nothing is owed either way: the Voucher torn was b's.
+        if torn {
+            finish(&mut ledger, "c", "10:00", 30);
+            assert_eq!(ledger.bank(), 1);
+        }
+    }
+}
+
+#[test]
+fn a_voucher_torn_between_two_others_is_still_owed() {
+    let mut ledger = fresh(1, true);
+    finish(&mut ledger, "slip", "08:00", 30);
+    ledger.redeem_many(1, at("08:05")).unwrap();
+    finish(&mut ledger, "b", "08:10", 30);
+    finish(&mut ledger, "c", "08:20", 30); // lost to the full Bank
+    undo(&mut ledger, "slip", "08:00");
+    assert_eq!(ledger.bank(), 0);
+}
+
+#[test]
+fn a_lost_voucher_that_moves_to_a_later_task_goes_in_the_bank_if_there_is_room() {
+    let mut ledger = fresh(1, true);
+    finish(&mut ledger, "x", "08:00", 30);
+    finish(&mut ledger, "a", "08:10", 20);
+    finish(&mut ledger, "slip", "08:20", 15); // lost to the full Bank
+    ledger.redeem_many(1, at("08:30")).unwrap();
+    finish(&mut ledger, "c", "08:40", 20);
+    undo(&mut ledger, "slip", "08:20");
+    assert_eq!(stands(&mut ledger).0, 1);
 }
