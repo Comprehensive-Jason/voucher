@@ -5,7 +5,7 @@
   // Ticks are sent together on Save: taking a calendar out applies now,
   // adding one waits for the morning.
   // (`?calendars=pick` previews Android's list, `?calendars=ask` its request.)
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import Sheet from "$core/components/Sheet.svelte";
   import { deviceCalendars, requestCalendarAccess } from "$lib/device";
   import type { CalendarId, DeviceCalendars } from "$core/types";
@@ -28,8 +28,16 @@
   let picked = $state(new Set<string>());
   let saving = $state(false);
   async function look() { here = await deviceCalendars(); }
+  // Starts from the chosen ones, and takes on what's chosen or taken out elsewhere while this is open.
+  let known: string[] = [];
+  $effect(() => {
+    const now = chosen;
+    untrack(() => {
+      picked = new Set([...[...picked].filter((m) => now.includes(m) || !known.includes(m)), ...now.filter((m) => !known.includes(m))]);
+      known = now;
+    });
+  });
   onMount(() => {
-    picked = new Set(chosen);
     look();
     // Android answers the access request in its own dialog: look again when the app is back.
     const again = () => { if (document.visibilityState === "visible" && here && !here.granted) look(); };

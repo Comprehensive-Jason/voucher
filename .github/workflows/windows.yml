@@ -289,11 +289,21 @@ jobs:
               }
           }
           '@
-          # In the tray Voucher has no window, so none of WebView2's processes run for it.
+          function Get-VoucherBrowsers {
+            @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object CommandLine -match 'Local\\Voucher\\EBWebView')
+          }
+          # Whether Voucher says that it is only in the tray, as the guard looks for it.
+          function Test-Resting {
+            $mark = $null
+            if (-not [Threading.Mutex]::TryOpenExisting("Global\Voucher.Resting.$($before.SessionId)", [ref]$mark)) { return $false }
+            $mark.Dispose()
+            $true
+          }
+          # Until it's first opened, Voucher has no window, so none of WebView2's processes run for it.
           function Assert-TrayOnly($when) {
             $state = [VoucherWindow]::State($before.Id)
             if ($state -ne -1) { throw "${when}: Voucher should have no window, but its state is $state" }
-            $browsers = @(Get-CimInstance Win32_Process -Filter "Name = 'msedgewebview2.exe'" | Where-Object CommandLine -match 'Local\\Voucher\\EBWebView')
+            $browsers = Get-VoucherBrowsers
             if ($browsers) { throw "${when}: $($browsers.Count) WebView2 processes are running for Voucher" }
             if (-not (Get-Process -Id $before.Id -ErrorAction SilentlyContinue)) { throw "${when}: Voucher is no longer running" }
             "${when}: in the tray with no window and no WebView2: OK"
@@ -305,13 +315,18 @@ jobs:
           Wait-Until 'opening Voucher again shows the one running' { [VoucherWindow]::State($before.Id) -eq 1 }
           Wait-Until 'the second Voucher has quit, leaving the one running' { $running = @(Get-Process Voucher); $running.Count -eq 1 -and $running[0].Id -eq $before.Id }
           Wait-Until 'the window''s WebView2 data is in LocalAppData\Voucher' { Test-Path "$mine\EBWebView" }
-          # Closed, its window is destroyed within a minute and a bit; opening it again makes another.
+          # Closed, its window is kept, so opening it again is quick, and
+          # Voucher says that it's only in the tray until then.
           Start-Sleep 3
+          if (Test-Resting) { throw 'Voucher says it is only in the tray with its window open' }
           [VoucherWindow]::Close($before.Id)
           Wait-Until 'closing Voucher''s window hides it' { [VoucherWindow]::State($before.Id) -eq 0 } 30
-          Wait-Until 'the closed window and its WebView2 are gone' { Assert-TrayOnly 'A minute after closing the window' } 180
+          Wait-Until 'Voucher says it is only in the tray' { Test-Resting } 60
+          Start-Sleep 60
+          if ([VoucherWindow]::State($before.Id) -ne 0 -or -not (Get-VoucherBrowsers)) { throw 'the closed window was not kept' }
           Start-Process 'C:\Program Files\Voucher\Voucher.exe'
-          Wait-Until 'opening Voucher after its window was destroyed makes another' { [VoucherWindow]::State($before.Id) -eq 1 }
+          Wait-Until 'opening Voucher shows the window it kept' { [VoucherWindow]::State($before.Id) -eq 1 }
+          if (Test-Resting) { throw 'Voucher still says it is only in the tray with its window open' }
           if ((Test-Path $old) -or (Test-Path $oldLocal)) { throw '0.1.0''s folders are still there' }
 
           # A test release: this build, signed with a throwaway key and offered as 99.0.0.
@@ -372,8 +387,8 @@ jobs:
             $after
           }
 
-          # By itself: not while Voucher's window is open, then once it's closed
-          # and destroyed, a minute later.
+          # By itself: not while Voucher's window is open, then once it's closed,
+          # though WebView2 is still running for the window it kept.
           Start-TestGuard
           Assert-NotUpdated 'Voucher''s window open' $before
           [VoucherWindow]::Close($before.Id)

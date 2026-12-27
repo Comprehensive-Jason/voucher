@@ -49,17 +49,37 @@
     if (!d) return "";
     return by === "day" ? d : by === "week" ? mondayOf(d) : d.slice(0, 7);
   });
+  /** Scrolls the picked Day's row into view. */
+  function aim(behavior: ScrollBehavior) {
+    // A Day with no row (today, before anything is earned) goes to the last
+    // one before it, or to the first if it's older than them all.
+    const i = Math.max(0, rows.findLastIndex((r) => r.key <= chosenKey));
+    // Only the rows scroll (scrollIntoView would move the tablet's strip of cards too).
+    if (scroller && rows.length) scroller.scrollTo({ top: i * PITCH - scroller.clientHeight + ROW * 2, behavior });
+  }
+  /** Whether the rows were scrolled by hand since the last aim at a pick. */
+  let byHand = false;
   $effect(() => {
-    const key = chosenKey;
+    chosenKey;
     rowCount;
     by;
-    // Only the rows scroll (scrollIntoView would move the tablet's strip of cards too).
-    untrack(() => {
-      // A Day with no row (today, before anything is earned) goes to the last
-      // one before it, or to the first if it's older than them all.
-      const i = Math.max(0, rows.findLastIndex((r) => r.key <= key));
-      if (scroller && rows.length) scroller.scrollTo({ top: i * PITCH - scroller.clientHeight + ROW * 2, behavior: "smooth" });
-    });
+    untrack(() => { byHand = false; aim("smooth"); });
+  });
+  // Again when the list's height changes, as it does while the card first lays
+  // out: a scroll to the newest row stops at the end the list had when it
+  // began, a little short of the new one. At once, since a second smooth
+  // scroll on top of the first can leave Chrome doing neither. Rows scrolled
+  // by hand stay put.
+  $effect(() => {
+    view.size;
+    untrack(() => { if (!byHand) { aim("instant"); view.sync(); } });
+  });
+  $effect(() => {
+    const el = scroller;
+    if (!el) return;
+    const moved = () => { byHand = true; };
+    for (const e of ["wheel", "touchmove", "keydown"]) el.addEventListener(e, moved, { passive: true });
+    return () => { for (const e of ["wheel", "touchmove", "keydown"]) el.removeEventListener(e, moved); };
   });
 
   // The whole Day, 06:00 to 06:00, with Curfew's hours in the night colour.
@@ -216,7 +236,10 @@
      they keep their own, so the outline and the hours stop at the last one. */
   .grid.fit { flex: 1; min-height: 0; }
   .grid.fit .stage, .grid.fit .rows { flex: 0 1 auto; min-height: 0; max-height: none; }
-  .rows { max-height: 260px; }
+  /* Room past the squares for the picked row's 1px outline, which the
+     scroller would cut off (a second px below, where the scroll's end can
+     round short); the margin takes it back, so nothing moves. */
+  .rows { max-height: 263px; margin: -1px -1px -2px 0; padding: 1px 1px 2px 0; }
   /* As tall as every row together, whichever are drawn: padding stands in
      for the ones before them. It changes as rows come and go, which mustn't
      nudge the scroll. */

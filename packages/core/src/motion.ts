@@ -104,7 +104,9 @@ export function reveal(node: Element, { axis = "y" as "x" | "y", duration = ms("
       // Drop one keyframe band early (border * 2) so WAAPI interpolation between
       // keyframes never produces a tiny positive border that rounds back to 1px.
       const noBorder = dropBorder && h * t <= pad * t + border * 2 ? "; border-top-width: 0; border-bottom-width: 0" : "";
-      return `${s.css?.(t, u) ?? ""}; opacity: ${t}; ${side}: ${margin * t - gap * u}px${noBorder}`;
+      // Clip, not hidden: Svelte copies "hidden" onto the node's own style, and
+      // leaves it there when a node that was leaving comes back (out: alone).
+      return `${s.css?.(t, u) ?? ""}; overflow: clip; opacity: ${t}; ${side}: ${margin * t - gap * u}px${noBorder}`;
     },
   };
 }
