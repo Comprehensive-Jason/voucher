@@ -481,23 +481,15 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
                 // Focus stretches and blocked opens ride along with the
                 // minutes. A device that measures no Distraction (the
                 // Windows tray) leaves `apps` out and sends only its stretches.
-                let extras = u.stretches.is_some() || u.opens.is_some();
                 let opens = u.opens.map(|o| (o, u.walked.unwrap_or(0)));
                 let kept = match u.apps {
                     Some(apps) => {
                         ledger.report_usage_in_lists(&u.device, u.day, apps, u.lists, now)
                     }
-                    None => extras || u.timed_stretches.is_some(),
+                    None => opens.is_some() || u.timed_stretches.is_some(),
                 };
                 let kept = kept
-                    && (!extras
-                        || ledger.report_focus_and_opens(
-                            &u.device,
-                            u.day,
-                            u.stretches,
-                            opens,
-                            now,
-                        ));
+                    && opens.is_none_or(|opens| ledger.report_opens(&u.device, u.day, opens, now));
                 let kept = kept
                     && u.timed_stretches.is_none_or(|list| {
                         ledger.report_timed_stretches(&u.device, u.day, list, now)
@@ -743,11 +735,6 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
             }
             _ => say(400, "a dismissal needs an id, a kind, and a finite value"),
         },
-        // Shows a dismissed finding again: {"id"}.
-        (Method::Post, "/insights/undismiss") => match read_json::<FindingId>(&body) {
-            Some(d) if ledger.undismiss(&d.id) => (200, json(ledger.dismissed())),
-            _ => say(404, "no finding dismissed by that id"),
-        },
         // Starts an Experiment: {"change", "text", "measure", "finding"}. The
         // change applies as any rule change does, and its Marker carries the text.
         (Method::Post, "/experiment") => match read_json::<NewExperiment>(&body) {
@@ -817,32 +804,8 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
             (200, json(&FAULTS.lock().unwrap().names()))
         }
         (Method::Post, "/test/credit") if config.test_tasks => {
-            let count = query
-                .split('&')
-                .find_map(|p| p.strip_prefix("count="))
-                .and_then(|n| n.parse().ok())
-                .unwrap_or(1);
+            let count = number(query, "count").flatten().unwrap_or(1);
             (200, json(&ledger.credit(count, now)))
-        }
-        // Test-only: what a task manager shows of its time blocks now, as
-        // its poller would pass them on: {"source", "blocks": [{task, start,
-        // minutes}]}, every block from `from` to `until` (default: now to a
-        // day on).
-        (Method::Post, "/test/plan") if config.test_tasks => {
-            match read_json::<TestPlan>(&body) {
-                Some(p) => {
-                    let covers = (
-                        p.from.unwrap_or(now),
-                        p.until.unwrap_or_else(|| {
-                            now.saturating_add(jiff::SignedDuration::from_hours(24))
-                                .unwrap_or(now)
-                        }),
-                    );
-                    let changed = ledger.plan(&p.source, &p.blocks, covers, now);
-                    (200, json(&serde_json::json!({ "changed": changed })))
-                }
-                None => say(400, "body is not a test plan"),
-            }
         }
         (Method::Post, "/test/complete") if config.test_tasks => {
             let parsed = read_json::<TestTask>(&body);
@@ -938,16 +901,6 @@ fn test_task_minutes() -> u32 {
 }
 
 #[derive(serde::Deserialize)]
-struct TestPlan {
-    /// "todoist" or "clickup".
-    source: String,
-    #[serde(default)]
-    blocks: Vec<Scheduled>,
-    from: Option<Timestamp>,
-    until: Option<Timestamp>,
-}
-
-#[derive(serde::Deserialize)]
 struct UsageReport {
     /// Which device measured this; each device's latest report stands.
     device: String,
@@ -959,12 +912,9 @@ struct UsageReport {
     /// The blocklist id each app is on, where the device knows it.
     #[serde(default)]
     lists: std::collections::BTreeMap<String, String>,
-    /// Each unbroken stretch in a focus app this Day, in minutes.
-    #[serde(default)]
-    stretches: Option<Vec<u32>>,
-    /// The same stretches, each with when it started and its source. Added
-    /// 2026-10-11; Enforcers send both, so an older Ledger still gets the
-    /// lengths (it ignores this field).
+    /// Each unbroken stretch in a focus app this Day: when it started, its
+    /// minutes, and its source. Enforcers send the lengths alone too, as
+    /// `stretches`, for older Ledgers that read only those.
     #[serde(default)]
     timed_stretches: Option<Vec<voucher_ledger::Stretch>>,
     /// When Distraction apps and sites were in use this Day, [from, to].

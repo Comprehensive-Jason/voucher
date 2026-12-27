@@ -153,11 +153,6 @@ impl Ledger {
         true
     }
 
-    /// Shows a dismissed finding again. False if it wasn't dismissed.
-    pub fn undismiss(&mut self, id: &str) -> bool {
-        self.state.dismissed.remove(id).is_some()
-    }
-
     /// Every Experiment, oldest first.
     pub fn experiments(&self) -> &[Experiment] {
         &self.state.experiments

@@ -1344,10 +1344,14 @@ struct State {
     /// here, and is never added to.
     #[serde(default)]
     plans_minutes: BTreeMap<String, u32>,
-    // `external_goals`, Samsung Health's goals as a phone reported them, was
-    // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
-    // it loads without it (serde skips unknown fields), and the next save
-    // drops it; an older Ledger reading a newer file finds it empty.
+}
+
+impl State {
+    /// `day`'s score, started with the current Daily goal if it has none.
+    fn score_of(&mut self, day: Date) -> &mut DayScore {
+        let goal = self.settings.daily_goal;
+        self.days.entry(day).or_insert_with(|| DayScore::new(goal))
+    }
 }
 
 fn set_up_already() -> bool {
@@ -1821,9 +1825,9 @@ impl Ledger {
         true
     }
 
-    /// One device's focus stretches (minutes each) and blocked opens for
-    /// `day` (today or yesterday), replacing its last report. False if refused.
-    pub fn report_focus_and_opens(
+    /// One device's blocked opens for `day` (today or yesterday), and how many
+    /// ended without an Unlock, replacing its last report. False if refused.
+    pub fn report_opens(
         &mut self,
         device: &str,
         day: Date,
@@ -1836,19 +1840,7 @@ impl Ledger {
         if day != today && Some(day) != today.yesterday().ok() {
             return false;
         }
-        let goal = self.state.settings.daily_goal;
-        let score = self.state.days.entry(day).or_insert(DayScore::new(goal));
-        if let Some(list) = stretches {
-            score.stretches.insert(
-                device.to_string(),
-                list.into_iter()
-                    .filter(|&m| m > 0 && m <= 24 * 60)
-                    .collect(),
-            );
-        }
-        if let Some(pair) = opens {
-            score.blocked.insert(device.to_string(), pair);
-        }
+        self.state.score_of(day).blocked.insert(device.to_string(), opens);
         true
     }
 

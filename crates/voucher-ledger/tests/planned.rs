@@ -152,7 +152,7 @@ fn a_state_saved_before_time_blocks_loads_and_takes_them() {
 
     // The upgraded state takes blocks for the Day, saves, and loads again.
     // (`now` is 23:30, so a block from 13:30 has started and stays.)
-    assert!(ledger.plan(
+    ledger.plan(
         "todoist",
         &[block("6XGgmA", "2026-10-10T13:30-07:00", 60)],
         covers("2026-10-10"),
@@ -200,8 +200,6 @@ fn todoist_tasks_with_a_time_and_a_duration_become_blocks() {
             block("6XGgmFloating01", "2026-10-06T09:00-07:00", 90),
             // A fixed zone's time is in UTC already.
             block("6XGgmFixedZone1", "2026-10-06T21:00:00Z", 45),
-            // The older API's `due.datetime`, where it is sent.
-            block("6XGgmDatetime01", "2026-10-06T14:00-07:00", 30),
         ]
     );
 }

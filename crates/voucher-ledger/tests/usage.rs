@@ -6,7 +6,7 @@ use jiff::{
     tz::TimeZone,
 };
 use std::collections::BTreeMap;
-use voucher_ledger::{Ledger, Settings};
+use voucher_ledger::{Ledger, Settings, Stretch};
 
 fn settings() -> Settings {
     Settings {
@@ -224,8 +224,14 @@ fn focus_stretches_and_blocked_opens_add_up_across_devices() {
     let mut ledger = fresh();
     let now = at("2026-10-02T15:30-07:00");
     let day = date(2026, 10, 2);
-    assert!(ledger.report_focus_and_opens("phone", day, Some(vec![12, 40]), Some((10, 7)), now));
-    assert!(ledger.report_focus_and_opens("tablet", day, Some(vec![25]), Some((3, 1)), now));
+    let mut report = |device: &str, minutes: &[u32], opens: (u32, u32)| {
+        let start = at("2026-10-02T09:00-07:00");
+        let list = minutes.iter().map(|&minutes| Stretch { start, minutes, source: "obsidian".into() });
+        assert!(ledger.report_timed_stretches(device, day, list.collect(), now));
+        assert!(ledger.report_opens(device, day, opens, now));
+    };
+    report("phone", &[12, 40], (10, 7));
+    report("tablet", &[25], (3, 1));
     // A new report from a device replaces its last one.
     assert!(ledger.report_focus_and_opens("phone", day, Some(vec![12, 45]), Some((11, 8)), now));
     let d = &ledger.history(1, now)[0];

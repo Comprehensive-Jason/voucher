@@ -134,29 +134,6 @@ fn an_older_ledger_reading_the_new_state_finds_the_new_fields_beside_the_old() {
 // ---- Stretches ----
 
 #[test]
-fn an_older_enforcer_still_sends_lengths_alone() {
-    let mut ledger = fresh();
-    let now = at("2026-10-02T15:30-07:00");
-    let day = date(2026, 10, 2);
-    assert!(ledger.report_focus_and_opens("tablet", day, Some(vec![25]), None, now));
-    assert!(ledger.report_timed_stretches(
-        "phone",
-        day,
-        vec![stretch("2026-10-02T10:00-07:00", 40, "anki")],
-        now
-    ));
-    let d = &ledger.history(1, now)[0];
-    let mut lengths = d.stretches.clone();
-    lengths.sort();
-    // Both devices' lengths count; only the phone's stretch has a start.
-    assert_eq!(lengths, vec![25, 40]);
-    assert_eq!(
-        d.timed_stretches,
-        vec![stretch("2026-10-02T10:00-07:00", 40, "anki")]
-    );
-}
-
-#[test]
 fn stretches_outside_the_day_or_of_no_length_are_dropped() {
     let mut ledger = fresh();
     let now = at("2026-10-02T15:30-07:00");

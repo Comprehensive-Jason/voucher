@@ -375,7 +375,7 @@ fn ending_one_still_waiting_to_start_withdraws_it() {
 }
 
 #[test]
-fn dismissals_are_kept_replaced_and_removed() {
+fn dismissals_are_kept_and_replaced() {
     let mut ledger = set_up();
     let now = at("2026-10-12T15:00-07:00");
     assert!(ledger.dismiss("shift:distraction", "shift", 0.4, now));
@@ -384,9 +384,6 @@ fn dismissals_are_kept_replaced_and_removed() {
     assert!(!ledger.dismiss("record:most", "record", f64::NAN, now));
     assert_eq!(ledger.dismissed().len(), 1);
     assert_eq!(ledger.dismissed()["shift:distraction"].value, 0.6);
-    assert!(ledger.undismiss("shift:distraction"));
-    assert!(!ledger.undismiss("shift:distraction"));
-    assert!(ledger.dismissed().is_empty());
 }
 
 #[test]

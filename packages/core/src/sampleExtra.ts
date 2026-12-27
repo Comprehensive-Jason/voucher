@@ -303,11 +303,6 @@ function insightsRoute(method: string, route: string, body: unknown): unknown {
     st.dismissed = { ...st.dismissed, [b.id]: { at: new Date().toISOString(), kind: b.kind, value: b.value } };
     return st.dismissed;
   }
-  if (route === "/insights/undismiss" && method === "POST") {
-    const { [(body as { id: string }).id]: _, ...rest } = st.dismissed;
-    st.dismissed = rest;
-    return st.dismissed;
-  }
   if (route === "/experiment" && method === "POST") {
     const b = body as { change: Record<string, unknown>; text: string; measure: string; finding: string };
     if (st.experiments.some((e) => e.status === "running")) throw new Error("The Ledger refused this (409)");
