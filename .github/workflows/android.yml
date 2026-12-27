@@ -1,0 +1,78 @@
+# Builds the Android app and runs the Kotlin tests of the phone app (app/), the
+# watch app (wear/), and what they share (watchlink/). The app is built first
+# because Tauri writes some of the Gradle and Kotlin files it needs then. One
+# processor type is enough: this checks the code, and the APKs people install
+# are built where the signing key is (dev/release-android.sh).
+name: Android tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: &paths
+      - "apps/voucher/**"
+      - "packages/**"
+      - "crates/voucher-protocol/**"
+      - "package.json"
+      - "package-lock.json"
+      - "Cargo.lock"
+      - ".github/workflows/android.yml"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-linux-android
+
+      # Only main saves the cache, as in windows.yml.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - run: npm ci
+
+      - name: Build the phone app
+        working-directory: apps/voucher
+        run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" npx tauri android build --debug --apk --target x86_64
+
+      - name: Test the phone app, the watch app, and what they share
+        working-directory: apps/voucher/src-tauri/gen/android
+        run: ./gradlew --continue :app:testUniversalDebugUnitTest :watchlink:testDebugUnitTest :wear:testDebugUnitTest
+
+      # Gradle also succeeds when it finds no tests, so check that each part ran some.
+      - name: Check that all three ran tests
+        working-directory: apps/voucher/src-tauri/gen/android
+        run: |
+          for part in app watchlink wear; do
+            ran=$(cat $part/build/test-results/*/TEST-*.xml | grep -c '<testcase ' || true)
+            echo "$part: $ran tests"
+            [ "$ran" -gt 0 ]
+          done
+
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: android-test-reports
+          path: apps/voucher/src-tauri/gen/android/*/build/reports/tests
+          if-no-files-found: ignore

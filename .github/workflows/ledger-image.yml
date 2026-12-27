@@ -1,6 +1,8 @@
 # Publishes the Ledger as a container image for x86-64 and ARM64 servers:
 # ghcr.io/comprehensive-jason/voucher-ledger. Each platform builds on its
-# own native runner; the merge job joins them under one tag.
+# own native runner; the merge job joins them under one tag, once the
+# Ledger's tests have passed on Linux. Servers pull :latest by themselves, so
+# nothing untested may get that tag. A pull request runs only the tests.
 name: Ledger image
 
 on:
@@ -13,16 +15,37 @@ on:
       - "Cargo.lock"
       - "Dockerfile"
       - ".github/workflows/ledger-image.yml"
+  pull_request:
+    paths:
+      - "crates/voucher-ledger/**"
+      - "crates/voucher-protocol/**"
+      - "Cargo.lock"
+      - "Dockerfile"
+      - ".github/workflows/ledger-image.yml"
 
 permissions:
   contents: read
-  packages: write
 
 env:
   IMAGE: ghcr.io/comprehensive-jason/voucher-ledger
 
 jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo test --locked -p voucher-protocol -p voucher-ledger
+
   build:
+    # Only main is published, also when run by hand from a branch.
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
     strategy:
       matrix:
         include:
@@ -60,7 +83,9 @@ jobs:
           retention-days: 1
 
   merge:
-    needs: build
+    needs: [test, build]
+    permissions:
+      packages: write
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v5
