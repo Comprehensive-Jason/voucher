@@ -5,7 +5,7 @@
 
 /// Whether a request's Authorization header satisfies the Ledger's code.
 /// A Ledger without a code (one set up before codes existed) allows all.
-pub fn authorized(code: Option<&str>, header: Option<&str>) -> bool {
+fn authorized(code: Option<&str>, header: Option<&str>) -> bool {
     let Some(code) = code else { return true };
     let Some(given) = header.and_then(|h| h.strip_prefix("Bearer ")) else {
         return false;

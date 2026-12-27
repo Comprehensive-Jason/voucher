@@ -1,32 +1,20 @@
 //! Undoing a finished task takes back what it counted for.
 
-use ed25519_dalek::SigningKey;
-use jiff::{Timestamp, civil::time, tz::TimeZone};
-use voucher_ledger::{Change, Completion, Entry, Ledger, Scheduled, Settings, Undone, default_sources};
+use jiff::{Timestamp, civil::time};
+use voucher_ledger::{Change, Completion, Entry, Ledger, Scheduled, Undone};
 
+mod common;
+use common::key;
+
+/// A time on the test Day, in Pacific time.
 fn at(moment: &str) -> Timestamp {
-    format!("2026-10-07T{moment}-07:00").parse().unwrap()
-}
-
-fn key() -> SigningKey {
-    SigningKey::from_bytes(&[7; 32])
+    common::at(&format!("2026-10-07T{moment}-07:00"))
 }
 
 fn fresh(bank_limit: u32, earn_in_curfew: bool) -> Ledger {
-    let settings = Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 16,
-        earn_in_curfew,
-        sources: default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    };
-    Ledger::new(settings, key(), "2026-10-01T00:00-07:00".parse().unwrap())
+    let mut settings = common::settings(bank_limit, 16);
+    settings.earn_in_curfew = earn_in_curfew;
+    Ledger::new(settings, key(), common::at("2026-10-01T00:00-07:00"))
 }
 
 fn finish(ledger: &mut Ledger, task: &str, moment: &str, minutes: u32) {
@@ -95,7 +83,7 @@ fn a_task_undone_then_really_done_that_day_counts_again() {
 fn a_voucher_torn_before_the_undoing_is_paid_back_by_the_next_one_earned() {
     let mut ledger = fresh(24, true);
     finish(&mut ledger, "slip", "08:00", 30);
-    ledger.redeem(at("08:01")).unwrap();
+    ledger.redeem_many(1, at("08:01")).unwrap();
     undo(&mut ledger, "slip", "08:00");
     assert_eq!(ledger.bank(), 0);
 
@@ -216,7 +204,7 @@ fn undoing_takes_the_voucher_it_helped_earn_not_a_later_tasks() {
     finish(&mut ledger, "x", "08:00", 30);
     finish(&mut ledger, "slip", "08:30", 20);
     finish(&mut ledger, "b", "08:40", 20); // lost to the full Bank
-    ledger.redeem(at("09:00")).unwrap();
+    ledger.redeem_many(1, at("09:00")).unwrap();
     finish(&mut ledger, "c", "10:00", 30);
     assert_eq!(ledger.bank(), 1);
     undo(&mut ledger, "slip", "08:30");

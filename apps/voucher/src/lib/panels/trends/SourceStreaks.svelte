@@ -22,17 +22,16 @@
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
   import ScrollCue from "$core/components/ScrollCue.svelte";
-  import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
+  import { markerKeys, notes } from "$core/notes.svelte";
   import { compareSources, styleOf } from "$core/sources";
-  import { MONTHS } from "$core/trends";
+  import { monthOf } from "$core/trends";
   import { shortDate } from "$core/time";
   import { selection } from "$core/selection.svelte";
-  import { fitsSlot } from "$core/fit.svelte";
   import { heat } from "$core/heat.svelte";
-  import type { DayTotal, Marker, SourceProgress } from "$core/types";
+  import type { DayTotal, SourceProgress } from "$core/types";
   import { drawnWithFocus, endDrawn, firstDrawn } from "./drawn";
+  import { rowKeeper } from "./rowKeeper";
   import { scrollView } from "./scrollview.svelte";
-  const fit = fitsSlot();
 
   let { history, sources }: { history: DayTotal[]; sources: SourceProgress[] } = $props();
   /** Days the log still holds earnings by source for, oldest first (at least four weeks). */
@@ -53,37 +52,20 @@
     return next.length === lastDates.length && next.every((d, i) => d === lastDates[i]) ? lastDates : (lastDates = next);
   });
   type Row = ReturnType<typeof styleOf> & { id: string; hit: boolean[]; run: number };
-  let drawn = new Map<string, { text: string; row: Row }>(), lastRows: Row[] = [];
-  const rows = $derived.by(() => {
-    const next = new Map<string, { text: string; row: Row }>();
-    const out = ids
-      .map((id) => ({ ...styleOf(id), id }))
-      .sort((a, b) => compareSources(a, b))
-      .map((s): Row => {
-        const hit = days.map((d) => (d.by_source?.[s.id] ?? 0) > 0);
-        // Days in a row up to now; today doesn't break it while it's still open.
-        let run = 0;
-        for (let i = hit.length - 1; i >= 0; i--) { if (hit[i]) run++; else if (i < hit.length - 1) break; }
-        const text = `${s.name}|${s.color}|${run}|${dates.length}|${hit.map(Number).join("")}`;
-        const old = drawn.get(s.id);
-        const row = old && old.text === text && old.row.hit.length === hit.length ? old.row : { ...s, hit, run };
-        next.set(s.id, { text, row });
-        return row;
-      });
-    drawn = next;
-    return out.length === lastRows.length && out.every((r, i) => r === lastRows[i]) ? lastRows : (lastRows = out);
-  });
-  // Markers on the Days drawn, by Day, oldest first.
+  const keep = rowKeeper<Row>((r) => r.id, (r) => `${r.name}|${r.color}|${r.run}|${r.hit.map(Number).join("")}`);
+  const rows = $derived(keep(ids
+    .map((id) => ({ ...styleOf(id), id }))
+    .sort((a, b) => compareSources(a, b))
+    .map((s): Row => {
+      const hit = days.map((d) => (d.by_source?.[s.id] ?? 0) > 0);
+      // Days in a row up to now; today doesn't break it while it's still open.
+      let run = 0;
+      for (let i = hit.length - 1; i >= 0; i--) { if (hit[i]) run++; else if (i < hit.length - 1) break; }
+      return { ...s, hit, run };
+    })));
+  // Markers on the Days drawn, for the key.
   $effect(() => { notes.load(); });
-  const marksOn = $derived.by(() => {
-    const have = new Set(dates);
-    const out = new Map<string, Marker[]>();
-    for (const m of notes.markers) { const d = dayOfMoment(m.at); if (have.has(d)) out.set(d, [...(out.get(d) ?? []), m]); }
-    return out;
-  });
-  const marks = $derived([...marksOn.values()].flat());
-  /** A Day's Markers as tooltip lines, after the cell's own line. */
-  const markLines = (day: string) => (marksOn.get(day) ?? []).map((m) => `\n${m.text}`).join("");
+  const marks = $derived(dates.flatMap((d) => notes.on(d)));
   /** The longest current run, in Days; 0 when no source is on a run. */
   const longest = $derived(Math.max(0, ...rows.map((r) => r.run)));
 
@@ -92,7 +74,7 @@
    *  Monday just before or after a month's start leaves the month its room. */
   const label = (day: string) => {
     const date = Number(day.slice(8));
-    if (date === 1) return MONTHS[Number(day.slice(5, 7)) - 1];
+    if (date === 1) return monthOf(day);
     if (new Date(`${day}T12:00:00Z`).getUTCDay() !== 1) return "";
     const last = new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).getUTCDate();
     return date === 2 || date >= last - 1 ? "" : shortDate(day, today);
@@ -170,7 +152,7 @@
 </script>
 
 <TrendCard title="Source streaks" date={{ day: selection.day ?? today, today, oldest: dates[0], onpick: (d) => selection.set("sourcestreaks-step", { day: d === today ? null : d, picked: false }) }}>
-  <div class="frame" class:fit>
+  <div class="frame">
   <!-- Over the names, so the upper pill sits in the empty corner beside the dates, not on them. -->
   <ScrollCue target={scroller} rows=".name" x="52px" />
   <!-- Between the pinned columns, sliding as the Days do. -->
@@ -181,13 +163,13 @@
       </div>
     </div>
   </div>
-  <div class="grid noscrollbar" class:fit bind:this={scroller} use:wheelScroll use:view.follow onfocusin={(e) => { focused = (e.target as HTMLElement).dataset.day ?? focused; }} style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
+  <div class="grid noscrollbar" bind:this={scroller} use:wheelScroll use:view.follow onfocusin={(e) => { focused = (e.target as HTMLElement).dataset.day ?? focused; }} style="--cell: {CELL}px; --gap: {GAP}px; --row: {Math.max(CELL, 14)}px">
     <div class="table" style="grid-template-columns: var(--names) repeat({dates.length}, var(--cell)) minmax(max-content, 1fr)">
       {#each rows as r, ri (r.id)}
         <span class="name ellip" style="grid-area: {ri + 1} / 1" data-wheel="updown" class:top={ri === 0} class:best={longest > 0 && r.run === longest}>{r.name}</span>
         {#each cols as i (dates[i])}
           {@const on = r.hit[i]}
-          <button class="cell pressdim" class:day-picked={dates[i] === chosen} class:marker-corner={marksOn.has(dates[i])} data-day={dates[i]} style="grid-area: {ri + 1} / {i + 2}{on ? `; background: ${r.color}` : ""}" title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{markLines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
+          <button class="cell pressdim" class:day-picked={dates[i] === chosen} class:marker-corner={notes.on(dates[i]).length > 0} data-day={dates[i]} style="grid-area: {ri + 1} / {i + 2}{on ? `; background: ${r.color}` : ""}" title="{shortDate(dates[i], today)}: {r.name} {on ? 'earned' : 'did not earn'}{notes.lines(dates[i])}" aria-label="{dates[i]}, {r.name}" onclick={() => pick(dates[i])}></button>
         {/each}
         <span class="run" style="grid-area: {ri + 1} / {dates.length + 2}" data-wheel="updown" class:top={ri === 0} class:best={longest > 0 && r.run === longest}>{r.run ? `${r.run} ${r.run === 1 ? "Day" : "Days"}` : "–"}</span>
       {/each}
@@ -202,11 +184,9 @@
      slot (tablet or PC); the names, the runs, and the dates are pinned to its
      edges. */
   /* Room under it, with the gap, for the lower pill hanging over its edge (ScrollCue). */
-  .frame { position: relative; display: flex; flex-direction: column; margin-bottom: 6px; timeline-scope: --days; }
-  .frame.fit { flex: 1; min-height: 0; }
+  .frame { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; margin-bottom: 6px; timeline-scope: --days; }
   /* Positioned, so the pills measure the rows from its top. */
-  .grid { position: relative; overflow-x: auto; overscroll-behavior-x: contain; }
-  .grid.fit { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .grid { flex: 1; min-height: 0; position: relative; overflow: auto; overscroll-behavior: contain; }
   /* A row is a square tall, or a line of names tall when Activity's squares
      are smaller than that, so the names never overlap. As wide as its Days
      and pinned columns, or the card, so the runs sit at its right edge.

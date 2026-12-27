@@ -1,19 +1,6 @@
-use voucher_ledger::access::{authorized, new_code};
+mod common;
 
-#[test]
-fn without_a_code_everything_is_allowed() {
-    assert!(authorized(None, None));
-}
-
-#[test]
-fn with_a_code_only_the_matching_bearer_header_is_allowed() {
-    let code = Some("VCHR-ABCD-EFGH-JKMN-PQRS");
-
-    assert!(authorized(code, Some("Bearer VCHR-ABCD-EFGH-JKMN-PQRS")));
-    assert!(!authorized(code, Some("Bearer VCHR-ABCD-EFGH-JKMN-PQRT")));
-    assert!(!authorized(code, Some("VCHR-ABCD-EFGH-JKMN-PQRS")));
-    assert!(!authorized(code, None));
-}
+use voucher_ledger::access::new_code;
 
 #[test]
 fn new_codes_are_readable_and_different() {
@@ -53,6 +40,8 @@ mod coach {
             None
         );
         assert_eq!(access(CODE, COACH, None), None);
+        // The code alone, without "Bearer", isn't enough.
+        assert_eq!(access(CODE, COACH, CODE), None);
         // A Ledger without a code allows everything, as before.
         assert_eq!(access(None, None, None), Some(Access::Full));
     }
@@ -106,71 +95,13 @@ mod coach {
 /// The running Ledger, over HTTP: the coach code gets 403 for anything
 /// outside its scope, and the Ledger's own code still gets everything.
 mod over_http {
-    use std::{
-        io::{Read, Write},
-        net::{TcpListener, TcpStream},
-        process::{Child, Command},
-        time::{Duration, Instant},
-    };
+    use crate::common::server::{self, Running, read, send};
 
     const CODE: &str = "VCHR-AAAA-AAAA-AAAA-AAAA";
     const COACH: &str = "VCHR-CCCC-CCCC-CCCC-CCCC";
 
-    struct Running {
-        child: Child,
-        port: u16,
-        _dir: TempDir,
-    }
-    impl Drop for Running {
-        fn drop(&mut self) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
-        }
-    }
-
-    struct TempDir(std::path::PathBuf);
-    impl Drop for TempDir {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-
     fn start(coach_file: Option<&str>) -> Running {
-        let port = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
-            .unwrap()
-            .port();
-        let dir = std::env::temp_dir().join(format!(
-            "voucher-ledger-access-{port}-{}",
-            std::process::id()
-        ));
-        std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("access.code"), CODE).unwrap();
-        if let Some(coach) = coach_file {
-            std::fs::write(dir.join("access.coach.code"), coach).unwrap();
-        }
-        let child = Command::new(env!("CARGO_BIN_EXE_voucher-ledger"))
-            .env("VOUCHER_DATA_DIR", &dir)
-            .env("VOUCHER_LISTEN", format!("127.0.0.1:{port}"))
-            .env("VOUCHER_TIME_ZONE", "UTC")
-            .env("VOUCHER_POLL_MINUTES", "1000")
-            .env_remove("VOUCHER_ACCESS_CODE")
-            .env_remove("VOUCHER_COACH_CODE")
-            .stderr(std::process::Stdio::null())
-            .spawn()
-            .unwrap();
-        let running = Running {
-            child,
-            port,
-            _dir: TempDir(dir),
-        };
-        let deadline = Instant::now() + Duration::from_secs(20);
-        while TcpStream::connect(("127.0.0.1", port)).is_err() {
-            assert!(Instant::now() < deadline, "the Ledger didn't start");
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        running
+        server::start(CODE, coach_file)
     }
 
     /// The status code of one request.
@@ -180,21 +111,7 @@ mod over_http {
 
     /// The status code and body of one request.
     fn answer(port: u16, method: &str, path: &str, code: &str, body: &str) -> (u16, String) {
-        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-        write!(
-            s,
-            "{method} {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {code}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-            body.len()
-        )
-        .unwrap();
-        let mut reply = String::new();
-        s.read_to_string(&mut reply).unwrap();
-        let status = reply.split(' ').nth(1).unwrap().parse().unwrap();
-        let body = reply
-            .split_once("\r\n\r\n")
-            .map_or("", |(_, b)| b)
-            .to_string();
-        (status, body)
+        read(send(port, method, path, code, body))
     }
 
     #[test]
@@ -319,7 +236,7 @@ mod over_http {
         let ledger = start(Some(""));
         // Answers once it has read its data and written the code.
         assert_eq!(call(ledger.port, "GET", "/goals", CODE, ""), 200);
-        let made = std::fs::read_to_string(ledger._dir.0.join("access.coach.code")).unwrap();
+        let made = std::fs::read_to_string(ledger.dir.join("access.coach.code")).unwrap();
         let made = made.trim();
         assert!(made.starts_with("VCHR-") && made != CODE);
         assert_eq!(call(ledger.port, "GET", "/goals", made, ""), 200);

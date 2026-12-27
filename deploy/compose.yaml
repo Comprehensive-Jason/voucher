@@ -16,11 +16,8 @@ services:
       - voucher-data:/data
     # user: "568:568"
     environment:
-      # Your time zone and starting rules apply on the first run only;
-      # after that, change rules in the app.
+      # Your time zone, read on the first run only.
       TZ: America/Los_Angeles
-      # How often to check Todoist and ClickUp, in minutes.
-      VOUCHER_POLL_MINUTES: "5"
       # Todoist projects that never earn, by id (comma-separated), such as a Leisure project.
       # VOUCHER_TODOIST_EXCLUDED_PROJECTS: ""
 

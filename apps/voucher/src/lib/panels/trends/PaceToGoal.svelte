@@ -19,8 +19,7 @@
   import { inCurfew } from "$core/curfew.svelte";
   import { selection } from "$core/selection.svelte";
   import { markerKeys, notes } from "$core/notes.svelte";
-  import { drawHeight, fitsSlot } from "$core/fit.svelte";
-  const fit = fitsSlot();
+  import { drawHeight } from "$core/fit.svelte";
   let pw = $state(0), ph = $state(0);
 
   let { history, today, timeZone }: { history: DayTotal[]; today: DaySummary; timeZone: string } = $props();
@@ -89,7 +88,7 @@
   });
 
   const W = 600, x1 = 592, FLAG_Y = 3;
-  const H = $derived(fit ? drawHeight(pw, ph, 240) : 240);
+  const H = $derived(drawHeight(pw, ph, 240));
   const y0 = $derived(H - 28);
   /** Drawing units per screen pixel: chart text is 11px on screen, 11 * k here. */
   const k = $derived(W / (pw || W));
@@ -194,7 +193,7 @@
       {#each Array(END - START) as _, i}{#if inCurfew((START + i) % 24)}<rect x={xAt(START + i)} y={y1} width={xAt(START + i + 1) - xAt(START + i) + 0.5} height={y0 - y1} style="fill: var(--night-band)" />{/if}{/each}
       <ChartAxis {ticks} {yAt} {x0} {x1} {y0} {y1} title="Vouchers" {goal} {k} />
       <path d={bandPath} fill="var(--voucher)" fill-opacity=".16" />
-      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.h), text: m.text, rule: m.rule }))} {y0} y1={FLAG_Y} />
+      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.h), text: m.text }))} {y0} y1={FLAG_Y} />
       <line x1={x0} x2={x1} y1={yAt(goal)} y2={yAt(goal)} stroke="var(--goal)" stroke-dasharray="5 5" />
       {#if !Number.isNaN(usualGoal)}<line x1={xAt(usualGoal)} x2={xAt(usualGoal)} y1={goalY - 5 * k} y2={goalY + 5 * k} stroke="var(--goal)" stroke-width="2" />{/if}
       <!-- The current time, on today only: a thin line up the plot, behind the whisker and the dot. -->

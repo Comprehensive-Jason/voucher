@@ -1,41 +1,22 @@
 use std::collections::BTreeMap;
 
-use ed25519_dalek::SigningKey;
-use jiff::{Timestamp, civil::time, tz::TimeZone};
 use voucher_ledger::{
     BlockedApp, BlockedSite, Blocklist, Change, Effect, Ledger, Settings, YOUTUBE_IN_SEARCH,
-    default_blocklists, default_sources,
+    default_blocklists,
 };
 
-fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 16,
-        earn_in_curfew: true,
-        sources: default_sources(),
-        blocklists: default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
+mod common;
+use common::{at, key};
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+fn settings() -> Settings {
+    common::settings(24, 16)
 }
 
 const NOON: &str = "2026-10-07T12:00-07:00";
 const NEXT_MORNING: &str = "2026-10-08T06:00-07:00";
 
 fn fresh() -> Ledger {
-    Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    )
+    Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"))
 }
 
 fn app(package: &str, on: bool) -> BlockedApp {
@@ -51,15 +32,6 @@ fn app(package: &str, on: bool) -> BlockedApp {
 fn blocks(ledger: &mut Ledger, moment: &str, what: &str) -> bool {
     let blocked = ledger.blocked(at(moment));
     blocked.apps.iter().chain(&blocked.sites).any(|b| b == what)
-}
-
-#[test]
-fn the_premade_lists_block_their_apps_and_sites_from_the_start() {
-    let mut ledger = fresh();
-
-    assert!(blocks(&mut ledger, NOON, "com.instagram.android"));
-    assert!(blocks(&mut ledger, NOON, "youtube.com"));
-    assert!(blocks(&mut ledger, NOON, "list:invidious"));
 }
 
 #[test]
@@ -213,15 +185,6 @@ fn a_new_blocklist_never_replaces_an_existing_one() {
 }
 
 #[test]
-fn games_and_browsers_without_site_blocking_are_premade_lists() {
-    let mut ledger = fresh();
-
-    assert!(blocks(&mut ledger, NOON, "category:game"));
-    assert!(blocks(&mut ledger, NOON, "com.sec.android.app.sbrowser"));
-    assert!(blocks(&mut ledger, NOON, "com.futo.platformplayer"));
-}
-
-#[test]
 fn a_lower_workout_heart_rate_waits_for_morning_and_a_higher_one_applies_now() {
     let mut ledger = fresh();
     let rate = |ledger: &mut Ledger, moment| ledger.settings(at(moment)).sources["workout"].workout_heart_rate;
@@ -265,7 +228,7 @@ fn a_ledger_saved_with_a_maximum_heart_rate_loads_with_the_workout_heart_rate_it
     workout["max_heart_rate"] = 198.into();
     saved["pending"] = serde_json::json!([[{ "MaxHeartRate": 180 }, "2026-10-12T13:00:00Z"]]);
 
-    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let rate = |ledger: &mut Ledger, moment| ledger.settings(at(moment)).sources["workout"].workout_heart_rate;
     assert_eq!(rate(&mut ledger, "2026-10-11T12:00-07:00"), Some(152));
     assert_eq!(rate(&mut ledger, "2026-10-12T07:00-07:00"), Some(139));
@@ -273,7 +236,7 @@ fn a_ledger_saved_with_a_maximum_heart_rate_loads_with_the_workout_heart_rate_it
     assert_eq!(ledger.settings(at("2026-10-12T07:00-07:00")).sources["workout"].max_heart_rate, Some(198));
 
     // Saved and loaded again, it keeps its own.
-    let mut again = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut again = Ledger::load(&ledger.save(), key()).unwrap();
     assert_eq!(rate(&mut again, "2026-10-12T07:00-07:00"), Some(139));
 }
 
@@ -334,7 +297,7 @@ fn colours_saved_in_an_old_swatch_load_as_the_new_one() {
     saved["settings"]["blocklists"]["instagram"]["color"] = "#e5609b".into();
     saved["settings"]["blocklists"]["games"]["color"] = "#7d8cff".into();
 
-    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let settings = ledger.settings(at(NOON)).clone();
     assert_eq!(
         settings.sources["obsidian"].color.as_deref(),
@@ -368,7 +331,6 @@ fn a_ledger_saved_with_one_every_game_entry_gets_games_in_launchers_once() {
     saved["settings"]["blocklists"]["mine"] = serde_json::json!({ "name": "Mine", "color": "#d26ec1", "premade": false, "on": true,
         "apps": [{ "package": "category:game", "label": "Every game", "on": true, "added": true }], "sites": [] });
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let lists = ledger.settings(at(NOON)).blocklists.clone();
     let entries = |id: &str| lists[id].apps.iter().map(|a| (a.package.clone(), a.label.clone(), a.on, a.added)).collect::<Vec<_>>();
@@ -395,6 +357,23 @@ fn allowed(ledger: &mut Ledger, moment: &str, site: &str) -> bool {
     ledger.blocked(at(moment)).allowed_sites.iter().any(|s| s == site)
 }
 
+#[test]
+fn the_premade_lists_block_and_allow_from_the_start() {
+    let mut ledger = fresh();
+
+    for what in [
+        "com.instagram.android", "youtube.com", "list:invidious", "category:game",
+        "com.sec.android.app.sbrowser", "com.futo.platformplayer",
+    ] {
+        assert!(blocks(&mut ledger, NOON, what), "{what}");
+    }
+    // Signing in to Google redirects through accounts.youtube.com.
+    for site in ["music.youtube.com", "accounts.youtube.com"] {
+        assert!(allowed(&mut ledger, NOON, site), "{site}");
+        assert!(!blocks(&mut ledger, NOON, site), "{site}");
+    }
+}
+
 fn site(site: &str, on: bool, allowed: bool) -> BlockedSite {
     BlockedSite {
         site: site.into(),
@@ -403,25 +382,6 @@ fn site(site: &str, on: bool, allowed: bool) -> BlockedSite {
         added: true,
         allowed,
     }
-}
-
-#[test]
-fn youtube_music_is_allowed_inside_the_premade_youtube_list() {
-    let mut ledger = fresh();
-
-    assert!(blocks(&mut ledger, NOON, "youtube.com"));
-    assert!(allowed(&mut ledger, NOON, "music.youtube.com"));
-    assert!(!blocks(&mut ledger, NOON, "music.youtube.com"));
-}
-
-#[test]
-fn google_sign_in_passes_through_the_premade_youtube_list() {
-    let mut ledger = fresh();
-
-    // Signing in to Google redirects through accounts.youtube.com.
-    assert!(allowed(&mut ledger, NOON, "accounts.youtube.com"));
-    assert!(!blocks(&mut ledger, NOON, "accounts.youtube.com"));
-    assert!(blocks(&mut ledger, NOON, "youtube.com"));
 }
 
 #[test]
@@ -503,7 +463,7 @@ fn a_ledger_saved_before_allowed_sites_loads_every_site_as_blocked() {
         { "site": "youtu.be", "on": true, "added": false },
     ]);
 
-    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let sites = &ledger.settings(at(NOON)).blocklists["youtube"].sites;
     assert!(sites.iter().all(|s| !s.allowed));
     assert!(blocks(&mut ledger, NOON, "youtube.com"));
@@ -541,7 +501,6 @@ fn firefox_on_windows_joins_the_other_browsers_once() {
     let apps = saved["settings"]["blocklists"]["browsers"]["apps"].as_array_mut().unwrap();
     apps.retain(|a| a["package"] != "win:firefox.exe");
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     assert!(blocks(&mut ledger, NOON, "win:firefox.exe"));
 
@@ -557,7 +516,6 @@ fn firefox_on_windows_joins_the_other_browsers_once() {
 fn youtube_in_search_results_joins_the_youtube_list_once() {
     assert!(blocks(&mut fresh(), NOON, YOUTUBE_IN_SEARCH));
 
-    let key = || SigningKey::from_bytes(&[7; 32]);
     let youtube_sites = |ledger: &Ledger| -> Vec<serde_json::Value> {
         let saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
         saved["settings"]["blocklists"]["youtube"]["sites"].as_array().unwrap().clone()
@@ -610,6 +568,21 @@ fn allowing_a_site_inside_a_maintained_list_waits_for_morning() {
         site: site("www.yewtu.be", true, true),
     };
     assert!(matches!(ledger.request(allow, at(NOON)), Effect::At(_)));
+}
+
+#[test]
+fn a_maintained_lists_domains_are_blocked_even_where_another_list_allows_one() {
+    let mut ledger = fresh();
+    // Asked for before the list is fetched, so nothing refuses it.
+    ledger.request(Change::BlockSite { list: "youtube".into(), site: site("yewtu.be", true, true) }, at(NOON));
+    let morning = "2026-10-08T12:00-07:00";
+    assert!(allowed(&mut ledger, morning, "yewtu.be"));
+
+    ledger.set_lists(BTreeMap::from([("invidious".to_string(), vec!["yewtu.be".to_string()])]));
+    let blocked = ledger.blocked(at(morning)).sites;
+    assert!(blocked.contains(&"list:invidious".to_string()));
+    assert!(blocked.contains(&"yewtu.be".to_string()));
+    assert!(!allowed(&mut ledger, morning, "yewtu.be"));
 }
 
 #[test]

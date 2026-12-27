@@ -43,7 +43,6 @@ export function correlationFindings(tested: Tested[], setup: GoodDaySetup): Find
       id: `cor:${f.driver}|${f.outcome}|${f.lag}`,
       kind: "correlation",
       domain: o.unit === "vouchers" ? "earning" : f.outcome === SLEEP ? "sleep" : f.outcome === DISTRACTED ? "distraction" : f.outcome === WENT_WELL ? "went_well" : "focus",
-      subject: f.driver.startsWith("~") ? undefined : { id: f.driver, color: d.color },
       sentence: correlation(driverRuns(f, setup), outcomeRuns(f, setup)),
       size: clamp(f.effect * 2, 0, 3),
       confidence: f.confidence as 1 | 2 | 3,

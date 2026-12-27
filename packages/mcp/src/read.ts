@@ -7,14 +7,14 @@ import { distractionOf } from "$core/beforeAfter";
 import { rememberSources } from "$core/colors.svelte";
 import { correlateRequest } from "$core/correlate";
 import { setCurfew } from "$core/curfew.svelte";
-import { evaluate, measureInfo, showValue, targetText, type Goal, type Named } from "$core/goals";
+import { evaluate, measureInfo, showValue, targetText, type Goal } from "$core/goals";
 import { comparedDays, goodDaySetup } from "$core/goodDays";
 import { cheapFindings, correlationFindings, finishedDays, FIRST_DAYS, insights, type Context } from "$core/insights/index";
 import { goalRuns } from "$core/insights/goals";
 import type { Finding, InsightsState } from "$core/insights/types";
 import { measured } from "$core/notes.svelte";
 import { rateText, styleOf } from "$core/sources";
-import { clock, HISTORY_DAYS_MAX, historyDays } from "$core/time";
+import { clock, HISTORY_DAYS_MAX } from "$core/time";
 import type { DaySummary, DayTotal, Marker, Status } from "$core/types";
 import { ledger, type Connection } from "./ledger";
 
@@ -35,9 +35,7 @@ export const history = (c: Connection, n: number) => ledger<DayTotal[]>(c, "GET"
 /** Days from `from` to `to` back from today, inclusive, as /history counts them. */
 export const daysBack = (from: string, today: string) => Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000) + 1;
 
-const named = (id: string): Named => { const s = styleOf(id); return { name: s.name, color: s.color }; };
 const text = (runs: { text: string }[]) => runs.map((r) => r.text).join("");
-const hhmm = (at: string, tz: string) => clock(at, tz);
 const nonEmpty = <T extends object>(o: T | undefined) => (o && Object.keys(o).length ? o : undefined);
 
 /** One Day as the tools return it. Unknown is null, never 0. */
@@ -60,7 +58,7 @@ export function compactDay(d: DayTotal, tz: string, logFirstDay?: string) {
     longest_stretch_min: logged ? (stretches.length ? Math.max(...stretches) : 0) : null,
     blocked_opens: d.opens ?? null,
     walked_away: d.walked ?? null,
-    sleep: d.sleep ? { asleep_min: d.sleep.asleep, bedtime: hhmm(d.sleep.bedtime, tz), wake: hhmm(d.sleep.wake, tz), source: d.sleep.source } : null,
+    sleep: d.sleep ? { asleep_min: d.sleep.asleep, bedtime: clock(d.sleep.bedtime, tz), wake: clock(d.sleep.wake, tz), source: d.sleep.source } : null,
     calendar: d.calendar ? { events: d.calendar.events, busy_min: d.calendar.busy_minutes } : null,
     curfew_answer: d.verdict ?? null,
     planned: planned.length
@@ -75,13 +73,13 @@ export function dayDetail(s: DaySummary, total: DayTotal | undefined, tz: string
   const base = total ? compactDay(total, tz, logFirstDay) : { day: s.day, vouchers: s.earned, daily_goal: s.goal, daily_goal_met: s.goal_met, vouchers_by_source: nonEmpty(s.by_source), vouchers_spent: s.redeemed, unlocked_min: s.unlocked_minutes };
   return {
     ...base,
-    daily_goal_met_at: s.goal_met_at ? hhmm(s.goal_met_at, tz) : null,
+    daily_goal_met_at: s.goal_met_at ? clock(s.goal_met_at, tz) : null,
     streak_days: s.streak,
     log: s.log.map((e) =>
-      e.kind === "earned" ? { at: hhmm(e.at, tz), earned: styleOf(e.task.split(":")[0]).name, title: e.title || undefined, kept: e.kept ? undefined : false }
-      : e.kind === "redeemed" ? { at: hhmm(e.at, tz), unlocked_vouchers: e.tickets, unlocked_min: e.minutes }
-      : { at: hhmm(e.at, tz), gap_until: hhmm(e.until, tz), device: e.device }),
-    markers: (s.markers ?? []).map((m) => ({ at: hhmm(m.at, tz), text: m.text, rule: m.rule })),
+      e.kind === "earned" ? { at: clock(e.at, tz), earned: styleOf(e.task.split(":")[0]).name, title: e.title || undefined, kept: e.kept ? undefined : false }
+      : e.kind === "redeemed" ? { at: clock(e.at, tz), unlocked_vouchers: e.tickets, unlocked_min: e.minutes }
+      : { at: clock(e.at, tz), gap_until: clock(e.until, tz), device: e.device }),
+    markers: (s.markers ?? []).map((m) => ({ at: clock(m.at, tz), text: m.text, rule: m.rule })),
     unlock_reasons: total?.reasons?.length ? total.reasons.map(([h, reason]) => ({ hour: `${String(h).padStart(2, "0")}:00`, reason })) : undefined,
   };
 }
@@ -91,7 +89,7 @@ const CELL_WORD = { met: "met", missed: "missed", none: "unknown", open: "in pro
 /** Every goal with how it's going. */
 export function goalsWithRates(goals: Goal[], days: DayTotal[], s: Status) {
   const reading = { timeZone: s.settings.time_zone, logFirstDay: s.log_first_day };
-  const infos = goals.map((g) => ({ g, info: measureInfo(g.measure, s.settings.sources, named) }));
+  const infos = goals.map((g) => ({ g, info: measureInfo(g.measure, s.settings.sources) }));
   const known = infos.filter((x): x is { g: Goal; info: NonNullable<typeof x.info> } => !!x.info);
   return infos.map(({ g, info }) => {
     if (!info) return { id: g.id, measure: g.measure, direction: g.direction, target: g.target, period: g.period, note: "a measure this server doesn't know" };

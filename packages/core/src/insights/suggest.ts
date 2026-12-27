@@ -39,7 +39,7 @@ function curfew(s: Settings, measure: MeasureId): Suggestion | null {
     change: { Curfew: { start: timeOf(next), end: s.curfew_end } },
     text: `Curfew at ${hhmm(next)}`, button: tryButton(hhmm(next)),
     rule: "Curfew", was: `${hhmm(start)} to ${end}`, now: `${hhmm(next)} to ${end}`,
-    tightens: true, measure, back: `Go back to ${hhmm(start)}`,
+    tightens: true, measure,
   };
 }
 
@@ -50,7 +50,7 @@ function unlocks(s: Settings, measure: MeasureId): Suggestion | null {
     change: { UnlockMinutes: next },
     text: `Unlocks of ${next} min`, button: tryButton(`${next} min`),
     rule: "Unlock length", was: `${s.unlock_minutes} min`, now: `${next} min`,
-    tightens: true, measure, back: `Go back to ${s.unlock_minutes} min`,
+    tightens: true, measure,
   };
 }
 
@@ -64,7 +64,7 @@ function goal(s: Settings, up: boolean, measure: MeasureId = "went_well"): Sugge
     change: { DailyGoal: next },
     text: `a Daily goal of ${next}`, button: tryButton(String(next)),
     rule: "Daily goal", was: String(s.daily_goal), now: String(next),
-    tightens: up, measure, back: `Go back to a goal of ${s.daily_goal}`,
+    tightens: up, measure,
   };
 }
 

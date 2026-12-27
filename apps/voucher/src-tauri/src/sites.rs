@@ -25,10 +25,7 @@ use std::{
     collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
-    sync::{
-        Mutex,
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::Mutex,
     time::{Duration, Instant},
 };
 
@@ -454,14 +451,6 @@ pub struct Distraction {
 /// This Day's tally, filled by the sampler and read by the reports.
 static TALLY: Mutex<Tally> = Mutex::new(Tally::new());
 
-/// Whether the sampler is running, so this PC's minutes are measured.
-static SAMPLING: AtomicBool = AtomicBool::new(false);
-
-/// Whether this PC measures time in programs and on sites.
-pub fn sampling() -> bool {
-    SAMPLING.load(Ordering::Relaxed)
-}
-
 /// The Ledger's time zone and the time each Day begins (Curfew's end), as
 /// last seen in its status. Until then, this PC's zone and 06:00.
 static DAY_START: Mutex<Option<(TimeZone, Time)>> = Mutex::new(None);
@@ -726,7 +715,7 @@ mod sampler {
         collections::HashMap,
         mem::ManuallyDrop,
         path::Path,
-        sync::{Mutex, PoisonError, atomic::Ordering},
+        sync::{Mutex, PoisonError},
         thread,
         time::{Duration, Instant},
     };
@@ -761,7 +750,7 @@ mod sampler {
         core::{BOOL, BSTR, Interface, PWSTR},
     };
 
-    use super::{AWAY_AFTER_MS, BROWSERS, Presence, Retried, SAMPLING, Sample, Shown, TALLY, host_of, record, save};
+    use super::{AWAY_AFTER_MS, BROWSERS, Presence, Retried, Sample, Shown, TALLY, host_of, record, save};
 
     const SAMPLE_EVERY: Duration = Duration::from_secs(5);
     const AWAY_AFTER: Duration = Duration::from_millis(AWAY_AFTER_MS as u64);
@@ -788,7 +777,6 @@ mod sampler {
         let mut bars = Retried::default();
         let mut frames: HashMap<isize, String> = HashMap::new();
         let mut presence = Presence::default();
-        SAMPLING.store(true, Ordering::Relaxed);
         let mut last = Instant::now();
         let mut saved = Instant::now();
         let mut unsaved = false;
@@ -901,7 +889,6 @@ mod sampler {
         unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
         assert!(during);
         assert_eq!(display_kept_on(), before);
-        println!("display kept on before: {before}, during: {during}");
     }
 
     fn screen_saver_running() -> bool {

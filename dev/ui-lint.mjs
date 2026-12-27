@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Checks the UI rules in AGENTS.md that plain text can prove, across both
+// Checks the UI rules that plain text can prove, across both
 // apps and core (apps/*/src and packages/core/src):
 //   color   No raw colors (hex, rgb(), hsl()) outside theme.css. The source
 //           palette (palette.ts) and sample data (sample*.ts) are exempt,
@@ -42,13 +42,14 @@ for (const root of ROOTS) {
   })(path.join(repo, root));
 }
 
+const texts = new Map(files.map((f) => [f, readFileSync(f, "utf8")]));
+
 // Custom properties set anywhere: "--name:" in CSS or a style string,
 // style:--name, setProperty("--name"), or a "--name" key in script. A name
 // built from a template ("--t-${k}") counts as a prefix.
 const setTokens = new Set();
 const setPrefixes = [];
-for (const f of files) {
-  const t = readFileSync(f, "utf8");
+for (const t of texts.values()) {
   for (const m of t.matchAll(/(?:^|[\s;{"'`(,])--([\w-]*)(\$\{[^}]*\}[\w-]*)?\s*:/gm)) (m[2] ? setPrefixes.push(m[1]) : setTokens.add(m[1]));
   for (const m of t.matchAll(/style:--([\w-]+)/g)) setTokens.add(m[1]);
   for (const m of t.matchAll(/setProperty\(\s*[`"']--([\w-]*)(\$\{)?/g)) (m[2] ? setPrefixes.push(m[1]) : setTokens.add(m[1]));
@@ -125,7 +126,6 @@ function tappable(selector, classes) {
 const TIME = /(?<![\w.-])(\d*\.?\d+)(ms|s)\b/g;
 const EASING = /(?<![\w-])(ease-in-out|ease-in|ease-out|linear|step-start|step-end)(?![\w(-])|\b(cubic-bezier|steps|linear)\(/;
 
-const texts = new Map(files.map((f) => [f, readFileSync(f, "utf8")]));
 const allTappable = new Set();
 for (const [f, t] of texts) if (f.endsWith(".svelte")) for (const c of tappableClasses(stripComments(t))) allTappable.add(c);
 
@@ -162,7 +162,6 @@ for (const [file, text] of texts) {
   // Everything outside style blocks, without comments.
   let rest = text;
   for (const { start, css } of regions) rest = rest.slice(0, start) + blank(css) + rest.slice(start + css.length);
-  if (regions.length && file.endsWith(".css")) rest = "";
   rest = stripComments(rest);
   if (!colorExempt(file)) {
     for (const m of rest.matchAll(HEX)) report(lineAt(rest, m.index), "color", `${m[0]}; use a token from theme.css`);
@@ -204,7 +203,7 @@ for (const [file, text] of texts) {
 }
 
 if (findings.length) {
-  console.error(`UI rules broken (see AGENTS.md, UI conventions):\n  ${findings.join("\n  ")}`);
+  console.error(`UI rules broken (see the top of dev/ui-lint.mjs):\n  ${findings.join("\n  ")}`);
   process.exit(1);
 }
 console.log(`UI rules: ${files.length} files checked, no raw colors, unset tokens, snapping presses, stray timings, em dashes, or numbers in Insights sentences.`);

@@ -29,8 +29,6 @@ export function describe([change]: Pending, s: Settings): string {
       ? (s.sources[v.id]?.on ? `${sourceName(v.id)}: 1 Voucher per ${rateOf(v.id, v.every, s)}` : `${sourceName(v.id)} on, 1 Voucher per ${rateOf(v.id, v.every, s)}`)
       : `${sourceName(v.id)} off`;
     case "AddSource": return `New source: ${v.source.name || sourceName(v.id)}`;
-    case "RenameSource": return `Rename ${sourceName(v.id)} to ${v.name}`;
-    case "DeleteSource": return `Delete ${sourceName(v)}`;
     case "SourceApps": {
       // Only adding waits, so name what is being added.
       const had = s.sources[v.id]?.packages ?? [];
@@ -55,8 +53,6 @@ export function describe([change]: Pending, s: Settings): string {
     case "ResetBlocklist": return `Reset ${s.blocklists[v]?.name ?? v}`;
     case "DeleteBlocklist": return `Delete ${s.blocklists[v]?.name ?? v}`;
     case "ReleaseDevice": return `Release ${v}`;
-    case "SourceColor": return `${sourceName(v.id)} color`;
-    case "BlocklistColor": return `${s.blocklists[v.id]?.name ?? v.id} color`;
     default: return kind;
   }
 }

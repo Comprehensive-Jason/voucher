@@ -26,9 +26,9 @@
   import { ROWS } from "$core/arrangement.svelte";
   import { arrangement, PANELS } from "$lib/cards";
   import { fillSlots } from "$core/fit.svelte";
+  import { HOLD_MS, swallowClick } from "$core/hold";
   import { phonePages } from "$core/phonepages.svelte";
   import { pageTurner } from "$core/pageturn";
-  import { setCurfew } from "$core/curfew.svelte";
   import { historyDays } from "$core/time";
   import { notes } from "$core/notes.svelte";
   import { insights } from "$core/insights/store.svelte";
@@ -120,7 +120,6 @@
   });
 
   // ---- Arranging ----
-  const HOLD_MS = 450;
   /** The card held to start arranging, for the list to show first. */
   let held = $state<string | null>(null);
   let pressing: { x: number; y: number; pointer: number; timer: number } | null = null;
@@ -132,10 +131,7 @@
     press.timer = window.setTimeout(() => {
       pressing = null;
       navigator.vibrate?.(12);
-      // The release that ends the hold isn't also a tap on what's under it.
-      const stop = (ev: Event) => { ev.preventDefault(); ev.stopPropagation(); };
-      window.addEventListener("click", stop, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
+      swallowClick();
       arrange(id);
     }, HOLD_MS);
     pressing = press;
@@ -184,7 +180,6 @@
       answered = true;
       const h = await ledger<DayTotal[]>("GET", `/history?days=${historyDays(s.today.day, s.first_day)}`);
       const u = await deviceUsage();
-      setCurfew(s.settings.curfew_start, s.settings.curfew_end, s.settings.time_zone);
       // An answer that hasn't changed keeps what's drawn, so the cards don't redraw for nothing.
       if (!sameAnswer(s, status)) status = s;
       if (!sameAnswer(h, history)) history = h;

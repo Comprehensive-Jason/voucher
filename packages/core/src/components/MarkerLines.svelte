@@ -16,7 +16,7 @@
   // first one's flag, so a busy week reads as a light hatch under one flag
   // rather than a solid fence.
   import MarkerFlag from "./MarkerFlag.svelte";
-  let { marks, y0, y1 }: { marks: { x: number; text: string; rule: boolean }[]; y0: number; y1: number } = $props();
+  let { marks, y0, y1 }: { marks: { x: number; text: string }[]; y0: number; y1: number } = $props();
   /** A flag's width, plus a little air before the next. */
   const FLAG = 9;
   const lines = $derived.by(() => {

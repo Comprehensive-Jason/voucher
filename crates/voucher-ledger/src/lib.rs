@@ -33,6 +33,7 @@ pub use insights::{Dismissal, Experiment, ExperimentRefusal, ExperimentStatus, E
 pub use measures::{
     CalendarChoice, CalendarDay, CalendarId, CalendarRefusal, Sleep, SleepSession, SleepSource,
 };
+use measures::{for_each_hour, moment};
 pub use planned::{Planned, PlannedBlock, Scheduled, Split};
 
 /// The tunable numbers and times the rules run on.
@@ -846,6 +847,11 @@ pub struct Redeemed {
     /// How many Vouchers this run has torn. Stored as `tickets`, the old name.
     #[serde(default, rename = "tickets")]
     pub vouchers: u32,
+    /// The reason its last tear kept from the one before (`carry_reason`),
+    /// until an answer takes its place: "Why now?" asks "Still bored?"
+    /// instead. Added 2026-12-26; none in an older state.json.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kept_reason: Option<String>,
 }
 
 /// Why a Redemption was refused.
@@ -1175,7 +1181,7 @@ pub struct Stretch {
 }
 
 /// What one Day earned, and the goal it had.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct DayScore {
     earned: u32,
     goal: u32,
@@ -1200,8 +1206,6 @@ struct DayScore {
     /// Unbroken stretches in focus apps, by device: their lengths in minutes.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     stretches: BTreeMap<String, Vec<u32>>,
-    // Added 2026-10-11, empty when an older state.json loads; an older
-    // Ledger reading a newer file ignores them.
     /// The same stretches with their starts and sources, by device, from
     /// Enforcers that send them.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -1220,21 +1224,7 @@ struct DayScore {
 
 impl DayScore {
     fn new(goal: u32) -> Self {
-        DayScore {
-            earned: 0,
-            goal,
-            redeemed: 0,
-            unlocked_minutes: 0,
-            progress: BTreeMap::new(),
-            reported: BTreeMap::new(),
-            usage: BTreeMap::new(),
-            usage_lists: BTreeMap::new(),
-            stretches: BTreeMap::new(),
-            timed_stretches: BTreeMap::new(),
-            distraction_spans: BTreeMap::new(),
-            blocked: BTreeMap::new(),
-            silent: BTreeMap::new(),
-        }
+        DayScore { goal, ..DayScore::default() }
     }
 }
 
@@ -1257,6 +1247,11 @@ pub struct Ledger {
 }
 
 /// Everything the Ledger remembers, saved to disk after every change.
+///
+/// Each field added later has a serde default, so an older state.json still
+/// loads. Unknown fields are ignored, so an older Ledger can read a newer
+/// file, and fields since dropped (`activity`, `external_goals`) go at the
+/// next save.
 #[derive(Serialize, Deserialize)]
 struct State {
     settings: Settings,
@@ -1318,9 +1313,6 @@ struct State {
     /// Why Unlocks happened, oldest first.
     #[serde(default)]
     reasons: Vec<Reason>,
-    // Added 2026-10-11. Each starts empty when an older state.json loads
-    // (serde's default), so an existing Ledger upgrades in place; an older
-    // Ledger reading a newer file ignores them.
     /// Each Day's answer to "How was your energy today?", 1 to 5.
     /// Deprecated 2026-10-11: no longer asked, but kept so older states
     /// load and older apps' answers still land.
@@ -1335,25 +1327,16 @@ struct State {
     /// Each Day's calendar load from the reporting device.
     #[serde(default)]
     calendar: BTreeMap<Date, CalendarDay>,
-    // `activity` (when focus minutes arrived, for estimating sleep) was
-    // dropped 2026-12-08 with the estimate; an older state.json's copy is
-    // ignored on load, as the state has no unknown-field guard.
-    // Added 2026-10-11, empty when an older state.json loads; an older
-    // Ledger reading a newer file ignores it.
     /// Time blocks from task managers, by the Day they start in, as they
     /// were planned (see `planned`). Kept as long as the log.
     #[serde(default)]
     planned: BTreeMap<Date, Vec<PlannedBlock>>,
-    // Added 2026-10-12 for Insights, empty when an older state.json loads;
-    // an older Ledger reading a newer file ignores them.
     /// Findings dismissed from the Insights card, by finding id.
     #[serde(default)]
     dismissed: BTreeMap<String, Dismissal>,
     /// Every Experiment, oldest first. Kept for good, like Markers.
     #[serde(default)]
     experiments: Vec<Experiment>,
-    // Added 2026-10-15 for goals, empty when an older state.json loads; an
-    // older Ledger reading a newer file ignores them.
     /// Every goal but the Daily goal (see `goals`), oldest first.
     #[serde(default)]
     goals: Vec<Goal>,
@@ -1401,10 +1384,14 @@ struct State {
     /// here, and is never added to.
     #[serde(default)]
     plans_minutes: BTreeMap<String, u32>,
-    // `external_goals`, Samsung Health's goals as a phone reported them, was
-    // kept here from 2026-10-19 to 2026-12-02. A state.json that still has
-    // it loads without it (serde skips unknown fields), and the next save
-    // drops it; an older Ledger reading a newer file finds it empty.
+}
+
+impl State {
+    /// `day`'s score, started with the current Daily goal if it has none.
+    fn score_of(&mut self, day: Date) -> &mut DayScore {
+        let goal = self.settings.daily_goal;
+        self.days.entry(day).or_insert_with(|| DayScore::new(goal))
+    }
 }
 
 fn set_up_already() -> bool {
@@ -1801,20 +1788,9 @@ impl Ledger {
     /// the same total again pays nothing. Only today and yesterday (for a
     /// report sent just after the Day turned) are accepted. `title` names
     /// the session for the log, such as a workout's name.
-    pub fn report(
-        &mut self,
-        source: &str,
-        day: Date,
-        minutes: u32,
-        title: Option<&str>,
-        now: Timestamp,
-    ) -> Credited {
-        self.report_from("", source, day, minutes, title, now)
-    }
-
-    /// As `report`, from one named device. Each device keeps its own running
-    /// total, so a phone and a laptop both measuring Obsidian add up rather
-    /// than overwrite each other.
+    ///
+    /// Each device keeps its own running total, so a phone and a laptop both
+    /// measuring Obsidian add up rather than overwrite each other.
     pub fn report_from(
         &mut self,
         device: &str,
@@ -1916,8 +1892,7 @@ impl Ledger {
         if !fresh_day || kind == SourceKind::Tasks {
             return nothing;
         }
-        let goal = self.state.settings.daily_goal;
-        let score = self.state.days.entry(day).or_insert(DayScore::new(goal));
+        let score = self.state.score_of(day);
         let key = if device.is_empty() {
             source.to_string()
         } else {
@@ -1975,20 +1950,10 @@ impl Ledger {
     /// One device's Distraction minutes for `day`: per app, the minutes in
     /// each clock hour (24, midnight first). It replaces that device's last
     /// report for the Day. Only today and yesterday are accepted, and no hour
-    /// can hold more than 60 minutes. False if refused.
+    /// can hold more than 60 minutes. `lists` says which blocklist (by id)
+    /// each app is on, so Trends can count Distraction time by blocklist.
+    /// False if refused.
     pub fn report_usage(
-        &mut self,
-        device: &str,
-        day: Date,
-        apps: BTreeMap<String, Vec<u32>>,
-        now: Timestamp,
-    ) -> bool {
-        self.report_usage_in_lists(device, day, apps, BTreeMap::new(), now)
-    }
-
-    /// As `report_usage`, also saying which blocklist (by id) each app is on,
-    /// so Trends can count Distraction time by blocklist.
-    pub fn report_usage_in_lists(
         &mut self,
         device: &str,
         day: Date,
@@ -2013,22 +1978,20 @@ impl Ledger {
                 (app, hours)
             })
             .collect();
-        let goal = self.state.settings.daily_goal;
-        let score = self.state.days.entry(day).or_insert(DayScore::new(goal));
+        let score = self.state.score_of(day);
         score.usage.insert(device.to_string(), apps);
         score.usage_lists.extend(lists);
         self.forget_old_entries(today);
         true
     }
 
-    /// One device's focus stretches (minutes each) and blocked opens for
-    /// `day` (today or yesterday), replacing its last report. False if refused.
-    pub fn report_focus_and_opens(
+    /// One device's blocked opens for `day` (today or yesterday), and how many
+    /// ended without an Unlock, replacing its last report. False if refused.
+    pub fn report_opens(
         &mut self,
         device: &str,
         day: Date,
-        stretches: Option<Vec<u32>>,
-        opens: Option<(u32, u32)>,
+        opens: (u32, u32),
         now: Timestamp,
     ) -> bool {
         self.settle(now);
@@ -2036,19 +1999,7 @@ impl Ledger {
         if day != today && Some(day) != today.yesterday().ok() {
             return false;
         }
-        let goal = self.state.settings.daily_goal;
-        let score = self.state.days.entry(day).or_insert(DayScore::new(goal));
-        if let Some(list) = stretches {
-            score.stretches.insert(
-                device.to_string(),
-                list.into_iter()
-                    .filter(|&m| m > 0 && m <= 24 * 60)
-                    .collect(),
-            );
-        }
-        if let Some(pair) = opens {
-            score.blocked.insert(device.to_string(), pair);
-        }
+        self.state.score_of(day).blocked.insert(device.to_string(), opens);
         true
     }
 
@@ -2080,8 +2031,7 @@ impl Ledger {
             })
             .collect();
         list.sort_by_key(|s| s.start);
-        let goal = settings.daily_goal;
-        let score = self.state.days.entry(day).or_insert(DayScore::new(goal));
+        let score = self.state.score_of(day);
         score
             .stretches
             .insert(device.to_string(), list.iter().map(|s| s.minutes).collect());
@@ -2109,24 +2059,18 @@ impl Ledger {
         let Some(end) = day
             .tomorrow()
             .ok()
-            .and_then(|next| {
-                next.to_datetime(settings.curfew_end)
-                    .to_zoned(settings.time_zone.clone())
-                    .ok()
-            })
-            .map(|z| z.timestamp().min(now))
+            .and_then(|next| moment(&settings.time_zone, next, settings.curfew_end))
+            .map(|end| end.min(now))
         else {
             return false;
         };
-        let mut spans: Vec<(Timestamp, Timestamp)> = spans
+        let spans = spans
             .into_iter()
             .filter(|(a, _)| day_of(settings, *a) == day)
             .map(|(a, b)| (a, b.min(end)))
             .filter(|(a, b)| a < b)
             .collect();
-        spans.sort();
-        let goal = settings.daily_goal;
-        let score = self.state.days.entry(day).or_insert(DayScore::new(goal));
+        let score = self.state.score_of(day);
         score
             .distraction_spans
             .insert(device.to_string(), merge_spans(spans));
@@ -2156,8 +2100,7 @@ impl Ledger {
             return credited;
         }
         let every = config.every.max(1);
-        let goal = self.state.settings.daily_goal;
-        let score = self.state.days.entry(day).or_insert(DayScore::new(goal));
+        let score = self.state.score_of(day);
         let progress = score.progress.entry(source.to_string()).or_insert(0);
         *progress += units;
         let vouchers = *progress / every;
@@ -2200,11 +2143,6 @@ impl Ledger {
         Ok(redeemed)
     }
 
-    /// Spends one Voucher; see `redeem_many`.
-    pub fn redeem(&mut self, now: Timestamp) -> Result<Redeemed, Refusal> {
-        self.redeem_many(1, now)
-    }
-
     /// Spends `count` Vouchers and signs an Unlock: starting now, or stacked
     /// onto the end of the Unlock that is already running. All or nothing:
     /// if the Bank can't cover every Voucher, none is torn.
@@ -2223,14 +2161,10 @@ impl Ledger {
         if self.state.bank < count {
             return Err(Refusal::EmptyBank);
         }
-        let running = self
-            .state
-            .unlock
-            .clone()
-            .filter(|unlock| now < unlock.ends_at);
+        let running = self.current_unlock(now).cloned();
         let starts_from = running.as_ref().map_or(now, |unlock| unlock.ends_at);
         let curfew = self.next_local(now, self.state.settings.curfew_start);
-        let room = self.curfew_room(now).as_secs();
+        let room = starts_from.duration_until(curfew).as_secs();
         if room <= 0 {
             return Err(Refusal::Curfew);
         }
@@ -2249,22 +2183,18 @@ impl Ledger {
             },
             &self.key,
         );
+        let kept_reason = self.carry_reason(now);
         let redeemed = Redeemed {
             wire,
             ends_at,
             started_at: running.as_ref().map_or(now, |unlock| unlock.started_at),
             vouchers: running.as_ref().map_or(0, |unlock| unlock.vouchers) + vouchers,
+            kept_reason,
         };
-        self.carry_reason(now);
         self.state.unlock = Some(redeemed.clone());
         let minutes = (starts_from.duration_until(ends_at).as_secs() + 30) / 60;
         let minutes = u32::try_from(minutes).unwrap_or(u32::MAX);
-        let goal = self.state.settings.daily_goal;
-        let today = self
-            .state
-            .days
-            .entry(day_of(&self.state.settings, now))
-            .or_insert(DayScore::new(goal));
+        let today = self.state.score_of(day_of(&self.state.settings, now));
         today.redeemed += vouchers;
         today.unlocked_minutes += minutes;
         self.state.log.push(Entry::Redeemed {
@@ -2572,12 +2502,7 @@ impl Ledger {
     /// How long an Unlock torn now could still run before Curfew starts:
     /// from the end of the running Unlock (or now) to the next Curfew.
     fn curfew_room(&self, now: Timestamp) -> SignedDuration {
-        let starts_from = self
-            .state
-            .unlock
-            .as_ref()
-            .filter(|unlock| now < unlock.ends_at)
-            .map_or(now, |unlock| unlock.ends_at);
+        let starts_from = self.current_unlock(now).map_or(now, |unlock| unlock.ends_at);
         let curfew = self.next_local(now, self.state.settings.curfew_start);
         starts_from.duration_until(curfew)
     }
@@ -2610,11 +2535,6 @@ impl Ledger {
         self.forget_old_measures(oldest);
     }
 
-    /// Whether Curfew is in force at `now`.
-    pub fn curfew_active(&self, now: Timestamp) -> bool {
-        self.in_curfew(now)
-    }
-
     /// Whether work at `at` earns nothing because it falls in Curfew and
     /// the rules say Curfew doesn't pay.
     fn curfew_unpaid(&self, at: Timestamp) -> bool {
@@ -2624,7 +2544,7 @@ impl Ledger {
     /// Whether `now`, in local time, falls in the Curfew window. The window
     /// usually crosses midnight (22:00 to 06:00), so it is "after the start OR
     /// before the end" rather than "between".
-    fn in_curfew(&self, now: Timestamp) -> bool {
+    pub fn in_curfew(&self, now: Timestamp) -> bool {
         let local = now.to_zoned(self.state.settings.time_zone.clone()).time();
         let (start, end) = (
             self.state.settings.curfew_start,
@@ -2670,7 +2590,7 @@ impl Ledger {
                 .retain(|(queued, _)| source_changed(queued) != Some(id.as_str()));
         }
         if self.grace_until(now).is_some() {
-            self.drop_pending(&change, now, |queued| same_setting(queued, &change));
+            self.drop_pending(&change, now);
             self.apply(change, now);
             return Effect::Now;
         }
@@ -2678,9 +2598,7 @@ impl Ledger {
             // A Day's goal is fixed once it starts, so raising or lowering it
             // waits for the next Day. The newest request replaces older ones.
             let effective_at = self.next_local(now, self.state.settings.curfew_end);
-            self.drop_pending(&change, now, |queued| {
-                matches!(queued, Change::DailyGoal(_))
-            });
+            self.drop_pending(&change, now);
             self.state.pending.push((change, effective_at));
             return Effect::At(effective_at);
         }
@@ -2697,7 +2615,7 @@ impl Ledger {
             // goes last, as the newest, so an earlier request from another
             // group keeps its claim to an app; a Review that hasn't seen the
             // move is caught by cancel_pending_of.
-            self.drop_pending(&change, now, |queued| same_setting(queued, &change));
+            self.drop_pending(&change, now);
             // Members a source's new list both drops and adds: the ones it
             // drops go now, a Tightening, and the whole list waits. One
             // request, so nothing is lost if a second never arrives, and
@@ -2709,24 +2627,19 @@ impl Ledger {
             Effect::At(effective_at)
         } else {
             // Whatever is queued for this setting would undo this decision.
-            self.drop_pending(&change, now, |queued| same_setting(queued, &change));
+            self.drop_pending(&change, now);
             self.apply(change, now);
             Effect::Now
         }
     }
 
-    /// Drops the waiting changes `replaced` picks, which `change` takes the
-    /// place of, and ends any Experiment waiting for one that differs from
-    /// it: that one can never start now.
-    fn drop_pending(
-        &mut self,
-        change: &Change,
-        now: Timestamp,
-        replaced: impl Fn(&Change) -> bool,
-    ) {
+    /// Drops the waiting changes for the setting `change` is about, which it
+    /// takes the place of, and ends any Experiment waiting for one that
+    /// differs from it: that one can never start now.
+    fn drop_pending(&mut self, change: &Change, now: Timestamp) {
         let (dropped, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.state.pending)
             .into_iter()
-            .partition(|(queued, _)| replaced(queued));
+            .partition(|(queued, _)| same_setting(queued, change));
         self.state.pending = kept;
         for (queued, _) in dropped.iter().filter(|(queued, _)| queued != change) {
             self.end_waiting_experiment(queued, now);
@@ -2904,9 +2817,18 @@ impl Ledger {
     }
 
     /// What is blocked right now, merged across switched-on blocklists.
+    /// Maintained lists stay named, and their current domains follow them.
     pub fn blocked(&mut self, now: Timestamp) -> Blocked {
         self.settle(now);
-        blocked_by(&self.state.settings)
+        let mut blocked = blocked_by(&self.state.settings);
+        let named = blocked.sites.iter().filter_map(|s| s.strip_prefix("list:"));
+        let domains: Vec<String> =
+            named.filter_map(|name| self.lists.get(name)).flatten().cloned().collect();
+        blocked.sites.extend(domains);
+        // A list's domain is blocked even where a blocklist allows it.
+        let sites = &blocked.sites;
+        blocked.allowed_sites.retain(|s| !sites.contains(s));
+        blocked
     }
 
     /// First-run setup: applies `changes` at once, Loosenings included, and
@@ -2994,12 +2916,8 @@ impl Ledger {
     /// one, or one applied) can't cancel a different rule.
     pub fn cancel_pending_of(&mut self, index: usize, expected: &Change, now: Timestamp) -> bool {
         self.settle(now);
-        if self.state.pending.get(index).is_none_or(|(change, _)| change != expected) {
-            return false;
-        }
-        let (change, _) = self.state.pending.remove(index);
-        self.end_waiting_experiment(&change, now);
-        true
+        self.state.pending.get(index).is_some_and(|(change, _)| change == expected)
+            && self.cancel_pending(index, now)
     }
 
     /// Applies every pending Loosening whose Morning boundary has passed.
@@ -3019,34 +2937,18 @@ impl Ledger {
     /// Spreads a device's silence over the clock hours of the Days it
     /// covers, so Trends can tell "not enforced" from "nothing used".
     fn note_silence(&mut self, device: &str, from: Timestamp, until: Timestamp) {
-        let settings = &self.state.settings;
-        let tz = settings.time_zone.clone();
-        let goal = settings.daily_goal;
-        let oldest = days_before(day_of(settings, until), LOG_DAYS);
+        let tz = self.state.settings.time_zone.clone();
+        let oldest = days_before(day_of(&self.state.settings, until), LOG_DAYS);
         // Hour by hour: the first and last hours are partial.
-        let mut at = from;
-        while at < until {
-            let local = at.to_zoned(tz.clone());
-            let hour_end = next_hour(&tz, at).min(until);
+        for_each_hour(&tz, from, until, |at, hour, seconds| {
             let day = day_of(&self.state.settings, at);
-            let minutes = u32::try_from(at.duration_until(hour_end).as_mins()).unwrap_or(0);
+            let minutes = u32::try_from(seconds / 60).unwrap_or(0);
             if day >= oldest && minutes > 0 {
-                let hours = self
-                    .state
-                    .days
-                    .entry(day)
-                    .or_insert(DayScore::new(goal))
-                    .silent
-                    .entry(device.to_string())
-                    .or_insert_with(|| vec![0; 24]);
-                let h = usize::try_from(local.hour()).unwrap_or(0);
-                hours[h] = (hours[h] + minutes).min(60);
+                let silent = &mut self.state.score_of(day).silent;
+                let hours = silent.entry(device.to_string()).or_insert_with(|| vec![0; 24]);
+                hours[hour] = (hours[hour] + minutes).min(60);
             }
-            if hour_end <= at {
-                break;
-            }
-            at = hour_end;
-        }
+        });
     }
 
     /// Every Marker, oldest first.
@@ -3096,27 +2998,25 @@ impl Ledger {
 
     /// A tear that carries on the last Unlock, while it runs or within
     /// [`CARRY_ON`] of its end, happened for the same reason unless an answer
-    /// says otherwise. Called before the new Unlock takes the last one's place.
-    fn carry_reason(&mut self, now: Timestamp) {
-        let Some(last) = &self.state.unlock else {
-            return;
-        };
+    /// says otherwise. Called before the new Unlock takes the last one's
+    /// place; gives back the reason it kept.
+    fn carry_reason(&mut self, now: Timestamp) -> Option<String> {
+        let last = self.state.unlock.as_ref()?;
         if last.ends_at.duration_until(now) > CARRY_ON {
-            return;
+            return None;
         }
-        let Some(given) = self.state.reasons.last() else {
-            return;
-        };
+        let given = self.state.reasons.last()?;
         // An Unlock nobody gave a reason for has none to carry.
         if given.at < last.started_at {
-            return;
+            return None;
         }
         let reason = given.reason.clone();
         self.state.reasons.push(Reason {
             at: now,
-            reason,
+            reason: reason.clone(),
             carried: true,
         });
+        Some(reason)
     }
 
     /// Records why an Unlock happened. It replaces the reason the last tear
@@ -3140,6 +3040,9 @@ impl Ledger {
                     reason: reason.to_string(),
                     carried: false,
                 };
+                if let Some(unlock) = &mut self.state.unlock {
+                    unlock.kept_reason = None;
+                }
                 return true;
             }
         }
@@ -3663,10 +3566,11 @@ const LOG_DAYS: i64 = 183;
 /// Most stretches or Distraction spans one device can report for a Day.
 const MAX_SPANS: usize = 2000;
 
-/// Sorted spans with overlapping and touching ones joined.
-fn merge_spans(sorted: Vec<(Timestamp, Timestamp)>) -> Vec<(Timestamp, Timestamp)> {
-    let mut out: Vec<(Timestamp, Timestamp)> = Vec::with_capacity(sorted.len());
-    for (a, b) in sorted {
+/// `spans` in order, with overlapping and touching ones joined.
+pub(crate) fn merge_spans<T: Ord + Copy>(mut spans: Vec<(T, T)>) -> Vec<(T, T)> {
+    spans.sort();
+    let mut out: Vec<(T, T)> = Vec::with_capacity(spans.len());
+    for (a, b) in spans {
         match out.last_mut() {
             Some(last) if a <= last.1 => last.1 = last.1.max(b),
             _ => out.push((a, b)),
@@ -3693,12 +3597,11 @@ fn distraction_spans_of(score: &DayScore) -> Option<Vec<(Timestamp, Timestamp)>>
     {
         return None;
     }
-    let mut all: Vec<(Timestamp, Timestamp)> = score
+    let all = score
         .usage
         .keys()
         .flat_map(|device| score.distraction_spans[device].iter().copied())
         .collect();
-    all.sort();
     Some(merge_spans(all))
 }
 
@@ -3732,11 +3635,8 @@ fn day_of(settings: &Settings, at: Timestamp) -> Date {
 /// The last second of `day`, just before the next Curfew's end.
 fn day_end(settings: &Settings, day: Date) -> Timestamp {
     let next = day.tomorrow().expect("not the year 9999");
-    next.to_datetime(settings.curfew_end)
-        .to_zoned(settings.time_zone.clone())
-        .map(|z| z.timestamp())
-        .ok()
-        .and_then(|t| t.checked_sub(jiff::SignedDuration::from_secs(1)).ok())
+    moment(&settings.time_zone, next, settings.curfew_end)
+        .and_then(|t| t.checked_sub(SignedDuration::from_secs(1)).ok())
         .unwrap_or(Timestamp::MAX)
 }
 

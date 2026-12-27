@@ -126,9 +126,6 @@ struct Due {
     /// `YYYY-MM-DD` for a full Day (no block), `YYYY-MM-DDTHH:MM:SS` for a
     /// floating time in the user's zone, or `…Z` (UTC) for a fixed zone.
     date: String,
-    /// The older REST API's name for a due time; read if it is there.
-    #[serde(default)]
-    datetime: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -161,8 +158,7 @@ pub fn scheduled(
             if duration.unit != "minute" {
                 return None;
             }
-            let due = t.due?;
-            let start = start_of(due.datetime.as_deref().unwrap_or(&due.date), zone)?;
+            let start = start_of(&t.due?.date, zone)?;
             Some(Scheduled {
                 task: format!("todoist:{}", t.id),
                 start,

@@ -12,6 +12,7 @@
   import { tick } from "svelte";
   import { flip } from "svelte/animate";
   import { useArrangement } from "../arrangement.svelte";
+  import { HOLD_MS, swallowClick } from "../hold";
   import { EASE, easeOut, ms, reveal } from "../motion";
   import { explain, type About } from "../about";
   import AboutText from "./AboutText.svelte";
@@ -28,7 +29,6 @@
 
   const arrangement = useArrangement();
   const PANELS = arrangement.panels;
-  const HOLD_MS = 450;
 
   /** While a drag is under way, the order it would leave; applied on release. */
   let preview = $state<string[] | null>(null);
@@ -73,12 +73,6 @@
       startDrag(id, press.y, press.pointer);
     }, HOLD_MS);
     pressing = press;
-  }
-  /** The release that ends a hold isn't also a tap on what's under it. */
-  function swallowClick() {
-    const stop = (ev: Event) => { ev.preventDefault(); ev.stopPropagation(); };
-    window.addEventListener("click", stop, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener("click", stop, { capture: true }), 600);
   }
   function startDrag(id: string, y: number, pointer: number) {
     if (dragging) return;

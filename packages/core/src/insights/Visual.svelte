@@ -1,20 +1,7 @@
 <script lang="ts">
   // A finding's picture (insights/types.ts' Visual), small in a row and
   // bigger, with labels, in its proof sheet. Drawn in SVG at its own size.
-  //   dumbbell  Days without (hollow, always in the middle) and with
-  //             (filled), as a ratio out to ×1.6 each way, as on the Good
-  //             Day card's scale.
-  //   spark     the last Days, this week's in the change's color (green
-  //             better, crimson worse) over a gray past, the usual dashed.
-  //   arrow     before and after a Marker, left to right.
-  //   hours     minutes by hour of the Day from 06:00, the named hours in
-  //             crimson, Curfew's hours shaded.
-  //   squares   the last Days, gold met and empty missed, a crimson bar
-  //             under a lapse; with Curfew answers, a crimson frame for a
-  //             goal Day that went badly and green for a missed one that
-  //             went well.
-  //   rates     a goal's hit rate week by week as bars on a track, the
-  //             last weeks in the change's color, a dash where unknown.
+  // The type says what each kind shows; one more is drawn only here:
   //   days      an Experiment's measured Days, done, today, and to come.
   import type { Visual } from "./types";
   let { v, w, h, big = false, axis }: { v: Visual | { kind: "days"; day: number; of: number }; w: number; h: number; big?: boolean; axis?: [string, string, string] } = $props();

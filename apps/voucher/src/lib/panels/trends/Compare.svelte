@@ -12,7 +12,6 @@
   // as many rows as it can.
   import TrendCard from "$core/components/TrendCard.svelte";
   import ScrollCue from "$core/components/ScrollCue.svelte";
-  import { fitsSlot } from "$core/fit.svelte";
   import { dayOfMoment, notes } from "$core/notes.svelte";
   import type { DayTotal } from "$core/types";
   import { finishedDays } from "$core/insights";
@@ -23,7 +22,6 @@
 
   let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
   let table = $state<HTMLDivElement>();
-  const fit = fitsSlot();
   $effect(() => { notes.load(); });
 
   /** Settled Days only: today is still going. */
@@ -67,12 +65,12 @@
       {@render name()}
       <p class="empty">Too soon after this Marker: the after side needs {SETTLE + 5} Days, and it has {Math.max(0, days.length - (at ?? 0))}. Check back in a few Days.</p>
     {:else}
-      <div class="frame" class:fit>
+      <div class="frame">
       <!-- Over the names; both counts at the foot, since the Marker's name fills the heading's corner. -->
       <ScrollCue target={table} rows=".name" x="22%" low />
       <!-- The Before and After line sits outside the scroller, so a fling past the last row stretches only the rows. -->
       <div class="head">{@render name()}<span class="cap h">Before</span><span class="cap h">After</span><span></span></div>
-      <div class="table" class:fit class:scrolly={fit} bind:this={table}>
+      <div class="table scrolly" bind:this={table}>
         {#each rows as r (r.name)}
           {@const up = r.b! > r.a!}
           {@const same = alike(r, r.a!, r.b!)}
@@ -96,20 +94,17 @@
      and the margin takes it back out of the layout. */
   .what { flex: none; margin-block: -8px; padding-block: 8px; font: 600 14px/1.3 var(--font); color: var(--ink); }
   /* The heading and the rows share one set of columns (subgrid), so Before
-     and After line up over their numbers while only the rows scroll. */
-  .frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; grid-template-rows: auto auto; column-gap: 14px; row-gap: 4px; align-content: start; }
+     and After line up over their numbers while only the rows scroll. The
+     table takes the spare height and scrolls, rather than being cut off at
+     the card's edge. Its heading and two rows always show, leaving the
+     verdict under it room at a third's height. The margin under the frame
+     is room, with the gap, for the lower pill (ScrollCue). */
+  .frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto auto 20px; grid-template-rows: auto minmax(0, 1fr); column-gap: 14px; row-gap: 4px; align-content: start; flex: 1 1 0; min-height: 66px; margin-bottom: 4px; }
   .head, .table { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; font-size: 13.5px; }
-  .table { position: relative; row-gap: 3px; }
+  /* Room after the last row for the lower pill, so at the end it covers none of it. */
+  .table { position: relative; row-gap: 3px; min-height: 0; align-content: start; padding-bottom: 12px; }
   /* The Marker's name in the heading's corner, a little smaller than on its own line. */
   .head .what { font-size: 13.5px; }
-  /* In a tablet slot (a third to two thirds high) the table takes the spare
-     height and scrolls, rather than being cut off at the card's edge. Its
-     heading and two rows always show, leaving the verdict under it room
-     at a third's height. */
-  .frame.fit { flex: 1 1 0; min-height: 66px; margin-bottom: 4px; grid-template-rows: auto minmax(0, 1fr); }
-  /* Room after the last row for the lower pill, so at the end it covers none of it. */
-  .table.fit { min-height: 0; align-content: start; padding-bottom: 12px; }
-  /* The margin under the frame is room, with the gap, for the lower pill (ScrollCue). */
   .h { text-align: right; color: var(--muted); }
   .name { color: var(--ink); }
   .table b { text-align: right; }

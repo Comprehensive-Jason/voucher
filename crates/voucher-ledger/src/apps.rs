@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use jiff::{Timestamp, ToSpan, civil::Date, tz::TimeZone};
 use serde::{Deserialize, Serialize};
 
-use crate::{LOG_DAYS, days_before};
+use crate::{LOG_DAYS, days_before, measures::for_each_hour, merge_spans};
 
 /// Every app's minutes, by Day, then device, then package.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -152,7 +152,7 @@ impl AppTime {
             timeline
                 .touched
                 .extend(before.into_iter().flat_map(|t| t.touched));
-            timeline.touched = joined(timeline.touched);
+            timeline.touched = merge_spans(timeline.touched);
             timelines.insert(report.device.clone(), timeline);
         }
         self.days
@@ -292,19 +292,6 @@ impl Track<'_> {
     }
 }
 
-/// `stretches` in order, with overlapping and touching ones as one.
-fn joined(mut stretches: Vec<(i64, i64)>) -> Vec<(i64, i64)> {
-    stretches.sort_unstable();
-    let mut out: Vec<(i64, i64)> = Vec::with_capacity(stretches.len());
-    for (a, b) in stretches {
-        match out.last_mut() {
-            Some(last) if a <= last.1 => last.1 = last.1.max(b),
-            _ => out.push((a, b)),
-        }
-    }
-    out
-}
-
 /// Each device's minutes on one Day, with every moment given to one device:
 /// the only one with an app in front, or the one touched last.
 fn counted(timelines: &BTreeMap<String, Timeline>, zone: &TimeZone) -> BTreeMap<String, Minutes> {
@@ -319,7 +306,7 @@ fn counted(timelines: &BTreeMap<String, Timeline>, zone: &TimeZone) -> BTreeMap<
         // Opening an app is a touch too, and the only one known of while
         // Android's Accessibility service is off.
         let opened = front.iter().map(|s| (s.0, s.0 + TOUCH_SECONDS));
-        let touched = joined(timeline.touched.iter().copied().chain(opened).collect());
+        let touched = merge_spans(timeline.touched.iter().copied().chain(opened).collect());
         edges.extend(front.iter().flat_map(|s| [s.0, s.1]));
         edges.extend(touched.iter().flat_map(|t| [t.0, t.1]));
         tracks.push(Track {
@@ -339,16 +326,8 @@ fn counted(timelines: &BTreeMap<String, Timeline>, zone: &TimeZone) -> BTreeMap<
             continue;
         };
         let hours = seconds.entry((device, package)).or_insert([0; 24]);
-        let mut at = pair[0];
-        while at < pair[1] {
-            let Ok(moment) = Timestamp::from_second(at) else {
-                break;
-            };
-            let local = moment.to_zoned(zone.clone());
-            let until =
-                pair[1].min(at + 3600 - i64::from(local.minute()) * 60 - i64::from(local.second()));
-            hours[local.hour() as usize] += until - at;
-            at = until;
+        if let (Ok(from), Ok(to)) = (Timestamp::from_second(pair[0]), Timestamp::from_second(pair[1])) {
+            for_each_hour(zone, from, to, |_, hour, s| hours[hour] += s);
         }
     }
     let mut out: BTreeMap<String, Minutes> = timelines

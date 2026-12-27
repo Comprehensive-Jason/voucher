@@ -10,8 +10,6 @@ import { shownByNotice } from "./health.svelte";
 export type Flash = {
   id: number;
   text: string;
-  /** An optional caps line above the text. */
-  cap?: string;
   /** The raw error, for the bubble's tooltip. */
   detail?: string;
   /** What it points at, or null for the bottom-centre spot above the tab bar. */
@@ -53,14 +51,14 @@ function anchorFor(given?: Element | null): Element | null {
 
 let next = 0;
 /** Shows a short message by `anchor` (or what was just tapped). */
-export function flash(text: string, anchor?: Element | null, options: { cap?: string; detail?: string } = {}) {
+export function flash(text: string, anchor?: Element | null, detail?: string) {
   if (typeof document === "undefined") return;
-  toast.current = { id: ++next, text, anchor: anchorFor(anchor), ...options };
+  toast.current = { id: ++next, text, anchor: anchorFor(anchor), detail };
 }
 
 /** Takes the message down (a tap on it, or its time ran out). */
-export function dismiss(id?: number) {
-  if (!id || toast.current?.id === id) toast.current = null;
+export function dismiss(id: number) {
+  if (toast.current?.id === id) toast.current = null;
 }
 
 /** An action failed: a short message at the spot, so a tap always gets an
@@ -68,6 +66,6 @@ export function dismiss(id?: number) {
  *  is in view, says the rest); anything else says `text`. Returns true. */
 export function actionFailed(error: unknown, text: string, anchor?: Element | null): boolean {
   const detail = String(error).replace(/^Error: /, "");
-  flash(shownByNotice(detail) ? "Can't reach the Ledger right now. Try again when it's back." : text, anchor, { detail });
+  flash(shownByNotice(detail) ? "Can't reach the Ledger right now. Try again when it's back." : text, anchor, detail);
   return true;
 }

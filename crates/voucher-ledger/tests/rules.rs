@@ -1,39 +1,20 @@
-use ed25519_dalek::SigningKey;
-use jiff::{Timestamp, civil::time, tz::TimeZone};
+use jiff::{Timestamp, civil::time};
 use voucher_ledger::{Change, Completion, Credited, Effect, Ledger, Refusal, Settings};
 use voucher_protocol::verify;
 
-fn ledger_key() -> SigningKey {
-    SigningKey::from_bytes(&[7; 32])
-}
+mod common;
+use common::{at, key};
 
 fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 12,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 16,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
+    common::settings(12, 16)
 }
 
 /// When every test Ledger was first started: the week before the tests' dates.
 const STARTED: Timestamp = Timestamp::constant(1_790_838_000, 0); // 2026-10-01T00:00-07:00
 
-/// A moment written as local Pacific time with its UTC offset, e.g. "2026-10-06T15:00-07:00".
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
-}
-
 #[test]
 fn earned_vouchers_go_into_the_bank() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
 
     ledger.credit(3, at("2026-10-06T15:00-07:00"));
 
@@ -42,7 +23,7 @@ fn earned_vouchers_go_into_the_bank() {
 
 #[test]
 fn vouchers_earned_past_the_bank_limit_are_forfeited() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
     ledger.credit(10, at("2026-10-06T15:00-07:00"));
 
     let credited = ledger.credit(5, at("2026-10-06T16:00-07:00"));
@@ -59,17 +40,17 @@ fn vouchers_earned_past_the_bank_limit_are_forfeited() {
 
 #[test]
 fn redeeming_spends_one_voucher_for_a_signed_ten_minute_unlock() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
     ledger.credit(3, at("2026-10-06T15:00-07:00"));
     let now = at("2026-10-06T19:00-07:00");
 
-    let redeemed = ledger.redeem(now).unwrap();
+    let redeemed = ledger.redeem_many(1, now).unwrap();
 
     assert_eq!(ledger.bank(), 2);
     assert_eq!(redeemed.ends_at, at("2026-10-06T19:10-07:00"));
     let unlock = verify(
         &redeemed.wire,
-        &ledger_key().verifying_key(),
+        &key().verifying_key(),
         now.as_second(),
     )
     .unwrap();
@@ -78,28 +59,28 @@ fn redeeming_spends_one_voucher_for_a_signed_ten_minute_unlock() {
 
 #[test]
 fn an_empty_bank_cannot_be_redeemed() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
 
     assert_eq!(
-        ledger.redeem(at("2026-10-06T19:00-07:00")),
+        ledger.redeem_many(1, at("2026-10-06T19:00-07:00")),
         Err(Refusal::EmptyBank)
     );
 }
 
 /// A Ledger with a full Bank, earned the morning before.
 fn stocked() -> Ledger {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
     ledger.credit(12, at("2026-10-06T09:00-07:00"));
     ledger
 }
 
 #[test]
 fn redeeming_during_an_unlock_stacks_another_unlock_length() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
     ledger.credit(3, at("2026-10-06T15:00-07:00"));
-    ledger.redeem(at("2026-10-06T19:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-06T19:00-07:00")).unwrap();
 
-    let stacked = ledger.redeem(at("2026-10-06T19:05-07:00")).unwrap();
+    let stacked = ledger.redeem_many(1, at("2026-10-06T19:05-07:00")).unwrap();
 
     assert_eq!(stacked.ends_at, at("2026-10-06T19:20-07:00"));
     assert_eq!(ledger.bank(), 1);
@@ -108,10 +89,10 @@ fn redeeming_during_an_unlock_stacks_another_unlock_length() {
 #[test]
 fn a_voucher_that_would_add_no_time_before_curfew_is_refused() {
     let mut ledger = stocked();
-    ledger.redeem(at("2026-10-06T21:55-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-06T21:55-07:00")).unwrap();
 
     assert_eq!(
-        ledger.redeem(at("2026-10-06T21:57-07:00")),
+        ledger.redeem_many(1, at("2026-10-06T21:57-07:00")),
         Err(Refusal::Curfew)
     );
     assert_eq!(ledger.bank(), 11);
@@ -119,21 +100,21 @@ fn a_voucher_that_would_add_no_time_before_curfew_is_refused() {
 
 #[test]
 fn nothing_can_be_redeemed_during_curfew() {
-    assert!(stocked().redeem(at("2026-10-06T21:59-07:00")).is_ok());
+    assert!(stocked().redeem_many(1, at("2026-10-06T21:59-07:00")).is_ok());
     assert_eq!(
-        stocked().redeem(at("2026-10-06T22:00-07:00")),
+        stocked().redeem_many(1, at("2026-10-06T22:00-07:00")),
         Err(Refusal::Curfew)
     );
     assert_eq!(
-        stocked().redeem(at("2026-10-07T05:59-07:00")),
+        stocked().redeem_many(1, at("2026-10-07T05:59-07:00")),
         Err(Refusal::Curfew)
     );
-    assert!(stocked().redeem(at("2026-10-07T06:00-07:00")).is_ok());
+    assert!(stocked().redeem_many(1, at("2026-10-07T06:00-07:00")).is_ok());
 }
 
 #[test]
 fn an_unlock_redeemed_just_before_curfew_ends_when_curfew_starts() {
-    let redeemed = stocked().redeem(at("2026-10-06T21:55-07:00")).unwrap();
+    let redeemed = stocked().redeem_many(1, at("2026-10-06T21:55-07:00")).unwrap();
 
     assert_eq!(redeemed.ends_at, at("2026-10-06T22:00-07:00"));
 }
@@ -141,15 +122,15 @@ fn an_unlock_redeemed_just_before_curfew_ends_when_curfew_starts() {
 #[test]
 fn curfew_follows_the_wall_clock_across_daylight_saving_changes() {
     // Clocks fell back at 02:00 on 2026-11-01: Pacific time is now UTC-8.
-    assert!(stocked().redeem(at("2026-11-01T21:30-08:00")).is_ok());
+    assert!(stocked().redeem_many(1, at("2026-11-01T21:30-08:00")).is_ok());
     assert_eq!(
-        stocked().redeem(at("2026-11-01T22:00-08:00")),
+        stocked().redeem_many(1, at("2026-11-01T22:00-08:00")),
         Err(Refusal::Curfew)
     );
     // Clocks sprang forward at 02:00 on 2027-03-14: Pacific time is UTC-7 again.
-    assert!(stocked().redeem(at("2027-03-14T21:30-07:00")).is_ok());
+    assert!(stocked().redeem_many(1, at("2027-03-14T21:30-07:00")).is_ok());
     assert_eq!(
-        stocked().redeem(at("2027-03-14T22:00-07:00")),
+        stocked().redeem_many(1, at("2027-03-14T22:00-07:00")),
         Err(Refusal::Curfew)
     );
 }
@@ -161,7 +142,7 @@ fn a_tightening_takes_effect_immediately() {
     let effect = ledger.request(Change::UnlockMinutes(5), at("2026-10-06T21:00-07:00"));
 
     assert_eq!(effect, Effect::Now);
-    let redeemed = ledger.redeem(at("2026-10-06T21:01-07:00")).unwrap();
+    let redeemed = ledger.redeem_many(1, at("2026-10-06T21:01-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-06T21:06-07:00"));
 }
 
@@ -172,9 +153,9 @@ fn a_loosening_requested_at_night_waits_for_the_morning_boundary() {
     let effect = ledger.request(Change::UnlockMinutes(60), at("2026-10-06T21:00-07:00"));
 
     assert_eq!(effect, Effect::At(at("2026-10-07T06:00-07:00")));
-    let before = ledger.redeem(at("2026-10-06T21:01-07:00")).unwrap();
+    let before = ledger.redeem_many(1, at("2026-10-06T21:01-07:00")).unwrap();
     assert_eq!(before.ends_at, at("2026-10-06T21:11-07:00"));
-    let after = ledger.redeem(at("2026-10-07T06:00-07:00")).unwrap();
+    let after = ledger.redeem_many(1, at("2026-10-07T06:00-07:00")).unwrap();
     assert_eq!(after.ends_at, at("2026-10-07T07:00-07:00"));
 }
 
@@ -211,7 +192,7 @@ fn shrinking_curfew_waits_but_widening_it_is_immediate() {
         Effect::At(at("2026-10-07T06:00-07:00"))
     );
     assert_eq!(
-        ledger.redeem(at("2026-10-06T22:30-07:00")),
+        ledger.redeem_many(1, at("2026-10-06T22:30-07:00")),
         Err(Refusal::Curfew)
     );
 
@@ -225,7 +206,7 @@ fn shrinking_curfew_waits_but_widening_it_is_immediate() {
         Effect::Now
     );
     assert_eq!(
-        ledger.redeem(at("2026-10-06T21:30-07:00")),
+        ledger.redeem_many(1, at("2026-10-06T21:30-07:00")),
         Err(Refusal::Curfew)
     );
 }
@@ -270,7 +251,7 @@ fn a_tightening_cancels_a_pending_loosening_of_the_same_setting() {
 
     ledger.request(Change::UnlockMinutes(10), at("2026-10-06T21:05-07:00"));
 
-    let redeemed = ledger.redeem(at("2026-10-07T07:00-07:00")).unwrap();
+    let redeemed = ledger.redeem_many(1, at("2026-10-07T07:00-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-07T07:10-07:00"));
 }
 
@@ -286,7 +267,7 @@ fn a_newer_loosening_replaces_one_waiting_for_the_same_setting() {
     assert!(matches!(pending[0].0, Change::UnlockMinutes(25)));
     // Cancelling the newer one leaves nothing waiting.
     assert!(ledger.cancel_pending(0, at("2026-10-06T21:10-07:00")));
-    let redeemed = ledger.redeem(at("2026-10-07T07:00-07:00")).unwrap();
+    let redeemed = ledger.redeem_many(1, at("2026-10-07T07:00-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-07T07:10-07:00"));
 }
 
@@ -319,7 +300,7 @@ fn done(task: &str, moment: &str) -> Completion {
 
 #[test]
 fn a_task_earns_at_most_one_voucher_per_day() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
 
     // Ticked, unticked, and ticked again; then the next poll sees it again.
     ledger.record(
@@ -345,22 +326,22 @@ fn a_task_earns_at_most_one_voucher_per_day() {
 
 #[test]
 fn a_saved_ledger_reloads_exactly_as_it_was() {
-    let mut original = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut original = Ledger::new(settings(), key(), STARTED);
     original.record(
         &[done("todoist:habit", "2026-10-06T08:00-07:00")],
         at("2026-10-06T08:10-07:00"),
     );
     original.credit(4, at("2026-10-06T09:00-07:00"));
-    original.redeem(at("2026-10-06T19:00-07:00")).unwrap();
+    original.redeem_many(1, at("2026-10-06T19:00-07:00")).unwrap();
     original.request(Change::UnlockMinutes(30), at("2026-10-06T19:01-07:00"));
 
-    let mut reloaded = Ledger::load(&original.save(), ledger_key()).unwrap();
+    let mut reloaded = Ledger::load(&original.save(), key()).unwrap();
 
     assert_eq!(reloaded.bank(), 4);
     // The running Unlock survived the restart: stacking extends it.
     assert_eq!(
         reloaded
-            .redeem(at("2026-10-06T19:05-07:00"))
+            .redeem_many(1, at("2026-10-06T19:05-07:00"))
             .unwrap()
             .ends_at,
         at("2026-10-06T19:20-07:00")
@@ -372,13 +353,13 @@ fn a_saved_ledger_reloads_exactly_as_it_was() {
     );
     assert_eq!(reloaded.bank(), 3);
     // The queued Loosening still lands at 06:00.
-    let redeemed = reloaded.redeem(at("2026-10-07T06:00-07:00")).unwrap();
+    let redeemed = reloaded.redeem_many(1, at("2026-10-07T06:00-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-07T06:30-07:00"));
 }
 
 #[test]
 fn completions_older_than_two_days_earn_nothing() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
 
     ledger.record(
         &[
@@ -393,7 +374,7 @@ fn completions_older_than_two_days_earn_nothing() {
 
 #[test]
 fn work_done_before_the_ledger_started_earns_nothing() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), at("2026-10-06T02:48-07:00"));
+    let mut ledger = Ledger::new(settings(), key(), at("2026-10-06T02:48-07:00"));
 
     ledger.record(
         &[
@@ -418,7 +399,7 @@ fn several_vouchers_can_be_torn_at_once() {
 
 #[test]
 fn tearing_more_vouchers_than_the_bank_holds_is_refused_whole() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
     ledger.credit(2, at("2026-10-06T09:00-07:00"));
 
     assert_eq!(
@@ -435,7 +416,7 @@ fn a_pending_loosening_can_be_cancelled() {
 
     assert!(ledger.cancel_pending(0, at("2026-10-06T21:05-07:00")));
 
-    let redeemed = ledger.redeem(at("2026-10-07T07:00-07:00")).unwrap();
+    let redeemed = ledger.redeem_many(1, at("2026-10-07T07:00-07:00")).unwrap();
     assert_eq!(redeemed.ends_at, at("2026-10-07T07:10-07:00"));
 }
 
@@ -460,7 +441,7 @@ fn a_state_saved_before_daily_goals_existed_still_loads() {
         .unwrap()
         .remove("daily_goal");
 
-    let mut ledger = Ledger::load(&saved.to_string(), ledger_key()).unwrap();
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
 
     assert_eq!(ledger.settings(at("2026-10-06T09:00-07:00")).daily_goal, 16);
     assert_eq!(ledger.bank(), 12);
@@ -468,7 +449,7 @@ fn a_state_saved_before_daily_goals_existed_still_loads() {
 
 #[test]
 fn during_setup_loosenings_apply_at_once_and_setup_never_reopens() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
     let noon = at("2026-10-06T12:00-07:00");
 
     assert!(ledger.setup(
@@ -488,7 +469,7 @@ fn a_ledger_saved_before_setup_existed_counts_as_set_up() {
     let mut saved: serde_json::Value = serde_json::from_str(&stocked().save()).unwrap();
     saved.as_object_mut().unwrap().remove("setup_complete");
 
-    let mut ledger = Ledger::load(&saved.to_string(), ledger_key()).unwrap();
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
 
     assert!(!ledger.setup(
         vec![Change::UnlockMinutes(30)],
@@ -529,19 +510,19 @@ fn releasing_a_device_waits_for_morning_and_keeping_it_is_immediate() {
 
 #[test]
 fn room_before_curfew_shrinks_as_unlocks_stack_and_is_zero_once_they_reach_it() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
     ledger.credit(5, at("2026-10-07T15:00-07:00"));
     // 21:30 with Curfew at 22:00: thirty minutes of room.
     assert_eq!(ledger.room_before_curfew(at("2026-10-07T21:30-07:00")), 30);
     ledger.redeem_many(2, at("2026-10-07T21:30-07:00")).unwrap();
     assert_eq!(ledger.room_before_curfew(at("2026-10-07T21:31-07:00")), 10);
-    ledger.redeem(at("2026-10-07T21:32-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-07T21:32-07:00")).unwrap();
     assert_eq!(ledger.room_before_curfew(at("2026-10-07T21:33-07:00")), 0);
     assert_eq!(ledger.room_before_curfew(at("2026-10-07T23:00-07:00")), 0);
 }
 
 fn just_set_up(moment: &str) -> Ledger {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
     ledger.setup(Vec::new(), true, at(moment));
     ledger
 }
@@ -579,7 +560,7 @@ fn a_ledger_saved_before_grace_existed_has_none() {
     let ledger = stocked();
     let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
     saved.as_object_mut().unwrap().remove("grace_until");
-    let mut reloaded = Ledger::load(&saved.to_string(), ledger_key()).unwrap();
+    let mut reloaded = Ledger::load(&saved.to_string(), key()).unwrap();
 
     let effect = reloaded.request(Change::BankLimit(30), at("2026-10-06T21:00-07:00"));
 
@@ -594,14 +575,14 @@ fn no_curfew_pay() -> Ledger {
             earn_in_curfew: false,
             ..settings()
         },
-        ledger_key(),
+        key(),
         STARTED,
     )
 }
 
 #[test]
 fn by_default_a_task_done_during_curfew_still_earns() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
 
     ledger.record(
         &[done("todoist:essay", "2026-10-06T23:30-07:00")],
@@ -640,20 +621,20 @@ fn with_curfew_earning_off_minutes_reported_in_curfew_never_pay() {
     let mut ledger = no_curfew_pay();
     let day = "2026-10-06".parse().unwrap();
 
-    ledger.report("obsidian", day, 30, None, at("2026-10-06T21:30-07:00"));
+    ledger.report_from("", "obsidian", day, 30, None, at("2026-10-06T21:30-07:00"));
     assert_eq!(ledger.bank(), 1);
     // An hour more, reported in Curfew: nothing, then or the next morning.
-    ledger.report("obsidian", day, 90, None, at("2026-10-06T23:00-07:00"));
-    ledger.report("obsidian", day, 90, None, at("2026-10-07T06:30-07:00"));
+    ledger.report_from("", "obsidian", day, 90, None, at("2026-10-06T23:00-07:00"));
+    ledger.report_from("", "obsidian", day, 90, None, at("2026-10-07T06:30-07:00"));
     assert_eq!(ledger.bank(), 1);
     // Minutes added after Curfew pay as usual.
-    ledger.report("obsidian", day, 120, None, at("2026-10-07T06:35-07:00"));
+    ledger.report_from("", "obsidian", day, 120, None, at("2026-10-07T06:35-07:00"));
     assert_eq!(ledger.bank(), 2);
 }
 
 #[test]
 fn switching_curfew_earning_off_is_immediate_and_on_waits_for_the_morning() {
-    let mut ledger = Ledger::new(settings(), ledger_key(), STARTED);
+    let mut ledger = Ledger::new(settings(), key(), STARTED);
     let night = at("2026-10-06T23:00-07:00");
 
     assert_eq!(ledger.request(Change::EarnInCurfew(false), night), Effect::Now);
@@ -670,10 +651,10 @@ fn switching_curfew_earning_off_is_immediate_and_on_waits_for_the_morning() {
 #[test]
 fn a_state_saved_before_curfew_earning_was_a_rule_keeps_earning_in_curfew() {
     let saved = include_str!("fixtures/state-before-planned.json");
-    let mut ledger = Ledger::load(saved, ledger_key()).unwrap();
+    let mut ledger = Ledger::load(saved, key()).unwrap();
 
     assert!(ledger.settings(at("2026-10-10T23:30-07:00")).earn_in_curfew);
-    let again = Ledger::load(&ledger.save(), ledger_key()).unwrap();
+    let again = Ledger::load(&ledger.save(), key()).unwrap();
     assert_eq!(again.save(), ledger.save());
 }
 
@@ -692,7 +673,7 @@ fn asking_again_with_the_same_id_spends_nothing_more() {
     assert_eq!(ledger.bank(), bank - 1);
 
     // It is remembered across a save; a new id is a new tear.
-    let mut ledger = Ledger::load(&ledger.save(), ledger_key()).unwrap();
+    let mut ledger = Ledger::load(&ledger.save(), key()).unwrap();
     assert_eq!(ledger.redeem_once("tear-1", 1, at("2026-10-06T19:01-07:00")), Ok(first));
     assert!(ledger.redeem_once("tear-2", 1, at("2026-10-06T19:01-07:00")).is_ok());
     assert_eq!(ledger.bank(), bank - 2);

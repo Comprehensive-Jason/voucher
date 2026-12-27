@@ -27,10 +27,10 @@ export function stillHidden(f: Finding, d: Dismissal | undefined): boolean {
 }
 
 /** How much a kind's dismissals lower it. */
-export function kindWeights(dismissed: Record<string, Dismissal>, now = Date.now()): Record<string, number> {
+function kindWeights(dismissed: Record<string, Dismissal>): Record<string, number> {
   const out: Record<string, number> = {};
   for (const d of Object.values(dismissed)) {
-    if (now - Date.parse(d.at) > RECENT_MS) continue;
+    if (Date.now() - Date.parse(d.at) > RECENT_MS) continue;
     out[d.kind] = Math.max(LOWEST, (out[d.kind] ?? 1) * PER_DISMISSAL);
   }
   return out;
@@ -39,8 +39,8 @@ export function kindWeights(dismissed: Record<string, Dismissal>, now = Date.now
 export const scoreOf = (f: Finding, weights: Record<string, number>) => f.size * (f.confidence ? WEIGHT[f.confidence] : NO_BARS) * (weights[f.kind] ?? 1);
 
 /** Findings in the order to show them: judged Experiments, the best suggestion, then the rest, each best first. */
-export function rank(findings: Finding[], dismissed: Record<string, Dismissal>, now = Date.now()): Finding[] {
-  const weights = kindWeights(dismissed, now);
+export function rank(findings: Finding[], dismissed: Record<string, Dismissal>): Finding[] {
+  const weights = kindWeights(dismissed);
   const ranked = findings
     .map((f) => ({ f, score: scoreOf(f, weights) }))
     .sort((a, b) => b.score - a.score || a.f.id.localeCompare(b.f.id))

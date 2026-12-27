@@ -41,6 +41,7 @@
   import { tick, untrack } from "svelte";
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
   import { blocklistOf } from "$core/blocklists";
+  import { mondayOf } from "$core/trends";
   import { clock, dayLabel, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate, periodShort } from "$core/time";
   import TrendCard from "$core/components/TrendCard.svelte";
   import Marker from "$core/components/Marker.svelte";
@@ -97,11 +98,11 @@
     return () => { ro.disconnect(); widths.delete(el); off.abort(); };
   });
 
-  let { today, history, timeZone, tall = false, firstDay, measure = "earned", blocklists = {}, sources = {}, morning = "06:00:00", device = null }: {
+  let { today, history, timeZone, firstDay, measure = "earned", blocklists = {}, sources = {}, morning = "06:00:00", device = null }: {
     today: DaySummary;
     /** Every Day's totals, fetched and refreshed by the screen that shows the cards; empty until it comes. */
     history: DayTotal[];
-    timeZone: string; tall?: boolean;
+    timeZone: string;
     /** What the bars count: Vouchers earned, or minutes in Distractions. */
     measure?: "earned" | "distraction";
     /** Distraction time only: each app takes its blocklist's colour. */
@@ -125,7 +126,7 @@
   /** A clock hour's column: 06:00 first, 05:00 last. */
   const columnOf = (h: number) => (h - FIRST_HOUR + 24) % 24;
   const hourOfColumn = (i: number) => (FIRST_HOUR + i) % 24;
-  // The chart's height. A tall card gives it up to CHART_MAX, but never at
+  // The chart's height: up to CHART_MAX, but never at
   // the list's expense: on a short card (a phone's, or a small window's) the
   // chart gives up height, down to CHART_MIN, until the list below shows
   // listRoom (four and a half rows, so a half row says there's more). The
@@ -136,22 +137,21 @@
   const measureless = $derived(measure === "distraction" && !onWindows && device?.measured === false);
   /** The foot takes its room from the list, not the chart. All apps is mostly its list. */
   const listRoom = $derived(all ? 220 : measureless ? 108 : 138);
-  let fitted = $state(CHART_MAX);
-  const chart = $derived(tall ? fitted : CHART_MIN);
+  let chart = $state(CHART_MAX);
   let listFrame = $state<HTMLDivElement>();
   /** Until the first fit lands, the bars take their heights without growing
    *  or shrinking into them, so a short card doesn't open on a shrinking chart. */
   let fitting = $state(true);
   $effect(() => {
     const el = listFrame, room = listRoom;
-    if (!tall || !el) return;
+    if (!el) return;
     // Any height the chart gives up goes to the list's frame, so one step
     // lands it on the room asked for, and the next measure changes nothing.
     // The first fit can take two passes (the head settles a frame late), so
     // the bars start animating two frames after the last pass, not the first.
     let pass = 0;
     const ro = new ResizeObserver(() => {
-      fitted = Math.min(CHART_MAX, Math.max(CHART_MIN, fitted + el.clientHeight - room));
+      chart = Math.min(CHART_MAX, Math.max(CHART_MIN, chart + el.clientHeight - room));
       const mine = ++pass;
       if (fitting) requestAnimationFrame(() => requestAnimationFrame(() => { if (mine === pass) fitting = false; }));
     });
@@ -336,12 +336,11 @@
   function columnsOf(day: string) {
     const summary = summaryOf(day);
     const cols = Array.from({ length: HOURS }, () => ({ counts: new Map<string, Part>(), total: 0, redeemed: 0, unlocked: 0 }));
-    const colOf = columnOf;
     if (all) {
       for (const [pkg, hours] of Object.entries(appTime.days[day] ?? {})) hours.forEach((m, h) => {
         if (!m) return;
-        addStanding(cols[colOf(h)].counts, pkg, m);
-        cols[colOf(h)].total += m;
+        addStanding(cols[columnOf(h)].counts, pkg, m);
+        cols[columnOf(h)].total += m;
       });
       return cols.map((c) => ({ ...c, parts: partsOf(c.counts), segments: segmentsOf(c.counts) }));
     }
@@ -349,14 +348,14 @@
       for (const [app, hours] of Object.entries(summary?.usage ?? {})) {
         hours.forEach((m, h) => {
           if (!m) return;
-          const col = cols[colOf(h)];
+          const col = cols[columnOf(h)];
           addTo(col.counts, app, m, summary?.usage_lists);
           col.total += m;
         });
       }
-      unlockedByHour(summary?.log ?? []).forEach((m, h) => (cols[colOf(h)].unlocked += m));
+      unlockedByHour(summary?.log ?? []).forEach((m, h) => (cols[columnOf(h)].unlocked += m));
       // The Vouchers torn in each hour, for the triangles under the bars.
-      for (const e of summary?.log ?? []) if (e.kind === "redeemed") cols[colOf(hourOf(e.at, timeZone))].redeemed += e.tickets;
+      for (const e of summary?.log ?? []) if (e.kind === "redeemed") cols[columnOf(hourOf(e.at, timeZone))].redeemed += e.tickets;
       return cols.map((c) => ({ ...c, parts: partsOf(c.counts), segments: segmentsOf(c.counts) }));
     }
     for (const e of summary?.log ?? []) {
@@ -435,7 +434,6 @@
   // ---- The shared Day and span ----
   // Whatever Day and span another card picks, this one shows (selection.svelte.ts);
   // what's picked or scrolled to here, the others show.
-  const me = $derived(measure);
   // Opened again (back on Trends, say), it shows them too, even when the last change was its own.
   let opened = false;
   /** Where the chart is sliding to for a Day picked on another card: the
@@ -457,7 +455,7 @@
   }
   $effect(() => {
     selection.seq;
-    untrack(() => { if (!opened || selection.from !== me) follow(); opened = true; });
+    untrack(() => { if (!opened || selection.from !== measure) follow(); opened = true; });
   });
   async function follow() {
     const want = selection.day ?? today.day;
@@ -520,7 +518,7 @@
   }
   /** Tells the other cards the Day this one settled on (null for today). */
   function share(day: string | undefined, picked = false) {
-    if (day) selection.set(me, { day: day === today.day ? null : day, picked });
+    if (day) selection.set(measure, { day: day === today.day ? null : day, picked });
   }
   /** Whether the shared Day is one All apps has from before this chart's first,
    *  `first`: the chart waits there, and doesn't pull the others along to it. */
@@ -568,9 +566,6 @@
   let periodPick = $state<number | null>(null);
   let periodScroller = $state<HTMLDivElement>();
   let pagesBack = $state(0);
-  const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-  const weekdayOf = (d: string) => (new Date(`${d}T12:00:00Z`).getUTCDay() + 6) % 7; // Monday 0
-  const mondayOf = (d: string) => shiftDay(d, -weekdayOf(d));
   const monthOf = (d: string) => `${d.slice(0, 7)}-01`;
   const nextMonth = (first: string) => { const [y, m] = first.split("-").map(Number); return new Date(Date.UTC(y, m, 1, 12)).toISOString().slice(0, 10); };
   /** The first Day of every page, oldest first. */
@@ -591,9 +586,7 @@
     return out;
   }
   function labelOf(index: number): string {
-    const start = pages[index], back = pages.length - 1 - index;
-    if (!start) return "";
-    return periodLabel(zoom === "month" ? "month" : "week", start, today.day);
+    return pages[index] ? periodLabel(zoom, pages[index], today.day) : "";
   }
   // Each Day's totals, from the history the cards share, for Week and Month
   // and for Distraction time's walk-aways; today's come live from `today`.
@@ -756,26 +749,22 @@
   async function pickZoom(z: Zoom) {
     // Opens on the shared Day, so every card lands on the same one.
     await setZoom(z, selection.day ?? today.day);
-    selection.set(me, { span: z, picked: false });
+    selection.set(measure, { span: z, picked: false });
   }
-  async function setZoom(z: Zoom, at?: string) {
+  async function setZoom(z: Zoom, anchor: string) {
     if (z === zoom) return;
-    // The time in view now: the shared Day, else the Day on screen, or the picked (else last) Day of the page.
-    const anchor = at ?? (zoom === "day" ? days[shown]
-      : periodPick !== null ? pageCols[periodPick]?.day
-      : pageCols.filter((c) => !c.future).at(-1)?.day ?? today.day);
     zoomedOut = LEVELS.indexOf(z) > LEVELS.indexOf(zoom);
     // Which page opens is settled before the new view draws, so its first
     // frame already knows which page is in view (only that one plays the rise).
     let index: number;
     if (z === "day") {
-      index = days.indexOf(anchor ?? today.day);
-      if (index < 0) index = anchor && anchor < days[0] ? 0 : days.length - 1;
+      index = days.indexOf(anchor);
+      if (index < 0) index = anchor < days[0] ? 0 : days.length - 1;
       daysBack = days.length - 1 - index; onToday = daysBack === 0;
     } else {
       const list = pagesFor(z);
-      index = list.indexOf(z === "week" ? mondayOf(anchor ?? today.day) : monthOf(anchor ?? today.day));
-      if (index < 0) index = anchor && anchor < list[0] ? 0 : list.length - 1;
+      index = list.indexOf(z === "week" ? mondayOf(anchor) : monthOf(anchor));
+      if (index < 0) index = anchor < list[0] ? 0 : list.length - 1;
       pagesBack = list.length - 1 - index;
     }
     zoom = z; landing = null; moving = false; periodPick = null; pick = null; entrance++;
@@ -894,8 +883,7 @@
   {#snippet tools()}
     <ZoomSwitch options={[{ id: "day", label: "Day" }, { id: "week", label: "Week" }, { id: "month", label: "Month" }]} value={zoom} onchange={(z) => pickZoom(z as Zoom)} />
   {/snippet}
-  <!-- The card's parts, further apart on a tall card (.tall). -->
-  <div class="body" class:tall class:fitting={tall && fitting}>
+  <div class="body" class:fitting>
   <!-- A new zoom level grows in from the old one's scale (larger when zooming
        out, smaller when zooming in), and its bars rise one after another. -->
   {#key entrance}
@@ -949,12 +937,12 @@
              the count under its triangle, since an hour's column is narrower than the two side by side. -->
         {#if !all}<div class="dots" class:stack={minutes}>
           {#each cols as c, i}
-            {#if i === goalCol}<div title="Daily goal met"><Marker kind="goal" size={tall ? 12 : 9} /></div>
-            {:else}<div>{#if minutes && c.redeemed}<Marker kind="redeemed" size={tall ? 9 : 7} /><span class="mono tn">{c.redeemed}</span>{/if}</div>{/if}
+            {#if i === goalCol}<div title="Daily goal met"><Marker kind="goal" size={12} /></div>
+            {:else}<div>{#if minutes && c.redeemed}<Marker kind="redeemed" size={9} /><span class="mono tn">{c.redeemed}</span>{/if}</div>{/if}
           {/each}
         </div>{/if}
         <!-- A label every three hours, each over its own column. -->
-        <HourAxis lead={16 - (tall ? 6 : 4)} gap={tall ? 6 : 4} />
+        <HourAxis lead={10} gap={6} />
       </div>
       {/if}
     {/each}
@@ -971,12 +959,12 @@
         {@const unit = plot / top}
         {@const n = cols.length}
         {@const here = pi === page}
-        {@const gap = n > 7 ? 2 : tall ? 10 : 8}
+        {@const gap = n > 7 ? 2 : 10}
         <!-- A month's columns can be narrower than a two-digit count (a phone's are about 7 px): when any
              count on the page would run into the next, every Day shows a triangle instead, and the list
              gives the count of the Day tapped. A digit is at most about 0.62 em wide in the mono fonts it may get. -->
         {@const digits = Math.max(0, ...cols.map((c) => (c.redeemed ? String(c.redeemed).length : 0)))}
-        {@const countsFit = n <= 7 || !stripWidth || digits * (tall ? 10 : 9) * 0.62 <= (stripWidth - gap * (n - 1)) / n + gap - 2}
+        {@const countsFit = n <= 7 || !stripWidth || digits * 10 * 0.62 <= (stripWidth - gap * (n - 1)) / n + gap - 2}
         <div class="day period" class:here style="--g: {gap}px">
           <div class="chart" style="height: {chart + LANE}px; padding-top: {LANE}px; grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
             <div class="lane" style="height: {LANE}px; grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
@@ -1008,8 +996,8 @@
                  triangle and count, a month's count alone (the list names the triangle), or its
                  triangle alone when the counts don't fit. -->
             {#each cols as c}
-              {#if !minutes && c.goal}<div title="Daily goal met"><Marker kind="goal" size={tall ? 12 : n > 7 ? 8 : 9} /></div>
-              {:else}<div>{#if minutes && c.redeemed}{#if n <= 7 || !countsFit}<Marker kind="redeemed" size={tall ? 9 : 7} />{/if}{#if countsFit}<span class="mono tn">{c.redeemed}</span>{/if}{/if}</div>{/if}
+              {#if !minutes && c.goal}<div title="Daily goal met"><Marker kind="goal" size={12} /></div>
+              {:else}<div>{#if minutes && c.redeemed}{#if n <= 7 || !countsFit}<Marker kind="redeemed" size={9} />{/if}{#if countsFit}<span class="mono tn">{c.redeemed}</span>{/if}{/if}</div>{/if}
             {/each}
           </div>{/if}
           <div class="mono axis periodaxis" style="grid-template-columns: repeat({n}, minmax(0, 1fr)); gap: {gap}px">
@@ -1033,7 +1021,7 @@
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
     <ScrollCue target={listEl} foot={measureless} />
-    <div class="list" class:scrolly={tall} bind:this={listEl}>
+    <div class="list scrolly" bind:this={listEl}>
       {#each appRows as row (row.pkg)}
         {@const block = row.at.id === FREE && row.at.open.length > 0}
         <button class="app pressdim" aria-label="{row.label}, {spent(row.m)}, {row.at.tag || row.at.name}{block ? ", open to block" : ""}" onclick={() => openSheet(row.pkg)}>
@@ -1055,7 +1043,7 @@
     <div class="row head"><span class="mono when">{shownBreakdown.label}</span><span class="mono">{minutes ? `${shownBreakdown.total} min used` : `${shownBreakdown.total} earned`}</span></div>
     <div class="lframe" bind:this={listFrame}>
     <ScrollCue target={listEl} foot={measureless} />
-    <div class="list" class:scrolly={tall} aria-live="polite" bind:this={listEl}>
+    <div class="list scrolly" aria-live="polite" bind:this={listEl}>
     {#each shownBreakdown.rows as row (row.name)}
       <div class="row" class:zero={!row.n}><span class="mk"><Marker kind="source" color={row.color} /></span><span class="ellip">{row.name}</span><b class="mono">{row.n ? (minutes ? `${row.n} min` : row.n) : "–"}</b></div>
     {/each}
@@ -1092,7 +1080,7 @@
         <div class="row" class:zero={!busy}><span class="mk"><i class="eventmark"></i></span><span class="ellip">{cal.events} {cal.events === 1 ? "event" : "events"}</span><b class="mono">{busy ? `${pick === null ? hoursAndMinutes(busy) : `${busy} min`} busy` : "–"}</b></div>
       {/if}
     {/if}
-    {#if notes.on(days[shown] ?? "").length && zoom === "day"}
+    {#if zoom === "day"}
       {#each notes.on(days[shown]) as m (m.at)}
         <div class="row"><span class="mk"><Marker kind={m.rule ? "rule" : "note"} /></span><span class="ellip">{m.text}</span><b class="mono">{clockOf(m.at)}</b></div>
       {/each}
@@ -1142,7 +1130,7 @@
      scroller's clip at the unscaled size, so a few pixels of the page before
      showed at the left edge as the view grew or shrank into place. This clip
      scales with the view. */
-  .viewport { position: relative; transform-origin: 50% 100%; clip-path: inset(0); }
+  .viewport { flex: none; position: relative; transform-origin: 50% 100%; clip-path: inset(0); }
   /* After a zoom change, the bars on screen rise from the axis one after another. */
   /* Only the page in view plays it: animating every page's bars put them on
      their own layers, and Android's WebView let the page before flicker
@@ -1162,14 +1150,14 @@
      the header say where you are. */
   /* No overscroll containment: past the newest (or oldest) page, a further
      swipe moves the tablet's strip of cards instead. */
-  .days { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
+  .days { flex: none; display: flex; overflow-x: auto; scroll-snap-type: x mandatory; }
   /* Each page clips its own drawing, so nothing from a neighbour shows, and
      keeps clear space at both sides: at a fractional pixel density (the
      tablet's 1.75) a page can sit a pixel off, and the Unlock outline, which
      reaches 2 px past its bar, showed as a sliver of the page before. The
      3 px each side is wider than that outline's reach plus the pixel. */
-  .day { contain: paint; box-sizing: border-box; padding-inline: 3px; flex: 0 0 100%; scroll-snap-align: start; display: flex; flex-direction: column; gap: 12px; }
-  .chart { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; align-items: end; border-bottom: 1px solid var(--line-strong); }
+  .day { contain: paint; box-sizing: border-box; padding-inline: 3px; flex: 0 0 100%; scroll-snap-align: start; display: flex; flex-direction: column; gap: 14px; }
+  .chart { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 6px; align-items: end; border-bottom: 1px solid var(--line-strong); }
   /* Bars, dots, and hours leave a gutter on the left for the tick numbers. */
   .chart, .dots, .axis { margin-left: 16px; }
   .chart { position: relative; }
@@ -1189,7 +1177,7 @@
      the card's colour that breaks the outline's lines where they cross it. */
   .n {
     position: relative; z-index: 3; align-self: center; white-space: nowrap;
-    font-size: 10px; line-height: 11px; text-align: center; color: var(--muted);
+    font-size: 11px; line-height: 11px; text-align: center; color: var(--muted);
     text-shadow: -1px 0 var(--surface), 1px 0 var(--surface), 0 -1px var(--surface), 0 1px var(--surface),
       -1px -1px var(--surface), 1px -1px var(--surface), -1px 1px var(--surface), 1px 1px var(--surface);
   }
@@ -1209,8 +1197,7 @@
   /* The night asleep: a faint sleep-coloured band behind the bars from
      bedtime to wake-up, to the minute, with a solid top edge (Curfew's band
      fills whole hours and has none). Its key in the list matches. */
-  .day { --g: 4px; }
-  .tall .day { --g: 6px; }
+  .day { --g: 6px; }
   .asleep, .sleepmark { background: var(--sleep-band); box-shadow: inset 0 2px 0 var(--sleep); }
   .asleep { position: absolute; z-index: -1; bottom: 0; pointer-events: none; }
   .sleepmark { display: block; width: 10px; height: 10px; border-radius: 2px; }
@@ -1224,8 +1211,7 @@
   .silentmark { display: block; width: 10px; height: 10px; border-radius: 3px; background: repeating-linear-gradient(135deg, var(--hatch-key) 0 2px, transparent 2px 4px); }
   /* The Markers' lane across the top of the chart, in the plot's columns: the
      chart's top padding, so the bars, their counts, and the top tick sit under it. */
-  .lane { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; }
-  .tall .lane { gap: 6px; }
+  .lane { position: absolute; top: 0; left: 0; right: 0; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 6px; }
   .lane div { position: relative; min-width: 0; transition: opacity var(--t-base) ease; }
   .lane div.faded { opacity: .3; }
   /* A Marker: a short flag centered over its column, in the Marker colour. It
@@ -1236,31 +1222,29 @@
   /* The notched flag of every Marker (the button, the Log, the keys). */
   .flag::after { content: ""; position: absolute; top: 0; left: 2px; right: 0; height: 6px; background: var(--marker); clip-path: polygon(0 0, 100% 0, 72% 50%, 100% 100%, 0 100%); }
   /* Curfew's hours: a night-coloured band behind the bars, across the gaps between them too. */
-  .col.night::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: calc(var(--gap, 4px) / -2); right: calc(var(--gap, 4px) / -2); background: var(--night-band); pointer-events: none; }
-  .tall .col.night::before { --gap: 6px; }
+  .col.night::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: -3px; right: -3px; background: var(--night-band); pointer-events: none; }
   /* Except past the chart's own ends, so the band stops where the sleep band does. */
   .col.night:first-of-type::before { left: 0; }
   .col.night:last-of-type::before { right: 0; }
-  .dots { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 4px; height: 10px; }
+  .dots { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 6px; height: 18px; }
   .dots div { display: flex; justify-content: center; align-items: center; gap: 2px; min-width: 0; }
   /* A week's or month's star or triangle narrows to its column and gap, so neighbours stay apart. */
   .period .dots :global(.marker) { max-width: calc(100% + var(--g) - 2px); height: auto; }
   /* Distraction time's Day: an hour's triangle over its count, which fits a phone's column where side by side ran into the next hour's. */
+  .dots.stack { height: 22px; }
   .dots.stack div { flex-direction: column; gap: 1px; }
   /* How many were torn, beside the triangle (alone in a month's narrow columns). */
-  .tn { font-size: 9px; line-height: 1; font-weight: 700; color: var(--ink); }
-  .tall .tn { font-size: 10px; }
+  .tn { font-size: 10px; line-height: 1; font-weight: 700; color: var(--ink); }
   .col.goal .n { color: var(--goal); font-weight: 700; }
   .row.goalrow b { color: var(--goal); }
   .row.goalrow.zero b { color: var(--muted); }
   .axis { display: flex; justify-content: space-between; font-size: var(--axis-size); color: var(--faint); }
   /* The picked hour's (or the whole Day's) count per source; it doubles as
      the colour key, since it names every colour on screen. */
-  .legend { display: flex; flex-direction: column; padding: 4px 12px; border-radius: 12px; background: var(--raised); font-size: 13px; color: var(--ink-soft); }
-  .lframe { position: relative; display: flex; flex-direction: column; }
-  .list { position: relative; display: flex; flex-direction: column; }
+  .legend { flex: 1; min-height: 96px; display: flex; flex-direction: column; padding: 4px 12px; border-radius: 12px; background: var(--raised); font-size: 13px; color: var(--ink-soft); }
+  .lframe, .list { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
   .row { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; align-items: center; column-gap: 10px; min-height: 30px; border-top: 1px solid var(--well); }
-  .row.head { grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; border-top: 0; font-size: 11px; color: var(--muted); }
+  .row.head { flex: none; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; border-top: 0; font-size: 11px; color: var(--muted); }
   .row b { font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
   .row.zero { color: var(--muted); } .row.zero b { color: var(--muted); }
   .row .connect { border: 0; padding: 0; background: none; color: var(--voucher); font: inherit; font-weight: 600; }
@@ -1268,35 +1252,21 @@
   /* An empty list: the shared .empty look (theme.css), in the row's place. */
   .row.none { display: block; padding: 6px 0; }
   /* The shared .foot (theme.css), with a little room under it in the box. */
-  .foot { padding: 10px 0 6px; }
+  .foot { flex: none; padding: 10px 0 6px; }
   .mk { display: flex; align-items: center; }
   .walkmark { flex: none; display: block; }
   .row.zero .mk { opacity: .35; }
-  /* The tile's own gap (theme.css .tile), and more on a tall card. */
-  .body { display: flex; flex-direction: column; gap: 12px; }
-  .tall { gap: 14px; }
-  /* On the tablet the card fills the column above the history grid, so the
-     grid stays put level with the next column; the list scrolls inside
-     whatever room is left, with its heading row pinned. */
-  .tall { flex: 1; min-height: 0; }
-  .tall .days, .tall .viewport { flex: none; }
-  .tall .legend { flex: 1; min-height: 96px; }
-  .tall .lframe { flex: 1; min-height: 0; }
-  .tall .list { flex: 1; min-height: 0; }
-  .tall .foot { flex: none; }
-  .tall .row.head { flex: none; }
-  .tall .chart, .tall .dots { gap: 6px; }
-  .tall .day { gap: 14px; }
-  .tall .dots { height: 18px; }
-  .dots.stack { height: 22px; }
-  .tall .n { font-size: 11px; }
+  /* The card fills the column above the history grid, so the grid stays put
+     level with the next column; the list scrolls inside whatever room is
+     left, with its heading row pinned. */
+  .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; }
   /* On a phone: the tile's usual padding and gap (theme.css), and closer
      spacing around the chart, so a shorter screen still leaves the list its
      four and a half rows, and a taller one gives the chart the height. */
   @media (max-width: 520px) {
-    .tall { gap: 12px; }
-    .tall .day { gap: 8px; }
-    .tall .dots { height: 12px; }
-    .tall .dots.stack { height: 22px; }
+    .body { gap: 12px; }
+    .day { gap: 8px; }
+    .dots { height: 12px; }
+    .dots.stack { height: 22px; }
   }
 </style>

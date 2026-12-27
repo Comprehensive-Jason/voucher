@@ -101,8 +101,8 @@ function measures(ctx: Context): ShiftMeasure[] {
 
 /** What drove a change: the part (blocklist or source) and the hours that
  *  carry the most of it, each only when it carries at least MOSTLY of it. */
-function drivers(m: ShiftMeasure, week: DayTotal[], usual: DayTotal[], change: number, ctx: Context): { part: { id: string; named: Named } | null; hours: [number, number] | null; byPart: [string, number][] } {
-  let part: { id: string; named: Named } | null = null;
+function drivers(m: ShiftMeasure, week: DayTotal[], usual: DayTotal[], change: number): { part: Named | null; hours: [number, number] | null; byPart: [string, number][] } {
+  let part: Named | null = null;
   let byPart: [string, number][] = [];
   if (m.parts && m.partName) {
     const avg = (days: DayTotal[]) => {
@@ -116,7 +116,7 @@ function drivers(m: ShiftMeasure, week: DayTotal[], usual: DayTotal[], change: n
     byPart = [...ids].map((id): [string, number] => [id, (w.sums.get(id) ?? 0) / w.n - (u.sums.get(id) ?? 0) / u.n]).sort((a, b) => Math.sign(change) * (b[1] - a[1]));
     const [top, moved] = byPart[0] ?? [];
     const named = top !== undefined ? m.partName(top) : null;
-    if (named && moved * Math.sign(change) >= MOSTLY * Math.abs(change)) part = { id: top, named };
+    if (named && moved * Math.sign(change) >= MOSTLY * Math.abs(change)) part = named;
   }
   let hours: [number, number] | null = null;
   if (m.hours) {
@@ -151,7 +151,7 @@ export function shiftFindings(ctx: Context): Finding[] {
   for (const measure of measures(ctx)) {
     // Each Day's value worked out once: late Distraction reads the clock, which is slow.
     const values = new Map([...before, ...week].map((d) => [d.day, measure.value(d)]));
-    const m = { ...measure, value: (d: DayTotal) => (values.has(d.day) ? values.get(d.day)! : measure.value(d)) };
+    const m = { ...measure, value: (d: DayTotal) => values.get(d.day)! };
     const w = known(week.map(m.value)), u = known(usual.map(m.value));
     if (w.length < MIN_WEEK || u.length < MIN_USUAL) continue;
     const typical = mean(u), change = mean(w) - typical;
@@ -171,7 +171,7 @@ export function shiftFindings(ctx: Context): Finding[] {
     if (!confidence) continue;
     const spread = sd(swings);
     const good = change > 0 === m.up;
-    const { part, hours, byPart } = drivers(m, week, usual, change, ctx);
+    const { part, hours, byPart } = drivers(m, week, usual, change);
     const at = hours ? when(ctx.dayStart + hours[0] * 60, ctx.dayStart + hours[1] * 60, ctx.curfewStart) : null;
     const pct = typical > 0 ? Math.round((change / typical) * 100) : null;
     // Unlocks and Vouchers are counts, every other measure minutes.
@@ -182,8 +182,7 @@ export function shiftFindings(ctx: Context): Finding[] {
       id: `shift:${m.id}`,
       kind: "shift",
       domain: m.domain,
-      subject: part ? { id: part.id, color: part.named.color } : undefined,
-      sentence: say(m.name, part?.named, at),
+      sentence: say(m.name, part, at),
       endsAtCurfew: !!hours && (ctx.dayStart + hours[1] * 60) % 1440 === ctx.curfewStart,
       size: clamp(Math.abs(change) / (spread > 0 ? spread : Math.abs(change)), 0, 4),
       confidence,

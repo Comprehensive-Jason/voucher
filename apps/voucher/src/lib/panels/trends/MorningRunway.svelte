@@ -31,9 +31,8 @@
   import { inCurfew } from "$core/curfew.svelte";
   import { clock, hoursAndMinutes, shortDate } from "$core/time";
   import { clockOfHours, median, mondayOf } from "$core/trends";
-  import { fitsSlot } from "$core/fit.svelte";
-  import type { DayTotal, Marker } from "$core/types";
-  import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
+  import type { DayTotal } from "$core/types";
+  import { markerKeys, notes } from "$core/notes.svelte";
   import { selection } from "$core/selection.svelte";
   import { untrack } from "svelte";
   import { useArrangement } from "$core/arrangement.svelte";
@@ -42,7 +41,6 @@
 
   let { history, timeZone }: { history: DayTotal[]; timeZone: string } = $props();
   const arrangement = useArrangement();
-  const fit = fitsSlot();
   const START = 6, END = 30;
   const hoursAt = (at: string) => { const [h, m] = clock(at, timeZone).split(":").map(Number); return (h < START ? h + 24 : h) + m / 60; };
 
@@ -99,28 +97,20 @@
     return (lastWeeks = out);
   });
   // The last 4 weeks of Days and the 4 before, of those drawn.
-  const usualOf = (list: Item[]) => median(list.filter((d) => !fromWake || tracked(d)).flatMap((d) => { const v = valueOf(d); return v === null ? [] : [v]; }));
+  const usualOf = (list: Item[]) => median(list.flatMap((d) => { const v = valueOf(d); return v === null ? [] : [v]; }));
   const recent = $derived(usualOf(items.slice(-28)));
   const before = $derived(usualOf(items.slice(-56, -28)));
   /** A usual line's label: a clock time, or hours after waking. */
   const usualText = (h: number) => (fromWake ? hoursAndMinutes(h * 60) : clockOfHours(h));
 
-  /** The 4 weeks before, drawn only when they differ from lately by 10 minutes or more. */
   /** The wake-ups of the Days drawn, for the keys (From wake draws none). */
   const wakes = $derived(fromWake ? [] : weeks.flatMap((w) => w.list.flatMap((d) => (d.wake ? [d.wake] : []))));
+  /** The 4 weeks before, drawn only when they differ from lately by 10 minutes or more. */
   const showBefore = $derived(!Number.isNaN(recent) && !Number.isNaN(before) && Math.abs(recent - before) * 60 >= 10);
 
-  // Markers on the Days drawn, by Day, oldest first.
+  // Markers on the Days drawn, for the key.
   $effect(() => { notes.load(); });
-  const marksOn = $derived.by(() => {
-    const have = new Set(shown.map((d) => d.day));
-    const out = new Map<string, Marker[]>();
-    for (const m of notes.markers) { const d = dayOfMoment(m.at); if (have.has(d)) out.set(d, [...(out.get(d) ?? []), m]); }
-    return out;
-  });
-  const marks = $derived([...marksOn.values()].flat());
-  /** A Day's Markers as tooltip lines, after its own line. */
-  const markLines = (day: string) => (marksOn.get(day) ?? []).map((m) => `\n${m.text}`).join("");
+  const marks = $derived(shown.flatMap((d) => notes.on(d.day)));
 
   // Drawn 600 wide; each week a 22-high row.
   const W = 600, x1 = 560, ROW = 22;
@@ -184,7 +174,7 @@
   {#if !weeks.length}
     <p class="empty">{fromWake && items.length ? "From wake needs Days with a tracked wake-up. Turn it off in Arrange mode to see every Day." : "First Unlocks show here as the log fills."}</p>
   {:else}
-    <div class="wrap" class:fit bind:clientWidth={width}>
+    <div class="wrap" bind:clientWidth={width}>
       <!-- The usual times, over their lines and outside the scroller, so they stay in view.
            With both drawn, each reads outward from its line so the two never overlap. -->
       {#if !Number.isNaN(recent)}
@@ -216,7 +206,7 @@
                 <rect class="wake" x={wx - 1.2} y={cy - 5} width="2.4" height="10" rx="1"><title>{shortDate(d.day, today)}: woke {d.wake.at}</title></rect>
               {/if}
               {#if d.day === chosen}<circle {cx} {cy} r="8" fill="none" stroke="var(--ink)" stroke-width="1.5" />{/if}
-              {@const said = d.t === null ? `${shortDate(d.day, today)}: no Unlock${markLines(d.day)}` : `${shortDate(d.day, today)}: first Unlock ${clockOfHours(d.t)}${fromWake && d.since !== null ? `, ${hoursAndMinutes(d.since * 60)} after waking at ${d.wake?.at}` : ""}${markLines(d.day)}`}
+              {@const said = d.t === null ? `${shortDate(d.day, today)}: no Unlock${notes.lines(d.day)}` : `${shortDate(d.day, today)}: first Unlock ${clockOfHours(d.t)}${fromWake && d.since !== null ? `, ${hoursAndMinutes(d.since * 60)} after waking at ${d.wake?.at}` : ""}${notes.lines(d.day)}`}
               <!-- A button by keyboard too: Tab reaches each Day, Enter or Space picks it. -->
               <g class="dot pressdim" data-day={d.day} role="button" tabindex="0" aria-label={said} aria-pressed={d.day === chosen}
                 onclick={() => pick(d.day)} onkeydown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(d.day); } }}>
@@ -224,7 +214,7 @@
                 {#if d.t === null}<circle {cx} {cy} r="4" fill="none" stroke="var(--spend)" stroke-width="1.5"><title>{said}</title></circle>
                 {:else}<circle {cx} {cy} r="4" fill="var(--spend)" opacity=".8"><title>{said}</title></circle>{/if}
               </g>
-              {#if marksOn.has(d.day)}
+              {#if notes.on(d.day).length}
                 <!-- The Day's Markers: a small notched flag planted on its dot, as in the keys, sized to fit inside a week's row. -->
                 <g transform="translate({cx} {cy}) scale({k * 0.62})" pointer-events="none">
                   <MarkerFlag y={-10} staff={10} />
@@ -256,12 +246,9 @@
 </TrendCard>
 
 <style>
-  .wrap { display: flex; flex-direction: column; gap: 2px; }
-  /* About eight weeks in view on a phone; in a tablet slot, whatever height is left. */
+  .wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 2px; }
   /* Room at the top for a Marker's flag on the oldest week's first Days, which rises past the row. */
-  .rows { max-height: 190px; padding-top: 4px; }
-  .wrap.fit { flex: 1; min-height: 0; }
-  .wrap.fit .rows { flex: 1; min-height: 0; max-height: none; }
+  .rows { flex: 1; min-height: 0; padding-top: 4px; }
   .axis, .times { flex: none; }
   /* Two classes deep, to outrank TrendCard's axis-ink for chart text. */
   .times text.time { fill: var(--muted); }

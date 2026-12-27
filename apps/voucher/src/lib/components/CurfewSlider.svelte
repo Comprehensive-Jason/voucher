@@ -6,6 +6,8 @@
   // End move it, from where a waiting change puts it if there is one. Nothing
   // is sent from here: a knob stays where it was let go (`chosen`) until the
   // page confirms it or drops it.
+  import { hhmm, timeOf } from "../rules";
+
   let { start, end, pending = null, chosen, onpreview, onchoose }: {
     /** Minutes after midnight. */
     start: number; end: number;
@@ -98,7 +100,7 @@
     onchoose(moved, d[moved] === from[moved] ? null : d[moved]);
   }
   const KNOBS = ["start", "end"] as const;
-  const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  const clock = (m: number) => hhmm(timeOf(m));
 </script>
 
 <div class="track" bind:this={track} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={cancel}

@@ -10,9 +10,9 @@
 // Taking the worst two hours of each shuffle counts the search for them too,
 // so an unlucky stretch of the Day doesn't look like a pattern. It needs 8
 // blocks and half an hour lost, and the two hours must hold 40% of it.
-import { confidenceOf } from "../correlate";
+import { confidenceOf, random, seedOf } from "../correlate";
 import type { DayTotal, PlannedBlock } from "../types";
-import { clamp, into, random, seedOf, type Context } from "./context";
+import { clamp, into, type Context } from "./context";
 import { hhmm, intoPlanned, planned as say, when } from "./text";
 import type { Confidence, Finding } from "./types";
 
@@ -66,7 +66,7 @@ export function plannedFindings(ctx: Context): Finding[] {
     const inPlanned = real.planned.slice(h, h + WIDTH).reduce((a, b) => a + b, 0), allPlanned = real.planned.reduce((a, b) => a + b, 0);
     const rateIn = most / Math.max(1, inPlanned), rateOut = (total - most) / Math.max(1, allPlanned - inPlanned);
     if (share >= MOSTLY && rateIn > rateOut * 1.25) {
-      const next = random(seedOf(recent.map((d) => d.day).join()));
+      const next = random(seedOf([recent.map((d) => d.day).join()]));
       let asMany = 0;
       const order = fractions.map((_, i) => i), scratch = new Array<number>(24).fill(0);
       for (let s = 0; s < SHUFFLES; s++) {
@@ -109,16 +109,16 @@ export function plannedFindings(ctx: Context): Finding[] {
 }
 
 /** An Unlock open when a block starts, running on into it for 5 minutes or more. */
-function runsInto(ctx: Context, d: DayTotal, b: PlannedBlock): boolean {
+function runsInto(d: DayTotal, b: PlannedBlock): boolean {
   const start = Date.parse(b.start);
   return (d.unlocks ?? []).some(([a, z]) => Date.parse(a) < start && Date.parse(z) - start >= 5 * 60_000);
 }
 
 /** Unlocks running into planned blocks, 3 or more times in two weeks. How
  *  steadily it happens (how many of those Days) stands in for how sure. */
-export function unlocksIntoBlocks(ctx: Context): Finding | null {
+function unlocksIntoBlocks(ctx: Context): Finding | null {
   const recent = ctx.days.slice(-RECENT);
-  const hits = recent.flatMap((d) => (d.planned ?? []).filter((b) => runsInto(ctx, d, b)).map((b) => ({ d, b })));
+  const hits = recent.flatMap((d) => (d.planned ?? []).filter((b) => runsInto(d, b)).map((b) => ({ d, b })));
   if (hits.length < MIN_INTO) return null;
   const counts = new Array<number>(24).fill(0);
   for (const { d, b } of hits) { const m = into(ctx, b.start, d.day); if (m >= 0 && m < 1440) counts[Math.floor(m / 60)]++; }

@@ -16,8 +16,7 @@
   import { zoomFade } from "$core/motion";
   import type { DayTotal } from "$core/types";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
-  import { drawHeight, fitsSlot } from "$core/fit.svelte";
-  const fit = fitsSlot();
+  import { drawHeight } from "$core/fit.svelte";
   let pw = $state(0), ph = $state(0);
 
   let { history, firstDay, goal }: { history: DayTotal[]; firstDay: string | undefined; goal: number } = $props();
@@ -36,7 +35,7 @@
 
   const W = 600, FLAG_Y = 3;
   const one = (v: number) => v.toFixed(1).replace(/\.0$/, "");
-  const H = $derived(fit ? drawHeight(pw, ph, 210) : 210);
+  const H = $derived(drawHeight(pw, ph, 210));
   const y0 = $derived(H - 30);
   /** Drawing units per screen pixel: chart text is 11px on screen, 11 * k here. */
   const k = $derived(W / (pw || W));
@@ -136,7 +135,7 @@
       <ChartAxis {ticks} {yAt} {x0} {x1} {y0} {y1} title={roomy ? AXIS : "Vouchers a Day"} {goal} {k} />
       {#if bottom < 0}<line x1={x0} x2={x1} y1={yAt(0)} y2={yAt(0)} stroke="var(--line-strong)" />{/if}
       <!-- Markers first, so the goal's line and the values read over theirs. -->
-      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text, rule: m.rule }))} {y0} y1={FLAG_Y} />
+      <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text }))} {y0} y1={FLAG_Y} />
       <line x1={x0} x2={x1} y1={yAt(goal)} y2={yAt(goal)} stroke="var(--goal)" stroke-dasharray="5 5" opacity=".7" />
       <path d={line(net)} fill="none" stroke="var(--ink)" stroke-width="1.6" stroke-dasharray="2 3" opacity=".8" />
       <path d={line(torn)} fill="none" style="stroke: var(--spend)" stroke-width="2.2" stroke-linejoin="round" />

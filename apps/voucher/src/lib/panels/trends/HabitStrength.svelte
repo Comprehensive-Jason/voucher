@@ -22,8 +22,7 @@
   import { finishedDays } from "$core/insights";
   import { monthOf } from "$core/trends";
   import type { DayTotal } from "$core/types";
-  import { drawHeight, fitsSlot } from "$core/fit.svelte";
-  const fit = fitsSlot();
+  import { drawHeight } from "$core/fit.svelte";
   let pw = $state(0), ph = $state(0);
 
   let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
@@ -45,32 +44,26 @@
   // ---- Lapses ----
   /** Settled Days: today only once its goal is met, since it can still be. */
   const settled = $derived(history.at(-1)?.goal_met ? [...days, history.at(-1)!] : days);
-  /** Lengths of finished lapses: missed Days in a row, ended by a goal Day. */
-  const lapses = $derived.by(() => {
-    const out: number[] = [];
-    let run = 0, seenGoal = false;
-    for (const d of settled) {
-      if (d.goal_met) { if (run && seenGoal) out.push(run); run = 0; seenGoal = true; }
-      else run++;
-    }
-    return out;
-  });
-  /** The middle length (the upper one of an even count), so it's always a whole number of Days. */
-  const middle = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
-  const nDays = (n: number) => `${n} ${n === 1 ? "Day" : "Days"}`;
-  /** The finished lapses on the chart, as first and last Day: missed Days in a row, after a goal Day and ended by one. */
-  const runs = $derived.by(() => {
+  /** The finished lapses in a list of Days, as first and last Day: missed Days in a row, after a goal Day and ended by one. */
+  function lapsesIn(list: DayTotal[]) {
     const out: { from: number; to: number }[] = [];
     let start = -1, seenGoal = false;
-    days.forEach((d, i) => {
+    list.forEach((d, i) => {
       if (d.goal_met) { if (start >= 0 && seenGoal) out.push({ from: start, to: i - 1 }); start = -1; seenGoal = true; }
       else if (start < 0) start = i;
     });
     return out;
-  });
+  }
+  const daysOf = (r: { from: number; to: number }) => r.to - r.from + 1;
+  const lapses = $derived(lapsesIn(settled).map(daysOf));
+  /** The middle length (the upper one of an even count), so it's always a whole number of Days. */
+  const middle = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+  const nDays = (n: number) => `${n} ${n === 1 ? "Day" : "Days"}`;
+  /** The ones on the chart. */
+  const runs = $derived(lapsesIn(days));
   const usualRun = $derived(lapses.length ? middle(lapses) : Infinity);
   /** Whether a lapse on the chart ran longer than the usual one (it gets a band). */
-  const isLong = (r: { from: number; to: number }) => r.to - r.from + 1 > usualRun;
+  const isLong = (r: { from: number; to: number }) => daysOf(r) > usualRun;
   const lapse = $derived.by(() => {
     if (lapses.length < 3) return null;
     if (lapses.length >= 9) {
@@ -83,7 +76,7 @@
   });
 
   const W = 600;
-  const H = $derived(fit ? drawHeight(pw, ph, 170) : 170);
+  const H = $derived(drawHeight(pw, ph, 170));
   /** Drawing units per screen pixel: chart text is 11px on screen, 11 * k here. */
   const k = $derived(W / (pw || W));
   /** The Markers' flags, above the plot: lower when the lapse label needs its lane over them. */
@@ -124,7 +117,7 @@
       {#if long}<rect x={xAt(r.from) - half} y={y1} width={xAt(r.to) - xAt(r.from) + 2 * half} height={y0 - y1} fill="var(--worse)" opacity=".16" />{/if}
       <rect x={xAt(r.from) - half + 0.6} y={y0 + 5} width={Math.max(1.2, xAt(r.to) - xAt(r.from) + 2 * half - 1.2)} height="4" rx="1" fill="var(--worse)" opacity={long ? 1 : 0.7}><title>A lapse of {nDays(r.to - r.from + 1)}</title></rect>
     {/each}
-    <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text, rule: m.rule }))} {y0} y1={flagY} />
+    <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text }))} {y0} y1={flagY} />
     <path d={ticks} fill="var(--voucher)" />
     <path d={scores.map((s, i) => `${i ? "L" : "M"}${xAt(i).toFixed(1)},${yAt(s).toFixed(1)}`).join("")} fill="none" stroke="var(--goal)" stroke-width="2.4" stroke-linejoin="round" />
     {#each months as m}<text x={xAt(m.i)} y={H - 4}>{monthOf(m.d.day)}</text>{/each}

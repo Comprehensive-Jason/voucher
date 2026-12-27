@@ -221,86 +221,64 @@ async function reset() {
  *  (only for the last 183 Days, which is all the Ledger keeps of its log).
  *  The Ledger only takes reports for today and yesterday, so this edits its
  *  file while it's stopped. */
-async function seedHistory(days) {
-  const today = (await call("GET", "/status")).today.day;
-  await stopLedger();
-  const file = path.join(DATA, "state.json");
-  const state = JSON.parse(readFileSync(file, "utf8"));
-  const zone = Intl.DateTimeFormat("en-US", { timeZone: state.settings.time_zone, timeZoneName: "longOffset" });
+const seedHistory = (days) => editState((state, today) => {
   // Earnings name a task's service (todoist:…), or any other source's id.
   const sources = Object.entries(state.settings.sources).flatMap(([id, s]) => (s.kind === "tasks" ? [...s.packages, ...s.packages] : [id]));
   const titles = ["Problem set", "Weekly review", "Reply to email", "Lecture notes", "Bike ride", "Flashcards", "Chapter"];
   const goal = state.settings.daily_goal;
-  // Counted back from the Ledger's own Day, not the calendar date here.
-  const shift = (day, n) => new Date(Date.parse(day + "T12:00:00Z") + n * 86400_000).toISOString().slice(0, 10);
   const past = Object.keys(state.days).filter((d) => d < today).sort();
   const from = past.length ? past[0] : today;
-  const logFrom = shift(today, -183);
+  const logFrom = shiftDay(today, -183);
   let earliest = null;
   for (let back = 1; back <= days; back++) {
-    const date = shift(from, -back);
+    const date = shiftDay(from, -back);
     earliest = date;
     // A spread of quiet, ordinary, and goal-meeting Days.
     const earned = Math.random() < 0.15 ? 0 : Math.round(goal * (0.3 + Math.random() * 0.9));
     const redeemed = Math.min(earned, Math.floor(Math.random() * 5));
     state.days[date] = { earned, goal, redeemed, unlocked_minutes: redeemed * state.settings.unlock_minutes, progress: {}, reported: {} };
-    const at = (hour, minute) => {
-      const probe = new Date(date + "T12:00:00Z");
-      const offset = zone.formatToParts(probe).find((x) => x.type === "timeZoneName").value.replace("GMT", "") || "+00:00";
-      return new Date(date + "T" + String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0") + ":00" + offset).toISOString();
-    };
     if (date < logFrom) continue;
     for (let i = 0; i < earned; i++) {
       const k = Math.floor(Math.random() * sources.length);
-      state.log.push({ kind: "earned", at: at(9 + Math.floor(Math.random() * 13), Math.floor(Math.random() * 60)),
+      state.log.push({ kind: "earned", at: momentOf(state, date, 9 + Math.floor(Math.random() * 13), Math.floor(Math.random() * 60)),
         task: sources[k] + ":seed-" + date + "-" + i, title: titles[k % titles.length], kept: true });
     }
     const tearHours = [];
     for (let i = 0; i < redeemed; i++) {
       const hour = 12 + Math.floor(Math.random() * 9);
       tearHours.push(hour);
-      state.log.push({ kind: "redeemed", at: at(hour, Math.floor(Math.random() * 60)), tickets: 1, minutes: state.settings.unlock_minutes });
+      state.log.push({ kind: "redeemed", at: momentOf(state, date, hour, Math.floor(Math.random() * 60)), tickets: 1, minutes: state.settings.unlock_minutes });
     }
     state.days[date].usage = { portal: fakeDayUsage(tearHours, state.settings.unlock_minutes) };
     state.days[date].usage_lists = listsFor(Object.keys(state.days[date].usage.portal), state.settings.blocklists);
     state.days[date].stretches = { portal: fakeStretches() };
     state.days[date].blocked = { portal: fakeOpens() };
   }
-  state.log.sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   if (earliest && Date.parse(state.started_at) > Date.parse(earliest + "T00:00:00Z")) state.started_at = earliest + "T00:00:00Z";
-  writeFileSync(file, JSON.stringify(state));
-  startLedger();
-  await untilUp();
-}
+});
 
 /** Gives every past Day in the kept log that has no Distraction time some,
  *  around the hours its log shows Vouchers torn. Edits the saved state while
  *  the Ledger is stopped, like seedHistory. */
 async function backfillUsage() {
-  const today = (await call("GET", "/status")).today.day;
-  await stopLedger();
-  const file = path.join(DATA, "state.json");
-  const state = JSON.parse(readFileSync(file, "utf8"));
-  const hourIn = (iso) => Number(new Intl.DateTimeFormat("en-US", { timeZone: state.settings.time_zone, hour: "numeric", hourCycle: "h23" }).format(new Date(iso)));
-  const dayOf = (iso) => { const h = hourIn(iso); const local = new Intl.DateTimeFormat("en-CA", { timeZone: state.settings.time_zone }).format(new Date(iso)); return h < 6 ? new Date(Date.parse(local + "T12:00:00Z") - 86400_000).toISOString().slice(0, 10) : local; };
-  const tears = {};
-  for (const e of state.log) if (e.kind === "redeemed") (tears[dayOf(e.at)] ??= []).push(hourIn(e.at));
-  const logFrom = new Date(Date.parse(today + "T12:00:00Z") - 183 * 86400_000).toISOString().slice(0, 10);
-  let filled = 0;
-  for (const [date, score] of Object.entries(state.days)) {
-    // Days filled before the blocklists were sent get them now.
-    if (score.usage?.portal && !score.usage_lists) score.usage_lists = listsFor(Object.keys(score.usage.portal), state.settings.blocklists);
-    // And focus stretches and blocked opens, which came later still.
-    if (date < today && date >= logFrom && !score.stretches) score.stretches = { portal: fakeStretches() };
-    if (date < today && date >= logFrom && !score.blocked) score.blocked = { portal: fakeOpens() };
-    if (date >= today || date < logFrom || (score.usage && Object.keys(score.usage).length)) continue;
-    score.usage = { portal: fakeDayUsage(tears[date] ?? [], state.settings.unlock_minutes) };
-    score.usage_lists = listsFor(Object.keys(score.usage.portal), state.settings.blocklists);
-    filled++;
-  }
-  writeFileSync(file, JSON.stringify(state));
-  startLedger();
-  await untilUp();
+  const filled = await editState((state, today) => {
+    const tears = {};
+    for (const e of state.log) if (e.kind === "redeemed") (tears[dayOfMoment(state, e.at)] ??= []).push(hourIn(state, e.at));
+    const logFrom = shiftDay(today, -183);
+    let filled = 0;
+    for (const [date, score] of Object.entries(state.days)) {
+      // Days filled before the blocklists were sent get them now.
+      if (score.usage?.portal && !score.usage_lists) score.usage_lists = listsFor(Object.keys(score.usage.portal), state.settings.blocklists);
+      // And focus stretches and blocked opens, which came later still.
+      if (date < today && date >= logFrom && !score.stretches) score.stretches = { portal: fakeStretches() };
+      if (date < today && date >= logFrom && !score.blocked) score.blocked = { portal: fakeOpens() };
+      if (date >= today || date < logFrom || (score.usage && Object.keys(score.usage).length)) continue;
+      score.usage = { portal: fakeDayUsage(tears[date] ?? [], state.settings.unlock_minutes) };
+      score.usage_lists = listsFor(Object.keys(score.usage.portal), state.settings.blocklists);
+      filled++;
+    }
+    return filled;
+  });
   await reportUsage();
   return filled;
 }
@@ -322,12 +300,13 @@ function momentOf(state, day, hour, minute = 0) {
   return new Date(date + "T" + String(hour % 24).padStart(2, "0") + ":" + String(minute).padStart(2, "0") + ":00" + offset).toISOString();
 }
 
+/** The hour a moment falls in, in the Ledger's zone. */
+const hourIn = (state, iso) => Number(new Intl.DateTimeFormat("en-US", { timeZone: state.settings.time_zone, hour: "numeric", hourCycle: "h23" }).format(new Date(iso)));
+
 /** The Day a moment belongs to, in the Ledger's zone. */
 function dayOfMoment(state, iso) {
-  const tz = state.settings.time_zone;
-  const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: tz, hour: "numeric", hourCycle: "h23" }).format(new Date(iso)));
-  const local = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date(iso));
-  return h < 6 ? shiftDay(local, -1) : local;
+  const local = new Intl.DateTimeFormat("en-CA", { timeZone: state.settings.time_zone }).format(new Date(iso));
+  return hourIn(state, iso) < 6 ? shiftDay(local, -1) : local;
 }
 
 /** Stops the Ledger, lets `change` edit its saved state, and starts it again. */
@@ -571,16 +550,15 @@ function placeBreaks(state, day) {
   timed.sort((a, b) => a.start.localeCompare(b.start));
   (score.stretches ??= {}).portal = timed.map((s) => s.minutes);
   (score.timed_stretches ??= {}).portal = timed;
-  return { stretches: timed.length, spans: spans.length };
+  return spans.length;
 }
 /** Every past Day the log keeps that the Ledger has. */
 function fillBreaks(state, today) {
   let days = 0, spanDays = 0;
   for (let d = shiftDay(today, -183); d < today; d = shiftDay(d, 1)) {
     if (!state.days[d]) continue;
-    const r = placeBreaks(state, d);
+    if (placeBreaks(state, d)) spanDays++;
     days++;
-    if (r.spans) spanDays++;
   }
   return "Stretch starts on " + days + " Days, Distraction spans on the " + spanDays + " with made-up Distraction time; about half the shorter stretches follow an Unlock";
 }
@@ -605,7 +583,7 @@ function fillPlanned(state, today) {
     const score = scoreOf(state, d);
     if (!score.usage?.portal) {
       const tearHours = state.log.filter((e) => e.kind === "redeemed" && dayOfMoment(state, e.at) === d)
-        .map((e) => Number(new Intl.DateTimeFormat("en-US", { timeZone: state.settings.time_zone, hour: "numeric", hourCycle: "h23" }).format(new Date(e.at))));
+        .map((e) => hourIn(state, e.at));
       score.usage = { ...score.usage, portal: fakeDayUsage(tearHours, state.settings.unlock_minutes) };
       score.usage_lists = { ...listsFor(Object.keys(score.usage.portal), state.settings.blocklists), ...score.usage_lists };
     }
@@ -664,11 +642,10 @@ function lateDays(state) {
 // ---- Sleep and calendar load ----
 // Made-up months of both for the Trends cards. Sleep goes in through the
 // Ledger's own POST /sleep (as a phone with a watch would send it) for most
-// nights; about one night in six has no session but device use either side of
-// it (activity moments edited into the saved state), so the Ledger estimates
-// it. Nights run later and longer at the weekend. Calendar events go in
-// through POST /calendars and /calendar from a "portal" device, which becomes
-// the reporting device; weekdays carry most events.
+// nights; about one night in six has none. Nights run later and longer at the
+// weekend. Calendar events go in through POST /calendars and /calendar from a
+// "portal" device, which becomes the reporting device; weekdays carry most
+// events.
 
 const PORTAL_CALENDARS = [
   { account: "portal@example.com", name: "Classes", color: "#0b8043" },
@@ -699,18 +676,16 @@ async function fillSleep(days) {
   const status = await call("GET", "/status");
   const today = status.today.day, state = { settings: status.settings };
   const sessions = [];
-  let nights = [], missed = 0;
-  await editState((st) => {
-    const late = lateDays(st);
-    nights = span(today, days).map((day) => ({ day, ...planNight(day, late.has(shiftDay(day, -1))) }));
-    for (const n of nights) {
-      const bedtime = at(state, shiftDay(n.day, -1), n.bed), wake = at(state, shiftDay(n.day, -1), n.wake);
-      if (Date.parse(wake) > Date.now()) continue;
-      if (n.missed) { missed++; continue; }
-      const length = n.wake - n.bed;
-      sessions.push({ start: bedtime, end: wake, asleep: Math.round(length * rand(0.84, 0.95)), stages: Math.random() < 0.9, origin: "Samsung Health" });
-    }
-  });
+  let missed = 0;
+  const late = lateDays(JSON.parse(readFileSync(path.join(DATA, "state.json"), "utf8")));
+  const nights = span(today, days).map((day) => ({ day, ...planNight(day, late.has(shiftDay(day, -1))) }));
+  for (const n of nights) {
+    const bedtime = at(state, shiftDay(n.day, -1), n.bed), wake = at(state, shiftDay(n.day, -1), n.wake);
+    if (Date.parse(wake) > Date.now()) continue;
+    if (n.missed) { missed++; continue; }
+    const length = n.wake - n.bed;
+    sessions.push({ start: bedtime, end: wake, asleep: Math.round(length * rand(0.84, 0.95)), stages: Math.random() < 0.9, origin: "Samsung Health" });
+  }
   const since = at(state, shiftDay(today, -days - 1), 12 * 60);
   await call("POST", "/sleep", { device: "portal-phone", since, sessions });
   return "Sleep on " + nights.length + " nights: " + sessions.length + " from Health Connect, " + missed + " with none";
@@ -737,14 +712,12 @@ async function fillCalendar(days) {
   return "Calendar on " + reply.days + " Days: " + count + " events, from a \"portal\" device that now reports calendars";
 }
 
-async function clearMeasures(days) {
+async function clearMeasures() {
   const status = await call("GET", "/status");
   const state = { settings: status.settings };
   await call("POST", "/sleep", { device: "portal-phone", since: at(state, shiftDay(status.today.day, -366), 12 * 60), sessions: [] });
   // An empty choice clears the calendar load the Ledger keeps.
   await call("POST", "/calendars", { device: "portal", calendars: [] }).catch(() => {});
-  // Energy is no longer asked; any answers left from before go too.
-  await editState((st, today) => { for (const day of span(today, days)) delete st.energy?.[day]; });
   return "Sleep and calendar cleared";
 }
 
@@ -754,7 +727,7 @@ async function measures(input) {
     case "sleep": return fillSleep(days);
     case "calendar": return fillCalendar(days);
     case "all": return [await fillSleep(days), await fillCalendar(days)].join(". ");
-    case "clear": return clearMeasures(days);
+    case "clear": return clearMeasures();
     default: throw new Error("unknown op " + input.op);
   }
 }
@@ -914,14 +887,6 @@ const PAGE = String.raw`<!doctype html>
 // Defaults for sources with no colour chosen, as swatches in the app's
 // palette (packages/core/src/palette.ts and sources.ts); names come from the Ledger.
 const COLORS = { tasks: "#289ffb", obsidian: "#b57ae2", workout: "#e2781f", reading: "#c1d58a", anki: "#f4b3ec", steps: "#05afa5" };
-// A saved colour that moved in the 2026-10 retheme shows as the swatch it became (palette.ts LEGACY).
-const LEGACY = {
-  "#aeccfe": "#acd6ff", "#9890d0": "#f698fe",
-  "#05736c": "#088988", "#086e8a": "#1284a0", "#015189": "#3c7cb5", "#7a5589": "#8169a9", "#8e4381": "#9b6090",
-  "#874c69": "#966973", "#984b00": "#a5663a", "#5a6c04": "#737f34", "#616467": "#75787b",
-  "#e5609b": "#e6688d", "#5bc8ff": "#7dd9fb", "#9be36d": "#c1d58a", "#c3a6ff": "#b57ae2", "#7d8cff": "#d26ec1",
-};
-const current = (c) => (c ? LEGACY[c.toLowerCase()] || c : c);
 const SERVICES = { todoist: "Todoist", clickup: "ClickUp" };
 let NAMES = {};
 const USAGE_APPS = ${JSON.stringify(USAGE_APPS)};
@@ -959,7 +924,7 @@ function render(s) {
   const cards = [];
   NAMES = Object.fromEntries(t.sources.map((src) => [src.id, src.name || src.id]));
   for (const src of [...t.sources].sort((a, b) => rank(a.id) - rank(b.id) || a.name.localeCompare(b.name))) {
-    const color = current(src.color) || COLORS[src.id] || "var(--other)";
+    const color = src.color || COLORS[src.id] || "var(--other)";
     const name = NAMES[src.id];
     if (src.kind === "tasks") {
       // One field and button per service in the group, so the Log can name it.

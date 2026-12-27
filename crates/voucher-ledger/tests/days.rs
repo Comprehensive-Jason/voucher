@@ -1,33 +1,15 @@
-use ed25519_dalek::SigningKey;
-use jiff::{Timestamp, civil::time, tz::TimeZone};
+use jiff::{civil::time};
 use voucher_ledger::{Change, Completion, Entry, Ledger, Settings};
 
-fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 3,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
+mod common;
+use common::{at, key};
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+fn settings() -> Settings {
+    common::settings(24, 3)
 }
 
 fn fresh() -> Ledger {
-    Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-10-01T00:00-07:00"),
-    )
+    Ledger::new(settings(), key(), at("2026-10-01T00:00-07:00"))
 }
 
 fn done(task: &str, moment: &str) -> Completion {
@@ -67,7 +49,7 @@ fn work_counts_toward_the_goal_even_when_the_bank_is_full() {
             bank_limit: 1,
             ..settings()
         },
-        SigningKey::from_bytes(&[7; 32]),
+        key(),
         at("2026-10-01T00:00-07:00"),
     );
 
@@ -125,7 +107,7 @@ fn todays_log_lists_earnings_and_redemptions_newest_first() {
         &[done("clickup:b", "2026-10-07T09:00-07:00")],
         at("2026-10-07T09:05-07:00"),
     );
-    ledger.redeem(at("2026-10-07T12:00-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-07T12:00-07:00")).unwrap();
 
     let log = ledger.today(at("2026-10-07T13:00-07:00")).log;
 
@@ -161,7 +143,7 @@ fn a_past_day_keeps_its_totals_and_when_its_goal_was_met() {
     earn(&mut ledger, "c", 1, "2026-10-06T14:00-07:00");
     ledger.redeem_many(2, at("2026-10-06T15:00-07:00")).unwrap();
     // Clipped by Curfew: one Voucher, but only 5 minutes.
-    ledger.redeem(at("2026-10-06T21:55-07:00")).unwrap();
+    ledger.redeem_many(1, at("2026-10-06T21:55-07:00")).unwrap();
 
     let day = ledger.day("2026-10-06".parse().unwrap(), at("2026-10-07T09:00-07:00"));
 
@@ -335,7 +317,7 @@ fn moving_curfews_end_never_pays_a_task_twice() {
 #[test]
 fn a_state_saved_before_paid_completions_loads_and_keeps_them() {
     let saved = include_str!("fixtures/state-before-planned.json");
-    let mut ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(saved, key()).unwrap();
     let now = at("2026-10-11T23:30-07:00");
     let task = [done("todoist:new", "2026-10-11T06:30-07:00")];
     let bank = ledger.bank();
@@ -344,7 +326,7 @@ fn a_state_saved_before_paid_completions_loads_and_keeps_them() {
     let bank = ledger.bank();
 
     // What was paid survives a save, so a later Curfew end can't pay it again.
-    let mut again = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut again = Ledger::load(&ledger.save(), key()).unwrap();
     again.request(
         Change::Curfew {
             start: time(22, 0, 0, 0),
@@ -366,7 +348,7 @@ fn a_task_paid_before_the_upgrade_never_pays_again_on_another_day() {
     assert_eq!(saved["log"][2]["task"], task);
     saved["log"][2]["at"] = "2026-10-11T13:30:00Z".into();
     saved["earned"][0][1] = "2026-10-11".into();
-    let mut ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let bank = ledger.bank();
 
     // A later Curfew end applies before the first poll, and 06:30 moves to

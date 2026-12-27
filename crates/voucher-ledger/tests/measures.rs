@@ -1,39 +1,20 @@
 // Sleep, calendar load, and energy: what a Day was like besides its
 // Vouchers, and how an existing Ledger's saved state takes them on.
-use ed25519_dalek::SigningKey;
 use jiff::{
     Timestamp,
-    civil::{Date, date, time},
-    tz::TimeZone,
+    civil::{Date, date},
 };
 use voucher_ledger::{CalendarId, CalendarRefusal, Ledger, Settings, SleepSession, SleepSource};
 
-fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 24,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 3,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
+mod common;
+use common::{at, key};
 
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
+fn settings() -> Settings {
+    common::settings(24, 3)
 }
 
 fn set_up() -> Ledger {
-    let mut ledger = Ledger::new(
-        settings(),
-        SigningKey::from_bytes(&[7; 32]),
-        at("2026-09-01T00:00-07:00"),
-    );
+    let mut ledger = Ledger::new(settings(), key(), at("2026-09-01T00:00-07:00"));
     ledger.setup(vec![], true, at("2026-09-01T09:00-07:00"));
     ledger
 }
@@ -69,7 +50,7 @@ fn calendar(account: &str, name: &str) -> CalendarId {
 #[test]
 fn a_state_saved_before_these_measures_loads_and_keeps_everything() {
     let saved = include_str!("fixtures/state-before-sleep.json");
-    let mut ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut ledger = Ledger::load(saved, key()).unwrap();
     let now = at("2026-10-10T23:30-07:00");
     let day = ledger.history(1, now).pop().unwrap();
     assert_eq!(day.day, date(2026, 10, 10));
@@ -86,7 +67,7 @@ fn a_state_saved_before_these_measures_loads_and_keeps_everything() {
     // And the upgraded state saves, takes the new measures, and loads again.
     assert!(ledger.set_energy(date(2026, 10, 10), Some(4), now));
     assert!(ledger.choose_calendars("phone", vec![calendar("a@example.com", "Classes")]));
-    let again = Ledger::load(&ledger.save(), SigningKey::from_bytes(&[7; 32]));
+    let again = Ledger::load(&ledger.save(), key());
     let mut again = again.unwrap();
     let day = again.history(1, now).pop().unwrap();
     assert_eq!(day.energy, Some(4));
@@ -281,43 +262,11 @@ fn impossible_sessions_are_refused() {
     assert!(!ledger.report_sleep("phone", at("2026-10-08T00:00Z"), vec![], now));
 }
 
-// ---- No sleep without Health Connect ----
-
-#[test]
-fn without_health_connect_no_night_is_guessed() {
-    // Use either side of a night used to make an estimate; now it makes none.
-    let mut ledger = set_up();
-    let day = ledger.today(at("2026-10-05T21:10-07:00")).day;
-    ledger.report_from(
-        "phone",
-        "obsidian",
-        day,
-        5,
-        None,
-        at("2026-10-05T21:10-07:00"),
-    );
-    let morning = ledger.today(at("2026-10-06T07:55-07:00")).day;
-    ledger.report_from(
-        "phone",
-        "obsidian",
-        morning,
-        10,
-        None,
-        at("2026-10-06T07:55-07:00"),
-    );
-    let now = at("2026-10-06T12:00-07:00");
-    assert!(
-        history_day(&mut ledger, date(2026, 10, 6), now)
-            .sleep
-            .is_none()
-    );
-}
-
 #[test]
 fn a_state_with_the_old_activity_moments_still_loads() {
     let mut saved: serde_json::Value = serde_json::from_str(&set_up().save()).unwrap();
     saved["activity"] = serde_json::json!({ "2026-10-05": [1270, 1422], "2026-10-06": [185, 475] });
-    let ledger = Ledger::load(&saved.to_string(), SigningKey::from_bytes(&[7; 32])).unwrap();
+    let ledger = Ledger::load(&saved.to_string(), key()).unwrap();
     let again: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
     assert!(again.get("activity").is_none(), "dropped on the next save");
 }
@@ -408,7 +357,7 @@ fn a_state_that_called_events_meetings_still_loads() {
         .replace("\"events\":", "\"meetings\":")
         .replace("\"event_hours\":", "\"meeting_hours\":");
     assert!(saved.contains("\"meetings\": 1"));
-    let mut old = Ledger::load(&saved, SigningKey::from_bytes(&[7; 32])).unwrap();
+    let mut old = Ledger::load(&saved, key()).unwrap();
     let load = history_day(&mut old, day, now).calendar.unwrap();
     assert_eq!(load.events, 1);
     assert_eq!(load.event_hours[9], 1);

@@ -33,11 +33,6 @@ export function mayCall(method: string, path: string, body?: unknown): boolean {
   return route !== "/change" || (typeof body === "object" && body !== null && Object.keys(body).length === 1 && "DailyGoal" in body);
 }
 
-/** An error the Ledger answered with, its status and message kept. */
-export class LedgerError extends Error {
-  constructor(public status: number, message: string) { super(message); }
-}
-
 export async function ledger<T>(c: Connection, method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   if (!mayCall(method, path, body)) throw new Error(`${method} ${path.split("?")[0]} isn't a request this server makes`);
   let reply: Response;
@@ -52,12 +47,12 @@ export async function ledger<T>(c: Connection, method: "GET" | "POST", path: str
     throw new Error(`Can't reach the Ledger at ${c.url}: ${(e as Error).message}. Is Tailscale up?`);
   }
   const text = await reply.text();
-  if (reply.status === 401) throw new LedgerError(401, "The Ledger wants its coach code: set COUNTERFOIL_CODE or COUNTERFOIL_CODE_FILE.");
-  if (reply.status === 403) throw new LedgerError(403, "The Ledger refused this: the coach code may only read, set goals and Markers, and change the Daily goal.");
+  if (reply.status === 401) throw new Error("The Ledger wants its coach code: set COUNTERFOIL_CODE or COUNTERFOIL_CODE_FILE.");
+  if (reply.status === 403) throw new Error("The Ledger refused this: the coach code may only read, set goals and Markers, and change the Daily goal.");
   if (!reply.ok) {
     let why = text;
     try { const j = JSON.parse(text); why = j.message ?? (j.refused ? `refused: ${j.refused}` : text); } catch { /* plain text */ }
-    throw new LedgerError(reply.status, `The Ledger answered ${reply.status}: ${why}`);
+    throw new Error(`The Ledger answered ${reply.status}: ${why}`);
   }
   try { return JSON.parse(text) as T; } catch { throw new Error(`The Ledger's reply isn't JSON: ${text.slice(0, 120)}`); }
 }

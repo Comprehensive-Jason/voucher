@@ -1,31 +1,13 @@
-use ed25519_dalek::SigningKey;
-use jiff::{Timestamp, civil::date, civil::time, tz::TimeZone};
+use jiff::civil::{date, time};
 use voucher_ledger::{
     BlockedSite, Change, Effect, ExperimentRefusal, ExperimentStatus, Ledger, Settings,
 };
 
+mod common;
+use common::{at, key};
+
 fn settings() -> Settings {
-    Settings {
-        time_zone: TimeZone::get("America/Los_Angeles").unwrap(),
-        bank_limit: 12,
-        unlock_minutes: 10,
-        curfew_start: time(22, 0, 0, 0),
-        curfew_end: time(6, 0, 0, 0),
-        morning_boundary: time(6, 0, 0, 0),
-        daily_goal: 16,
-        earn_in_curfew: true,
-        sources: voucher_ledger::default_sources(),
-        blocklists: voucher_ledger::default_blocklists(),
-        released_devices: Default::default(),
-    }
-}
-
-fn at(moment: &str) -> Timestamp {
-    moment.parse().unwrap()
-}
-
-fn key() -> SigningKey {
-    SigningKey::from_bytes(&[7; 32])
+    common::settings(12, 16)
 }
 
 fn set_up() -> Ledger {
@@ -375,7 +357,7 @@ fn ending_one_still_waiting_to_start_withdraws_it() {
 }
 
 #[test]
-fn dismissals_are_kept_replaced_and_removed() {
+fn dismissals_are_kept_and_replaced() {
     let mut ledger = set_up();
     let now = at("2026-10-12T15:00-07:00");
     assert!(ledger.dismiss("shift:distraction", "shift", 0.4, now));
@@ -384,9 +366,6 @@ fn dismissals_are_kept_replaced_and_removed() {
     assert!(!ledger.dismiss("record:most", "record", f64::NAN, now));
     assert_eq!(ledger.dismissed().len(), 1);
     assert_eq!(ledger.dismissed()["shift:distraction"].value, 0.6);
-    assert!(ledger.undismiss("shift:distraction"));
-    assert!(!ledger.undismiss("shift:distraction"));
-    assert!(ledger.dismissed().is_empty());
 }
 
 #[test]

@@ -8,6 +8,7 @@
   import { goto } from "$app/navigation";
   import { page } from "$app/state";
   import { ledger } from "$core/api";
+  import Brand from "$lib/components/Brand.svelte";
   import { connect, connection, device, fixProtection, HEALTH_STEPS, onWindows, openAppInfo, protection, protectionParts, requestHealth } from "$lib/device";
   import { appTime } from "$lib/appTime.svelte";
   import { forgetKept } from "$lib/kept";
@@ -177,11 +178,11 @@
 
   const requiredLeft = $derived(protectionParts().filter((p) => !p.optional && !guard?.[p.part]).length);
   const wrap = (m: number) => (m + 1440) % 1440;
+  /** Curfew's ends edited here and on another device can meet: a Curfew that never ends isn't sent. */
+  const curfewMeets = $derived(limits.start === limits.end);
   /** A Curfew edge moved by `by` minutes, unless that lands on the other
    *  edge: like Rules' Curfew slider, Curfew keeps at least 30 minutes rather
    *  than closing into a whole day with nothing ever unlocking. */
-  /** Curfew's ends edited here and on another device can meet: a Curfew that never ends isn't sent. */
-  const curfewMeets = $derived(limits.start === limits.end);
   const curfewEdge = (m: number, by: number, other: number) => (wrap(m + by) === other ? m : wrap(m + by));
 
   onMount(() => {
@@ -212,10 +213,7 @@
 
 <main bind:this={top}>
   <header>
-    <div class="brand">
-      <svg width="22" height="22" viewBox="0 0 24 22" aria-hidden="true"><path d="M3 8a2 2 0 0 0 0 4v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4a2 2 0 0 0 0-4V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2z" fill="var(--voucher)" /><path d="M8.2 7.6l3.8 6.8 3.8-6.8" fill="none" stroke="var(--ground)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
-      <span class="mono word">VOUCHER</span>
-    </div>
+    <Brand />
     <div class="cap">Step {step} of {STEPS}</div>
   </header>
   <div class="progress">{#each NAMES as name, i}<div class="seg" class:on={i < step} class:now={i === step - 1}><i></i><span>{name}</span></div>{/each}</div>
@@ -274,14 +272,14 @@
       {#each protectionParts() as p (p.part)}
         <div class="li">
           <span class="lt"><b>{p.name}</b><small>{p.what}</small></span>
-          {#if guard?.[p.part as keyof Protection]}
+          {#if guard?.[p.part]}
             <span class="ok"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10" /></svg>Granted</span>
           {:else if p.part === "blocking" && onWindows && guard?.unconnected}
             <button class="sm" disabled={busy} onclick={connectGuard}>{busy ? "Connecting" : "Connect"}</button>
           {:else if p.part === "blocking" && onWindows}
             <span class="hintsm">Reinstall Voucher as an administrator</span>
           {:else}
-            <button class={p.optional ? "sm out" : "sm"} onclick={() => fixProtection(p.part as keyof Protection).then(checkGuard)}>Grant</button>
+            <button class={p.optional ? "sm out" : "sm"} onclick={() => fixProtection(p.part).then(checkGuard)}>Grant</button>
           {/if}
         </div>
       {/each}
@@ -389,8 +387,6 @@
   /* A phone-width column; on a wide screen, a wider one (below). */
   main { min-height: 100%; width: 100%; max-width: 560px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 16px; }
   header { display: flex; align-items: center; justify-content: space-between; }
-  .brand { display: flex; align-items: center; gap: 8px; }
-  .word { font-size: 15px; font-weight: 700; letter-spacing: .2em; }
   .progress { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
   .seg { display: flex; flex-direction: column; gap: 8px; }
   .seg i { height: 4px; border-radius: 2px; background: var(--line); }

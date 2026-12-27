@@ -1,77 +1,21 @@
 //! `GET /status?revision=&wait=`: no answer until something changes.
 
 use std::{
-    io::{Read, Write},
-    net::{TcpListener, TcpStream},
-    path::PathBuf,
-    process::{Child, Command, Stdio},
+    net::TcpStream,
+    process::{Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
 
-struct Running {
-    child: Child,
-    port: u16,
-    dir: PathBuf,
-}
-
-impl Drop for Running {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-        let _ = std::fs::remove_dir_all(&self.dir);
-    }
-}
+mod common;
+use common::server::{self, Running, read};
 
 fn start() -> Running {
-    let port = TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port();
-    let dir =
-        std::env::temp_dir().join(format!("voucher-ledger-held-{port}-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    std::fs::write(dir.join("access.code"), "code").unwrap();
-    let child = Command::new(env!("CARGO_BIN_EXE_voucher-ledger"))
-        .env("VOUCHER_DATA_DIR", &dir)
-        .env("VOUCHER_LISTEN", format!("127.0.0.1:{port}"))
-        .env("VOUCHER_TIME_ZONE", "UTC")
-        .env("VOUCHER_POLL_MINUTES", "1000")
-        .env_remove("VOUCHER_ACCESS_CODE")
-        .env_remove("VOUCHER_COACH_CODE")
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let running = Running { child, port, dir };
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while TcpStream::connect(("127.0.0.1", port)).is_err() {
-        assert!(Instant::now() < deadline, "the Ledger didn't start");
-        thread::sleep(Duration::from_millis(50));
-    }
-    running
+    server::start("code", None)
 }
 
-/// Sends a request, to be read later.
 fn send(port: u16, method: &str, path: &str, body: &str) -> TcpStream {
-    let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
-    s.set_read_timeout(Some(Duration::from_secs(30))).unwrap();
-    write!(
-        s,
-        "{method} {path} HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer code\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
-        body.len()
-    )
-    .unwrap();
-    s
-}
-
-/// The status code and body of a request's answer.
-fn read(mut s: TcpStream) -> (u16, String) {
-    let mut reply = String::new();
-    s.read_to_string(&mut reply).unwrap();
-    let status = reply.split(' ').nth(1).unwrap().parse().unwrap();
-    let body = reply.split_once("\r\n\r\n").unwrap().1;
-    (status, body.to_string())
+    server::send(port, method, path, "code", body)
 }
 
 /// The revision in the answer to a status request.

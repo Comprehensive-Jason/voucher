@@ -10,34 +10,26 @@
 // rings aren't marked unless the text names their color ("gray", "white").
 import { swatch } from "./palette";
 
-/** Each hue's color on the card (`mark`, its theme token) and as 13px text on
- *  --surface (`text`, at least 4.5:1). The dark ones use their -text token,
- *  a lighter tint of the same OKLCH hue: crimson (5.0:1, token 3.1:1), the
- *  danger red (5.0:1, token 4.49:1), browser (5.4:1, token 2.2:1), sleep
- *  (5.0:1, token 3.0:1), and calendar (5.0:1, token 3.4:1). `sources` has no
- *  one color: the words get a band of source colors under them instead. */
+/** Each hue's color on the card (its theme token), as the wash and underline
+ *  its words get. `sources` has no one color: the words get a band of source
+ *  colors under them instead. */
 export const HUES = {
-  green: { mark: "var(--voucher)", text: "var(--voucher)" },
-  mostly: { mark: "var(--mostly-ink)", text: "var(--mostly-ink)" },
-  gold: { mark: "var(--goal)", text: "var(--goal)" },
-  salmon: { mark: "var(--spend)", text: "var(--spend)" },
-  crimson: { mark: "var(--worse)", text: "var(--worse-text)" },
-  red: { mark: "var(--danger)", text: "var(--danger-text)" },
-  browser: { mark: "var(--browser)", text: "var(--browser-text)" },
-  marker: { mark: "var(--marker)", text: "var(--marker)" },
-  sleep: { mark: "var(--sleep)", text: "var(--sleep-text)" },
-  calendar: { mark: "var(--calendar)", text: "var(--calendar-text)" },
-  night: { mark: "var(--night)", text: "var(--night)" },
-  gray: { mark: "var(--muted)", text: "var(--muted)" },
-  ink: { mark: "var(--ink)", text: "var(--ink)" },
-  sources: { mark: `linear-gradient(90deg, ${swatch("Teal")}, ${swatch("Blue")}, ${swatch("Violet")}, ${swatch("Rose")}, ${swatch("Olive")})`, text: "var(--ink)" },
+  green: "var(--voucher)",
+  mostly: "var(--mostly-ink)",
+  gold: "var(--goal)",
+  salmon: "var(--spend)",
+  crimson: "var(--worse)",
+  red: "var(--danger)",
+  browser: "var(--browser)",
+  marker: "var(--marker)",
+  sleep: "var(--sleep)",
+  calendar: "var(--calendar)",
+  night: "var(--night)",
+  gray: "var(--muted)",
+  ink: "var(--ink)",
+  sources: `linear-gradient(90deg, ${swatch("Teal")}, ${swatch("Blue")}, ${swatch("Violet")}, ${swatch("Rose")}, ${swatch("Olive")})`,
 } as const;
 export type Hue = keyof typeof HUES;
-
-/** How the colored words look: "text" colors the words themselves; "mark"
- *  keeps them in ink on a soft wash of the color, with a solid underline in
- *  it. One switch for every card. */
-export const HIGHLIGHT = "mark" as "text" | "mark";
 
 export type Explanation = {
   /** The question the card answers, in a sentence or two. */
