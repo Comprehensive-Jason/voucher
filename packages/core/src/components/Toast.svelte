@@ -19,7 +19,8 @@
   });
 
   /** Places the bubble by its anchor, as it appears, so it never shows elsewhere first. */
-  function place(node: HTMLElement, anchor: Element) {
+  function place(node: HTMLElement, anchor: Element | null) {
+    if (!anchor) return;
     const r = anchor.getBoundingClientRect();
     const w = node.offsetWidth, h = node.offsetHeight;
     const left = Math.min(Math.max(r.left + r.width / 2 - w / 2, EDGE), innerWidth - w - EDGE);
@@ -33,15 +34,9 @@
   {#key toast.current?.id}
     {#if toast.current}
       {@const t = toast.current}
-      {#if t.anchor}
-        <button class="notice danger toast pinned" title={t.detail} use:place={t.anchor} onclick={() => dismiss(t.id)} transition:reveal={{ axis: "x" }}>
-          <span class="ntext">{#if t.cap}<span class="cap">{t.cap}</span>{/if}<span>{t.text}</span></span>
-        </button>
-      {:else}
-        <button class="notice danger toast docked" title={t.detail} onclick={() => dismiss(t.id)} transition:reveal={{ axis: "x" }}>
-          <span class="ntext">{#if t.cap}<span class="cap">{t.cap}</span>{/if}<span>{t.text}</span></span>
-        </button>
-      {/if}
+      <button class="notice danger toast {t.anchor ? "pinned" : "docked"}" title={t.detail} use:place={t.anchor} onclick={() => dismiss(t.id)} transition:reveal={{ axis: "x" }}>
+        <span class="ntext">{#if t.cap}<span class="cap">{t.cap}</span>{/if}<span>{t.text}</span></span>
+      </button>
     {/if}
   {/key}
 </div>

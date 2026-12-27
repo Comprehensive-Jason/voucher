@@ -153,7 +153,7 @@
     const box = strip.getBoundingClientRect();
     const x = d.x - box.left + strip.scrollLeft, y = d.y - box.top;
     const pitch = colWidth() + GAP;
-    const gap = 20, rowH = (strip.clientHeight - gap * (ROWS - 1)) / ROWS;
+    const rowH = (strip.clientHeight - GAP * (ROWS - 1)) / ROWS;
     const colUnder = Math.max(0, Math.floor(x / pitch));
     const others = arrangement.order.filter((p) => p !== d.id);
     const at = others.filter((p) => {
@@ -170,7 +170,7 @@
     const col = cols.findIndex((c) => c.includes(d.id));
     const row = cols[col].slice(0, cols[col].indexOf(d.id)).reduce((n, p) => n + arrangement.size(p), 0);
     const size = arrangement.size(d.id);
-    target = { at, ghost: { left: col * pitch, top: row * (rowH + gap), width: colWidth(), height: size * rowH + (size - 1) * gap } };
+    target = { at, ghost: { left: col * pitch, top: row * (rowH + GAP), width: colWidth(), height: size * rowH + (size - 1) * GAP } };
   }
   /** Held at either edge of the strip while dragging (a quarter second, so
    *  passing near it doesn't count), the strip scrolls. */
@@ -445,7 +445,7 @@
         </div>
       {/each}
       <!-- Where a drop would land. -->
-      {#if dragging && target?.ghost}<div class="dropghost" style="left: {target.ghost.left}px; top: {target.ghost.top}px; width: {target.ghost.width}px; height: {target.ghost.height}px"></div>{/if}
+      {#if dragging && target}<div class="dropghost" style="left: {target.ghost.left}px; top: {target.ghost.top}px; width: {target.ghost.width}px; height: {target.ghost.height}px"></div>{/if}
       <!-- While arranging, one more column at the end: hidden panels come back here.
            Once it has gone, the strip may end sooner, so the bar follows it. -->
       {#if arranging}

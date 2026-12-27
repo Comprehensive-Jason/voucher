@@ -83,7 +83,6 @@ function verdictFinding(id: string, what: string, c: Compared, extra: Partial<Fi
     proof: {
       facts: [[`${SPAN} Days before`, show(c.a, m)], [`${SPAN} Days after, from the ${SETTLE + 1}th`, show(c.b, m)]],
       note: c.luck ? `Of ${c.luck.total} other stretches the same length, ${c.luck.share}% changed this much just from ordinary ups and downs.` : "There's too little history yet to check this against ordinary ups and downs.",
-      big: { kind: "arrow", before: c.a, after: c.b, labels: [show(c.a, m), show(c.b, m)], good },
     },
     value: c.b - c.a,
     floor: Math.max(0.5, Math.abs(c.a) * 0.1),
@@ -131,7 +130,10 @@ export function markerFindings(ctx: Context): Finding[] {
       if (!c || !c.luck || same(c.measure, c.a, c.b) || confidenceOfShare(c.luck.share) === 0) continue;
       if (!best || c.luck.share < best.luck!.share) best = c;
     }
-    if (best) out.push(verdictFinding(`verdict:${marker.at}`, marker.text, best, { proof: { ...verdictFinding("", "", best).proof, facts: [["Marker", `${shortDate(dayOfMoment(marker.at), ctx.today)} ${marker.text}`], ...verdictFinding("", "", best).proof.facts] } }));
+    if (!best) continue;
+    const f = verdictFinding(`verdict:${marker.at}`, marker.text, best);
+    f.proof.facts.unshift(["Marker", `${shortDate(dayOfMoment(marker.at), ctx.today)} ${marker.text}`]);
+    out.push(f);
   }
   return out;
 }
