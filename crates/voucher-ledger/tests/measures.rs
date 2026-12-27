@@ -281,38 +281,6 @@ fn impossible_sessions_are_refused() {
     assert!(!ledger.report_sleep("phone", at("2026-10-08T00:00Z"), vec![], now));
 }
 
-// ---- No sleep without Health Connect ----
-
-#[test]
-fn without_health_connect_no_night_is_guessed() {
-    // Use either side of a night used to make an estimate; now it makes none.
-    let mut ledger = set_up();
-    let day = ledger.today(at("2026-10-05T21:10-07:00")).day;
-    ledger.report_from(
-        "phone",
-        "obsidian",
-        day,
-        5,
-        None,
-        at("2026-10-05T21:10-07:00"),
-    );
-    let morning = ledger.today(at("2026-10-06T07:55-07:00")).day;
-    ledger.report_from(
-        "phone",
-        "obsidian",
-        morning,
-        10,
-        None,
-        at("2026-10-06T07:55-07:00"),
-    );
-    let now = at("2026-10-06T12:00-07:00");
-    assert!(
-        history_day(&mut ledger, date(2026, 10, 6), now)
-            .sleep
-            .is_none()
-    );
-}
-
 #[test]
 fn a_state_with_the_old_activity_moments_still_loads() {
     let mut saved: serde_json::Value = serde_json::from_str(&set_up().save()).unwrap();

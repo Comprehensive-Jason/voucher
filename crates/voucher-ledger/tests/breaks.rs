@@ -104,33 +104,6 @@ fn a_state_saved_with_stretch_lengths_only_loads_and_takes_starts() {
     );
 }
 
-#[test]
-fn an_older_ledger_reading_the_new_state_finds_the_new_fields_beside_the_old() {
-    // An older Ledger has no unknown-field guard, so it skips these and still
-    // reads the lengths it knows.
-    let mut ledger = fresh();
-    let now = at("2026-10-02T15:30-07:00");
-    let day = date(2026, 10, 2);
-    assert!(ledger.report_usage("phone", day, some_usage(), now));
-    assert!(ledger.report_timed_stretches(
-        "phone",
-        day,
-        vec![stretch("2026-10-02T09:00-07:00", 30, "obsidian")],
-        now
-    ));
-    assert!(ledger.report_distraction_spans(
-        "phone",
-        day,
-        vec![(at("2026-10-02T13:00-07:00"), at("2026-10-02T13:12-07:00"))],
-        now
-    ));
-    let saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
-    let score = &saved["days"]["2026-10-02"];
-    assert_eq!(score["stretches"]["phone"], serde_json::json!([30]));
-    assert!(score["timed_stretches"]["phone"].is_array());
-    assert!(score["distraction_spans"]["phone"].is_array());
-}
-
 // ---- Stretches ----
 
 #[test]

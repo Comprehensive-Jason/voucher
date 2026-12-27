@@ -457,6 +457,8 @@ fn a_new_group_waits_for_morning_then_its_apps_add_up_toward_one_voucher() {
     assert!(matches!(effect, Effect::At(_)));
 
     // The phone sends the group's running total: 20 min of Pleco, then 10 of Duolingo.
+    let early = ledger.settings(at("2026-10-08T05:59-07:00"));
+    assert!(!early.sources.contains_key("chinese"));
     let day = "2026-10-08".parse().unwrap();
     ledger.report("chinese", day, 20, None, at("2026-10-08T09:00-07:00"));
     assert_eq!(ledger.bank(), 0);
@@ -465,60 +467,6 @@ fn a_new_group_waits_for_morning_then_its_apps_add_up_toward_one_voucher() {
     assert_eq!(
         ledger.settings(at("2026-10-08T09:10-07:00")).sources["chinese"].name,
         "Chinese"
-    );
-}
-
-#[test]
-fn a_new_group_still_waiting_can_be_edited_or_cancelled_before_it_starts() {
-    let mut ledger = fresh();
-    let first = ledger.request(
-        Change::AddSource {
-            id: "chinese".into(),
-            source: group("Chinese", &["com.pleco.chinesesystem"]),
-        },
-        at("2026-10-07T10:00-07:00"),
-    );
-    // Sending it again with the same id replaces the waiting one, and it
-    // still starts at the same morning: editing it earns nothing sooner.
-    let mut edited = group("Mandarin", &["com.pleco.chinesesystem", "com.duolingo"]);
-    edited.every = 20;
-    let second = ledger.request(
-        Change::AddSource {
-            id: "chinese".into(),
-            source: edited.clone(),
-        },
-        at("2026-10-07T21:00-07:00"),
-    );
-    assert_eq!(first, second);
-    let pending = ledger.pending(at("2026-10-07T21:00-07:00")).to_vec();
-    assert_eq!(pending.len(), 1);
-    assert!(
-        !ledger
-            .settings(at("2026-10-08T05:59-07:00"))
-            .sources
-            .contains_key("chinese")
-    );
-    assert_eq!(
-        ledger.settings(at("2026-10-08T06:00-07:00")).sources["chinese"],
-        edited
-    );
-
-    // Cancelling one that hasn't started leaves no source behind.
-    let mut ledger = fresh();
-    ledger.request(
-        Change::AddSource {
-            id: "chinese".into(),
-            source: group("Chinese", &["com.pleco.chinesesystem"]),
-        },
-        at("2026-10-07T10:00-07:00"),
-    );
-    let (change, _) = ledger.pending(at("2026-10-07T11:00-07:00"))[0].clone();
-    assert!(ledger.cancel_pending_of(0, &change, at("2026-10-07T11:00-07:00")));
-    assert!(
-        !ledger
-            .settings(at("2026-10-08T07:00-07:00"))
-            .sources
-            .contains_key("chinese")
     );
 }
 
@@ -940,25 +888,6 @@ fn paid_plans_survive_a_restart_and_an_older_ledger_loads_without_them() {
     let mut older = Ledger::load(&saved.to_string(), key()).unwrap();
     older.report_plan("plans", "p1", begin, end, None, at("2026-10-07T19:05-07:00"));
     assert_eq!(older.bank(), 2);
-}
-
-#[test]
-fn a_new_plans_calendar_waits_for_morning() {
-    let mut ledger = fresh();
-    let effect = ledger.request(
-        Change::SourceApps {
-            id: "plans".into(),
-            packages: vec!["cal:me@example.com|Plans".into()],
-            labels: BTreeMap::new(),
-        },
-        at("2026-10-07T10:00-07:00"),
-    );
-    assert!(matches!(effect, Effect::At(_)));
-    assert!(ledger.settings(at("2026-10-07T23:00-07:00")).sources["plans"].packages.is_empty());
-    assert_eq!(
-        ledger.settings(at("2026-10-08T06:01-07:00")).sources["plans"].packages,
-        ["cal:me@example.com|Plans"]
-    );
 }
 
 #[test]

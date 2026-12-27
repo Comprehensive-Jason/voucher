@@ -142,6 +142,7 @@ fn a_state_saved_before_time_blocks_loads_and_takes_them() {
     let saved = include_str!("fixtures/state-before-planned.json");
     let mut ledger = Ledger::load(saved, SigningKey::from_bytes(&[7; 32])).unwrap();
     let now = at("2026-10-10T23:30-07:00");
+    assert_eq!(day.distraction_spans.as_ref().map(Vec::len), Some(1));
     let day = history_day(&mut ledger, date(2026, 10, 10), now);
     // What the old state held is all still there, and no blocks yet.
     assert_eq!(day.earned, 2);
