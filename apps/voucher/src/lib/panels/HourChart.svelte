@@ -39,8 +39,6 @@
   // Focus grow in on top or fold away, so a bar's Distractions read as part of
   // its whole.
   import { tick, untrack } from "svelte";
-  import { SvelteMap } from "svelte/reactivity";
-  import { ledger } from "$core/api";
   import { compareSources, groupOf, sourceOf, styleOf } from "$core/sources";
   import { blocklistOf } from "$core/blocklists";
   import { clock, dayLabel, hourOf, hoursAndMinutes, minutesIntoDay, periodLabel, shiftDay, shortDate, periodShort } from "$core/time";
@@ -56,6 +54,7 @@
   import HourAxis from "$core/components/HourAxis.svelte";
   import { inCurfew } from "$core/curfew.svelte";
   import { appTime, BROWSER, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
+  import { pastDays } from "$lib/pastDays.svelte";
   import AppSheet from "$lib/components/AppSheet.svelte";
   import { hhmm } from "$lib/rules";
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
@@ -175,9 +174,6 @@
     return out;
   });
 
-  /** Past Days fetched so far. A map, so one arriving redraws only what
-   *  waits for a Day, and each is kept as it came. */
-  const past = new SvelteMap<string, DaySummary>();
   /** Week and Month: the width of the strip under the bars, for whether each
    *  Day's count of Vouchers torn fits under its bar (below). */
   let stripWidth = $state(0);
@@ -186,11 +182,11 @@
   /** Held to the Days there are: while the card changes width, its scroll can briefly point past them. */
   const shown = $derived(Math.max(0, Math.min(days.length - 1, days.length - 1 - daysBack)));
   let scroller = $state<HTMLDivElement>();
-  const summaryOf = (day: string) => (day === today.day ? today : past.get(day));
+  const summaryOf = (day: string) => (day === today.day ? today : pastDays.get(day));
 
   /** Whether to offer Health Connect on a Day without a night: only on a
-   *  phone or tablet without access, while no Day in view has a night (one
-   *  would mean another device already reads it). */
+   *  phone or tablet without access, while no Day looked at has a night
+   *  (one would mean another device already reads it). */
   let healthHere = $state<boolean | null>(null);
   $effect(() => {
     if (onWindows) return;
@@ -200,7 +196,7 @@
     document.addEventListener("visibilitychange", recheck);
     return () => document.removeEventListener("visibilitychange", recheck);
   });
-  const askHealth = $derived(healthHere === false && !days.some((d) => summaryOf(d)?.sleep));
+  const askHealth = $derived(healthHere === false && !today.sleep && !pastDays.slept);
   const current = $derived(summaryOf(days[shown]));
   // ---- Drawing only what's near ----
   // Every Day back to the Ledger's first keeps its page in the row, so
@@ -214,6 +210,8 @@
   // scroll is drawn as it nears.
   const NEAR = 2;
   const near = (index: number, at: number) => Math.abs(index - at) <= NEAR;
+  // Those pages' Days stay fetched, and the one after them, whose night starts on the last.
+  $effect(() => pastDays.open(() => days.slice(Math.max(0, shown - NEAR), shown + NEAR + 2)));
 
   // Segments stack in the order sources are listed everywhere
   // (compareSources), so a source sits at the same place in every bar (the
@@ -429,10 +427,9 @@
     return plot / topOf(cols);
   }
 
-  async function load(index: number) {
+  function load(index: number) {
     const day = days[index];
-    if (!day || day === today.day || past.has(day)) return;
-    try { past.set(day, await ledger<DaySummary>("GET", `/day?date=${day}`)); } catch { /* stays blank */ }
+    if (day && day !== today.day) pastDays.load(day);
   }
 
   // ---- The shared Day and span ----
