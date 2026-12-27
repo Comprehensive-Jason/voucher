@@ -14,7 +14,7 @@
   import { dayLabel, hoursAndMinutes, shiftDay } from "$core/time";
   import { actionFailed, flash } from "$core/toast.svelte";
   import type { Blocklist } from "$core/types";
-  import { appTime, type Standing } from "$lib/appTime.svelte";
+  import { appTime, BROWSER, type Standing } from "$lib/appTime.svelte";
   import { applyNow } from "$lib/device";
 
   let { pkg, standing, day, span, today, blocklists, morning, onclose }: {
@@ -107,7 +107,7 @@
     {#if standing.open.length}
       <button class="btn wide new" disabled={adding} onclick={() => add(standing.id)}>{@render plus()}Block it on {sideOf(standing.open[0])} too</button>
     {/if}
-  {:else if standing.browser}
+  {:else if standing.id === BROWSER}
     <div class="lists">
       <span class="cap">Block its sites instead, in a blocklist</span>
       {#each choices as [id, l] (id)}
@@ -116,7 +116,8 @@
       {/each}
     </div>
     <button class="btn wide new" onclick={() => open("/rules/distractions/new")}>{@render plus()}New blocklist</button>
-  {:else if blockable}
+  {/if}
+  {#if blockable}
     {#if choices.length}<div class="lists">
       <span class="cap">Add to a blocklist{only}</span>
       {#each choices as [id, l] (id)}

@@ -54,7 +54,7 @@
   import Legend from "$core/components/Legend.svelte";
   import HourAxis from "$core/components/HourAxis.svelte";
   import { inCurfew } from "$core/curfew.svelte";
-  import { appTime, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
+  import { appTime, BROWSER, FOCUS, FREE, standingOf, type Standing } from "$lib/appTime.svelte";
   import AppSheet from "$lib/components/AppSheet.svelte";
   import { hhmm } from "$lib/rules";
   import { clock as clockOf, dayOfMoment, hourOfMoment, notes } from "$core/notes.svelte";
@@ -232,8 +232,8 @@
     part.n += m;
     counts.set(fresh.id, part);
   }
-  /** Blocklists first (at the bottom of a bar), then what's on none, then Focused time. */
-  const rankOf = (id: string) => (id === FOCUS ? 2 : id === OTHER.id || id === FREE ? 1 : 0);
+  /** Blocklists first (at the bottom of a bar), then Other, Browsers, and Focused time. */
+  const rankOf = (id: string) => (id === FOCUS ? 3 : id === BROWSER ? 2 : id === OTHER.id || id === FREE ? 1 : 0);
   function partsOf(counts: Map<string, Part>): Part[] {
     return [...counts.values()].sort((a, b) => minutes
       ? rankOf(a.id) - rankOf(b.id) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id)
@@ -1038,10 +1038,10 @@
   </div>
   {/key}
   {#if all}
-  <!-- The key shares its line with the total, so its words are short. -->
+  <!-- Reserve the selected time’s width so picking an hour never resizes the chart. -->
   <div class="keyline">
-    <Legend items={[...(keyColors.length ? [{ kind: "split" as const, colors: keyColors, label: "Blocked" }] : []), { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
-    {#if appRows.length}<span class="mono sum ellip" aria-live="polite"><b>{spent(appTotal.total)}</b> {appTotal.what}</span>{/if}
+    <Legend items={[...(keyColors.length ? [{ kind: "split" as const, colors: keyColors, label: "Blocked" }] : []), { kind: "box", color: "var(--voucher-deep)", label: "Focus" }, { kind: "box", color: "var(--browser)", label: "Browsers" }, { kind: "box", color: "var(--other)", label: "Other" }]} />
+    <span class="mono sum" aria-live="polite">{#if appRows.length}<b>{spent(appTotal.total)}</b> {appTotal.what}{/if}</span>
   </div>
   <div class="legend">
     <div class="lframe" bind:this={listFrame}>
@@ -1053,7 +1053,7 @@
           <Marker kind="source" color={row.at.color} /><span class="ellip">{row.label}</span>
           <span class="share"><i style="width: {(row.m / appRows[0].m) * 100}%; background: {row.at.color}"></i></span>
           <b class="mono">{spent(row.m)}</b>
-          {#if block}<span class="block">Block</span>{:else}<span class="tag ellip">{row.at.browser ? "Sites" : row.at.tag} ›</span>{/if}
+          {#if block}<span class="block">Block</span>{:else}<span class="tag ellip">{row.at.id === BROWSER ? "Sites" : row.at.tag} ›</span>{/if}
         </button>
       {:else}
         <div class="row none empty">{appTime.tooOld ? "Update the Ledger to see every app here" : !appTime.answered(appDays) ? "" : appDays[0] === today.day ? "No app time yet" : "No app time kept here"}</div>
@@ -1137,9 +1137,9 @@
 {/if}
 
 <style>
-  .keyline { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .keyline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
   .keyline > :global(.legend) { flex: none; }
-  .sum { min-width: 0; margin-left: auto; font-size: 12px; color: var(--muted); }
+  .sum { flex: 1 0 22ch; min-height: 1lh; text-align: right; font-size: 12px; color: var(--muted); }
   .sum b { color: var(--ink); }
   /* An app: its color, name, time, and where it stands, over a thin line for
      its share of the longest one's time, which leaves a long name its room

@@ -39,6 +39,10 @@
      4.5:1 with pure black. */
   --source-on: #000000;
 
+  /* Browser dark gray: browsers with site controls in All apps (cool gray, clear of Other and every swatch). */
+  --browser: #4b5058;
+  --browser-text: #888e97;
+
   /* Voucher green: Vouchers, and good news. Every green is the token plus a rule. */
   --voucher: #3ddc84;
   --voucher-text: var(--voucher);

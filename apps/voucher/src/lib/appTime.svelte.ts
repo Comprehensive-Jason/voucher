@@ -104,21 +104,20 @@ function nameOf(pkg: string, label: string): string {
   return label === pkg && pkg.startsWith("win:") ? pkg.slice(4).replace(/\.exe$/i, "") : label;
 }
 
-/** Where an app stands: on a blocklist, a Focused time app, or neither.
- *  `tag` is its word in the list; `color` its bars'; `browser`, one on no
- *  list; `open`, its packages Block would add to one. */
-export type Standing = { id: string; name: string; color: string; tag: string; browser?: boolean; open: string[] };
-export const FREE = "~free", FOCUS = "~focus";
+/** Where an app stands: on a blocklist, a Focused time app, a supported browser, or Other.
+ *  `tag` is its word in the list; `color` its bars'; `open`, its packages Block would add to one. */
+export type Standing = { id: string; name: string; color: string; tag: string; open: string[] };
+export const FREE = "~free", BROWSER = "~browser", FOCUS = "~focus";
 
-/** Where an app stands by its packages: the blocklist that blocks any of them, or Focused time, or neither. */
+/** Where an app stands by its packages: the blocklist that blocks any of them, Focused time, a supported browser, or Other. */
 export function standingOf(app: App, blocklists: Record<string, Blocklist>, sources: Record<string, Source>): Standing {
   const each = app.packages.map((p) => ({ ...p, at: packageStanding(p.id, p.game, blocklists, sources) }));
-  const open = each.filter((p) => p.at.id === FREE && !p.at.browser && !p.part).map((p) => p.id);
-  const at = each.find((p) => blocklists[p.at.id]) ?? each.find((p) => p.at.id === FOCUS) ?? each[0];
+  const open = each.filter((p) => p.at.id === FREE && !p.part).map((p) => p.id);
+  const at = each.find((p) => blocklists[p.at.id]) ?? each.find((p) => p.at.id === FOCUS) ?? each.find((p) => p.at.id === BROWSER) ?? each[0];
   return { ...at.at, open };
 }
 
-/** The blocklist that blocks `pkg` as the device's Enforcer decides it, or Focused time, or neither. */
+/** The blocklist that blocks `pkg` as the device's Enforcer decides it, Focused time, a supported browser, or Other. */
 function packageStanding(pkg: string, game: boolean, blocklists: Record<string, Blocklist>, sources: Record<string, Source>): Omit<Standing, "open"> {
   const isWin = pkg.startsWith("win:");
   const on = Object.entries(blocklists).filter(([, l]) => l.on);
@@ -128,6 +127,8 @@ function packageStanding(pkg: string, game: boolean, blocklists: Record<string, 
   if (Object.values(sources).some((s) => s.on && s.kind === "focus" && s.packages.some((p) => samePackage(p, pkg)))) {
     return { id: FOCUS, name: "Focus", color: "var(--voucher-deep)", tag: "Focus" };
   }
-  const browser = BROWSERS.has(isWin ? pkg.toLowerCase() : pkg);
-  return { id: FREE, name: "Not blocked", color: "var(--other)", tag: browser ? "Browser" : "", browser };
+  if (BROWSERS.has(isWin ? pkg.toLowerCase() : pkg)) {
+    return { id: BROWSER, name: "Browsers", color: "var(--browser)", tag: "Browser" };
+  }
+  return { id: FREE, name: "Not blocked", color: "var(--other)", tag: "" };
 }

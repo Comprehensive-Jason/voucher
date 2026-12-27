@@ -13,9 +13,9 @@ import { swatch } from "./palette";
 /** Each hue's color on the card (`mark`, its theme token) and as 13px text on
  *  --surface (`text`, at least 4.5:1). The dark ones use their -text token,
  *  a lighter tint of the same OKLCH hue: crimson (5.0:1, token 3.1:1), the
- *  danger red (5.0:1, token 4.49:1), sleep (5.0:1, token 3.0:1), and
- *  calendar (5.0:1, token 3.4:1). `sources` has no one color: the words
- *  get a band of source colors under them instead. */
+ *  danger red (5.0:1, token 4.49:1), browser (5.4:1, token 2.2:1), sleep
+ *  (5.0:1, token 3.0:1), and calendar (5.0:1, token 3.4:1). `sources` has no
+ *  one color: the words get a band of source colors under them instead. */
 export const HUES = {
   green: { mark: "var(--voucher)", text: "var(--voucher)" },
   mostly: { mark: "var(--mostly-ink)", text: "var(--mostly-ink)" },
@@ -23,6 +23,7 @@ export const HUES = {
   salmon: { mark: "var(--spend)", text: "var(--spend)" },
   crimson: { mark: "var(--worse)", text: "var(--worse-text)" },
   red: { mark: "var(--danger)", text: "var(--danger-text)" },
+  browser: { mark: "var(--browser)", text: "var(--browser-text)" },
   marker: { mark: "var(--marker)", text: "var(--marker)" },
   sleep: { mark: "var(--sleep)", text: "var(--sleep-text)" },
   calendar: { mark: "var(--calendar)", text: "var(--calendar-text)" },
