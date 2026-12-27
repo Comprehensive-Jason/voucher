@@ -27,7 +27,7 @@ export function cheapFindings(ctx: Context): Finding[] {
   if (ctx.days.length < FIRST_DAYS) return [];
   const shifts = shiftFindings(ctx);
   // Late Distraction as a pattern only when no shift already says it.
-  const late = shifts.some((f) => f.id === "shift:late" || (f.id === "shift:distraction" && f.sentence.some((r) => r.text.includes(" after ")))) ? [] : lateFindings(ctx);
+  const late = shifts.some((f) => f.id === "shift:late" || (f.id === "shift:distraction" && f.endsAtCurfew)) ? [] : lateFindings(ctx);
   return [
     ...shifts, ...late, ...plannedFindings(ctx), ...goalFitFindings(ctx),
     ...markerFindings(ctx), ...experimentFindings(ctx), ...lapseFindings(ctx),
