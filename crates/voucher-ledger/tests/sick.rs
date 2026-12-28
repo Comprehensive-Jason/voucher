@@ -475,3 +475,35 @@ fn changes_that_fell_due_while_the_ledger_was_off_apply_in_time_order() {
     assert_eq!(ledger.today(at("2026-10-07T09:00-07:00")).sick_most, 6);
     assert_eq!(ledger.today(at("2026-10-08T09:00-07:00")).sick_most, 12);
 }
+
+#[test]
+fn a_state_saved_before_the_limit_could_change_still_knows_which_days_began() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    ledger.mark_sick(day, at("2026-10-07T06:10-07:00")).unwrap();
+    ledger.request(curfew_until(jiff::civil::time(8, 0, 0, 0)), at("2026-10-07T07:00-07:00"));
+    let mut saved: serde_json::Value = serde_json::from_str(&ledger.save()).unwrap();
+    let state = saved.as_object_mut().unwrap();
+    assert!(state.remove("last_begun").is_some() && state.remove("sick_limits").is_some());
+    assert!(state["settings"].as_object_mut().unwrap().remove("sick_day_vouchers").is_some());
+
+    let mut ledger = Ledger::load(&saved.to_string(), key()).unwrap();
+    ledger.request(Change::SickDayVouchers(12), at("2026-10-07T07:10-07:00"));
+    assert_eq!(ledger.sick_left(at("2026-10-07T08:01-07:00")), Some(6));
+    ledger.today(at("2026-10-07T08:01-07:00"));
+    assert_eq!(ledger.sick_left(at("2026-10-07T08:01-07:00")), Some(6));
+}
+
+#[test]
+fn a_raise_and_an_earlier_curfew_end_due_together_both_start_the_next_day() {
+    let evening = at("2026-10-07T20:00-07:00");
+    let earlier = curfew_until(jiff::civil::time(5, 0, 0, 0));
+    for changes in [[earlier.clone(), Change::SickDayVouchers(12)], [Change::SickDayVouchers(12), earlier]] {
+        let mut ledger = on_a_streak();
+        for change in changes {
+            ledger.request(change, evening);
+        }
+        assert_eq!(ledger.today(at("2026-10-08T09:00-07:00")).sick_most, 12);
+        assert_eq!(ledger.day(date(2026, 10, 7), at("2026-10-08T09:00-07:00")).sick_most, 6);
+    }
+}

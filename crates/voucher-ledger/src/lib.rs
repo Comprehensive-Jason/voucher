@@ -3113,8 +3113,14 @@ impl Ledger {
             .into_iter()
             .partition(|&(_, effective_at)| effective_at <= now);
         self.state.pending = waiting;
-        // In the order they fell due, as when the Ledger runs all along.
-        due.sort_by_key(|&(_, effective_at)| effective_at);
+        // In the order they fell due, as when the Ledger runs all along. A
+        // raised sick Day limit goes before a Curfew change due with it, since
+        // which Days had begun depends on the Curfew until then.
+        due.sort_by_key(|(change, effective_at)| (*effective_at, !matches!(change, Change::SickDayVouchers(_))));
+        // A state saved before this was kept says which Days it has seen.
+        if self.state.last_begun.is_none() {
+            self.state.last_begun = self.state.days.keys().chain(self.state.sick_days.keys()).max().copied();
+        }
         for (change, at) in due {
             if matches!(change, Change::SickDayVouchers(_)) && self.loosens(&change) {
                 // The Day it interrupts, if it isn't one's start, counts as begun.
