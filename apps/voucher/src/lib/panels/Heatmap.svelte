@@ -58,9 +58,10 @@
   // would be drawn a pixel wider than others, which shows on a laptop, where they
   // are only 4 or 5 wide. The pixels left over go on the left.
   const dpr = $derived(devicePixelRatio.current ?? 1);
-  const yearGap = $derived(Math.max(1, Math.floor(YGAP * dpr)) / dpr);
-  const yearPitch = $derived(Math.floor(((width - 2 * PAD + yearGap) * dpr) / YEAR_WEEKS) / dpr);
-  const yearCell = $derived(Math.max(1 / dpr, yearPitch - yearGap));
+  const yearGapPx = $derived(Math.max(1, Math.floor(YGAP * dpr)));
+  const yearCellPx = $derived(Math.max(1, Math.floor(((width - 2 * PAD) * dpr + yearGapPx) / YEAR_WEEKS) - yearGapPx));
+  const yearGap = $derived(yearGapPx / dpr);
+  const yearCell = $derived(yearCellPx / dpr);
 
   /** A Marker's corner tick and its gap on a square this size, no bigger than
    *  `size` and `gap`, and always clear of a goal Day's center dot: together
@@ -79,7 +80,7 @@
   const CAP = 4, SICK_CAP = 1, CAP_GAP = 2.2;
   const yearPlus = $derived.by(() => {
     const snap = (v: number) => Math.max(1, Math.round(v * dpr));
-    const wide = snap(yearCell), tall = snap(cell), bar = Math.min(snap(2.8), tall), thin = Math.min(snap(2.2), tall);
+    const wide = yearCellPx, tall = snap(cell), bar = Math.min(snap(2.8), tall), thin = Math.min(snap(2.2), tall);
     let up = Math.max(1, Math.round(wide * 0.3));
     if ((wide - up) % 2) up = up + 1 < wide ? up + 1 : Math.max(1, up - 1);
     const px = (n: number) => `${n / dpr}px`;
@@ -89,8 +90,8 @@
     const plain = place(Math.min(middle, snap(4.1)), middle, bar);
     // Under a cap, the crossbar starts below the gap's deepest side, and the
     // upright below where the gap crosses the column's middle.
-    const under = Math.min(Math.ceil((yearCell + SICK_CAP + CAP_GAP) * dpr), tall - thin);
-    const capped = place(Math.max(0, Math.min(tall - thin - under, Math.floor((yearCell / 2) * dpr))), under, thin);
+    const under = Math.min(wide + Math.ceil((SICK_CAP + CAP_GAP) * dpr), tall - thin);
+    const capped = place(Math.max(0, Math.min(tall - thin - under, Math.floor(wide / 2))), under, thin);
     return `${tick(yearCell, cell, yearCell + CAP, CAP_GAP)}; --sick-cap: ${SICK_CAP}px; --cap-gap: ${CAP_GAP}px; --plus-bar-w: 100%; --plus-bar-h: ${px(bar)}; --bar-cap: ${px(thin)}; --plus-up-w: ${px(up)}; --up: ${plain.h}; --up-y: ${plain.y}; --bar-y: ${plain.bar}; --up-cap: ${capped.h}; --up-cap-y: ${capped.y}; --bar-cap-y: ${capped.bar}`;
   });
 
@@ -230,8 +231,8 @@
   /* Past the newest weeks, a further swipe moves the tablet's strip of cards. */
   .scroller { min-width: 0; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 3px; }
   /* Whole weeks rarely fill the width exactly. The spare room goes on the
-     left, so this week ends at the same right edge as the year's, which
-     fills the width; once the weeks overflow, the margin comes to nothing.
+     left, so this week ends at the same right edge as the year's; once
+     the weeks overflow, the margin comes to nothing.
      Clipped, so a month name over this week, wider than a small square,
      can't make the weeks scroll a few pixels (the scroller cuts it there anyway). */
   .scroller > .heat { margin-left: auto; overflow: clip; }
