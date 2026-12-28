@@ -61,7 +61,7 @@
   const DOT = 0.38, CLEAR = 0.06; // shares of the square's narrow side: --goal-mark's dot, and the gold left beside it
   function tick(w: number, h: number, size: number, gap: number) {
     const reach = Math.max(2, (w + h) / 2 - ((Math.SQRT2 * DOT) / 2 + CLEAR) * Math.min(w, h));
-    const g = Math.min(gap, reach / 4);
+    const g = Math.min(gap, Math.max(reach / 4, reach - size));
     return `--tick: ${Math.min(size, reach - g)}px; --tick-gap: ${g}px`;
   }
 
