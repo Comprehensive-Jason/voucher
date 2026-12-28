@@ -84,7 +84,8 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
             .put("admin", admin)
             .put("usageAccess", usage)
             .put("battery", battery)
-            .put("notifications", Permissions.notifications(activity)))
+            .put("notifications", Permissions.notifications(activity))
+            .put("live", LiveUpdates.block(activity)?.id))
     }
 
     @Command
@@ -109,6 +110,7 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
                 } else {
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
                 }
+            "live" -> LiveUpdates.settings(activity)
             // Voucher's own page in Health Connect where Android allows it, else Health Connect's home.
             "healthConnect" -> Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
                 .putExtra(Intent.EXTRA_PACKAGE_NAME, activity.packageName)

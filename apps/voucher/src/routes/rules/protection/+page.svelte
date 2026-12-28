@@ -5,7 +5,7 @@
   import { actionFailed } from "$core/toast.svelte";
   import { onMount } from "svelte";
   import { ledger, statusNow } from "$core/api";
-  import { type DeviceAccess, deviceAccess, deviceAccessNow, deviceCalendars, fixProtection, HEALTH_STEPS, locationGranted, onWindows, openHealthConnect, protection, protectionNow, protectionParts, requestCalendarAccess, requestHealth, requestLocationAccess } from "$lib/device";
+  import { type DeviceAccess, deviceAccess, deviceAccessNow, deviceCalendars, fixProtection, HEALTH_STEPS, LIVE_STEPS, locationGranted, onWindows, openHealthConnect, protection, protectionNow, protectionParts, requestCalendarAccess, requestHealth, requestLocationAccess } from "$lib/device";
   import PageHeader from "$lib/components/PageHeader.svelte";
   import { hhmm, until } from "$lib/rules";
   import type { Protection, Status } from "$core/types";
@@ -101,6 +101,13 @@
         {/if}
       </div>
     {/each}
+    {#if guard?.live}
+      <!-- Only while something keeps it out: most phones need nothing. -->
+      <div class="li">
+        <span class="lt"><b>Live notification</b><small>Optional. Shows a running Unlock in the status bar and on the lock screen. {LIVE_STEPS[guard.live]}</small></span>
+        <button class="btn small" onclick={() => fixProtection("live").then(load)}>{guard.live === "app" ? "Turn on" : "Open"}</button>
+      </div>
+    {/if}
     {#if !onWindows}
       <!-- Not protection, but permissions like them, gathered here to grant after setup. -->
       <div class="li">
