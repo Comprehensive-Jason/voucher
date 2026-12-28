@@ -95,16 +95,22 @@
   let undoing = $state<string | null>(null);
   /** Whether the sick Day shown can be undone: the Ledger's own two conditions. */
   const undoable = $derived(!!shown?.sick && Date.parse(shown.sick.undo_from) <= now && dayOfMoment(new Date(now).toISOString()) > shown.sick.marked_on);
+  // Undone on another device, or no longer the Day shown: nothing is left to ask.
+  $effect(() => { if (undoing && !(undoable && shown?.day === undoing)) undoing = null; });
 
   // Answers can come back out of order (a step, then another, or a poll
   // meanwhile), and a late one would show a Day already left. So each is
   // numbered by when it was asked, and one asked before the answer shown is dropped.
   let asked = 0, drawn = 0;
+  /** The newest request whose status has answered; 0 while the Day is only the one kept from last time. */
+  let told = $state(0);
   async function load() {
     const n = ++asked;
     try {
       // Asked every time, so the Log moves on when a new Day starts.
       const status = await ledger<{ today: DaySummary; settings: { time_zone: string }; first_day?: string }>("GET", "/status");
+      if (n < told) return;
+      told = n;
       // The first Day bounds the arrows before this Day is asked for, so a
       // step taken before it was known lands on it rather than before it.
       oldest = !status.first_day ? OLDEST : Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${status.today.day}T12:00:00Z`) - Date.parse(`${status.first_day}T12:00:00Z`)) / 86_400_000)));
@@ -183,7 +189,7 @@
     {#if shown.sick}
       <div class="sickday">
         <Marker kind="sick" /><b>Sick Day</b>
-        {#if undoable}<button class="btn small" disabled={shown.day !== day} onclick={() => (undoing = shown!.day)}>Undo</button>
+        {#if undoable}<button class="btn small" disabled={!told || shown.day !== day} onclick={() => (undoing = shown!.day)}>Undo</button>
         {:else}<span class="mono time">Undo after {clock(shown.sick.undo_from, timeZone)}</span>{/if}
       </div>
     {/if}
@@ -213,8 +219,8 @@
   {/if}
 </TrendCard>
 
-<!-- Follows the Day as it's loaded again, so the Streak it promises is current; undone on another device, it goes. -->
-{#if undoing && shown?.sick && shown.day === undoing}<UndoSickSheet day={shown} name={dayLabel(undoing, today ?? undoing)} onundone={load} onclose={() => (undoing = null)} />{/if}
+<!-- Follows the Day as it's loaded again, so the Streak it promises is current. -->
+{#if undoing && shown?.sick && shown.day === undoing}<UndoSickSheet day={shown} name={dayLabel(undoing, today ?? undoing)} onundone={(of) => { if (undoing === of) undoing = null; load(); }} onclose={() => (undoing = null)} />{/if}
 
 <style>
   /* About the whole Day, so above its entries rather than among them. */

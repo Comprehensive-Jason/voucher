@@ -13,7 +13,8 @@
     /** The Day as the Log's title has it: "Yesterday", "Fri 09-18". */
     name: string;
     onclose: () => void;
-    onundone: () => void;
+    /** Given the Day undone, since by then the Log may be asking about another. */
+    onundone: (day: string) => void;
   } = $props();
 
   let busy = $state(false);
@@ -23,12 +24,13 @@
   async function undo() {
     if (busy) return;
     busy = true;
+    const of = day.day;
     // The Ledger removes every hand-written Marker of a moment, so a "Sick" that
     // shares its moment with another stays.
     const written = (day.markers ?? []).filter((m) => !m.rule);
     const marks = written.filter((m) => saysSick(m) && written.every((o) => o.at !== m.at || saysSick(o)));
     try {
-      await markSick(day.day, false);
+      await markSick(of, false);
     } catch (e) {
       actionFailed(e, "It's still a sick Day.");
       busy = false;
@@ -36,8 +38,7 @@
     }
     // Its Marker goes with it. One that stays shows in the Log, to be removed there.
     for (const m of marks) await notes.remove(m.at).catch(() => {});
-    onundone();
-    onclose();
+    onundone(of);
   }
 </script>
 
