@@ -92,6 +92,7 @@ fun Home(
 
 /** Said when nothing more fits before Curfew, or in a sick Day, as the app does. */
 private const val KEPT = "Your Vouchers stay in the Bank"
+private const val KEPT_REST = "The Bank keeps the rest"
 
 @Composable
 private fun Ready(grid: Grid, g: Glance, adds: Int, sickSpent: Boolean, tearing: Boolean, onTear: () -> Unit, onToday: () -> Unit) {
@@ -107,7 +108,7 @@ private fun Ready(grid: Grid, g: Glance, adds: Int, sickSpent: Boolean, tearing:
             if (!tearing) Chevrons(grid, Ink.muted)
         }
     } else if (sickSpent) {
-        Dashed(grid, 128, "Sick Day, 0 left", KEPT)
+        Dashed(grid, 128, "Sick Day, 0 left", KEPT_REST)
     } else {
         // The last minute before Curfew, when the Ledger refuses a tear.
         Dashed(grid, 128, "Almost Curfew", KEPT)
@@ -124,7 +125,7 @@ private fun Running(grid: Grid, g: Glance, left: Long, adds: Int, sickSpent: Boo
         Text(timeLeft(left), color = Ink.spend, fontSize = grid.t(if (left > 59 * 60) 30 else 40), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
     }
     if (g.bank > 0 && adds == 0) {
-        Dashed(grid, 152, if (sickSpent) "Sick Day, 0 left" else "Runs to Curfew", KEPT)
+        Dashed(grid, 152, if (sickSpent) "Sick Day, 0 left" else "Runs to Curfew", if (sickSpent) KEPT_REST else KEPT)
     } else if (g.bank > 0) {
         Slip(grid, top = 152, bank = g.bank, limit = g.limit, cap = "EXTEND", big = "+$adds min",
             fill = Ink.voucher, ink = Ink.voucherOn, stack = Ink.voucherStack, tearable = true, tearing = tearing, onTear = onTear)
