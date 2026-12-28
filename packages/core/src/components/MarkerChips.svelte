@@ -30,8 +30,6 @@
   /** Taps still on their way to the Ledger, shown as added meanwhile: key to words. */
   const sending = new SvelteMap<string, string>();
   let failed = false;
-  /** The Marker added last, by its moment. */
-  let last: string | undefined;
   /** The "Other…" field, for a message by it. */
   let field = $state<HTMLInputElement>();
   let writing = $state(false);
@@ -47,16 +45,16 @@
   /** Today's Markers that aren't one of the choices: "Other…" entries, and any from the Log. */
   const others = $derived([...new Map([...today, ...sending])].filter(([k]) => !choices.some((c) => key(c) === k)).map(([, text]) => text));
 
-  /** Adds a Marker; returns the error if it didn't save. */
-  async function add(text: string): Promise<unknown> {
+  /** Adds a Marker; returns its moment, or the error if it didn't save. */
+  async function add(text: string): Promise<{ at?: string; error?: unknown }> {
     text = text.trim();
-    if (!text || added(text)) return null;
+    if (!text || added(text)) return {};
     failed = false;
-    let error: unknown = null;
+    const out: { at?: string; error?: unknown } = {};
     sending.set(key(text), text);
-    try { last = await notes.add(text); } catch (e) { failed = true; error = e; }
+    try { out.at = await notes.add(text); } catch (e) { failed = true; out.error = e; }
     sending.delete(key(text));
-    return error;
+    return out;
   }
 
   /** Takes a tapped choice back: removes today's Markers with those words. */
@@ -71,9 +69,9 @@
   async function toggle(text: string) {
     if (sickDay(text)) return onsick?.();
     if (added(text)) return undo(text);
-    const error = await add(text);
+    const { at, error } = await add(text);
     if (error) actionFailed(error, "That Marker didn't save. Tap it again.");
-    else if (text === SICK) onsick?.(last);
+    else if (text === SICK) onsick?.(at);
   }
 
   /** Saves "Other…"; if the Ledger can't be reached, the words come back to try again. */
@@ -81,7 +79,7 @@
     const text = draft.trim();
     if (!text) return;
     draft = ""; writing = false;
-    const error = await add(text);
+    const { error } = await add(text);
     if (failed) {
       draft = text; writing = true;
       await tick();

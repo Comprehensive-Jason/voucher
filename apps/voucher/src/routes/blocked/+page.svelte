@@ -146,7 +146,7 @@
     {#if data}
       <div class="stack">
         <div class="bankline"><span>{data.bank} of {data.bankLimit} in the Bank</span><span>Curfew at {data.curfewStart}</span></div>
-        {#if data.bank === 0}
+        {#if data.bank === 0 && data.sickLeft !== 0}
           <div class="card">
             <div class="cap">Fastest ways to earn one</div>
             {#each fastest as f (f.name)}
@@ -157,7 +157,7 @@
               </div>
             {/each}
           </div>
-        {:else}
+        {:else if data.bank > 0}
           <VoucherStack {mode} bank={data.bank} unlockMinutes={data.unlockMinutes} room={data.curfewRoomMinutes} sickLeft={data.sickLeft} curfewStart={data.curfewStart} curfewEnd={data.curfewEnd} ontear={onTear} />
         {/if}
       </div>
@@ -166,7 +166,7 @@
 
     <div class="foot">
       <button class="btn wide" onclick={() => close(true)}>{named ? `Close ${label}` : "Close"}</button>
-      {#if !data || data.bank === 0 || tearMinutes(data) > 0}
+      {#if !data || (data.bank === 0 && data.sickLeft !== 0) || tearMinutes(data) > 0}
         <div class="hint">{data?.bank === 0 ? "Come back when there is a Voucher to tear." : `${named ? label : "It"} opens the moment the Voucher tears.`}</div>
       {/if}
       <!-- Into Voucher itself, as Digital Wellbeing's pause offers its Settings.

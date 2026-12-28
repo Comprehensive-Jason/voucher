@@ -4,11 +4,11 @@
 // the verdict on the measure it was started for, the same way the card
 // does for any Marker. Recent Markers get a verdict finding too, once their
 // 14 Days after are in.
-import { better, compareAt, confidenceOfShare, measureOf, MEASURES, same, SETTLE, SPAN, show, type Compared, type Measure } from "../beforeAfter";
+import { better, compareAt, confidenceOfShare, measureOf, MEASURES, same, SETTLE, SPAN, show, sides, type Compared, type Measure } from "../beforeAfter";
 import { dayOfMoment } from "../notes.svelte";
 import { shiftDay, shortDate } from "../time";
 import { clamp, measureContext, signed, type Context } from "./context";
-import { verdict as sayVerdict, verdictWords, type Outcome } from "./text";
+import { noVerdictWords, verdict as sayVerdict, verdictWords, type Outcome } from "./text";
 import type { Experiment, Finding } from "./types";
 
 /** Where a running Experiment is: its measured Day (under 1 while settling),
@@ -56,16 +56,25 @@ function around(ctx: Context, day: string, m: Measure): Compared | null {
   return compareAt(ctx.days, at, m, measureContext(ctx));
 }
 
+/** Whether an Experiment's Days are in, but with the sick ones left out too
+ *  few are left to compare. It still ends, without a verdict either way. */
+function tooSick(ctx: Context, day: string, m: Measure): boolean {
+  const at = ctx.days.findIndex((d) => d.day === day);
+  if (at < 0 || at + SETTLE + SPAN > ctx.days.length || around(ctx, day, m)) return false;
+  const { before, after } = sides(ctx.days, at), mc = measureContext(ctx);
+  return m.of(before, mc) !== null && m.of(after, mc) !== null;
+}
+
 /** An Experiment's verdict once it's due: the words for the Ledger (and so
  *  the notification), and how it came out. Null until its Days are in. */
-export function judge(e: Experiment, ctx: Context): { title: string; text: string; outcome: Outcome; back: string; compared: Compared } | null {
+export function judge(e: Experiment, ctx: Context): { title: string; text: string; outcome: Outcome; back: string; compared: Compared | null } | null {
   const m = measureOf(e.measure);
   if (!m) return null;
-  const c = around(ctx, e.start_day, m);
-  if (!c) return null;
+  const c = around(ctx, e.start_day, m), what = e.text.replace(/^./, (x) => x.toUpperCase());
+  if (!c) return tooSick(ctx, e.start_day, m) ? { ...noVerdictWords(what, m.name), outcome: "unclear", back: backWords(e), compared: null } : null;
   const good = better(m, c.a, c.b), share = c.luck?.share;
   const outcome: Outcome = good === true ? (share === undefined || share <= 10 ? "helped" : "unclear") : good === false ? "worse" : "unclear";
-  const words = verdictWords(e.text.replace(/^./, (x) => x.toUpperCase()), m.name, show(c.a, m), show(c.b, m), c.b > c.a, outcome, share === undefined ? null : share <= 10, e.measure_days);
+  const words = verdictWords(what, m.name, show(c.a, m), show(c.b, m), c.b > c.a, outcome, share === undefined ? null : share <= 10, e.measure_days);
   return { ...words, outcome, back: backWords(e), compared: c };
 }
 
@@ -90,13 +99,27 @@ function verdictFinding(id: string, what: string, c: Compared, extra: Partial<Fi
   };
 }
 
+/** The finding of an Experiment too sick to judge, still waiting for Keep it
+ *  or Go back: its measured Days as squares, the sick ones empty. */
+function sickFinding(ctx: Context, e: Experiment, what: string, m: Measure): Finding {
+  const { after } = sides(ctx.days, ctx.days.findIndex((d) => d.day === e.start_day));
+  return {
+    id: `experiment:${e.id}`, kind: "verdict", domain: m.id, sentence: sayVerdict(what, m.name), size: 0, confidence: null,
+    pill: { text: "No verdict", tone: "neutral" },
+    visual: { kind: "squares", cells: after.map((d) => (d.sick ? "none" : d.goal_met ? "met" : "missed")), run: 0 },
+    proof: { facts: [["Sick Days while it was measured", `${after.filter((d) => d.sick).length} of ${after.length}`]] },
+    value: 0, floor: 1, experiment: e.id,
+  };
+}
+
 /** The verdict findings of judged Experiments still waiting for Keep it or Go back. */
 export function experimentFindings(ctx: Context): Finding[] {
   return ctx.experiments.filter((e) => e.status === "ready").flatMap((e) => {
     const m = measureOf(e.measure);
     const c = m ? around(ctx, e.start_day, m) : null;
-    if (!c) return [];
-    return [verdictFinding(`experiment:${e.id}`, e.text.replace(/^./, (x) => x.toUpperCase()), c, { experiment: e.id })];
+    const what = e.text.replace(/^./, (x) => x.toUpperCase());
+    if (c) return [verdictFinding(`experiment:${e.id}`, what, c, { experiment: e.id })];
+    return m && tooSick(ctx, e.start_day, m) ? [sickFinding(ctx, e, what, m)] : [];
   });
 }
 

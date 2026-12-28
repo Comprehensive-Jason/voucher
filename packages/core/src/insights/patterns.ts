@@ -15,7 +15,7 @@ const ANSWERS = 56, MIN_ANSWERS = 4;
 
 /** The Daily goal against how the Days went: one finding for whichever way it's off, if either. */
 export function goalFitFindings(ctx: Context): Finding[] {
-  const recent = withoutSick(ctx.days).slice(-ANSWERS);
+  const recent = withoutSick(ctx.days.slice(-ANSWERS));
   const answered = recent.filter((d) => d.verdict);
   const met = answered.filter((d) => d.goal_met), missed = answered.filter((d) => !d.goal_met);
   const bad = met.filter((d) => d.verdict === "no").length, good = missed.filter((d) => d.verdict !== "no").length;

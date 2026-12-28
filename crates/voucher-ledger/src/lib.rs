@@ -2341,7 +2341,7 @@ impl Ledger {
             usage,
             usage_lists: score.usage_lists.clone(),
             earned: score.earned,
-            redeemed: score.redeemed,
+            redeemed: self.torn_on(day),
             unlocked_minutes: score.unlocked_minutes,
             goal,
             goal_met,
@@ -2905,11 +2905,14 @@ impl Ledger {
         let text = describe(&self.state.settings, &change);
         let curfew_end = self.state.settings.curfew_end;
         apply_to(&mut self.state.settings, change);
-        if self.state.settings.curfew_end != curfew_end {
-            // The Day a sick Day was marked in now ends at another time.
-            let ends = self.next_local(at, self.state.settings.curfew_end);
+        let settings = &self.state.settings;
+        if settings.curfew_end != curfew_end {
+            // The Day a sick Day was marked in now ends at another time, on
+            // the same date: a change that puts `at` back into the Day before
+            // must not bring the end a Day closer.
             for sick in self.state.sick_days.values_mut().filter(|sick| sick.undo_from > at) {
-                sick.undo_from = ends;
+                let date = sick.undo_from.to_zoned(settings.time_zone.clone()).date();
+                sick.undo_from = moment(&settings.time_zone, date, settings.curfew_end).unwrap_or(sick.undo_from);
             }
         }
         let text = match experiment {

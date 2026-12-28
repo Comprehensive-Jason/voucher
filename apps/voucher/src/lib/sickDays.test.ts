@@ -3,10 +3,12 @@ import { MEASURES, read } from "$core/beforeAfter";
 import { evaluate, measureInfo, type Goal } from "$core/goals";
 import { comparedDays } from "$core/goodDays";
 import type { Context } from "$core/insights/context";
+import { experimentFindings, judge } from "$core/insights/experiments";
 import { lapseFindings } from "$core/insights/lapses";
-import { lateFindings } from "$core/insights/patterns";
+import { goalFitFindings, lateFindings } from "$core/insights/patterns";
 import { shiftFindings } from "$core/insights/shifts";
 import { goalRuns } from "$core/trends";
+import type { Experiment } from "$core/insights/types";
 import type { DayTotal } from "$core/types";
 
 /** Days in a row from 2026-01-01: "m" met the goal, "x" missed it, and "s" and
@@ -78,4 +80,23 @@ test("a week of sick Days is no drop in Vouchers", () => {
   expect(earned("xxxxxxx")).toBe(true);
   expect(earned("sssssss")).toBe(false);
   expect(earned("msmsmsm")).toBe(false);
+});
+
+test("sick Days don't stretch a finding's window back", () => {
+  // Goal Days that went badly, all of them longer ago than the 56 Days it reads.
+  const days = [...history("m".repeat(12)).map((d) => ({ ...d, verdict: "no" as const })), ...history("m".repeat(12) + "s".repeat(56)).slice(12)];
+  expect(goalFitFindings({ days } as unknown as Context)).toEqual([]);
+});
+
+test("an Experiment measured on nothing but sick Days still ends, with no verdict", () => {
+  // It starts on Day 15, settles for 3, and is measured for 14.
+  const ctx = (measured: string) => ({
+    days: history("mxmxmxmxmxmxmx" + "mmm" + measured), today: "2026-02-01", timeZone: "UTC", dayStart: 360, curfewStart: 1320, experiments: [e],
+  }) as unknown as Context;
+  const e = { id: 7, text: "a goal of 12", measure: "earned", start_day: "2026-01-15", settle_days: 3, measure_days: 14, undo: { DailyGoal: 16 }, status: "ready" } as unknown as Experiment;
+  expect(judge(e, ctx("s".repeat(13)))).toBeNull(); // Its Days aren't in yet.
+  expect(judge(e, ctx("s".repeat(14)))).toMatchObject({ title: "A goal of 12: no verdict", outcome: "unclear", back: "Go back to a goal of 16" });
+  expect(experimentFindings(ctx("s".repeat(14)))).toMatchObject([{ experiment: 7, pill: { text: "No verdict" } }]);
+  // One other Day is enough to compare.
+  expect(judge(e, ctx("s".repeat(13) + "m"))?.compared).toMatchObject({ b: 16 });
 });

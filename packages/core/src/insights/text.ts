@@ -121,6 +121,11 @@ export function verdictWords(what: string, measure: string, a: string, b: string
   return { title: `${what}: too close to call`, text: `${moved}, but ${rare === null ? "there's too little history yet to tell that from chance" : "swings this size are common in your history. It could be chance"}.` };
 }
 
+/** The same for an Experiment whose Days were mostly sick ones. */
+export const noVerdictWords = (what: string, measure: string) => ({
+  title: `${what}: no verdict`, text: `Too few Days are left to compare ${measure} once sick Days are left out. Keep it, or go back?`,
+});
+
 // ---- The empty state ----
 
 export const firstFindings = (n: number) => `${n === 1 ? "Day" : "Days"} until the first findings.`;

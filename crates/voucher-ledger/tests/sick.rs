@@ -238,7 +238,24 @@ fn a_morning_given_back_to_yesterday_counts_against_it() {
     ledger.redeem_many(3, at("2026-10-08T06:10-07:00")).unwrap();
     // With Curfew ending at 08:00, 06:10 belongs to the Day before.
     ledger.request(curfew_until(jiff::civil::time(8, 0, 0, 0)), at("2026-10-08T07:00-07:00"));
-    assert_eq!(ledger.mark_sick(day, at("2026-10-08T09:00-07:00")), Err(SickRefusal::TooManyTorn));
+    let now = at("2026-10-08T09:00-07:00");
+    assert_eq!(ledger.mark_sick(day, now), Err(SickRefusal::TooManyTorn));
+    // And the Day says so, for the sheet that offers to mark it.
+    assert_eq!(ledger.day(day, now).redeemed, SICK_DAY_VOUCHERS + 3);
+}
+
+#[test]
+fn a_curfew_end_moved_past_now_brings_the_undo_no_closer() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    ledger.mark_sick(day, at("2026-10-07T06:30-07:00")).unwrap();
+    // At 07:00, a Curfew until 08:00 makes it the Day before again, for an hour.
+    ledger.request(curfew_until(jiff::civil::time(8, 0, 0, 0)), at("2026-10-07T07:00-07:00"));
+    let resumed = at("2026-10-07T08:00-07:00");
+    assert_eq!(ledger.sick_left(resumed), Some(SICK_DAY_VOUCHERS));
+    assert_eq!(ledger.undo_sick(day, resumed), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-08T07:59-07:00")), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-08T08:00-07:00")), Ok(()));
 }
 
 #[test]

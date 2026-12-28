@@ -60,20 +60,20 @@
   /** The tap put the Marker on today. When it was about another Day, it goes
    *  there, or just goes if that Day has one already or is being undone. */
   async function moveMarker(of: string, keep: boolean) {
-    if (!marker || of === today) return;
+    if (of === today) return;
     if (keep && of === yesterday && !sickMarkers(yesterday).length) {
       // The same time yesterday; an hour either way on a night the clocks change.
       const at = [24, 23, 25].map((h) => new Date(Date.now() - h * 3_600_000).toISOString()).find((t) => dayOfMoment(t) === yesterday);
       if (at) await notes.add(SICK, at);
     }
-    await notes.remove(marker);
+    if (marker) await notes.remove(marker);
   }
 
   /** Closes it with the Day left as it is. */
   async function leave() {
     if (busy) return;
     busy = true;
-    try { await moveMarker(day, true); } catch (e) { actionFailed(e, "The Marker is still on today."); }
+    try { await moveMarker(day, !!marker || !sick); } catch (e) { actionFailed(e, "The Marker didn't move to yesterday."); }
     onclose();
   }
 
