@@ -16,6 +16,8 @@ const TAB_CONTENT: &str = "workspace-leaf-content";
 /// A group of tabs: its headers, and the open tab's content.
 const TAB_GROUP: &str = "workspace-tabs";
 const TAB_HEADERS: &str = "workspace-tab-header-container";
+/// Sits between the two above in some groups, such as the right sidebar.
+const TAB_HEADERS_INNER: &str = "workspace-tab-header-container-inner";
 const TAB_HEADER: &str = "workspace-tab-header";
 const OPEN_TAB: &str = "is-active";
 /// The buttons in a tab's header: a pinned tab has Unpin in Close's place.
@@ -174,6 +176,10 @@ mod viewer {
             }
         }
         let headers = children(walker, &children(walker, &group).into_iter().find(|e| is(e, TAB_HEADERS))?);
+        let headers: Vec<_> = headers
+            .into_iter()
+            .flat_map(|e| if is(&e, TAB_HEADERS_INNER) { children(walker, &e) } else { vec![e] })
+            .collect();
         let open = headers.iter().find(|e| is(e, OPEN_TAB))?;
         let button = match button_in(walker, open) {
             Some(button) => button,
