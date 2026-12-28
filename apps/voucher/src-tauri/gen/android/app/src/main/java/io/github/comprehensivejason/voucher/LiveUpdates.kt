@@ -17,9 +17,7 @@ object LiveUpdates {
         /** Voucher's own Live Updates switch is off, as OPPO ships it. */
         APP("app"),
         /** One UI shows only apps on Samsung's list until a developer option is on. */
-        DEVELOPER("developer"),
-        /** The same, with Developer options still hidden. */
-        BUILD_NUMBER("buildNumber"),
+        SAMSUNG("samsung"),
     }
 
     /**
@@ -38,10 +36,10 @@ object LiveUpdates {
     data class Input(
         val sdk: Int,
         val samsung: Boolean,
+        /** Notifications are allowed, Bank and Unlock's included. */
         val notifications: Boolean,
         /** ALL_APPS, or null when it has no value. */
         val allApps: Int?,
-        val developerOptions: Boolean,
         /** Android's own answer. On One UI it can be yes while nothing shows, so it isn't asked there. */
         val canPromote: Boolean,
         /** Android has a page with Voucher's Live Updates switch. */
@@ -49,38 +47,35 @@ object LiveUpdates {
     )
 
     fun block(i: Input): Block? = when {
-        // Before Android 16 there are no Live Updates, and without notifications their own row comes first.
+        // Before Android 16 there are no Live Updates. With notifications off their own row comes
+        // first, and hiding just Bank and Unlock is a choice that row offers.
         i.sdk < Build.VERSION_CODES.BAKLAVA || !i.notifications -> null
-        i.samsung -> when {
-            i.allApps == 1 || (i.allApps == null && i.sdk > LAST_KNOWN_SDK) -> null
-            i.developerOptions -> Block.DEVELOPER
-            else -> Block.BUILD_NUMBER
-        }
+        i.samsung -> if (i.allApps == 1 || (i.allApps == null && i.sdk > LAST_KNOWN_SDK)) null else Block.SAMSUNG
         !i.canPromote && i.appPage -> Block.APP
         else -> null
     }
 
     fun block(ctx: Context): Block? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return null
-        val cr = ctx.contentResolver
+        val nm = ctx.getSystemService(NotificationManager::class.java)
         return block(Input(
             sdk = Build.VERSION.SDK_INT,
             samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true),
-            notifications = Permissions.notifications(ctx),
-            allApps = runCatching { Settings.Secure.getInt(cr, ALL_APPS) }.getOrNull(),
-            developerOptions = Settings.Global.getInt(cr, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, 0) == 1,
-            canPromote = ctx.getSystemService(NotificationManager::class.java).canPostPromotedNotifications(),
+            notifications = Permissions.notifications(ctx) &&
+                nm.getNotificationChannel(Surfaces.STATUS)?.importance != NotificationManager.IMPORTANCE_NONE,
+            allApps = runCatching { Settings.Secure.getInt(ctx.contentResolver, ALL_APPS) }.getOrNull(),
+            canPromote = nm.canPostPromotedNotifications(),
             appPage = appPage(ctx).resolveActivity(ctx.packageManager) != null,
         ))
     }
 
-    /** The screen that lifts what blocks it now. */
-    fun settings(ctx: Context): Intent = when (block(ctx)) {
-        Block.DEVELOPER -> Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
-        Block.BUILD_NUMBER -> Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
-        Block.APP -> appPage(ctx)
-        null -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-    }
+    /**
+     * The screen that lifts what blocks it now. Whether Developer options are
+     * still hidden isn't looked at: from Android 17 on, apps can't tell. The
+     * row says how to show them instead.
+     */
+    fun settings(ctx: Context): Intent =
+        if (block(ctx) == Block.SAMSUNG) Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS) else appPage(ctx)
 
     private fun appPage(ctx: Context) =
         Intent("android.settings.APP_NOTIFICATION_PROMOTION_SETTINGS").putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)

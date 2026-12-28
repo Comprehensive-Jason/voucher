@@ -111,6 +111,7 @@ class VoucherPlugin(private val activity: Activity) : Plugin(activity) {
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, activity.packageName)
                 }
             "live" -> LiveUpdates.settings(activity)
+            "aboutPhone" -> Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)
             // Voucher's own page in Health Connect where Android allows it, else Health Connect's home.
             "healthConnect" -> Intent("android.health.connect.action.MANAGE_HEALTH_PERMISSIONS")
                 .putExtra(Intent.EXTRA_PACKAGE_NAME, activity.packageName)

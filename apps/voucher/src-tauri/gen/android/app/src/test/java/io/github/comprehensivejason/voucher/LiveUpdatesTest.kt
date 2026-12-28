@@ -7,17 +7,14 @@ import org.junit.Test
 
 class LiveUpdatesTest {
     private val galaxy = LiveUpdates.Input(sdk = 36, samsung = true, notifications = true, allApps = 0,
-        developerOptions = true, canPromote = true, appPage = true)
-    private val other = galaxy.copy(samsung = false, allApps = null, developerOptions = false)
+        canPromote = true, appPage = true)
+    private val other = galaxy.copy(samsung = false, allApps = null)
 
     @Test fun samsungNeedsItsDeveloperOptionEvenWhenAndroidSaysYes() =
-        assertEquals(Block.DEVELOPER, LiveUpdates.block(galaxy))
-
-    @Test fun hiddenDeveloperOptionsComeFirst() =
-        assertEquals(Block.BUILD_NUMBER, LiveUpdates.block(galaxy.copy(developerOptions = false)))
+        assertEquals(Block.SAMSUNG, LiveUpdates.block(galaxy))
 
     @Test fun anOptionNeverTouchedIsOff() =
-        assertEquals(Block.DEVELOPER, LiveUpdates.block(galaxy.copy(sdk = 37, allApps = null)))
+        assertEquals(Block.SAMSUNG, LiveUpdates.block(galaxy.copy(sdk = 37, allApps = null)))
 
     @Test fun anOptionMissingFromANewerOneUiAsksForNothing() =
         assertNull(LiveUpdates.block(galaxy.copy(sdk = 38, allApps = null)))

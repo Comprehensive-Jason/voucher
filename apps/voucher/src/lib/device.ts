@@ -205,6 +205,11 @@ export async function openAppInfo(): Promise<void> {
   if (inTauri) await device("openSettings", { part: "appInfo" });
 }
 
+/** Opens About phone, where tapping Build number shows Developer options. */
+export async function openAboutPhone(): Promise<void> {
+  if (inTauri) await device("openSettings", { part: "aboutPhone" });
+}
+
 /** Apps on this phone that could count as Focused time. */
 export async function launchableApps(): Promise<{ package: string; label: string }[]> {
   if (!inTauri) {
@@ -372,8 +377,7 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
  *  keep it out. Only a nicety, so it never counts as missing protection. */
 export const LIVE_STEPS: Record<NonNullable<Protection["live"]>, string> = {
   app: "Turn on Live Updates for Voucher.",
-  developer: "In Developer options, turn on Live notifications for all apps (under More settings on some phones). It covers every app, and some banking apps object to Developer options.",
-  buildNumber: "Samsung keeps it in Developer options. To show those, open Software information, tap Build number seven times, and come back here. Some banking apps object to Developer options.",
+  samsung: "In Developer options, turn on Live notifications for all apps (under More settings on some phones). It covers every app, and some banking apps object to Developer options. No Developer options yet? Under Software information, tap Build number seven times.",
 };
 
 /** Which protection part is missing, most serious first, with what to say and do about it. */
