@@ -181,7 +181,7 @@ impl Policy {
 /// Edge (Chromium's URLBlocklist) and Firefox (WebsiteFilter), with the
 /// Allowed sites as their exceptions (URLAllowlist, where the more specific
 /// entry wins; WebsiteFilter's Exceptions), or none while Distractions are
-/// allowed.
+/// allowed. With YouTube blocked, Readwise Reader's own player stays open.
 pub fn policies(decision: &Decision) -> Vec<Policy> {
     let block = !decision.allowed;
     let listed = |domains: &[String]| if block { numbered(domains.iter().cloned()) } else { Vec::new() };
@@ -193,10 +193,17 @@ pub fn policies(decision: &Decision) -> Vec<Policy> {
             Vec::new()
         }
     };
+    let youtube = decision.sites.iter().any(|s| s == "youtube.com" || s == "www.youtube.com");
+    let allowed: Vec<String> =
+        decision.allowed_sites.iter().cloned().chain(youtube.then(|| READER_PLAYER.to_string())).collect();
+    let mut exceptions = patterns(&decision.allowed_sites);
+    if block && youtube {
+        exceptions.push(((exceptions.len() + 1).to_string(), READER_PLAYER_PATTERN.to_string()));
+    }
     let mut out = Vec::new();
     for (blocklist, allowlist) in CHROMIUM {
         out.push(Policy { key: blocklist, values: listed(&decision.sites) });
-        out.push(Policy { key: allowlist, values: listed(&decision.allowed_sites) });
+        out.push(Policy { key: allowlist, values: listed(&allowed) });
     }
     out.push(Policy {
         key: "SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Block",
@@ -204,10 +211,17 @@ pub fn policies(decision: &Decision) -> Vec<Policy> {
     });
     out.push(Policy {
         key: "SOFTWARE\\Policies\\Mozilla\\Firefox\\WebsiteFilter\\Exceptions",
-        values: patterns(&decision.allowed_sites),
+        values: exceptions,
     });
     out
 }
+
+/// The YouTube player on Readwise Reader's video pages. YouTube's own script
+/// puts the page a player is in into the player's address as `origin`, so
+/// this opens no other site's players, and not youtube.com itself (ADR 0004).
+const READER_PLAYER: &str = "www.youtube.com/embed/?origin=https%3A%2F%2Fread.readwise.io";
+/// The same for Firefox, whose patterns match the query as part of the path.
+const READER_PLAYER_PATTERN: &str = "*://www.youtube.com/embed/*origin=https%3A%2F%2Fread.readwise.io*";
 
 /// Chrome's, Brave's, and Edge's URLBlocklist and URLAllowlist keys.
 const CHROMIUM: [(&str, &str); 3] = [

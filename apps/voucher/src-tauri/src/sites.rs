@@ -674,7 +674,7 @@ pub fn program_of_window(_window: isize) -> Option<String> {
 }
 
 #[cfg(windows)]
-pub(crate) use sampler::visible_programs;
+pub(crate) use sampler::{automation, chromium_windows, visible_programs};
 
 #[cfg(not(windows))]
 pub(crate) fn visible_programs() -> Vec<String> {
@@ -991,16 +991,22 @@ mod sampler {
     /// Held while UI Automation is made, one thread at a time (see `Retried`).
     static MAKING: Mutex<()> = Mutex::new(());
 
+    /// UI Automation, on a thread that has started COM.
+    pub(crate) fn automation() -> windows::core::Result<IUIAutomation> {
+        let _one_at_a_time = MAKING.lock().unwrap_or_else(PoisonError::into_inner);
+        let automation: IUIAutomation = unsafe { CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER) }?;
+        // A hung browser shouldn't stall sampling for UIA's default 20 s.
+        if let Ok(timeouts) = automation.cast::<IUIAutomation2>() {
+            let _ = unsafe { timeouts.SetTransactionTimeout(2000) };
+            let _ = unsafe { timeouts.SetConnectionTimeout(2000) };
+        }
+        Ok(automation)
+    }
+
     impl AddressBars {
         fn new() -> windows::core::Result<Self> {
-            let _one_at_a_time = MAKING.lock().unwrap_or_else(PoisonError::into_inner);
             unsafe {
-                let automation: IUIAutomation = CoCreateInstance(&CUIAutomation, None, CLSCTX_INPROC_SERVER)?;
-                // A hung browser shouldn't stall sampling for UIA's default 20 s.
-                if let Ok(timeouts) = automation.cast::<IUIAutomation2>() {
-                    let _ = timeouts.SetTransactionTimeout(2000);
-                    let _ = timeouts.SetConnectionTimeout(2000);
-                }
+                let automation = automation()?;
                 let mut control = number(UIA_EditControlTypeId.0);
                 let edit = automation.CreatePropertyCondition(UIA_ControlTypePropertyId, &control);
                 let _ = VariantClear(&mut control);
@@ -1086,7 +1092,7 @@ mod sampler {
                 return Vec::new();
             };
             let mut tabs = Vec::new();
-            for window in visible_windows().into_iter().filter(is_chromium) {
+            for window in chromium_windows() {
                 let key = window.0 as isize;
                 if self.barless.contains_key(&key) {
                     continue;
@@ -1110,6 +1116,11 @@ mod sampler {
         let mut class = [0u16; 32];
         let len = unsafe { GetClassNameW(*window, &mut class) } as usize;
         String::from_utf16_lossy(&class[..len]) == "Chrome_WidgetWin_1"
+    }
+
+    /// Every visible window of a Chromium browser or a program built on it.
+    pub(crate) fn chromium_windows() -> Vec<HWND> {
+        visible_windows().into_iter().filter(is_chromium).collect()
     }
 
     fn visible_windows() -> Vec<HWND> {

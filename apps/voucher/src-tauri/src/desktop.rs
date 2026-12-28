@@ -25,7 +25,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::{apps, relock::{Open, Relock}, screens, shell, sites, stretches, webapps};
+use crate::{apps, obsidian, relock::{Open, Relock}, screens, shell, sites, stretches, webapps};
 
 const GUARD: &str = "http://127.0.0.1:8790";
 
@@ -319,7 +319,8 @@ static LAST_BLOCK: Mutex<Option<Value>> = Mutex::new(None);
 
 /// Watches for blocks to explain: programs the guard closed, and browser
 /// windows showing a blocked site's "blocked by your organization" page.
-/// Also reloads tabs still on a blocked site when an Unlock ends (`relock`).
+/// Also reloads tabs still on a blocked site when an Unlock ends (`relock`),
+/// and closes Obsidian web viewers on one (`obsidian`).
 fn watch_blocks() {
     let mut seen_close: i64 = 0;
     let mut seen_site: Option<String> = None;
@@ -327,6 +328,7 @@ fn watch_blocks() {
     let (mut last, mut state) = (String::new(), Value::Null);
     let (mut blocked, mut allowed): (Vec<String>, Vec<String>) = Default::default();
     let (mut tabs, mut relock) = (sites::Tabs::new(), Relock::default());
+    let (mut viewers, mut seen_viewer) = (obsidian::WebViewers::new(), None);
     loop {
         thread::sleep(Duration::from_secs(1));
         let Some(text) = get_text(&format!("{GUARD}/state")) else { continue };
@@ -366,6 +368,14 @@ fn watch_blocks() {
                     reload_window(window);
                 }
             }
+            // Obsidian reads no browser policy, so nothing else blocks these.
+            // Closing one can take a few passes: explain it once.
+            let viewer = viewers.close(|host| sites::blocking(host, &blocked, &allowed));
+            if let Some(site) = viewer.as_ref().filter(|_| viewer != seen_viewer) {
+                *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": site, "path": "" }));
+                screens::show_blocked(format!("label={}", encode(site)));
+            }
+            seen_viewer = viewer;
             // Voucher's own window in front (the blocked window itself) says
             // nothing about the browser: keep what was seen, or closing that
             // window, or tearing in it while the guard catches up, would find
@@ -393,6 +403,7 @@ fn watch_blocks() {
         } else {
             // Unlocked: a tab still on the site is blocked again when it ends.
             seen_site = None;
+            seen_viewer = None;
             relock.allowed();
         }
     }
