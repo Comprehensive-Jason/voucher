@@ -27,7 +27,7 @@ use jiff::{Timestamp, civil::time, tz::TimeZone};
 use serde::Serialize;
 use tiny_http::{Header, Method, Request, Response, Server};
 use voucher_ledger::{
-    Change, DEFAULT_DAILY_GOAL, DaySummary, GoalRefusal, HISTORY_DAYS_MAX, Ledger, NewGoal,
+    Change, DEFAULT_DAILY_GOAL, DaySummary, GoalRefusal, HISTORY_DAYS_MAX, Ledger, NewGoal, SICK_DAY_VOUCHERS,
     Scheduled, Settings, SourceKind,
     access::Access,
     apps::{AppReport, AppTime},
@@ -114,6 +114,7 @@ fn first_run_settings() -> Settings {
         morning_boundary: time(6, 0, 0, 0),
         daily_goal: DEFAULT_DAILY_GOAL,
         earn_in_curfew: true,
+        sick_day_vouchers: SICK_DAY_VOUCHERS,
         sources: default_sources(),
         blocklists: default_blocklists(),
         released_devices: Default::default(),
@@ -1142,7 +1143,7 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         log_first_day: jiff::civil::Date,
         /// Minutes a tear now could still add before Curfew starts.
         room_before_curfew: u32,
-        /// The most Vouchers a sick Day tears.
+        /// The most Vouchers today could tear as a sick Day.
         sick_day_vouchers: u32,
         /// How many of those today still has; None unless today is a sick Day.
         sick_left: Option<u32>,
@@ -1168,6 +1169,7 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
     let log_first_day = ledger.log_first_day(now);
     let room_before_curfew = ledger.room_before_curfew(now);
     let sick_left = ledger.sick_left(now);
+    let sick_day_vouchers = today.sick_most;
     let grace_until = ledger.grace_until(now);
     let calendars = ledger.calendars().clone();
     let experiments = ledger.open_experiments();
@@ -1195,7 +1197,7 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         first_day,
         log_first_day,
         room_before_curfew,
-        sick_day_vouchers: voucher_ledger::SICK_DAY_VOUCHERS,
+        sick_day_vouchers,
         sick_left,
         grace_until,
         calendars,

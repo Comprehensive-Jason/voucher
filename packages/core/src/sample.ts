@@ -79,14 +79,14 @@ const days: Record<string, DaySummary> = {
 
 /** Sick Days: three in the history, one of them with another Marker, and
  *  today with `?state=sick`. Marking one in the preview adds to them. */
-const SICK_MOST = 6;
 const sickOn = (day: string): SickDay => ({ marked_at: `${day}T09:10:00-07:00`, marked_on: day, undo_from: `${shiftDay(day, 1)}T06:00:00-07:00` });
 let sickDays: Record<string, SickDay> = Object.fromEntries(
   ["2026-08-12", "2026-09-17", "2026-09-18", ...(openedWith.get("state") === "sick" ? [TODAY] : [])].map((d) => [d, sickOn(d)]));
 /** `?state=sickover`: too many torn today to mark it. */
 if (openedWith.get("state") === "sickover") days[TODAY].redeemed = 9;
+export const sampleSickMost = () => settings.sick_day_vouchers;
 /** How many today's sick Day can still tear; null unless it is one. */
-export const sampleSickLeft = () => (sickDays[TODAY] ? Math.max(0, SICK_MOST - days[TODAY].redeemed) : null);
+export const sampleSickLeft = () => (sickDays[TODAY] ? Math.max(0, settings.sick_day_vouchers - days[TODAY].redeemed) : null);
 
 /** Sample Markers: one by hand, two from rule changes, and the sick Days'. */
 let markers = [
@@ -221,7 +221,7 @@ function sampleApps(list: SampleApp[], earliest: string, from: string, to: strin
 
 const settings = {
   time_zone: "America/Los_Angeles", bank_limit: 24, unlock_minutes: 10,
-  curfew_start: "22:00:00", curfew_end: "06:00:00", morning_boundary: "06:00:00", daily_goal: 16,
+  curfew_start: "22:00:00", curfew_end: "06:00:00", morning_boundary: "06:00:00", daily_goal: 16, sick_day_vouchers: 6,
   sources: {
     tasks: { name: "Tasks", kind: "tasks", on: true, every: 30, packages: ["todoist", "clickup"], labels: { todoist: "Todoist", clickup: "ClickUp" } },
     workout: { name: "Workout", kind: "workout", on: true, every: 15, packages: [] },
@@ -303,7 +303,7 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     return { bank: 9, curfew_active: false, unlock: null, settings: JSON.parse(JSON.stringify(settings)), pending, today: withMeasures([days[TODAY]])[0],
       source_errors: expired ? { [expired]: "sign-in expired" } : {},
       setup_complete: !asked("fresh"),
-      sick_day_vouchers: SICK_MOST, sick_left: sampleSickLeft(),
+      sick_day_vouchers: settings.sick_day_vouchers, sick_left: sampleSickLeft(),
       first_day: "2026-06-29", log_first_day: "2026-06-29",
       grace_until: asked("grace") ? "2026-10-11T13:00:00Z" : null,
       blocked: { apps: [], sites: [], allowed_sites: [] }, calendars: sampleCalendarChoice(), experiments: sampleOpenExperiments() };
@@ -359,7 +359,7 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   if (route === "/sick" && method === "POST") {
     const b = body as { day: string; sick: boolean };
     if (!b.sick) sickDays = Object.fromEntries(Object.entries(sickDays).filter(([d]) => d !== b.day));
-    else if ((days[b.day]?.redeemed ?? 0) > SICK_MOST) throw new Error("The Ledger refused this (409)");
+    else if ((days[b.day]?.redeemed ?? 0) > settings.sick_day_vouchers) throw new Error("The Ledger refused this (409)");
     else sickDays = { ...sickDays, [b.day]: sickDays[b.day] ?? { ...sickOn(b.day), marked_on: TODAY, undo_from: nextMorning() } };
     return sickDays[b.day] ?? null;
   }
@@ -406,6 +406,8 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     const place = (body as { AddSource?: unknown }).AddSource ? pending.findIndex(([c]) => settingOf(c) === key) : -1;
     if (place >= 0) { pending = pending.with(place, [body as Record<string, unknown>, nextMorning()]); return { At: nextMorning() }; }
     pending = pending.filter(([c]) => settingOf(c) !== key);
+    const most = (body as { SickDayVouchers?: number }).SickDayVouchers;
+    if (most !== undefined && most <= settings.sick_day_vouchers) { settings.sick_day_vouchers = most; return "Now"; }
     const group = c.SourceApps && settings.sources[c.SourceApps.id];
     if (group && c.SourceApps!.packages.every((p) => group.packages.includes(p))) {
       group.packages = c.SourceApps!.packages;

@@ -83,7 +83,7 @@ function sampleSources(): SourceProgress[] {
 }
 
 async function sampleToday(): Promise<Today> {
-  const { sampleSickLeft } = await import("$core/sample");
+  const { sampleSickLeft, sampleSickMost } = await import("$core/sample");
   const state = new URLSearchParams(location.search).get("state") ?? "locked";
   const now = Math.floor(Date.now() / 1000);
   const base: Today = {
@@ -94,7 +94,7 @@ async function sampleToday(): Promise<Today> {
     log: [
       { kind: "earned", at: new Date(Date.now() - 3 * 3600_000).toISOString(), task: "todoist:1", title: "Weekly review", kept: false },
     ],
-    unlockStartedAt: null, unlockVouchers: 0, keptReason: null, curfewRoomMinutes: null, sickMost: 6, sickLeft: sampleSickLeft(),
+    unlockStartedAt: null, unlockVouchers: 0, keptReason: null, curfewRoomMinutes: null, sickMost: sampleSickMost(), sickLeft: sampleSickLeft(),
     blocklists: ["Instagram", "YouTube", "Reddit", "Games"],
   };
   switch (state) {

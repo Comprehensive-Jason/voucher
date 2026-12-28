@@ -23,6 +23,7 @@ export function describe([change]: Pending, s: Settings): string {
     case "UnlockMinutes": return `Unlock length ${s.unlock_minutes} to ${v} min`;
     case "BankLimit": return `Bank limit ${s.bank_limit} to ${v}`;
     case "DailyGoal": return `Daily goal ${s.daily_goal} to ${v}`;
+    case "SickDayVouchers": return `Sick Day limit ${s.sick_day_vouchers} to ${v}`;
     case "Curfew": return `Curfew becomes ${hhmm(v.start)} to ${hhmm(v.end)}`;
     case "EarnInCurfew": return v ? "Work in Curfew earns" : "Work in Curfew earns nothing";
     case "Source": return v.on

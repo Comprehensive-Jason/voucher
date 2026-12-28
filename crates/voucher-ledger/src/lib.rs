@@ -54,6 +54,9 @@ pub struct Settings {
     /// never pays. On by default, as every Ledger before it was.
     #[serde(default = "earn_in_curfew_default")]
     pub earn_in_curfew: bool,
+    /// The most Vouchers a sick Day lets anyone tear (ADR 0025).
+    #[serde(default = "default_sick_day_vouchers")]
+    pub sick_day_vouchers: u32,
     /// Every Activity source, by id (`tasks`, `obsidian`, …). Each is a
     /// group: one counter and one Earning rate for all of its members.
     #[serde(default = "default_sources")]
@@ -765,6 +768,10 @@ fn default_daily_goal() -> u32 {
     DEFAULT_DAILY_GOAL
 }
 
+fn default_sick_day_vouchers() -> u32 {
+    SICK_DAY_VOUCHERS
+}
+
 fn earn_in_curfew_default() -> bool {
     true
 }
@@ -863,7 +870,7 @@ pub enum Refusal {
     NoVouchers,
     /// It is Curfew, or the Unlock already runs up to Curfew's start.
     Curfew,
-    /// Today is a sick Day, and [`SICK_DAY_VOUCHERS`] are already torn.
+    /// Today is a sick Day, and its limit is already torn.
     SickDay,
 }
 
@@ -878,6 +885,9 @@ pub enum Change {
     },
     /// Always waits for the next Day: a Day's goal is fixed once it starts.
     DailyGoal(u32),
+    /// The most Vouchers a sick Day tears, at least 1. Raising it waits for
+    /// the next Day and never reaches back to an earlier one.
+    SickDayVouchers(u32),
     /// Switches an existing source on or off and sets its Earning rate.
     Source {
         id: String,
@@ -1028,11 +1038,12 @@ pub enum Verdict {
     No,
 }
 
-/// The most Vouchers a sick Day lets anyone tear (ADR 0025).
+/// The most Vouchers a sick Day lets anyone tear, until Rules says otherwise
+/// (ADR 0025).
 pub const SICK_DAY_VOUCHERS: u32 = 6;
 
 /// A Day marked sick: the Streak steps over it, and it tears at most
-/// [`SICK_DAY_VOUCHERS`].
+/// [`Settings::sick_day_vouchers`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SickDay {
     pub marked_at: Timestamp,
@@ -1050,7 +1061,7 @@ pub struct SickDay {
 pub enum SickRefusal {
     /// Only today and yesterday can be marked.
     OtherDay,
-    /// More than [`SICK_DAY_VOUCHERS`] were torn that Day.
+    /// More than a sick Day allows were torn that Day.
     TooManyTorn,
     /// Undone before the Day it was marked in was over.
     TooSoon,
@@ -1088,6 +1099,8 @@ pub struct DaySummary {
     pub streak: u32,
     /// Set if this is a sick Day. `goal_met` still says what was earned.
     pub sick: Option<SickDay>,
+    /// The most Vouchers this Day can tear, or have torn, as a sick Day.
+    pub sick_most: u32,
     /// Vouchers earned this Day per Activity source (`todoist`, `clickup`).
     pub by_source: BTreeMap<String, u32>,
     /// This Day's entries, newest first.
@@ -1350,6 +1363,16 @@ struct State {
     /// ignores it, and its Streak ends on those Days again.
     #[serde(default)]
     sick_days: BTreeMap<Date, SickDay>,
+    /// Days that began before the sick Day limit was raised, and the limit
+    /// each keeps: otherwise a Day with too many torn could be marked sick
+    /// the morning after, by raising the limit that evening. By Day, not by
+    /// moment, since Curfew's end can move a Day's start.
+    #[serde(default)]
+    sick_limits: BTreeMap<Date, u32>,
+    /// The latest Day seen to begin. Curfew's end moved later can make it the
+    /// Day before again, but it has still begun.
+    #[serde(default)]
+    last_begun: Option<Date>,
     /// Why Unlocks happened, oldest first.
     #[serde(default)]
     reasons: Vec<Reason>,
@@ -1463,6 +1486,8 @@ impl Ledger {
                 markers: Vec::new(),
                 verdicts: BTreeMap::new(),
                 sick_days: BTreeMap::new(),
+                sick_limits: BTreeMap::new(),
+                last_begun: None,
                 reasons: Vec::new(),
                 energy: BTreeMap::new(),
                 sleep: BTreeMap::new(),
@@ -2352,6 +2377,7 @@ impl Ledger {
             goal_met_at,
             streak,
             sick,
+            sick_most: self.sick_most(day),
             by_source,
             log,
             markers: self
@@ -2546,7 +2572,25 @@ impl Ledger {
     pub fn sick_left(&self, now: Timestamp) -> Option<u32> {
         let today = day_of(&self.state.settings, now);
         self.state.sick_days.get(&today)?;
-        Some(SICK_DAY_VOUCHERS.saturating_sub(self.torn_on(today)))
+        Some(self.sick_most(today).saturating_sub(self.torn_on(today)))
+    }
+
+    /// The most Vouchers `day` can tear as a sick Day: the limit in Rules, or
+    /// the lower one from before a raise that came after the Day began.
+    pub fn sick_most(&self, day: Date) -> u32 {
+        let most = self.state.settings.sick_day_vouchers;
+        self.state.sick_limits.get(&day).map_or(most, |&kept| most.min(kept))
+    }
+
+    /// Before the sick Day limit is raised, has the Days up to `last` keep
+    /// the limit they have: only the latest few can still be marked or torn on.
+    fn keep_sick_limits(&mut self, last: Date) {
+        for back in 0..3 {
+            let day = days_before(last, back);
+            let most = self.sick_most(day);
+            self.state.sick_limits.insert(day, most);
+        }
+        self.state.sick_limits.retain(|&day, _| day >= days_before(last, 7));
     }
 
     /// Vouchers torn on `day`: its score's count, or the log's if that is
@@ -2573,7 +2617,7 @@ impl Ledger {
         if let Some(sick) = self.state.sick_days.get(&day) {
             return Ok(*sick);
         }
-        if self.torn_on(day) > SICK_DAY_VOUCHERS {
+        if self.torn_on(day) > self.sick_most(day) {
             return Err(SickRefusal::TooManyTorn);
         }
         let sick = SickDay {
@@ -2716,6 +2760,10 @@ impl Ledger {
         }
         if self.grace_until(now).is_some() {
             self.drop_pending(&change, now);
+            if matches!(change, Change::SickDayVouchers(_)) && self.loosens(&change) {
+                // Today may change in the grace period, but not a Day that is over.
+                self.keep_sick_limits(days_before(day_of(&self.state.settings, now), 1));
+            }
             self.apply(change, now);
             return Effect::Now;
         }
@@ -2728,7 +2776,12 @@ impl Ledger {
             return Effect::At(effective_at);
         }
         if self.loosens(&change) {
-            let effective_at = self.next_local(now, self.state.settings.morning_boundary);
+            // A sick Day's limit is a Day's, so raising it waits for the next one.
+            let from = match change {
+                Change::SickDayVouchers(_) => self.state.settings.curfew_end,
+                _ => self.state.settings.morning_boundary,
+            };
+            let effective_at = self.next_local(now, from);
             // A new source edited before it starts keeps its place, so new
             // sources start in the order they were made.
             if let Some(index) = self.keep_place_of_new_source(&mut change) {
@@ -2840,6 +2893,7 @@ impl Ledger {
                 from_noon(start) > from_noon(old_start) || from_noon(end) < from_noon(old_end)
             }
             Change::DailyGoal(goal) => goal < self.state.settings.daily_goal,
+            Change::SickDayVouchers(most) => most > self.state.settings.sick_day_vouchers,
             Change::EarnInCurfew(on) => on && !self.state.settings.earn_in_curfew,
             Change::Source { ref id, on, every } => match self.state.settings.sources.get(id) {
                 // Switching on, or earning faster, frees time.
@@ -3055,13 +3109,28 @@ impl Ledger {
 
     /// Applies every pending Loosening whose Morning boundary has passed.
     fn settle(&mut self, now: Timestamp) {
-        let (due, waiting) = std::mem::take(&mut self.state.pending)
+        let (mut due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.state.pending)
             .into_iter()
             .partition(|&(_, effective_at)| effective_at <= now);
         self.state.pending = waiting;
+        // In the order they fell due, as when the Ledger runs all along. A
+        // raised sick Day limit goes before a Curfew change due with it, since
+        // which Days had begun depends on the Curfew until then.
+        due.sort_by_key(|(change, effective_at)| (*effective_at, !matches!(change, Change::SickDayVouchers(_))));
+        // A state saved before this was kept says which Days it has seen.
+        if self.state.last_begun.is_none() {
+            self.state.last_begun = self.state.days.keys().chain(self.state.sick_days.keys()).max().copied();
+        }
         for (change, at) in due {
+            if matches!(change, Change::SickDayVouchers(_)) && self.loosens(&change) {
+                // The Day it interrupts, if it isn't one's start, counts as begun.
+                let last = day_of(&self.state.settings, at - SignedDuration::from_secs(1));
+                self.keep_sick_limits(self.state.last_begun.map_or(last, |begun| begun.max(last)));
+            }
             self.apply(change, at);
         }
+        let today = day_of(&self.state.settings, now);
+        self.state.last_begun = self.state.last_begun.max(Some(today));
     }
 }
 
@@ -3314,6 +3383,7 @@ fn describe(settings: &Settings, change: &Change) -> Option<String> {
             end.strftime("%H:%M")
         ),
         Change::DailyGoal(n) => format!("Daily goal {n}"),
+        Change::SickDayVouchers(n) => format!("Sick Days tear up to {n}"),
         Change::EarnInCurfew(true) => "Earning in Curfew on".into(),
         Change::EarnInCurfew(false) => "Earning in Curfew off".into(),
         Change::Source { id, on: false, .. } => format!("{} off", source(id)),
@@ -3533,6 +3603,8 @@ fn apply_to(settings: &mut Settings, change: Change) {
             settings.curfew_end = end;
         }
         Change::DailyGoal(goal) => settings.daily_goal = goal,
+        // At none, marking a Day sick would close the Bank (ADR 0025 rejects that).
+        Change::SickDayVouchers(most) => settings.sick_day_vouchers = most.max(1),
         Change::EarnInCurfew(on) => settings.earn_in_curfew = on,
         Change::Source { id, on, every } => {
             if let Some(source) = settings.sources.get_mut(&id) {

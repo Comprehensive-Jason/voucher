@@ -5,7 +5,7 @@ pub mod server;
 
 use ed25519_dalek::SigningKey;
 use jiff::{Timestamp, civil::time, tz::TimeZone};
-use voucher_ledger::{Settings, default_blocklists, default_sources};
+use voucher_ledger::{SICK_DAY_VOUCHERS, Settings, default_blocklists, default_sources};
 
 pub fn settings(bank_limit: u32, daily_goal: u32) -> Settings {
     Settings {
@@ -17,6 +17,7 @@ pub fn settings(bank_limit: u32, daily_goal: u32) -> Settings {
         morning_boundary: time(6, 0, 0, 0),
         daily_goal,
         earn_in_curfew: true,
+        sick_day_vouchers: SICK_DAY_VOUCHERS,
         sources: default_sources(),
         blocklists: default_blocklists(),
         released_devices: Default::default(),
