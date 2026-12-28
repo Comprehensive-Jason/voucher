@@ -155,7 +155,10 @@ fn allowed_sites_become_each_browsers_exceptions() {
     for browser in ["Google\\Chrome", "BraveSoftware\\Brave", "Microsoft\\Edge"] {
         assert_eq!(
             values(&format!("SOFTWARE\\Policies\\{browser}\\URLAllowlist")),
-            vec![("1".to_string(), "music.youtube.com".to_string())]
+            vec![
+                ("1".to_string(), "music.youtube.com".to_string()),
+                ("2".to_string(), "www.youtube.com/embed/?origin=https%3A%2F%2Fread.readwise.io".to_string()),
+            ]
         );
     }
     assert_eq!(
@@ -163,6 +166,7 @@ fn allowed_sites_become_each_browsers_exceptions() {
         vec![
             ("1".to_string(), "*://music.youtube.com/*".to_string()),
             ("2".to_string(), "*://*.music.youtube.com/*".to_string()),
+            ("3".to_string(), "*://www.youtube.com/embed/*origin=https%3A%2F%2Fread.readwise.io*".to_string()),
         ]
     );
 }
@@ -177,4 +181,18 @@ fn a_ledger_without_allowed_sites_or_one_also_blocking_them_allows_none() {
     s["blocked"]["allowed_sites"] = json!(["youtube.com", "list:piped", "search:youtube"]);
     let d = decided(&s, NOON);
     assert!(d.allowed_sites.is_empty());
+}
+
+#[test]
+fn readers_player_is_an_exception_only_while_youtube_is_blocked() {
+    let exceptions = |d: &Decision| -> usize {
+        policies(d).iter().filter(|p| p.key.ends_with("URLAllowlist") || p.key.ends_with("Exceptions")).map(|p| p.values.len()).sum()
+    };
+    let mut s = status(None, &[]);
+    s["blocked"]["allowed_sites"] = json!([]);
+    assert_eq!(exceptions(&decided(&s, NOON)), 4);
+    assert_eq!(exceptions(&decided(&status(None, &["laptop"]), NOON)), 0);
+
+    s["blocked"]["sites"] = json!(["reddit.com"]);
+    assert_eq!(exceptions(&decided(&s, NOON)), 0);
 }
