@@ -223,4 +223,21 @@ class GlanceTest {
         assertEquals(8, g.tearMinutes(at(21, 52)))
         assertEquals(20, g.tearMinutes(g.curfewEndsAt!!))
     }
+
+    @Test
+    fun aSickDayThatHasTornItsMostAddsNothingUntilTheNextDay() {
+        val s = status()
+        s.getJSONObject("settings").put("unlock_minutes", 20).put("curfew_start", "22:00").put("curfew_end", "06:00").put("time_zone", "UTC")
+        val now = ZonedDateTime.of(2026, 12, 7, 12, 0, 0, 0, ZoneId.of("UTC")).toEpochSecond()
+        fun sent(left: Any?) = Glance.fromJson(Glance.of(s.put("sick_left", left ?: JSONObject.NULL), null, curfew = false, released = false, now = now).toJson())
+        assertEquals(2, sent(2).sickLeft)
+        assertEquals(20, sent(2).tearMinutes(now))
+        assertEquals(0, sent(0).tearMinutes(now))
+        // The watch's own clock says when that Day is over, with the phone away.
+        assertEquals(20, sent(0).let { it.tearMinutes(it.curfewEndsAt!!) })
+        // Not a sick Day, or a Ledger too old to say.
+        assertNull(sent(null).sickLeft)
+        s.remove("sick_left")
+        assertNull(Glance.of(s, null, curfew = false, released = false, now = now).sickLeft)
+    }
 }

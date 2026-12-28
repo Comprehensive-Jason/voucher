@@ -4,13 +4,14 @@
   import Sheet from "./Sheet.svelte";
   import MarkerChips from "./MarkerChips.svelte";
 
-  let { onclose }: { onclose: () => void } = $props();
+  // Voucher's own sheet also offers to make the Day a sick Day (see MarkerChips).
+  let { onclose, sick, onsick }: { onclose: () => void; sick?: boolean; onsick?: () => void } = $props();
 </script>
 
 <Sheet {onclose} label="marker-q">
   <h2 id="marker-q">What changed?</h2>
   <p class="why">A tap adds a Marker for today. Before and after, in Trends, compares the two weeks either side of it.</p>
-  <MarkerChips />
+  <MarkerChips {sick} {onsick} />
   <button class="btn small done" onclick={onclose}>Done</button>
 </Sheet>
 

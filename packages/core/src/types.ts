@@ -26,6 +26,10 @@ export interface Today {
   keptReason: string | null;
   /** Minutes a tear could still add before Curfew; null from older Ledgers. */
   curfewRoomMinutes: number | null;
+  /** The most Vouchers a sick Day tears; null from a Ledger that has no sick Days yet. */
+  sickMost: number | null;
+  /** How many of those today still has; null unless today is a sick Day. */
+  sickLeft: number | null;
   /** Names of the switched-on blocklists. */
   blocklists: string[];
   /** Differs once anything has changed; none from older Ledgers. */
@@ -52,12 +56,15 @@ export interface SourceProgress {
 
 export type Mode = "locked" | "running" | "curfew" | "full" | "empty";
 
-/** Minutes tearing one Voucher adds now: its full length, or what's left before Curfew. */
-export const tearMinutes = (t: Pick<Today, "unlockMinutes" | "curfewRoomMinutes">): number =>
-  Math.min(t.unlockMinutes, t.curfewRoomMinutes ?? t.unlockMinutes);
+type TearLimits = Pick<Today, "unlockMinutes" | "curfewRoomMinutes" | "sickLeft">;
+
+/** Minutes tearing one Voucher adds now: its full length, or what's left
+ *  before Curfew; 0 once a sick Day has torn its most. */
+export const tearMinutes = (t: TearLimits): number =>
+  t.sickLeft === 0 ? 0 : Math.min(t.unlockMinutes, t.curfewRoomMinutes ?? t.unlockMinutes);
 
 /** "8 minutes", for a sentence. */
-export const tearLength = (t: Pick<Today, "unlockMinutes" | "curfewRoomMinutes">): string => {
+export const tearLength = (t: TearLimits): string => {
   const minutes = tearMinutes(t);
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 };
@@ -87,7 +94,10 @@ export interface DaySummary {
   goal: number;
   goal_met: boolean;
   goal_met_at: string | null;
+  /** A sick Day neither adds to it nor ends it. */
   streak: number;
+  /** Set on a sick Day; absent from older Ledgers. */
+  sick?: SickDay | null;
   by_source: Record<string, number>;
   /** Newest first. */
   log: Entry[];
@@ -128,9 +138,14 @@ export interface Marker { at: string; text: string; rule: boolean }
 /** The answer to "Did today go the way you wanted?". */
 export type Verdict = "yes" | "mostly" | "no";
 
+/** A Day marked sick, and when undoing it is allowed (the end of the Day it was marked in). */
+export interface SickDay { marked_at: string; undo_from: string }
+
 /** One Day in the Ledger's `GET /history`. */
 export interface DayTotal {
   day: string; earned: number; redeemed: number; goal_met: boolean;
+  /** A sick Day: left out of the Streak and of every goal statistic. Absent from older Ledgers. */
+  sick?: boolean;
   /** Vouchers earned per source; empty for Days older than the kept log. */
   by_source?: Record<string, number>;
   /** Minutes Unlocked this Day; absent from older Ledgers. */
@@ -375,6 +390,10 @@ export interface Status {
   first_day?: string;
   /** The oldest Day whose hour-by-hour log is kept. */
   log_first_day?: string;
+  /** The most Vouchers a sick Day tears; absent from Ledgers without sick Days. */
+  sick_day_vouchers?: number;
+  /** How many of those today still has; null unless today is a sick Day. */
+  sick_left?: number | null;
   /** Which calendars count, and the device that reports them; absent from older Ledgers. */
   calendars?: CalendarChoice;
   /** Experiments running, or judged and waiting for Keep it or Go back; absent from older Ledgers. */

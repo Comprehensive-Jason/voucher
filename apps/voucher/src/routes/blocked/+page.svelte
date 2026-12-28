@@ -123,6 +123,8 @@
       <h1>{label} is paused</h1>
       <p>{data && data.bank === 0
         ? "The Bank is empty. Earn a Voucher to open it, or close it and keep going."
+        : data?.sickLeft === 0
+          ? "This sick Day has no more to tear. The Bank keeps the rest."
         : data && tearMinutes(data) === 0
           ? `Curfew is about to start. Everything opens again at ${data.curfewEnd}.`
           : `Tear a Voucher to open every Distraction for ${data ? tearLength(data) : "10 minutes"}, or close it and keep going.`}</p>
@@ -156,7 +158,7 @@
             {/each}
           </div>
         {:else}
-          <VoucherStack {mode} bank={data.bank} unlockMinutes={data.unlockMinutes} room={data.curfewRoomMinutes} curfewStart={data.curfewStart} curfewEnd={data.curfewEnd} ontear={onTear} />
+          <VoucherStack {mode} bank={data.bank} unlockMinutes={data.unlockMinutes} room={data.curfewRoomMinutes} sickLeft={data.sickLeft} curfewStart={data.curfewStart} curfewEnd={data.curfewEnd} ontear={onTear} />
         {/if}
       </div>
     {/if}

@@ -85,7 +85,7 @@
   let lastKey = "", lastCheap: Finding[] = [];
   const cheap = $derived.by(() => {
     const c = ctx;
-    const key = JSON.stringify([c.days.map(readOf), c.days.map((d) => [d.planned?.length, d.verdict, d.goal_met, d.tears]), c.current?.earned, c.current?.stretches, c.current?.by_source,
+    const key = JSON.stringify([c.days.map(readOf), c.days.map((d) => [d.planned?.length, d.verdict, d.goal_met, d.sick, d.tears]), c.current?.earned, c.current?.stretches, c.current?.by_source,
       c.markers, c.experiments, c.dayStart, c.curfewStart, Object.keys(c.blocklists), c.settings && [c.settings.curfew_start, c.settings.unlock_minutes, c.settings.daily_goal], c.pending.length,
       c.goals, c.current?.sleep, c.current?.goal_met, c.current?.tears, c.current?.used, c.logFirstDay]);
     if (key === lastKey) return lastCheap;

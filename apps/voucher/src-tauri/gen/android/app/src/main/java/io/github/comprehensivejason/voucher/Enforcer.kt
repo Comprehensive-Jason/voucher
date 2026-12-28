@@ -37,8 +37,12 @@ data class Decision(
     val bankLimit: Int get() = status?.optJSONObject("settings")?.optInt("bank_limit") ?: 0
     val unlockMinutes: Int get() = status?.optJSONObject("settings")?.optInt("unlock_minutes") ?: 10
     /** What tearing one at [now] (seconds since 1970) would add; see [Glance.tearMinutes]. */
-    fun tearMinutes(now: Long): Int = Glance.tearMinutes(
+    fun tearMinutes(now: Long): Int = if (sickSpent) 0 else Glance.tearMinutes(
         unlockMinutes, unlockEndsAt, status?.optJSONObject("settings")?.let { Glance.curfewAround(it, now) }?.first, now)
+    /** How many more a sick Day can tear; null when today isn't one. */
+    val sickLeft: Int? get() = Glance.sickLeft(status)
+    /** A sick Day that has torn its most: the Bank keeps the rest. */
+    val sickSpent: Boolean get() = sickLeft == 0
     val earned: Int get() = status?.optJSONObject("today")?.optInt("earned") ?: 0
     val goal: Int get() = status?.optJSONObject("today")?.optInt("goal") ?: 0
     val streak: Int get() = status?.optJSONObject("today")?.optInt("streak") ?: 0

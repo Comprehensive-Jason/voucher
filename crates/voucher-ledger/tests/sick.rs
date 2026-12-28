@@ -1,0 +1,226 @@
+// Sick Days: the Streak steps over them, only a few Vouchers can be torn on
+// one, and none can be undone before its Day is over (ADR 0025).
+use jiff::civil::date;
+use voucher_ledger::{Completion, Ledger, Refusal, SICK_DAY_VOUCHERS, SickRefusal};
+
+mod common;
+use common::{at, key};
+
+/// A Ledger with a Daily goal of 3, started on 2026-10-01.
+fn fresh() -> Ledger {
+    Ledger::new(common::settings(24, 3), key(), at("2026-10-01T00:00-07:00"))
+}
+
+fn earn(ledger: &mut Ledger, prefix: &str, n: u32, moment: &str) {
+    let batch: Vec<Completion> = (0..n)
+        .map(|i| Completion {
+            task: format!("todoist:{prefix}{i}"),
+            title: format!("Title of {prefix}{i}"),
+            at: at(moment),
+            minutes: 30,
+        })
+        .collect();
+    ledger.record(&batch, at(moment));
+}
+
+/// Goal Days on the 5th and 6th, and 14 Vouchers in the Bank on the 7th.
+fn on_a_streak() -> Ledger {
+    let mut ledger = fresh();
+    earn(&mut ledger, "mon", 7, "2026-10-05T10:00-07:00");
+    earn(&mut ledger, "tue", 7, "2026-10-06T10:00-07:00");
+    ledger
+}
+
+#[test]
+fn the_streak_steps_over_a_sick_day() {
+    let mut ledger = on_a_streak();
+    let sick = date(2026, 10, 7);
+    ledger.mark_sick(sick, at("2026-10-07T09:00-07:00")).unwrap();
+    assert_eq!(ledger.today(at("2026-10-07T09:00-07:00")).streak, 2);
+
+    // The Day after: still 2, and the next goal Day makes it 3.
+    assert_eq!(ledger.today(at("2026-10-08T09:00-07:00")).streak, 2);
+    earn(&mut ledger, "thu", 3, "2026-10-08T10:00-07:00");
+    let now = at("2026-10-08T11:00-07:00");
+    assert_eq!(ledger.today(now).streak, 3);
+    // Looked back on, the sick Day itself still stands on the Streak before it.
+    let day = ledger.day(sick, now);
+    assert_eq!((day.streak, day.goal_met), (2, false));
+    assert!(day.sick.is_some());
+}
+
+#[test]
+fn meeting_the_goal_on_a_sick_day_adds_nothing_to_the_streak() {
+    let mut ledger = on_a_streak();
+    ledger.mark_sick(date(2026, 10, 7), at("2026-10-07T09:00-07:00")).unwrap();
+    earn(&mut ledger, "wed", 3, "2026-10-07T10:00-07:00");
+    let today = ledger.today(at("2026-10-07T11:00-07:00"));
+    assert_eq!((today.earned, today.goal_met, today.streak), (3, true, 2));
+    assert_eq!(ledger.today(at("2026-10-08T09:00-07:00")).streak, 2);
+}
+
+#[test]
+fn several_sick_days_in_a_row_are_all_stepped_over() {
+    let mut ledger = on_a_streak();
+    for (day, now) in [(7, "2026-10-07T09:00-07:00"), (8, "2026-10-08T09:00-07:00")] {
+        ledger.mark_sick(date(2026, 10, day), at(now)).unwrap();
+    }
+    assert_eq!(ledger.today(at("2026-10-09T09:00-07:00")).streak, 2);
+    // A missed Day after them still ends it.
+    assert_eq!(ledger.today(at("2026-10-10T09:00-07:00")).streak, 0);
+}
+
+#[test]
+fn only_today_and_yesterday_can_be_marked() {
+    let mut ledger = on_a_streak();
+    // 02:00 on the 8th still belongs to the 7th.
+    let now = at("2026-10-08T02:00-07:00");
+    assert_eq!(ledger.mark_sick(date(2026, 10, 8), now), Err(SickRefusal::OtherDay));
+    assert_eq!(ledger.mark_sick(date(2026, 10, 5), now), Err(SickRefusal::OtherDay));
+    assert!(ledger.mark_sick(date(2026, 10, 7), now).is_ok());
+    assert!(ledger.mark_sick(date(2026, 10, 6), now).is_ok());
+}
+
+#[test]
+fn a_sick_day_tears_six_at_most_however_they_are_asked_for() {
+    let mut ledger = on_a_streak();
+    ledger.redeem_many(2, at("2026-10-07T08:00-07:00")).unwrap();
+    ledger.mark_sick(date(2026, 10, 7), at("2026-10-07T09:00-07:00")).unwrap();
+    assert_eq!(ledger.sick_left(at("2026-10-07T09:00-07:00")), Some(4));
+
+    // Asked for more than is left, it tears what is left and no more.
+    let unlock = ledger.redeem_once("a", 9, at("2026-10-07T09:01-07:00")).unwrap();
+    assert_eq!(unlock.vouchers, 4);
+    assert_eq!(unlock.ends_at, at("2026-10-07T09:41-07:00"));
+    assert_eq!(ledger.bank(), 14 - 6);
+    assert_eq!(ledger.sick_left(at("2026-10-07T09:02-07:00")), Some(0));
+    assert_eq!(ledger.redeem_many(1, at("2026-10-07T15:00-07:00")), Err(Refusal::SickDay));
+    // A lost reply asked for again is still answered, and spends nothing.
+    assert_eq!(ledger.redeem_once("a", 9, at("2026-10-07T15:00-07:00")), Ok(unlock));
+    assert_eq!((ledger.bank(), ledger.today(at("2026-10-07T16:00-07:00")).redeemed), (8, 6));
+
+    // The next Day is an ordinary one.
+    assert_eq!(ledger.sick_left(at("2026-10-08T09:00-07:00")), None);
+    assert_eq!(ledger.redeem_many(8, at("2026-10-08T09:00-07:00")).unwrap().vouchers, 8);
+}
+
+#[test]
+fn a_day_with_more_than_six_torn_is_no_sick_day() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    ledger.redeem_many(SICK_DAY_VOUCHERS, at("2026-10-07T08:00-07:00")).unwrap();
+    assert!(ledger.mark_sick(day, at("2026-10-07T08:01-07:00")).is_ok());
+
+    let mut ledger = on_a_streak();
+    ledger.redeem_many(SICK_DAY_VOUCHERS + 1, at("2026-10-07T08:00-07:00")).unwrap();
+    assert_eq!(ledger.mark_sick(day, at("2026-10-07T21:00-07:00")), Err(SickRefusal::TooManyTorn));
+    // Nor the Day after, looking back.
+    assert_eq!(ledger.mark_sick(day, at("2026-10-08T09:00-07:00")), Err(SickRefusal::TooManyTorn));
+    assert!(ledger.day(day, at("2026-10-08T09:00-07:00")).sick.is_none());
+}
+
+#[test]
+fn undoing_waits_for_the_day_to_end() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    let marked = ledger.mark_sick(day, at("2026-10-07T09:00-07:00")).unwrap();
+    assert_eq!(marked.undo_from, at("2026-10-08T06:00-07:00"));
+    // Marked again, it keeps the first moment.
+    assert_eq!(ledger.mark_sick(day, at("2026-10-07T12:00-07:00")), Ok(marked));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-07T21:00-07:00")), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-08T05:59-07:00")), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.sick_left(at("2026-10-08T05:59-07:00")), Some(6));
+
+    assert_eq!(ledger.undo_sick(day, at("2026-10-08T06:00-07:00")), Ok(()));
+    let now = at("2026-10-08T09:00-07:00");
+    assert!(ledger.day(day, now).sick.is_none());
+    // Without it, the Day missed its goal, so the Streak ends there.
+    assert_eq!(ledger.today(now).streak, 0);
+    // Undoing what isn't there changes nothing.
+    assert_eq!(ledger.undo_sick(day, now), Ok(()));
+}
+
+#[test]
+fn yesterday_marked_in_the_morning_also_waits_until_the_next_one() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    let marked = ledger.mark_sick(day, at("2026-10-08T09:00-07:00")).unwrap();
+    assert_eq!(marked.undo_from, at("2026-10-09T06:00-07:00"));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-08T23:00-07:00")), Err(SickRefusal::TooSoon));
+    // Today itself is an ordinary Day.
+    assert_eq!(ledger.sick_left(at("2026-10-08T09:00-07:00")), None);
+}
+
+#[test]
+fn an_early_curfew_end_gives_no_early_undo() {
+    // Curfew ends an hour before the Morning boundary, so the new Day has
+    // begun when that boundary comes.
+    let settings = voucher_ledger::Settings {
+        curfew_end: jiff::civil::time(5, 0, 0, 0),
+        ..common::settings(24, 3)
+    };
+    let mut ledger = Ledger::new(settings, key(), at("2026-10-01T00:00-07:00"));
+    let day = date(2026, 10, 7);
+    ledger.mark_sick(day, at("2026-10-07T05:30-07:00")).unwrap();
+    assert_eq!(ledger.undo_sick(day, at("2026-10-07T06:30-07:00")), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-08T05:00-07:00")), Ok(()));
+}
+
+#[test]
+fn the_history_and_the_exports_say_which_days_were_sick() {
+    let mut ledger = on_a_streak();
+    ledger.mark_sick(date(2026, 10, 7), at("2026-10-07T09:00-07:00")).unwrap();
+    let now = at("2026-10-08T09:00-07:00");
+    let sick: Vec<bool> = ledger.history(3, now).iter().map(|d| d.sick).collect();
+    assert_eq!(sick, [false, true, false]);
+
+    let csv = ledger.days_csv(now);
+    let header: Vec<&str> = csv.lines().next().unwrap().split(',').collect();
+    let column = header.iter().position(|h| *h == "sick_day").unwrap();
+    let cell = |day: &str| {
+        let row = csv.lines().find(|l| l.starts_with(day)).unwrap();
+        row.split(',').nth(column).unwrap().to_string()
+    };
+    assert_eq!((cell("2026-10-07").as_str(), cell("2026-10-06").as_str()), ("true", "false"));
+    assert_eq!(ledger.export_json(now)["days"][8]["sick"], serde_json::json!(false));
+}
+
+#[test]
+fn a_state_saved_before_sick_days_loads_with_none_and_they_survive_a_restart() {
+    let saved = include_str!("fixtures/state-before-planned.json");
+    assert!(!saved.contains("sick_days"));
+    let mut ledger = Ledger::load(saved, key()).unwrap();
+    let now = at("2026-12-28T09:00-08:00");
+    assert_eq!(ledger.sick_left(now), None);
+    assert!(ledger.history(200, now).iter().all(|d| !d.sick));
+
+    let marked = ledger.mark_sick(date(2026, 12, 28), now).unwrap();
+    let mut again = Ledger::load(&ledger.save(), key()).unwrap();
+    assert_eq!(again.day(date(2026, 12, 28), now).sick, Some(marked));
+    assert_eq!(again.sick_left(now), Some(6));
+}
+
+/// The route itself, on a running Ledger.
+#[test]
+fn over_http_a_sick_day_is_marked_once_and_not_undone_the_same_day() {
+    use common::server::{self, read, send};
+    const CODE: &str = "VCHR-AAAA-AAAA-AAAA-AAAA";
+    let ledger = server::start(CODE, None);
+    let call = |method: &str, path: &str, body: &str| {
+        let (code, text) = read(send(ledger.port, method, path, CODE, body));
+        (code, serde_json::from_str::<serde_json::Value>(&text).unwrap())
+    };
+    let (_, before) = call("GET", "/status", "");
+    assert_eq!((&before["sick_day_vouchers"], &before["sick_left"]), (&6.into(), &serde_json::Value::Null));
+    let day = before["today"]["day"].as_str().unwrap().to_string();
+
+    let (code, marked) = call("POST", "/sick", &format!(r#"{{"day":"{day}","sick":true}}"#));
+    assert_eq!(code, 200, "{marked}");
+    let (_, after) = call("GET", "/status", "");
+    assert_eq!((&after["today"]["sick"], &after["sick_left"]), (&marked, &6.into()));
+
+    let undo = format!(r#"{{"day":"{day}","sick":false}}"#);
+    assert_eq!(call("POST", "/sick", &undo), (409, "TooSoon".into()));
+    assert_eq!(call("POST", "/sick", r#"{"day":"2020-01-01","sick":true}"#), (409, "OtherDay".into()));
+    assert_eq!(call("POST", "/sick", "{}").0, 400);
+}

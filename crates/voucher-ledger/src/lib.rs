@@ -863,6 +863,8 @@ pub enum Refusal {
     NoVouchers,
     /// It is Curfew, or the Unlock already runs up to Curfew's start.
     Curfew,
+    /// Today is a sick Day, and [`SICK_DAY_VOUCHERS`] are already torn.
+    SickDay,
 }
 
 /// A requested change to one setting.
@@ -1026,6 +1028,30 @@ pub enum Verdict {
     No,
 }
 
+/// The most Vouchers a sick Day lets anyone tear (ADR 0025).
+pub const SICK_DAY_VOUCHERS: u32 = 6;
+
+/// A Day marked sick: the Streak steps over it, and it tears at most
+/// [`SICK_DAY_VOUCHERS`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SickDay {
+    pub marked_at: Timestamp,
+    /// When undoing it is allowed: the end of the Day it was marked in, so
+    /// nobody marks a Day, keeps the Streak, and then plays on.
+    pub undo_from: Timestamp,
+}
+
+/// Why a Day can't be marked sick, or a sick Day can't be undone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum SickRefusal {
+    /// Only today and yesterday can be marked.
+    OtherDay,
+    /// More than [`SICK_DAY_VOUCHERS`] were torn that Day.
+    TooManyTorn,
+    /// Undone before its `undo_from`.
+    TooSoon,
+}
+
 /// Why an Unlock happened, tapped just after it (bored, tired, …).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Reason {
@@ -1053,8 +1079,11 @@ pub struct DaySummary {
     /// The earning that met the goal, if the log still holds it.
     pub goal_met_at: Option<Timestamp>,
     /// Goal Days in a row ending this Day. For today, the Streak still stands
-    /// on yesterday until today's goal is met, then includes today.
+    /// on yesterday until today's goal is met, then includes today. A sick Day
+    /// neither adds to it nor ends it, whatever it earned.
     pub streak: u32,
+    /// Set if this is a sick Day. `goal_met` still says what was earned.
+    pub sick: Option<SickDay>,
     /// Vouchers earned this Day per Activity source (`todoist`, `clickup`).
     pub by_source: BTreeMap<String, u32>,
     /// This Day's entries, newest first.
@@ -1109,6 +1138,8 @@ pub struct DayTotal {
     pub earned: u32,
     pub redeemed: u32,
     pub goal_met: bool,
+    /// A sick Day: left out of the Streak and of every goal statistic.
+    pub sick: bool,
     /// Vouchers earned per source, from the log: empty for Days older than
     /// the log keeps (their totals above still stand).
     pub by_source: BTreeMap<String, u32>,
@@ -1310,6 +1341,11 @@ struct State {
     /// Each Day's answer to the Curfew question.
     #[serde(default)]
     verdicts: BTreeMap<Date, Verdict>,
+    /// Every sick Day, kept for good like the Day scores (2026-12-28). Empty
+    /// when an older state.json loads; an older Ledger reading a newer file
+    /// ignores it, and its Streak ends on those Days again.
+    #[serde(default)]
+    sick_days: BTreeMap<Date, SickDay>,
     /// Why Unlocks happened, oldest first.
     #[serde(default)]
     reasons: Vec<Reason>,
@@ -1422,6 +1458,7 @@ impl Ledger {
                 grace_until: None,
                 markers: Vec::new(),
                 verdicts: BTreeMap::new(),
+                sick_days: BTreeMap::new(),
                 reasons: Vec::new(),
                 energy: BTreeMap::new(),
                 sleep: BTreeMap::new(),
@@ -2160,7 +2197,8 @@ impl Ledger {
     ///
     /// An Unlock never runs into Curfew. Vouchers that would only add time
     /// past Curfew's start stay in the Bank; a Voucher that adds no time at
-    /// all is refused.
+    /// all is refused. A sick Day's last Vouchers go the same way: it tears
+    /// what the Day has left, and refuses once that is none.
     pub fn redeem_many(&mut self, count: u32, now: Timestamp) -> Result<Redeemed, Refusal> {
         self.settle(now);
         if count == 0 {
@@ -2172,6 +2210,10 @@ impl Ledger {
         if self.state.bank < count {
             return Err(Refusal::EmptyBank);
         }
+        let sick_left = self.sick_left(now);
+        if sick_left == Some(0) {
+            return Err(Refusal::SickDay);
+        }
         let running = self.current_unlock(now).cloned();
         let starts_from = running.as_ref().map_or(now, |unlock| unlock.ends_at);
         let curfew = self.next_local(now, self.state.settings.curfew_start);
@@ -2182,7 +2224,7 @@ impl Ledger {
         let length = i64::from(self.state.settings.unlock_minutes) * 60;
         // Vouchers needed to reach Curfew, rounding up: the last may be cut short.
         let fit = u32::try_from((room + length - 1) / length).unwrap_or(u32::MAX);
-        let vouchers = count.min(fit);
+        let vouchers = count.min(fit).min(sick_left.unwrap_or(u32::MAX));
         let ends_at = starts_from
             .checked_add(SignedDuration::from_secs(length * i64::from(vouchers)))
             .expect("an Unlock never ends past the year 9999")
@@ -2243,7 +2285,9 @@ impl Ledger {
         };
         let goal_met = score.earned >= goal;
         let before = self.streak_ending(day.yesterday().expect("not the year -9999"));
+        let sick = self.state.sick_days.get(&day).copied();
         let streak = match (goal_met, is_today) {
+            _ if sick.is_some() => before,
             (true, _) => before + 1,
             (false, true) => before,
             (false, false) => 0,
@@ -2301,6 +2345,7 @@ impl Ledger {
             goal_met,
             goal_met_at,
             streak,
+            sick,
             by_source,
             log,
             markers: self
@@ -2437,6 +2482,7 @@ impl Ledger {
                     earned,
                     redeemed,
                     goal_met: earned >= goal,
+                    sick: self.state.sick_days.contains_key(&day),
                     by_source: sources.remove(&day).unwrap_or_default(),
                     unlocked_minutes: score.map_or(0, |s| s.unlocked_minutes),
                     goal,
@@ -2475,17 +2521,68 @@ impl Ledger {
             .collect()
     }
 
-    /// Goal Days in a row ending with `day`.
+    /// Goal Days in a row ending with `day`, stepping over sick Days.
     fn streak_ending(&self, mut day: Date) -> u32 {
         let mut streak = 0;
-        while let Some(score) = self.state.days.get(&day) {
-            if score.earned < score.goal {
-                break;
+        loop {
+            // First, because a sick Day that earned nothing has no score.
+            if !self.state.sick_days.contains_key(&day) {
+                match self.state.days.get(&day) {
+                    Some(score) if score.earned >= score.goal => streak += 1,
+                    _ => return streak,
+                }
             }
-            streak += 1;
             day = day.yesterday().expect("not the year -9999");
         }
-        streak
+    }
+
+    /// Vouchers today still lets anyone tear, if today is a sick Day.
+    pub fn sick_left(&self, now: Timestamp) -> Option<u32> {
+        let today = day_of(&self.state.settings, now);
+        self.state.sick_days.get(&today)?;
+        Some(SICK_DAY_VOUCHERS.saturating_sub(self.torn_on(today)))
+    }
+
+    /// Vouchers torn on `day`.
+    fn torn_on(&self, day: Date) -> u32 {
+        self.state.days.get(&day).map_or(0, |score| score.redeemed)
+    }
+
+    /// Marks today or yesterday as a sick Day. One already marked stays as
+    /// it was. It applies at once: all it changes for the Day is what can
+    /// still be torn, and only downwards.
+    pub fn mark_sick(&mut self, day: Date, now: Timestamp) -> Result<SickDay, SickRefusal> {
+        self.settle(now);
+        let today = day_of(&self.state.settings, now);
+        if day > today || day < days_before(today, 1) {
+            return Err(SickRefusal::OtherDay);
+        }
+        if let Some(sick) = self.state.sick_days.get(&day) {
+            return Ok(*sick);
+        }
+        if self.torn_on(day) > SICK_DAY_VOUCHERS {
+            return Err(SickRefusal::TooManyTorn);
+        }
+        let sick = SickDay {
+            marked_at: now,
+            // Not the Morning boundary: with an earlier Curfew end, that
+            // would come while the Day is still running.
+            undo_from: self.next_local(now, self.state.settings.curfew_end),
+        };
+        self.state.sick_days.insert(day, sick);
+        Ok(sick)
+    }
+
+    /// Makes a sick Day an ordinary one again, once its `undo_from` has come.
+    /// Any past one can be undone; a Day that isn't sick stays as it is.
+    pub fn undo_sick(&mut self, day: Date, now: Timestamp) -> Result<(), SickRefusal> {
+        if let Some(sick) = self.state.sick_days.get(&day) {
+            if now < sick.undo_from {
+                return Err(SickRefusal::TooSoon);
+            }
+            self.state.sick_days.remove(&day);
+        }
+        Ok(())
     }
 
     /// The first Day this Ledger knows: the earlier of the Day it started
@@ -3075,7 +3172,7 @@ impl Ledger {
         let tz = self.state.settings.time_zone.clone();
         let sources: Vec<String> = self.state.settings.sources.keys().cloned().collect();
         let mut out = String::from(
-            "day,goal,earned,goal_met,vouchers_torn,unlocked_minutes,distraction_minutes,reported,opens,walked_away,longest_stretch,silent_minutes,verdict,reasons,markers,bedtime,wake,asleep_minutes,sleep_source,events,busy_minutes",
+            "day,goal,earned,goal_met,vouchers_torn,unlocked_minutes,distraction_minutes,reported,opens,walked_away,longest_stretch,silent_minutes,verdict,reasons,markers,bedtime,wake,asleep_minutes,sleep_source,events,busy_minutes,sick_day",
         );
         for id in &sources {
             out.push_str(&format!(",earned_{id}"));
@@ -3121,7 +3218,7 @@ impl Ledger {
             let sleep = d.sleep.as_ref();
             // Energy (deprecated) is no longer exported.
             out.push_str(&format!(
-                ",{},{},{},{},{},{}",
+                ",{},{},{},{},{},{},{}",
                 sleep.map_or(String::new(), |s| clock(&s.bedtime)),
                 sleep.map_or(String::new(), |s| clock(&s.wake)),
                 sleep.map_or(String::new(), |s| s.asleep.to_string()),
@@ -3131,6 +3228,7 @@ impl Ledger {
                 },
                 d.calendar.as_ref().map_or(String::new(), |c| c.events.to_string()),
                 d.calendar.as_ref().map_or(String::new(), |c| c.busy_minutes.to_string()),
+                d.sick,
             ));
             for id in &sources {
                 out.push_str(&format!(",{}", d.by_source.get(id).copied().unwrap_or(0)));

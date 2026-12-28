@@ -72,6 +72,10 @@ pub struct Today {
     pub kept_reason: Option<String>,
     /// Minutes a tear could still add before Curfew; none from older Ledgers.
     pub curfew_room_minutes: Option<u32>,
+    /// The most Vouchers a sick Day tears; none from older Ledgers.
+    pub sick_most: Option<u32>,
+    /// How many of those today still has; none unless today is a sick Day.
+    pub sick_left: Option<u32>,
     /// Names of the switched-on blocklists.
     pub blocklists: Vec<String>,
     /// Differs once anything has changed; none from older Ledgers.

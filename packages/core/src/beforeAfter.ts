@@ -10,6 +10,7 @@
 // so it can be checked outside the app.
 import { measured } from "./notes.svelte";
 import { hoursAndMinutes, minutesIntoDay } from "./time";
+import { withoutSick } from "./trends";
 import type { DayTotal } from "./types";
 
 /** Days compared on each side, and Days left out after the Marker. */
@@ -62,7 +63,7 @@ export function lateMinutes(d: DayTotal, from: number, timeZone: string, startHo
 
 export const MEASURES: Measure[] = [
   { id: "earned", name: "Vouchers a Day", of: (w) => mean(w.map((d) => d.earned)), unit: "", better: "up", digits: 1, table: true },
-  { id: "goal", name: "Goal Days", of: (w) => (w.length ? (w.filter((d) => d.goal_met).length / w.length) * 100 : null), unit: "%", better: "up", table: true },
+  { id: "goal", name: "Goal Days", of: (all) => { const w = withoutSick(all); return w.length ? (w.filter((d) => d.goal_met).length / w.length) * 100 : null; }, unit: "%", better: "up", table: true },
   { id: "distraction", name: "Distracted per Day", of: (w) => mean(w.filter(measured).map(distractionOf)), unit: " min", better: "down", table: true },
   { id: "unlocked", name: "Unlocked per Day", of: (w) => mean(w.map((d) => d.unlocked_minutes ?? 0)), unit: " min", better: "down", table: true },
   { id: "walked", name: "Walked away", of: (w) => { const o = w.reduce((a, d) => a + (d.opens ?? 0), 0); return o ? (w.reduce((a, d) => a + (d.walked ?? 0), 0) / o) * 100 : null; }, unit: "%", better: "up", table: true },

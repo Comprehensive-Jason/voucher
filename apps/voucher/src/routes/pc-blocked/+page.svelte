@@ -37,15 +37,17 @@
       ? `It's Curfew. ${label} and everything else open again at ${d.curfewEnd}.`
       : d.bank === 0
         ? `The Bank is empty. Earn a Voucher to open it, or ${away}.`
+        : d.sickLeft === 0
+          ? "This sick Day has no more to tear. The Bank keeps the rest."
         : tearMinutes(d) === 0
           ? `Curfew is about to start. ${label} and everything else open again at ${d.curfewEnd}.`
           : `Tear a Voucher to open every Distraction for ${tearLength(d)}, or ${away}.`}</p>
     <div class="bankline"><span>{d.bank} of {d.bankLimit} in the Bank</span><span>{live.mode === "curfew" ? `Curfew until ${d.curfewEnd}` : `Curfew at ${d.curfewStart}`}</span></div>
-    <div class="voucher"><VoucherStack mode={live.mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} curfewEnd={d.curfewEnd} ontear={onTear} /></div>
+    <div class="voucher"><VoucherStack mode={live.mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} sickLeft={d.sickLeft} curfewStart={d.curfewStart} curfewEnd={d.curfewEnd} ontear={onTear} /></div>
     <!-- The browser keeps its blocked page after a tear; Voucher reloads it
          until the site opens. Firefox reads its policy only as it starts
          (voucher-guard). -->
-    {#if site && live.mode !== "curfew" && d.bank > 0}<p class="hint">After the tear, the page opens by itself in a few seconds. In Firefox, restart it instead.</p>{/if}
+    {#if site && live.mode !== "curfew" && d.bank > 0 && d.sickLeft !== 0}<p class="hint">After the tear, the page opens by itself in a few seconds. In Firefox, restart it instead.</p>{/if}
   {/if}
   {#if live.error}<p class="error">{live.error}</p>{/if}
   <!-- A program (the guard) or web app (Voucher) is closed before this

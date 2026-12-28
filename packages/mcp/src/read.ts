@@ -48,6 +48,7 @@ export function compactDay(d: DayTotal, tz: string, logFirstDay?: string) {
     vouchers: d.earned,
     daily_goal: d.goal ?? null,
     daily_goal_met: d.goal_met,
+    sick_day: d.sick || undefined,
     vouchers_by_source: nonEmpty(d.by_source),
     vouchers_spent: d.redeemed,
     unlocks: logged ? d.tears ?? null : null,
@@ -70,7 +71,7 @@ export function compactDay(d: DayTotal, tz: string, logFirstDay?: string) {
 
 /** One Day in detail: its totals, log, Markers, and Unlock reasons. */
 export function dayDetail(s: DaySummary, total: DayTotal | undefined, tz: string, logFirstDay?: string) {
-  const base = total ? compactDay(total, tz, logFirstDay) : { day: s.day, vouchers: s.earned, daily_goal: s.goal, daily_goal_met: s.goal_met, vouchers_by_source: nonEmpty(s.by_source), vouchers_spent: s.redeemed, unlocked_min: s.unlocked_minutes };
+  const base = total ? compactDay(total, tz, logFirstDay) : { day: s.day, vouchers: s.earned, daily_goal: s.goal, daily_goal_met: s.goal_met, sick_day: s.sick ? true : undefined, vouchers_by_source: nonEmpty(s.by_source), vouchers_spent: s.redeemed, unlocked_min: s.unlocked_minutes };
   return {
     ...base,
     daily_goal_met_at: s.goal_met_at ? clock(s.goal_met_at, tz) : null,

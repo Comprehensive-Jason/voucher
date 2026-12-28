@@ -44,7 +44,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "How each Day went, at a glance.",
     read: [
       "One square per Day, a column per week starting Monday. {green:Greener} means more Vouchers, measured against the Daily goal. A {gold:gold square} with a dot is a Day that met the goal.",
-      "A {marker:corner tick} marks a Day with a Marker.",
+      "A {marker:corner tick} marks a Day with a Marker. A {sick:plus} is a sick Day, and the legend counts those of the last 3 months.",
       "Swipe back for earlier weeks. Year fits the last 53 weeks into the same width.",
       "Tap a square to show that Day on the other cards. The outlined square is the picked Day; Today brings you back.",
     ],
@@ -79,7 +79,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "Exactly what happened on one Day, entry by entry.",
     read: [
       "All Vouchers earned, {salmon:Unlocks}, and Markers, newest to oldest. Earned Vouchers name the source and what you did.",
-      "The {gold:gold row} is when the Daily goal was met, with the Streak at that point.",
+      "The {gold:gold row} is when the Daily goal was met, with the Streak at that point. On a sick Day it leaves the Streak out.",
       "\"+0\" with \"(Bank full, lost)\" and a hollow square is a Voucher earned while the Bank was full. A {red:dashed red ring} marks a Gap: time a device had Voucher off.",
       "A {sleep:moon} row is the night before, from Health Connect, at its wake-up time with hours asleep.",
       "The arrows step back about half a year; older Days keep only their totals. A Day picked on another card opens here too.",
@@ -134,7 +134,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "{green:Green ticks} along the bottom are goal Days. A {crimson:red bar} is a lapse: missed Days in a row between two goal Days. A {crimson:faint red band} marks a lapse longer than usual.",
       "The number at the right is the latest score.",
       "Once you've had 3 lapses, the top right says how long they usually last, such as \"Lapses: usually 2 Days\". From 9 lapses on, it covers the last 6 and adds how the earlier ones differed, for example \"down from 3\".",
-      "{marker:Thin lines} with flags mark Markers. Today joins once it's over.",
+      "{marker:Thin lines} with flags mark Markers. Today joins once it's over. Sick Days are left out.",
     ],
   },
   streaks: {
@@ -188,7 +188,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "The table counts your answers to the Curfew question, \"Did today go the way you wanted?\", over the last 8 weeks, split by goal met or missed.",
       "Look for mismatches. Many No answers on goal Days can mean the goal counts the wrong work. Many Yes or Mostly answers on missed Days can mean it asks too much.",
-      "The strip is the last 4 weeks, a square a Day: {green:bright green} Yes, {mostly:half-filled green} Mostly, {crimson:red} No, and {gray:gray} no answer. A {gold:gold frame} means the goal was met; a {marker:corner tick} marks a Marker.",
+      "The strip is the last 4 weeks, a square a Day: {green:bright green} Yes, {mostly:half-filled green} Mostly, {crimson:red} No, and {gray:gray} no answer. A {gold:gold frame} means the goal was met; a {marker:corner tick} marks a Marker, and a {sick:plus} a sick Day.",
       "From 10 answers on, the line underneath says whether either mismatch is common. It skips a row with fewer than 4 answers.",
     ],
   },

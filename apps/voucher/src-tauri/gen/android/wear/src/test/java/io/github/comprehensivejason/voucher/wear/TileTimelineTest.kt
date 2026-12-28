@@ -95,4 +95,15 @@ class TileTimelineTest {
         assertEquals(TileArt.Time.LATE, time(built, built, glance(unlockEndsAt = start - 10 * 60)))
         assertEquals(TileArt.Time.DAY, time(built, built, glance(unlockEndsAt = start - 15 * 60)))
     }
+
+    @Test
+    fun aSickDayThatHasTornItsMostSaysSoUntilItsOver() {
+        val g = glance().copy(sickLeft = 0)
+        val built = start - 3600
+        assertEquals(TileArt.Time.SICK, time(built, built, g))
+        assertEquals(TileArt.Time.SICK, time(built, start - 1, g))
+        assertEquals(TileArt.Time.NIGHT, time(built, start, g))
+        assertEquals(TileArt.Time.DAY, time(built, end, g))
+        assertEquals(TileArt.Time.DAY, time(built, built, glance().copy(sickLeft = 1)))
+    }
 }

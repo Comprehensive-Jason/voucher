@@ -64,7 +64,7 @@
       if (!goalShown && shown.goal_met_at && e.at === shown.goal_met_at && e.kind === "earned") {
         goalShown = true;
         // The milestone sits just above the earning that met the goal.
-        out.push({ time: clock(e.at, timeZone), title: `Daily goal met · Streak: ${shown.streak} ${shown.streak === 1 ? "Day" : "Days"}`, color: "var(--goal)", value: "", tone: "goal", marker: "goal" });
+        out.push({ time: clock(e.at, timeZone), title: shown.sick ? "Daily goal met" : `Daily goal met · Streak: ${shown.streak} ${shown.streak === 1 ? "Day" : "Days"}`, color: "var(--goal)", value: "", tone: "goal", marker: "goal" });
       }
       if (e.kind === "earned") {
         const s = sourceOf(e.task);

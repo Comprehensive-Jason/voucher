@@ -3,7 +3,7 @@
 import { swatch } from "./palette";
 import { openedWith } from "./openedWith";
 import { shiftDay } from "./time";
-import type { AppDays, BlockedApp, Blocklist, DaySummary, DayTotal, Entry, Source } from "./types";
+import type { AppDays, BlockedApp, Blocklist, DaySummary, DayTotal, Entry, SickDay, Source } from "./types";
 import type { Goal, NewGoal } from "./goals";
 import { hash, measuresRoute, SAMPLE_TODAY, sampleCalendarChoice, sampleExperimentMarkers, sampleOpenExperiments, withMeasures } from "./sampleExtra";
 
@@ -77,8 +77,21 @@ const days: Record<string, DaySummary> = {
   },
 };
 
-/** Sample Markers: one by hand, two from rule changes. */
+/** Sick Days: three in the history, one of them with another Marker, and
+ *  today with `?state=sick`. Marking one in the preview adds to them. */
+const SICK_MOST = 6;
+const sickOn = (day: string): SickDay => ({ marked_at: `${day}T09:10:00-07:00`, undo_from: `${shiftDay(day, 1)}T06:00:00-07:00` });
+let sickDays: Record<string, SickDay> = Object.fromEntries(
+  ["2026-08-12", "2026-09-17", "2026-09-18", ...(openedWith.get("state") === "sick" ? [TODAY] : [])].map((d) => [d, sickOn(d)]));
+/** `?state=sickover`: too many torn today to mark it. */
+if (openedWith.get("state") === "sickover") days[TODAY].redeemed = 9;
+/** How many today's sick Day can still tear; null unless it is one. */
+export const sampleSickLeft = () => (sickDays[TODAY] ? Math.max(0, SICK_MOST - days[TODAY].redeemed) : null);
+
+/** Sample Markers: one by hand, two from rule changes, and the sick Days'. */
 let markers = [
+  ...Object.keys(sickDays).map((d) => ({ at: `${d}T09:10:00-07:00`, text: "Sick", rule: false })),
+  { at: "2026-09-18T12:00:00-07:00", text: "Travel", rule: false },
   { at: "2026-08-24T09:00:00-07:00", text: "Fall term starts", rule: false },
   { at: "2026-09-14T10:12:00-07:00", text: "Daily goal 16", rule: true },
   { at: "2026-10-02T21:30:00-07:00", text: "Instagram blocked in Social; Curfew 22:00 to 06:00", rule: true },
@@ -159,7 +172,7 @@ function history(n: number): DayTotal[] {
     const silent: Record<string, number[]> = {};
     if (seed % 11 === 0) { const h = Array<number>(24).fill(0); h[14] = 60; h[15] = 35; silent.phone = h; }
     const reported = back < 150;
-    out.push({ day: d, earned, redeemed, goal_met: earned >= 16, by_source, unlocked_minutes: unlocked, used: reported ? used : {}, goal: 16, hours, first_tear, tears: redeemed ? Math.max(1, Math.round(redeemed / 2)) : 0, source_hours, stretches, opens, walked,
+    out.push({ day: d, sick: !!sickDays[d], earned, redeemed, goal_met: earned >= 16, by_source, unlocked_minutes: unlocked, used: reported ? used : {}, goal: 16, hours, first_tear, tears: redeemed ? Math.max(1, Math.round(redeemed / 2)) : 0, source_hours, stretches, opens, walked,
       reported, verdict: back === 0 ? null : verdict as DayTotal["verdict"], reasons, silent });
   }
   return out;
@@ -290,6 +303,7 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     return { bank: 9, curfew_active: false, unlock: null, settings: JSON.parse(JSON.stringify(settings)), pending, today: withMeasures([days[TODAY]])[0],
       source_errors: expired ? { [expired]: "sign-in expired" } : {},
       setup_complete: !asked("fresh"),
+      sick_day_vouchers: SICK_MOST, sick_left: sampleSickLeft(),
       first_day: "2026-06-29", log_first_day: "2026-06-29",
       grace_until: asked("grace") ? "2026-10-11T13:00:00Z" : null,
       blocked: { apps: [], sites: [], allowed_sites: [] }, calendars: sampleCalendarChoice(), experiments: sampleOpenExperiments() };
@@ -318,7 +332,7 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
   }
   if (route === "/day") {
     const d = params.get("date") ?? TODAY;
-    return withMeasures([days[d] ?? blankDay(d)])[0];
+    return { ...withMeasures([days[d] ?? blankDay(d)])[0], sick: sickDays[d] ?? null };
   }
   // ?history=N in the page's address serves N Days whatever is asked: a short
   // one for empty states, a long one for What goes with a good Day.
@@ -342,6 +356,13 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     return markers.at(-1);
   }
   if (route === "/marker/remove") { markers = markers.filter((m) => m.rule || m.at !== params.get("at")); return markers; }
+  if (route === "/sick" && method === "POST") {
+    const b = body as { day: string; sick: boolean };
+    if (!b.sick) sickDays = Object.fromEntries(Object.entries(sickDays).filter(([d]) => d !== b.day));
+    else if ((days[b.day]?.redeemed ?? 0) > SICK_MOST) throw new Error("The Ledger refused this (409)");
+    else sickDays = { ...sickDays, [b.day]: sickDays[b.day] ?? { ...sickOn(b.day), undo_from: nextMorning() } };
+    return sickDays[b.day] ?? null;
+  }
   if (route === "/verdict" || route === "/reason") return { message: "kept" };
   if (route === "/export/days.csv") return "day,goal,earned\n2026-10-07,16,11\n";
   if (route === "/export.json") return { days: history(30), markers };

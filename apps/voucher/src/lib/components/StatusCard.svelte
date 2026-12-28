@@ -77,7 +77,7 @@
     {/if}
   {:else}
     <div class="row"><span class="cap">Locked</span><span class="mono small ellip">{@render curfewAt()}</span></div>
-    <div class="line">{tearMinutes(data) > 0 ? `Unlock Distractions for ${tearLength(data)}.` : "Curfew is about to start."}</div>
+    <div class="line">{tearMinutes(data) > 0 ? `Unlock Distractions for ${tearLength(data)}.` : data.sickLeft === 0 ? "This sick Day has no more to tear." : "Curfew is about to start."}</div>
     <div class="bar"><i style="width: 0%"></i></div>
   {/if}
 </div>

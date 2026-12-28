@@ -6,14 +6,25 @@
   // Marker already written today (here, in the Log, or on another device) shows
   // as added too. Looks like the "Why now?" chips (ReasonChips); a darker
   // surface can tint them with --chip-bg, --chip-line, and --chip-ink.
+  //
+  // With `onsick`, "Sick" goes one step further: once added, it asks whether
+  // to make the Day a sick Day (Voucher only: Counterfoil can't mark one).
+  // On a sick Day the chip takes that color and a plus, and a tap opens the
+  // sick Day again instead of taking the Marker back.
   import { fade } from "svelte/transition";
   import { tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
   import { ms } from "../motion";
-  import { MARKER_CHOICES, dayNow, notes } from "../notes.svelte";
+  import { MARKER_CHOICES, SICK, dayNow, notes } from "../notes.svelte";
   import { actionFailed } from "../toast.svelte";
 
-  let { choices = MARKER_CHOICES }: { choices?: string[] } = $props();
+  let { choices = MARKER_CHOICES, sick = false, onsick }: {
+    choices?: string[];
+    /** Whether today is a sick Day. */
+    sick?: boolean;
+    /** Opens the sick Day's question, or a sick Day itself. */
+    onsick?: () => void;
+  } = $props();
 
   const key = (text: string) => text.trim().toLowerCase();
   /** Taps still on their way to the Ledger, shown as added meanwhile: key to words. */
@@ -52,11 +63,15 @@
     failed = false;
     try { for (const m of mine.filter((m) => key(m.text) === key(text))) await notes.remove(m.at); } catch (e) { failed = true; actionFailed(e, "That Marker is still there. Tap it again."); }
   }
+  /** Whether this chip stands for today's sick Day. */
+  const sickDay = (text: string) => !!onsick && sick && text === SICK;
   /** A chip that didn't save says so beside it. */
   async function toggle(text: string) {
+    if (sickDay(text)) return onsick?.();
     if (added(text)) return undo(text);
     const error = await add(text);
     if (error) actionFailed(error, "That Marker didn't save. Tap it again.");
+    else if (text === SICK) onsick?.();
   }
 
   /** Saves "Other…"; if the Ledger can't be reached, the words come back to try again. */
@@ -77,11 +92,16 @@
   <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
 {/snippet}
 
+{#snippet plus()}
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4.5" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg>
+{/snippet}
+
 <div class="markerchips">
   <div class="chips">
     {#each choices as c (c)}
-      {@const on = added(c)}
-      <button class:on aria-pressed={on} title={on ? "Tap again to take it back" : undefined} onclick={() => toggle(c)}>{#if on}{@render check()}{/if}{c}</button>
+      {@const day = sickDay(c)}
+      {@const on = day || added(c)}
+      <button class:on class:sick={day} aria-pressed={on} title={day ? "Today is a sick Day" : on ? "Tap again to take it back" : undefined} onclick={() => toggle(c)}>{#if day}{@render plus()}{:else if on}{@render check()}{/if}{c}</button>
     {/each}
     {#each others as text (text)}
       <button class="on" aria-pressed="true" title="{text}: tap again to take it back" onclick={() => undo(text)}>{@render check()}<span class="ellip">{text}</span></button>
@@ -105,6 +125,7 @@
   /* The "Why now?" chips' shape (ReasonChips); added ones fill with the Markers' cream. */
   .chips button { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; transition: background-color var(--t-base), color var(--t-base), border-color var(--t-base), var(--press); }
   .chips button.on { background: var(--marker); border-color: var(--marker); color: var(--marker-on); cursor: default; }
+  .chips button.sick { background: var(--sick); border-color: var(--sick); color: var(--sick-on); cursor: pointer; }
   .chips button svg { flex: none; }
   .write { display: flex; gap: 8px; }
   .write input { flex: 1; min-width: 0; height: 34px; padding: 0 12px; border-radius: 11px; border: 1px solid var(--chip-line, var(--line)); background: var(--chip-bg, var(--raised)); color: var(--ink); font: 500 14px var(--font); }

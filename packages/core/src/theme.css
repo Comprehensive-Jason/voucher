@@ -100,6 +100,10 @@
   --marker: #d3ccff;
   --marker-on: var(--surface);
 
+  /* Sick Days: a pale aqua, drawn as a plus on an empty square. */
+  --sick: #d5fbf6;
+  --sick-on: var(--surface);
+
   /* Sleep: Curfew's sister, since Curfew enforces sleep. A band with a solid top edge, or a bar. */
   --sleep: #4e52da;
   --sleep-text: #6e7bfe;
@@ -215,10 +219,25 @@ button { font: inherit; color: inherit; }
 .bar { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 /* Every bar slides to a new value ($core/motion.ts sets the timing). */
 .bar > i { display: block; height: 100%; border-radius: 3px; transition: width var(--t-move) var(--ease-out); }
-/* A Day with a Marker has a corner tick. 6 px, unless its grid sets
-   --corner-size on the cell itself (set here, so a parent's never leaks in). */
-.marker-corner { --corner-size: 6px; }
-.marker-corner::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: var(--corner-size) solid var(--marker); border-left: var(--corner-size) solid transparent; border-top-right-radius: 3px; }
+/* A Day with a Marker has a corner tick, set off from the square by a gap cut
+   along the same slant, so it reads on any square's color. 5 px and a 2 px
+   gap, unless its grid sets its own on the cell itself (set here, so a
+   parent's never leaks in). A tick wider than its cell is a slanted cap. */
+.marker-corner { --corner-size: 5px; --corner-gap: 2px; overflow: hidden; }
+.marker-corner::before, .marker-corner::after { content: ""; position: absolute; top: 0; right: 0; width: 0; height: 0; border-top: var(--leg) solid var(--tint); border-left: var(--leg) solid transparent; }
+.marker-corner::before { --leg: calc(var(--corner-size) + var(--corner-gap)); --tint: var(--surface); }
+.marker-corner::after { --leg: var(--corner-size); --tint: var(--marker); }
+/* A sick Day: a plus on an empty square, whatever color the grid gives its
+   squares (hence the doubled class). The arms are 64% of it long and 22%
+   thick, in the middle, unless its grid says otherwise. */
+:root .sick-plus.sick-plus {
+  --bar: var(--plus-bar-w, var(--plus-size, 64%)) var(--plus-bar-h, var(--plus-arm, 22%));
+  --upright: var(--plus-up-w, var(--plus-arm, 22%)) var(--plus-up-h, var(--plus-size, 64%));
+  background:
+    linear-gradient(var(--sick) 0 0) var(--plus-bar-x, 50%) var(--plus-bar-y, 50%) / var(--bar) no-repeat,
+    linear-gradient(var(--sick) 0 0) var(--plus-up-x, 50%) var(--plus-up-y, 50%) / var(--upright) no-repeat,
+    var(--well);
+}
 /* The picked Day has an outer ring. Goal Days have a gold frame inside. */
 button.day-picked { outline: 2px solid var(--ink); outline-offset: 1px; }
 .day-met { outline: 1.5px solid var(--goal); outline-offset: -1.5px; }
@@ -256,6 +275,7 @@ button.day-picked { outline: 2px solid var(--ink); outline-offset: 1px; }
 .btn.ghost { background: none; color: var(--muted); }
 .btn.danger { color: var(--danger-text); border-color: var(--danger-line); background: var(--danger-wash); }
 .btn.goal { color: var(--goal-text); border-color: var(--goal-line); background: var(--goal-wash); }
+.btn.sick { background: var(--sick); border-color: transparent; color: var(--sick-on); }
 .btn.small { height: 34px; padding: 0 12px; border-radius: 11px; font-size: 13px; }
 .btn.wide { width: 100%; }
 /* Icon-only buttons, in the same two sizes. */

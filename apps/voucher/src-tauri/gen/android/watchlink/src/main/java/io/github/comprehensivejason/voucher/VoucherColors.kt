@@ -30,6 +30,7 @@ object VoucherColors {
     const val GOAL_TRACK = 0xFF4A3A24.toInt()    // gold at 25% on --surface: the goal still to earn
     const val SPEND = 0xFFFFA09C.toInt()         // --spend
     const val WORSE_TEXT = 0xFFE7556F.toInt()    // --worse-text
+    const val SICK = 0xFFD5FBF6.toInt()          // --sick
 
     // Curfew (night)
     const val NIGHT = 0xFF7D8CFF.toInt()         // --night

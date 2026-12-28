@@ -50,6 +50,7 @@ object Ink {
     val goalTrack = Color(VoucherColors.GOAL_TRACK)
     val spend = Color(VoucherColors.SPEND)
     val spendLine = overGround(VoucherColors.SPEND, 0.35f)
+    val sick = Color(VoucherColors.SICK)
     val worse = Color(VoucherColors.WORSE_TEXT)
     val night = Color(VoucherColors.NIGHT)
     val nightRaised = Color(VoucherColors.NIGHT_RAISED)

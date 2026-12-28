@@ -2,11 +2,11 @@
   /** One key in a chart's legend: what the mark looks like, and what it means. */
   export type LegendItem = {
     /** line: a solid stroke; dash: a dotted stroke; box: a filled square; outline: a dashed hollow square;
-     *  frame: a solid hollow square; corner: a square with a Marker's corner tick (heat grids); tick: a short upright mark (Habit strength's goal Days); dot: a filled circle; flag: a Marker's flag on its pole; markerline: a Marker's hairline across a chart (MarkerLines); usual: a dashed
+     *  frame: a solid hollow square; corner: a square with a Marker's corner tick (heat grids); plus: a sick Day's square; tick: a short upright mark (Habit strength's goal Days); dot: a filled circle; flag: a Marker's flag on its pole; markerline: a Marker's hairline across a chart (MarkerLines); usual: a dashed
      *  vertical line; hatch: unwatched time; goalbar: a green bar with the gold
      *  Daily goal tick across it (Vouchers earned); split: a bar in a few colors side by side (`colors`,
      *  such as Distraction by blocklist; past three it widens so each keeps 5px). */
-    kind: "line" | "dash" | "box" | "outline" | "frame" | "corner" | "tick" | "dot" | "flag" | "markerline" | "usual" | "hatch" | "goalbar" | "split";
+    kind: "line" | "dash" | "box" | "outline" | "frame" | "corner" | "plus" | "tick" | "dot" | "flag" | "markerline" | "usual" | "hatch" | "goalbar" | "split";
     color?: string;
     /** A split key's colors, left to right. */
     colors?: string[];
@@ -43,7 +43,7 @@
     {:else if it.kind === "split"}
       <span><i class="split" style="width: {Math.max(16, (it.colors?.length ?? 0) * 5)}px">{#each it.colors ?? [] as c}<b style="background: {c}"></b>{/each}</i>{it.label}</span>
     {:else}
-      <span><i class="{it.kind}" class:marker-corner={it.kind === "corner"} style="--c: {it.color ?? 'var(--muted)'}"></i>{it.label}</span>
+      <span><i class="{it.kind}" class:marker-corner={it.kind === "corner"} class:sick-plus={it.kind === "plus"} style="--c: {it.color ?? 'var(--muted)'}"></i>{it.label}</span>
     {/if}
   {/each}
 </div>
@@ -65,7 +65,8 @@
   .outline { width: 10px; height: 10px; border-radius: 3px; border: 1.5px dashed var(--c); box-sizing: border-box; }
   /* A grid square with the corner tick a Marker's Day carries (Activity). */
   .corner { width: 10px; height: 10px; border-radius: 3px; background: var(--well); position: relative; overflow: hidden; }
-  .corner::after { border-top-color: var(--c); border-top-right-radius: 0; }
+  .corner::after { --tint: var(--c); }
+  .plus { width: 10px; height: 10px; border-radius: 3px; }
   .frame { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--c); box-sizing: border-box; }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
   .flagkey { flex: none; }

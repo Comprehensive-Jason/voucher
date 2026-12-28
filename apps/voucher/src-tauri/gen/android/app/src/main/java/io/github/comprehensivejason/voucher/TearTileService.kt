@@ -23,6 +23,7 @@ class TearTileService : TileService() {
                 tile.subtitle = if (more) "+1 · $left min left" else "$left min left"
                 tile.state = if (more) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             }
+            d.bank > 0 && d.sickSpent -> { tile.subtitle = "Sick Day · 0 left"; tile.state = Tile.STATE_INACTIVE }
             d.bank > 0 -> { tile.subtitle = "Unlock · ${d.bank} banked"; tile.state = Tile.STATE_ACTIVE }
             else -> { tile.subtitle = "No Vouchers"; tile.state = Tile.STATE_INACTIVE }
         }

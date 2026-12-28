@@ -16,7 +16,7 @@
   import { hoursAndMinutes, shiftDay } from "$core/time";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { styleOf } from "$core/sources";
-  import { mondayOf } from "$core/trends";
+  import { mondayOf, withoutSick } from "$core/trends";
   import { zoomFade } from "$core/motion";
   import { selection } from "$core/selection.svelte";
   import type { DayTotal } from "$core/types";
@@ -90,7 +90,7 @@
     for (const d of settled) for (const [id, n] of Object.entries(d.by_source ?? {})) bySource.set(id, (bySource.get(id) ?? 0) + n);
     const total = [...bySource.values()].reduce((a, b) => a + b, 0);
     const top = [...bySource.entries()].sort((a, b) => b[1] - a[1])[0];
-    const met = settled.filter((d) => d.goal_met).length;
+    const counted = withoutSick(settled), met = counted.filter((d) => d.goal_met).length;
     // Days no device reported are left out, not counted as none.
     const used = perDay(settled.filter(measured), (d) => Object.values(d.used ?? {}).reduce((a, b) => a + b, 0));
     const byHour = Array<number>(24).fill(0);
@@ -104,7 +104,7 @@
     const share = source ? Math.round((top[1] / total) * 100) : 0;
     return [
       { big: one(rate), line: "Vouchers a Day", color: "var(--voucher)" },
-      { big: `${Math.round((met / settled.length) * 100)}%`, line: "Days met the goal", color: "var(--goal)" },
+      { big: counted.length ? `${Math.round((met / counted.length) * 100)}%` : "–", line: "Days met the goal", color: "var(--goal)" },
       // The short name ("Reader", not "Readwise Reader"), so it fits a third of the card.
       { big: source ? source.short : "–", line: source ? `${share}% of Vouchers` : "Top source", short: source ? `${share}% of total` : undefined, color: source ? readable(source.color) : undefined },
       // The hour the most Vouchers came in: green, as the hour grids draw earning.

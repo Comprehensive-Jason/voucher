@@ -91,11 +91,23 @@ export const clock = (at: string) => {
 /** Answers the Curfew question for a Day (null clears it). */
 export const answerVerdict = (day: string, verdict: Verdict | null) => ledger("POST", "/verdict", { day, verdict });
 
+/** Marks a Day sick, or undoes it. The Ledger takes only today and yesterday, and an undo only once the Day it was marked in is over. */
+export const markSick = (day: string, sick: boolean) => ledger("POST", "/sick", { day, sick });
+
 /** The Day it is now. */
 export const dayNow = () => dayOfMoment(new Date().toISOString());
 
+/** The Marker a sick Day starts from. */
+export const SICK = "Sick";
+const isSick = (m: Pick<Marker, "text">) => m.text.trim().toLowerCase() === SICK.toLowerCase();
+
+/** Today's "Sick" Markers written by hand, and a Day's Markers less those,
+ *  for a sick Day, whose own mark already says it. */
+export const sickMarkers = (day: string) => notes.on(day).filter((m) => !m.rule && isSick(m));
+export const markersBeside = (day: string, sick: boolean | undefined) => (sick ? notes.on(day).filter((m) => !isSick(m)) : notes.on(day));
+
 /** Life events offered as one-tap Markers (after the Curfew question, for now); "Other…" takes any text. */
-export const MARKER_CHOICES = ["New medication or dose", "Sick", "Travel", "Exam or deadline", "New term"];
+export const MARKER_CHOICES = ["New medication or dose", SICK, "Travel", "Exam or deadline", "New term"];
 
 /** The reasons offered after an Unlock; the phone's notification offers the same ones (WhyNow.kt). */
 export const REASONS = ["Bored", "Avoiding a task", "Tired", "Waiting", "Anxious", "Urgent", "Habit"];

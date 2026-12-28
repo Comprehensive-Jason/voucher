@@ -28,6 +28,10 @@ struct Status {
     today: Score,
     /// Minutes a tear could still add before Curfew; older Ledgers omit it.
     room_before_curfew: Option<u32>,
+    /// The most Vouchers a sick Day tears; older Ledgers omit it.
+    sick_day_vouchers: Option<u32>,
+    /// How many of those today still has, on a sick Day only.
+    sick_left: Option<u32>,
     /// Differs once anything has changed; older Ledgers omit it.
     revision: Option<String>,
 }
@@ -171,6 +175,8 @@ impl Client {
             unlock_vouchers: unlock.as_ref().map_or(0, |(_, u)| u.vouchers),
             kept_reason: unlock.and_then(|(_, u)| u.kept_reason),
             curfew_room_minutes: status.room_before_curfew,
+            sick_most: status.sick_day_vouchers,
+            sick_left: status.sick_left,
             blocklists: status
                 .settings
                 .blocklists

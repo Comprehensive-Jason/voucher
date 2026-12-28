@@ -206,8 +206,9 @@ export function evaluate(goal: Goal, history: DayTotal[], info: MeasureInfo, r: 
     periods = history.map((d) => {
       const current = d.day === today;
       if (goal.daily) {
-        // The Daily goal: each Day against its own goal, as the Streak counts.
-        return { key: d.day, value: d.earned, current, cell: d.goal_met ? "met" : current ? "open" : "missed" };
+        // The Daily goal: each Day against its own goal, as the Streak counts,
+        // which steps over a sick Day.
+        return { key: d.day, value: d.earned, current, cell: d.sick ? "none" : d.goal_met ? "met" : current ? "open" : "missed" };
       }
       const value = dayValue(goal.measure, d, r);
       const cell: Cell = value === null ? (current ? "open" : "none") : current ? early(value) : meets(goal, value, target) ? "met" : "missed";

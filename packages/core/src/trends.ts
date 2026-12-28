@@ -23,9 +23,14 @@ export function quantile(values: number[], q: number): number {
   return s[lo] + (s[Math.min(lo + 1, s.length - 1)] - s[lo]) * (at - lo);
 }
 
+/** The Days a goal statistic counts. A sick Day is neither met nor missed, so
+ *  the Days either side of it stand next to each other. */
+export const withoutSick = <D extends Pick<DayTotal, "sick">>(days: D[]): D[] => days.filter((d) => !d.sick);
+
 /** Runs of goal Days in a row: their lengths and last Days, oldest first.
  *  Today counts only once its goal is met. */
-export function goalRuns(history: DayTotal[]): { length: number; end: string }[] {
+export function goalRuns(all: DayTotal[]): { length: number; end: string }[] {
+  const history = withoutSick(all);
   const out: { length: number; end: string }[] = [];
   let run = 0;
   history.forEach((d, i) => {

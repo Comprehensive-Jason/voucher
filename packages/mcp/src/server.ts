@@ -65,7 +65,7 @@ export function server(c: Connection): McpServer {
 
   mcp.registerTool("list_days", {
     title: "Days in a range",
-    description: "Each Day's totals from the Ledger, oldest first. A Day runs from Curfew's end to the next (06:00 to 06:00 by default); today is still going. Fields: vouchers (earned), daily_goal and daily_goal_met, vouchers_by_source (by source id), vouchers_spent, unlocks, unlocked_min, distraction_min and distraction_by_app_min (null when no device reported), focus_min, longest_stretch_min, blocked_opens and walked_away (opens of a blocked app that ended without an Unlock), sleep (the night before: asleep_min, bedtime, wake, source), calendar (events, busy_min), curfew_answer (yes, mostly, or no to \"Did today go the way you wanted?\"), planned (time blocks: blocks, min, done, distraction_min). null means unknown, not zero. At most " + HISTORY_DAYS_MAX + " Days back from today.",
+    description: "Each Day's totals from the Ledger, oldest first. A Day runs from Curfew's end to the next (06:00 to 06:00 by default); today is still going. Fields: vouchers (earned), daily_goal and daily_goal_met, sick_day (true on a Day marked sick, which the Streak and every goal statistic skip; absent otherwise), vouchers_by_source (by source id), vouchers_spent, unlocks, unlocked_min, distraction_min and distraction_by_app_min (null when no device reported), focus_min, longest_stretch_min, blocked_opens and walked_away (opens of a blocked app that ended without an Unlock), sleep (the night before: asleep_min, bedtime, wake, source), calendar (events, busy_min), curfew_answer (yes, mostly, or no to \"Did today go the way you wanted?\"), planned (time blocks: blocks, min, done, distraction_min). null means unknown, not zero. At most " + HISTORY_DAYS_MAX + " Days back from today.",
     inputSchema: { from: date.describe("First Day, YYYY-MM-DD"), to: date.optional().describe("Last Day, YYYY-MM-DD; today when left out") },
     annotations: read,
   }, ({ from, to }) => run(async () => {
@@ -96,7 +96,7 @@ export function server(c: Connection): McpServer {
 
   mcp.registerTool("list_goals", {
     title: "Goals and how they're going",
-    description: "Every goal, the Daily goal first. Each has its id, name, measure, direction (at_least or at_most), target (in the measure's unit; clock times as HH:MM), period (day or week, Monday to Sunday), what it asks in words, streak (Days or weeks met in a row; unknown ones are skipped), hit_rate_4_weeks and hit_rate_12_weeks (met of known, and pct), the current Day or week, and last_12 (the last 12 finished Days or weeks: met, missed, or unknown). Past periods are counted against today's target. The Daily goal has pending when a new target waits for the next Day.",
+    description: "Every goal, the Daily goal first. Each has its id, name, measure, direction (at_least or at_most), target (in the measure's unit; clock times as HH:MM), period (day or week, Monday to Sunday), what it asks in words, streak (Days or weeks met in a row; unknown ones are skipped, and for the Daily goal a sick Day counts as unknown), hit_rate_4_weeks and hit_rate_12_weeks (met of known, and pct), the current Day or week, and last_12 (the last 12 finished Days or weeks: met, missed, or unknown). Past periods are counted against today's target. The Daily goal has pending when a new target waits for the next Day.",
     annotations: read,
   }, () => run(async () => ({ goals: await goalList() })));
 

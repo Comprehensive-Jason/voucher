@@ -99,8 +99,12 @@ A target for one measure the Ledger keeps (Vouchers, a source's Vouchers or Days
 _Avoid_: habit, objective, KPI, synced goal
 
 **Streak**:
-The run of consecutive Days on which the Daily goal was met. Today joins it the moment its goal is met.
+The run of consecutive Days on which the Daily goal was met. Today joins it the moment its goal is met. Sick Days are skipped: they neither add to it nor end it.
 _Avoid_: chain, combo
+
+**Sick Day**:
+A Day marked as sick, today or yesterday. The Streak skips it, at most 6 Vouchers can be Redeemed on it, and statistics leave it out. It can't be undone until the Day is over (ADR 0025). It is kept apart from Markers, though the "Sick" Marker is how it is offered.
+_Avoid_: rest day, day off, freeze, skip
 
 ### Spending
 

@@ -2,7 +2,7 @@
 // A count, not a comparison with chance, so it has no bars. New bests aren't
 // findings: they ask nothing of you. Voucher's Personal records card is their place.
 import { dayLabel, shortDate } from "../time";
-import { median } from "../trends";
+import { median, withoutSick } from "../trends";
 import { clamp, type Context } from "./context";
 import { lapse as sayLapse } from "./text";
 import type { Finding } from "./types";
@@ -10,7 +10,7 @@ import type { Finding } from "./types";
 /** Days in a row without the Daily goal, up to the last finished Day, when
  *  it's 3 or more and longer than the usual finished lapse. */
 export function lapseFindings(ctx: Context): Finding[] {
-  const days = ctx.days;
+  const days = withoutSick(ctx.days);
   let run = 0;
   for (let i = days.length - 1; i >= 0 && !days[i].goal_met; i--) run++;
   if (run < 3 || run === days.length) return [];
