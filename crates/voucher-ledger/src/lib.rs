@@ -1369,6 +1369,10 @@ struct State {
     /// moment, since Curfew's end can move a Day's start.
     #[serde(default)]
     sick_limits: BTreeMap<Date, u32>,
+    /// The latest Day seen to begin. Curfew's end moved later can make it the
+    /// Day before again, but it has still begun.
+    #[serde(default)]
+    last_begun: Option<Date>,
     /// Why Unlocks happened, oldest first.
     #[serde(default)]
     reasons: Vec<Reason>,
@@ -1483,6 +1487,7 @@ impl Ledger {
                 verdicts: BTreeMap::new(),
                 sick_days: BTreeMap::new(),
                 sick_limits: BTreeMap::new(),
+                last_begun: None,
                 reasons: Vec::new(),
                 energy: BTreeMap::new(),
                 sleep: BTreeMap::new(),
@@ -2577,11 +2582,11 @@ impl Ledger {
         self.state.sick_limits.get(&day).map_or(most, |&kept| most.min(kept))
     }
 
-    /// Before the sick Day limit is raised, has `last`, the Day before it,
-    /// and every Day in `marked` keep the limit they have. Those are all that
-    /// can still be marked or torn on.
-    fn keep_sick_limits(&mut self, last: Date, marked: &[Date]) {
-        for &day in [days_before(last, 1), last].iter().chain(marked) {
+    /// Before the sick Day limit is raised, has the Days up to `last` keep
+    /// the limit they have: only the latest few can still be marked or torn on.
+    fn keep_sick_limits(&mut self, last: Date) {
+        for back in 0..3 {
+            let day = days_before(last, back);
             let most = self.sick_most(day);
             self.state.sick_limits.insert(day, most);
         }
@@ -2757,7 +2762,7 @@ impl Ledger {
             self.drop_pending(&change, now);
             if matches!(change, Change::SickDayVouchers(_)) && self.loosens(&change) {
                 // Today may change in the grace period, but not a Day that is over.
-                self.keep_sick_limits(days_before(day_of(&self.state.settings, now), 1), &[]);
+                self.keep_sick_limits(days_before(day_of(&self.state.settings, now), 1));
             }
             self.apply(change, now);
             return Effect::Now;
@@ -3104,19 +3109,22 @@ impl Ledger {
 
     /// Applies every pending Loosening whose Morning boundary has passed.
     fn settle(&mut self, now: Timestamp) {
-        let (due, waiting) = std::mem::take(&mut self.state.pending)
+        let (mut due, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.state.pending)
             .into_iter()
             .partition(|&(_, effective_at)| effective_at <= now);
         self.state.pending = waiting;
+        // In the order they fell due, as when the Ledger runs all along.
+        due.sort_by_key(|&(_, effective_at)| effective_at);
         for (change, at) in due {
             if matches!(change, Change::SickDayVouchers(_)) && self.loosens(&change) {
                 // The Day it interrupts, if it isn't one's start, counts as begun.
                 let last = day_of(&self.state.settings, at - SignedDuration::from_secs(1));
-                let marked: Vec<Date> = self.state.sick_days.keys().copied().collect();
-                self.keep_sick_limits(last, &marked);
+                self.keep_sick_limits(self.state.last_begun.map_or(last, |begun| begun.max(last)));
             }
             self.apply(change, at);
         }
+        let today = day_of(&self.state.settings, now);
+        self.state.last_begun = self.state.last_begun.max(Some(today));
     }
 }
 

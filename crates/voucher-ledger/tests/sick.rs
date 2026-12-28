@@ -448,3 +448,30 @@ fn in_the_grace_period_a_raise_counts_today_but_not_yesterday() {
     ledger.mark_sick(date(2026, 10, 8), now).unwrap();
     assert_eq!(ledger.sick_left(now), Some(12));
 }
+
+#[test]
+fn a_day_begun_and_then_given_back_keeps_its_limit() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    ledger.redeem_many(9, at("2026-10-07T06:10-07:00")).unwrap();
+    // Curfew's end moves later, so the Day begins again at 08:00.
+    let early = at("2026-10-07T07:00-07:00");
+    ledger.request(curfew_until(jiff::civil::time(8, 0, 0, 0)), early);
+    ledger.request(Change::SickDayVouchers(12), early);
+    let again = at("2026-10-07T08:01-07:00");
+    assert_eq!(ledger.mark_sick(day, again), Err(SickRefusal::TooManyTorn));
+    assert_eq!(ledger.today(at("2026-10-08T09:00-07:00")).sick_most, 12);
+}
+
+#[test]
+fn changes_that_fell_due_while_the_ledger_was_off_apply_in_time_order() {
+    let mut settings = common::settings(24, 3);
+    settings.curfew_end = jiff::civil::time(8, 0, 0, 0);
+    let mut ledger = Ledger::new(settings, key(), at("2026-10-01T00:00-07:00"));
+    let evening = at("2026-10-06T20:00-07:00");
+    ledger.request(Change::SickDayVouchers(12), evening);
+    ledger.request(curfew_until(jiff::civil::time(6, 0, 0, 0)), evening);
+    // Back on at 09:00: the Day began at 06:00, before the raise at 08:00.
+    assert_eq!(ledger.today(at("2026-10-07T09:00-07:00")).sick_most, 6);
+    assert_eq!(ledger.today(at("2026-10-08T09:00-07:00")).sick_most, 12);
+}
