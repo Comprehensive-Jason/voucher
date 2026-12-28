@@ -50,7 +50,7 @@
   </div>
   <div class="goal">
     {#if sickLeft !== null}
-      <span class="what sick">Sick Day</span><SickSlots most={sickMost ?? sickLeft} torn={(sickMost ?? sickLeft) - sickLeft} /><span class="mono left">{sickLeft} left</span>
+      <span class="what sick">Sick Day</span><SickSlots most={sickMost ?? sickLeft} torn={(sickMost ?? sickLeft) - sickLeft} line /><span class="mono left">{sickLeft} left</span>
     {:else if toGo === 0}
       <span class="what">Daily goal met: {goalDone} of {goalTarget}</span>
     {:else}
@@ -87,6 +87,8 @@
   .cells b.night { background: var(--night); }
   .goal { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--goal); }
   .what.sick { color: var(--sick); font-weight: 700; }
-  .goal .left { color: var(--ink); }
+  .goal .left { color: var(--ink); white-space: nowrap; }
   .what { flex: 1; min-width: 0; }
+  /* The slots give way before the words do. */
+  .what.sick { flex: 1 0 auto; }
 </style>
