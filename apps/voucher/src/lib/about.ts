@@ -83,6 +83,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "\"+0\" with \"(Bank full, lost)\" and a hollow square is a Voucher earned while the Bank was full. A {red:dashed red ring} marks a Gap: time a device had Voucher off.",
       "A {sleep:moon} row is the night before, from Health Connect, at its wake-up time with hours asleep.",
       "The arrows step back about half a year; older Days keep only their totals. A Day picked on another card opens here too.",
+      "A {sick:strip at the top} marks a sick Day. Once the Day you marked it in is over, Undo makes it an ordinary Day again, so its Daily goal counts for the Streak.",
       "The × on a Marker you wrote removes it.",
     ],
   },

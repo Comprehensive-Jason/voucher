@@ -102,12 +102,13 @@ export const dayNow = () => dayOfMoment(new Date().toISOString());
 
 /** The Marker a sick Day starts from. */
 export const SICK = "Sick";
-const isSick = (m: Pick<Marker, "text">) => m.text.trim().toLowerCase() === SICK.toLowerCase();
+/** Whether a Marker is a hand-written "Sick". */
+export const saysSick = (m: Pick<Marker, "text" | "rule">) => !m.rule && m.text.trim().toLowerCase() === SICK.toLowerCase();
 
 /** Today's "Sick" Markers written by hand, and a Day's Markers less those,
  *  for a sick Day, whose own mark already says it. */
-export const sickMarkers = (day: string) => notes.on(day).filter((m) => !m.rule && isSick(m));
-export const markersBeside = (day: string, sick: boolean | undefined) => (sick ? notes.on(day).filter((m) => !isSick(m)) : notes.on(day));
+export const sickMarkers = (day: string) => notes.on(day).filter(saysSick);
+export const markersBeside = (day: string, sick: boolean | undefined) => (sick ? notes.on(day).filter((m) => !saysSick(m)) : notes.on(day));
 
 /** Life events offered as one-tap Markers (after the Curfew question, for now); "Other…" takes any text. */
 export const MARKER_CHOICES = ["New medication or dose", SICK, "Travel", "Exam or deadline", "New term"];

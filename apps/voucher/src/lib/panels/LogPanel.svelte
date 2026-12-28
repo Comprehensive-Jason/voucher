@@ -7,7 +7,8 @@
 <script lang="ts">
   // The Log: one Day's earnings and Unlocks, newest first, with the moment
   // the Daily goal was met marked in place, and the night that led into the
-  // Day at its wake-up (a moon in the sleep colour).
+  // Day at its wake-up (a moon in the sleep colour). A sick Day says so above
+  // its entries, and is undone there once that's allowed.
   // Arrows step through past Days.
   // One line per entry, each naming its app ("Todoist, Weekly review"), the
   // same on the phone and the tablet. The card fills its slot and only the
@@ -26,7 +27,8 @@
   import { fade } from "svelte/transition";
   import { ms } from "$core/motion";
   import TrendCard from "$core/components/TrendCard.svelte";
-  import { notes } from "$core/notes.svelte";
+  import { dayOfMoment, notes, saysSick } from "$core/notes.svelte";
+  import UndoSickSheet from "../components/UndoSickSheet.svelte";
   let list = $state<HTMLDivElement>();
 
 
@@ -50,7 +52,7 @@
     const out: Row[] = [];
     // Markers, and the night that led into the Day (at its wake-up), sit
     // among the entries by time, newest first like them.
-    const marks: { at: string; row: Row }[] = (shown.markers ?? []).map((m) => ({ at: m.at, row: { time: clock(m.at, timeZone), title: m.text,
+    const marks: { at: string; row: Row }[] = (shown.markers ?? []).filter((m) => !(shown!.sick && saysSick(m))).map((m) => ({ at: m.at, row: { time: clock(m.at, timeZone), title: m.text,
       color: "", value: "", tone: "note" as const, marker: m.rule ? "rule" as const : "note" as const, at: m.rule ? undefined : m.at } }));
     const s = shown.sleep;
     if (s) marks.push({ at: s.wake, row: { time: clock(s.wake, timeZone), title: `Slept ${clock(s.bedtime, timeZone)} to ${clock(s.wake, timeZone)}, ${hoursAndMinutes(s.asleep)}`,
@@ -88,24 +90,39 @@
     return out;
   });
 
+  let now = $state(Date.now());
+  /** The sick Day whose undo is being asked about. */
+  let undoing = $state<string | null>(null);
+  /** Whether the sick Day shown can be undone: the Ledger's own two conditions. */
+  const clockDay = $derived(dayOfMoment(new Date(now).toISOString()));
+  const undoable = $derived(!!shown?.sick && Date.parse(shown.sick.undo_from) <= now && clockDay > shown.sick.marked_on);
+  /** Whether the Day named is the Day shown: not while a step loads, nor from a new Day's start until the Ledger has answered. */
+  const settled = $derived(today === clockDay && shown?.day === day);
+  // Undone on another device, or no longer the Day shown: nothing is left to ask.
+  $effect(() => { if (undoing && !(undoable && settled && shown?.day === undoing)) undoing = null; });
+
   // Answers can come back out of order (a step, then another, or a poll
   // meanwhile), and a late one would show a Day already left. So each is
-  // numbered by when it was asked, and one asked before the answer shown is dropped.
-  let asked = 0, drawn = 0;
+  // numbered by when it was asked, and one asked before the newest answer is dropped.
+  let asked = 0, told = 0, drawn = 0;
   async function load() {
     const n = ++asked;
     try {
       // Asked every time, so the Log moves on when a new Day starts.
       const status = await ledger<{ today: DaySummary; settings: { time_zone: string }; first_day?: string }>("GET", "/status");
+      if (n < told) return;
+      told = n;
       // The first Day bounds the arrows before this Day is asked for, so a
       // step taken before it was known lands on it rather than before it.
       oldest = !status.first_day ? OLDEST : Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${status.today.day}T12:00:00Z`) - Date.parse(`${status.first_day}T12:00:00Z`)) / 86_400_000)));
+      // A past Day stays the one shown when a new Day starts, a step further back.
+      if (today && back > 0) back = Math.max(0, back + Math.round((Date.parse(`${status.today.day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000));
+      today = status.today.day;
       back = Math.min(back, oldest);
       const d = shiftDay(status.today.day, -back);
       const answer = await ledger<DaySummary>("GET", `/day?date=${d}`);
       if (n < drawn) return;
       drawn = n;
-      today = status.today.day;
       timeZone = status.settings.time_zone;
       shown = answer;
       if (d === today) Object.assign(kept, { today, timeZone, shown });
@@ -150,10 +167,11 @@
     await notes.remove(at);
   }
 
-  // Today's Log keeps itself current; a past Day doesn't change.
+  // The Log keeps itself current, a past Day too: another device can undo a
+  // sick one, and what it's called changes when a new Day starts.
   onMount(() => {
     load();
-    const again = () => { if (back === 0) load(); };
+    const again = () => { now = Date.now(); load(); };
     const timer = setInterval(again, POLL_MS);
     window.addEventListener(LEDGER_CHANGED, again);
     return () => { clearInterval(timer); window.removeEventListener(LEDGER_CHANGED, again); };
@@ -169,6 +187,13 @@
     <p class="error">{error}</p>
   {:else if shown}
     <div class="frame">
+    {#if shown.sick}
+      <div class="sickday">
+        <Marker kind="sick" /><b>Sick Day</b>
+        {#if undoable}<button class="btn small" disabled={!settled} onclick={() => (undoing = shown!.day)}>Undo</button>
+        {:else}<span class="mono time">Undo after {clock(shown.sick.undo_from, timeZone)}</span>{/if}
+      </div>
+    {/if}
     <ScrollCue target={list} />
     <!-- A different Day's rows fade in, rather than replacing these at once. -->
     {#key day}
@@ -195,7 +220,14 @@
   {/if}
 </TrendCard>
 
+<!-- Follows the Day as it's loaded again, so the Streak it promises is current. -->
+{#if undoing && settled && shown?.sick && shown.day === undoing}<UndoSickSheet day={shown} name={dayLabel(undoing, today ?? undoing)} onundone={(of) => { if (undoing === of) undoing = null; load(); }} onclose={() => (undoing = null)} />{/if}
+
 <style>
+  /* About the whole Day, so above its entries rather than among them. */
+  .sickday { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 6px 5px 12px; margin-bottom: 4px; border-radius: 12px; background: var(--raised); color: var(--sick); font-size: 13px; }
+  .sickday b { flex: 1; }
+  .sickday .time { padding-right: 6px; }
   .earn { color: var(--voucher); }
   /* An Unlock's minus count, in the salmon Unlocks and torn Vouchers have everywhere. */
   .spend { color: var(--spend); }
