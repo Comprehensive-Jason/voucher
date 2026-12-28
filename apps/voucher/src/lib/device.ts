@@ -372,8 +372,8 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
  *  keep it out. Only a nicety, so it never counts as missing protection. */
 export const LIVE_STEPS: Record<NonNullable<Protection["live"]>, string> = {
   app: "Turn on Live Updates for Voucher.",
-  developer: "Samsung needs Live notifications for all apps turned on in Developer options, maybe under More settings. It covers every app, and some banking apps object to Developer options.",
-  buildNumber: "Samsung needs a developer option for it. First open Software information and tap Build number seven times, then come back here. Some banking apps object to Developer options.",
+  developer: "In Developer options, turn on Live notifications for all apps (under More settings on some phones). It covers every app, and some banking apps object to Developer options.",
+  buildNumber: "Samsung keeps it in Developer options. To show those, open Software information, tap Build number seven times, and come back here. Some banking apps object to Developer options.",
 };
 
 /** Which protection part is missing, most serious first, with what to say and do about it. */
