@@ -185,8 +185,12 @@ mod viewer {
     }
 
     fn button_in(walker: &IUIAutomationTreeWalker, header: &IUIAutomationElement) -> Option<IUIAutomationElement> {
-        let buttons = children(walker, header);
-        [CLOSE, UNPIN].iter().find_map(|name| buttons.iter().find(|e| class(e) == *name)).cloned()
+        find(walker, header, CLOSE).or_else(|| find(walker, header, UNPIN))
+    }
+
+    /// The first element inside this one with exactly this class attribute.
+    fn find(walker: &IUIAutomationTreeWalker, element: &IUIAutomationElement, name: &str) -> Option<IUIAutomationElement> {
+        children(walker, element).into_iter().find_map(|e| if class(&e) == name { Some(e) } else { find(walker, &e, name) })
     }
 
     fn press(button: &IUIAutomationElement) -> Option<()> {
