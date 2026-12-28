@@ -7,7 +7,8 @@
 <script lang="ts">
   // The Log: one Day's earnings and Unlocks, newest first, with the moment
   // the Daily goal was met marked in place, and the night that led into the
-  // Day at its wake-up (a moon in the sleep colour).
+  // Day at its wake-up (a moon in the sleep colour). A sick Day says so above
+  // its entries, and is undone there once that's allowed.
   // Arrows step through past Days.
   // One line per entry, each naming its app ("Todoist, Weekly review"), the
   // same on the phone and the tablet. The card fills its slot and only the
@@ -26,7 +27,8 @@
   import { fade } from "svelte/transition";
   import { ms } from "$core/motion";
   import TrendCard from "$core/components/TrendCard.svelte";
-  import { notes } from "$core/notes.svelte";
+  import { dayOfMoment, notes, saysSick } from "$core/notes.svelte";
+  import UndoSickSheet from "../components/UndoSickSheet.svelte";
   let list = $state<HTMLDivElement>();
 
 
@@ -50,7 +52,7 @@
     const out: Row[] = [];
     // Markers, and the night that led into the Day (at its wake-up), sit
     // among the entries by time, newest first like them.
-    const marks: { at: string; row: Row }[] = (shown.markers ?? []).map((m) => ({ at: m.at, row: { time: clock(m.at, timeZone), title: m.text,
+    const marks: { at: string; row: Row }[] = (shown.markers ?? []).filter((m) => !(shown!.sick && saysSick(m))).map((m) => ({ at: m.at, row: { time: clock(m.at, timeZone), title: m.text,
       color: "", value: "", tone: "note" as const, marker: m.rule ? "rule" as const : "note" as const, at: m.rule ? undefined : m.at } }));
     const s = shown.sleep;
     if (s) marks.push({ at: s.wake, row: { time: clock(s.wake, timeZone), title: `Slept ${clock(s.bedtime, timeZone)} to ${clock(s.wake, timeZone)}, ${hoursAndMinutes(s.asleep)}`,
@@ -87,6 +89,11 @@
     for (const m of marks) out.push(m.row);
     return out;
   });
+
+  let now = $state(Date.now());
+  let undoing = $state.raw<DaySummary | null>(null);
+  /** Whether the sick Day shown can be undone: the Ledger's own two conditions. */
+  const undoable = $derived(!!shown?.sick && Date.parse(shown.sick.undo_from) <= now && dayOfMoment(new Date(now).toISOString()) > shown.sick.marked_on);
 
   // Answers can come back out of order (a step, then another, or a poll
   // meanwhile), and a late one would show a Day already left. So each is
@@ -153,7 +160,7 @@
   // Today's Log keeps itself current; a past Day doesn't change.
   onMount(() => {
     load();
-    const again = () => { if (back === 0) load(); };
+    const again = () => { now = Date.now(); if (back === 0) load(); };
     const timer = setInterval(again, POLL_MS);
     window.addEventListener(LEDGER_CHANGED, again);
     return () => { clearInterval(timer); window.removeEventListener(LEDGER_CHANGED, again); };
@@ -169,6 +176,13 @@
     <p class="error">{error}</p>
   {:else if shown}
     <div class="frame">
+    {#if shown.sick}
+      <div class="sickday">
+        <Marker kind="sick" /><b>Sick Day</b>
+        {#if undoable}<button class="btn small" onclick={() => (undoing = shown)}>Undo</button>
+        {:else}<span class="mono time">Undo after {clock(shown.sick.undo_from, timeZone)}</span>{/if}
+      </div>
+    {/if}
     <ScrollCue target={list} />
     <!-- A different Day's rows fade in, rather than replacing these at once. -->
     {#key day}
@@ -195,7 +209,13 @@
   {/if}
 </TrendCard>
 
+{#if undoing}<UndoSickSheet day={undoing} name={dayLabel(undoing.day, today ?? undoing.day)} onundone={load} onclose={() => (undoing = null)} />{/if}
+
 <style>
+  /* About the whole Day, so above its entries rather than among them. */
+  .sickday { flex: none; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 5px 6px 5px 12px; margin-bottom: 4px; border-radius: 12px; background: var(--raised); color: var(--sick); font-size: 13px; }
+  .sickday b { flex: 1; }
+  .sickday .time { padding-right: 6px; }
   .earn { color: var(--voucher); }
   /* An Unlock's minus count, in the salmon Unlocks and torn Vouchers have everywhere. */
   .spend { color: var(--spend); }
