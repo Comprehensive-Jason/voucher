@@ -84,6 +84,7 @@ let sickDays: Record<string, SickDay> = Object.fromEntries(
   ["2026-08-12", "2026-09-17", "2026-09-18", ...(openedWith.get("state") === "sick" ? [TODAY] : [])].map((d) => [d, sickOn(d)]));
 /** `?state=sickover`: too many torn today to mark it. */
 if (openedWith.get("state") === "sickover") days[TODAY].redeemed = 9;
+export const sampleSickMost = () => settings.sick_day_vouchers;
 /** How many today's sick Day can still tear; null unless it is one. */
 export const sampleSickLeft = () => (sickDays[TODAY] ? Math.max(0, settings.sick_day_vouchers - days[TODAY].redeemed) : null);
 
@@ -405,6 +406,8 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     const place = (body as { AddSource?: unknown }).AddSource ? pending.findIndex(([c]) => settingOf(c) === key) : -1;
     if (place >= 0) { pending = pending.with(place, [body as Record<string, unknown>, nextMorning()]); return { At: nextMorning() }; }
     pending = pending.filter(([c]) => settingOf(c) !== key);
+    const most = (body as { SickDayVouchers?: number }).SickDayVouchers;
+    if (most !== undefined && most <= settings.sick_day_vouchers) { settings.sick_day_vouchers = most; return "Now"; }
     const group = c.SourceApps && settings.sources[c.SourceApps.id];
     if (group && c.SourceApps!.packages.every((p) => group.packages.includes(p))) {
       group.packages = c.SourceApps!.packages;

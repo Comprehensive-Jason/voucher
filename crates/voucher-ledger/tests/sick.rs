@@ -395,3 +395,56 @@ fn a_raise_waits_for_curfews_end_when_that_is_not_the_morning_boundary() {
     assert_eq!(effect, Effect::At(at("2026-10-08T05:00-07:00")));
     assert_eq!(ledger.sick_left(at("2026-10-07T06:10-07:00")), Some(6));
 }
+
+#[test]
+fn a_second_raise_never_reaches_back_either() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    ledger.redeem_many(9, at("2026-10-07T12:00-07:00")).unwrap();
+    ledger.request(Change::SickDayVouchers(10), at("2026-10-07T21:00-07:00"));
+    // Curfew's end moves later, so 07:00 is that Day again, and a raise waits only an hour.
+    let early = at("2026-10-08T07:00-07:00");
+    ledger.request(curfew_until(jiff::civil::time(8, 0, 0, 0)), early);
+    assert_eq!(ledger.request(Change::SickDayVouchers(12), early), Effect::At(at("2026-10-08T08:00-07:00")));
+    assert_eq!(ledger.mark_sick(day, at("2026-10-08T08:01-07:00")), Err(SickRefusal::TooManyTorn));
+}
+
+#[test]
+fn a_day_keeps_its_limit_when_curfews_end_moves_onto_the_raise() {
+    let mut settings = common::settings(24, 3);
+    settings.curfew_end = jiff::civil::time(8, 0, 0, 0);
+    let mut ledger = Ledger::new(settings, key(), at("2026-10-01T00:00-07:00"));
+    let evening = at("2026-10-06T20:00-07:00");
+    ledger.request(Change::SickDayVouchers(12), evening);
+    ledger.request(curfew_until(jiff::civil::time(6, 0, 0, 0)), evening);
+    // The Day starts at 06:00, two hours before the raise.
+    let day = date(2026, 10, 7);
+    ledger.mark_sick(day, at("2026-10-07T06:30-07:00")).unwrap();
+    assert_eq!(ledger.sick_left(at("2026-10-07T08:30-07:00")), Some(6));
+    ledger.request(curfew_until(jiff::civil::time(8, 0, 0, 0)), at("2026-10-07T09:00-07:00"));
+    assert_eq!(ledger.sick_left(at("2026-10-07T09:01-07:00")), Some(6));
+}
+
+#[test]
+fn a_raise_on_the_morning_the_clocks_skip_curfews_end_waits_a_day() {
+    let mut settings = common::settings(24, 3);
+    settings.curfew_end = jiff::civil::time(2, 30, 0, 0);
+    let mut ledger = Ledger::new(settings, key(), at("2026-03-01T00:00-08:00"));
+    let now = at("2026-03-08T03:05-07:00");
+    ledger.mark_sick(date(2026, 3, 8), now).unwrap();
+    ledger.request(Change::SickDayVouchers(12), now);
+    assert_eq!(ledger.sick_left(at("2026-03-08T12:00-07:00")), Some(6));
+    assert_eq!(ledger.today(at("2026-03-09T12:00-07:00")).sick_most, 12);
+}
+
+#[test]
+fn in_the_grace_period_a_raise_counts_today_but_not_yesterday() {
+    let mut ledger = on_a_streak();
+    ledger.redeem_many(9, at("2026-10-07T12:00-07:00")).unwrap();
+    let now = at("2026-10-08T09:00-07:00");
+    ledger.start_grace(at("2026-10-07T09:00-07:00"));
+    assert_eq!(ledger.request(Change::SickDayVouchers(12), now), Effect::Now);
+    assert_eq!(ledger.mark_sick(date(2026, 10, 7), now), Err(SickRefusal::TooManyTorn));
+    ledger.mark_sick(date(2026, 10, 8), now).unwrap();
+    assert_eq!(ledger.sick_left(now), Some(12));
+}

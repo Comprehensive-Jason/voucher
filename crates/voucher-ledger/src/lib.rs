@@ -1056,15 +1056,6 @@ pub struct SickDay {
     pub undo_from: Timestamp,
 }
 
-/// The last raise of the sick Day limit. Days already begun when it took
-/// effect keep the limit they had: otherwise a Day with too many torn could
-/// be marked sick the morning after, by raising the limit that evening.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-struct SickRaise {
-    at: Timestamp,
-    from: u32,
-}
-
 /// Why a Day can't be marked sick, or a sick Day can't be undone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub enum SickRefusal {
@@ -1372,8 +1363,12 @@ struct State {
     /// ignores it, and its Streak ends on those Days again.
     #[serde(default)]
     sick_days: BTreeMap<Date, SickDay>,
+    /// Days that began before the sick Day limit was raised, and the limit
+    /// each keeps: otherwise a Day with too many torn could be marked sick
+    /// the morning after, by raising the limit that evening. By Day, not by
+    /// moment, since Curfew's end can move a Day's start.
     #[serde(default)]
-    sick_raise: Option<SickRaise>,
+    sick_limits: BTreeMap<Date, u32>,
     /// Why Unlocks happened, oldest first.
     #[serde(default)]
     reasons: Vec<Reason>,
@@ -1487,7 +1482,7 @@ impl Ledger {
                 markers: Vec::new(),
                 verdicts: BTreeMap::new(),
                 sick_days: BTreeMap::new(),
-                sick_raise: None,
+                sick_limits: BTreeMap::new(),
                 reasons: Vec::new(),
                 energy: BTreeMap::new(),
                 sleep: BTreeMap::new(),
@@ -2578,12 +2573,19 @@ impl Ledger {
     /// The most Vouchers `day` can tear as a sick Day: the limit in Rules, or
     /// the lower one from before a raise that came after the Day began.
     pub fn sick_most(&self, day: Date) -> u32 {
-        let settings = &self.state.settings;
-        let most = settings.sick_day_vouchers;
-        match self.state.sick_raise {
-            Some(raise) if next_day_start(settings, days_before(day, 1)) < raise.at => most.min(raise.from),
-            _ => most,
+        let most = self.state.settings.sick_day_vouchers;
+        self.state.sick_limits.get(&day).map_or(most, |&kept| most.min(kept))
+    }
+
+    /// Before the sick Day limit is raised, has `last`, the Day before it,
+    /// and every Day in `marked` keep the limit they have. Those are all that
+    /// can still be marked or torn on.
+    fn keep_sick_limits(&mut self, last: Date, marked: &[Date]) {
+        for &day in [days_before(last, 1), last].iter().chain(marked) {
+            let most = self.sick_most(day);
+            self.state.sick_limits.insert(day, most);
         }
+        self.state.sick_limits.retain(|&day, _| day >= days_before(last, 7));
     }
 
     /// Vouchers torn on `day`: its score's count, or the log's if that is
@@ -2753,6 +2755,10 @@ impl Ledger {
         }
         if self.grace_until(now).is_some() {
             self.drop_pending(&change, now);
+            if matches!(change, Change::SickDayVouchers(_)) && self.loosens(&change) {
+                // Today may change in the grace period, but not a Day that is over.
+                self.keep_sick_limits(days_before(day_of(&self.state.settings, now), 1), &[]);
+            }
             self.apply(change, now);
             return Effect::Now;
         }
@@ -3103,9 +3109,11 @@ impl Ledger {
             .partition(|&(_, effective_at)| effective_at <= now);
         self.state.pending = waiting;
         for (change, at) in due {
-            let from = self.state.settings.sick_day_vouchers;
-            if matches!(change, Change::SickDayVouchers(most) if most > from) {
-                self.state.sick_raise = Some(SickRaise { at, from });
+            if matches!(change, Change::SickDayVouchers(_)) && self.loosens(&change) {
+                // The Day it interrupts, if it isn't one's start, counts as begun.
+                let last = day_of(&self.state.settings, at - SignedDuration::from_secs(1));
+                let marked: Vec<Date> = self.state.sick_days.keys().copied().collect();
+                self.keep_sick_limits(last, &marked);
             }
             self.apply(change, at);
         }
