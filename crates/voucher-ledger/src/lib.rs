@@ -1036,8 +1036,12 @@ pub const SICK_DAY_VOUCHERS: u32 = 6;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SickDay {
     pub marked_at: Timestamp,
-    /// When undoing it is allowed: the end of the Day it was marked in, so
-    /// nobody marks a Day, keeps the Streak, and then plays on.
+    /// The Day it was marked in, which has to end before undoing it is
+    /// allowed: nobody marks a Day, keeps the Streak, and then plays on. Kept
+    /// as a Day, since Curfew's end can move and take the moment with it.
+    pub marked_on: Date,
+    /// When that Day ends, for showing. A Curfew end moved later puts it off;
+    /// nothing brings it closer.
     pub undo_from: Timestamp,
 }
 
@@ -1048,7 +1052,7 @@ pub enum SickRefusal {
     OtherDay,
     /// More than [`SICK_DAY_VOUCHERS`] were torn that Day.
     TooManyTorn,
-    /// Undone before its `undo_from`.
+    /// Undone before the Day it was marked in was over.
     TooSoon,
 }
 
@@ -2574,20 +2578,21 @@ impl Ledger {
         }
         let sick = SickDay {
             marked_at: now,
-            // Not the Morning boundary: with an earlier Curfew end, that
-            // would come while the Day is still running.
-            undo_from: self.next_local(now, self.state.settings.curfew_end),
+            marked_on: today,
+            undo_from: next_day_start(&self.state.settings, today),
         };
         self.state.sick_days.insert(day, sick);
         Ok(sick)
     }
 
-    /// Makes a sick Day an ordinary one again, once its `undo_from` has come.
-    /// Any past one can be undone; a Day that isn't sick stays as it is.
+    /// Makes a sick Day an ordinary one again, once the Day it was marked in
+    /// is over. Any past one can be undone; a Day that isn't sick stays as it is.
     pub fn undo_sick(&mut self, day: Date, now: Timestamp) -> Result<(), SickRefusal> {
         self.settle(now);
         if let Some(sick) = self.state.sick_days.get(&day) {
-            if now < sick.undo_from {
+            // The moment alone isn't enough on the night the clocks go back,
+            // nor the Day alone when Curfew's end moves across midnight.
+            if now < sick.undo_from || day_of(&self.state.settings, now) <= sick.marked_on {
                 return Err(SickRefusal::TooSoon);
             }
             self.state.sick_days.remove(&day);
@@ -2907,12 +2912,9 @@ impl Ledger {
         apply_to(&mut self.state.settings, change);
         let settings = &self.state.settings;
         if settings.curfew_end != curfew_end {
-            // The Day a sick Day was marked in now ends at another time, on
-            // the same date: a change that puts `at` back into the Day before
-            // must not bring the end a Day closer.
+            // The Day a sick Day was marked in may now end later.
             for sick in self.state.sick_days.values_mut().filter(|sick| sick.undo_from > at) {
-                let date = sick.undo_from.to_zoned(settings.time_zone.clone()).date();
-                sick.undo_from = moment(&settings.time_zone, date, settings.curfew_end).unwrap_or(sick.undo_from);
+                sick.undo_from = sick.undo_from.max(next_day_start(settings, sick.marked_on));
             }
         }
         let text = match experiment {
@@ -3764,11 +3766,16 @@ fn day_of(settings: &Settings, at: Timestamp) -> Date {
     }
 }
 
+/// When the Day after `day` starts: the next Curfew's end.
+fn next_day_start(settings: &Settings, day: Date) -> Timestamp {
+    let next = day.tomorrow().expect("not the year 9999");
+    moment(&settings.time_zone, next, settings.curfew_end).unwrap_or(Timestamp::MAX)
+}
+
 /// The last second of `day`, just before the next Curfew's end.
 fn day_end(settings: &Settings, day: Date) -> Timestamp {
-    let next = day.tomorrow().expect("not the year 9999");
-    moment(&settings.time_zone, next, settings.curfew_end)
-        .and_then(|t| t.checked_sub(SignedDuration::from_secs(1)).ok())
+    next_day_start(settings, day)
+        .checked_sub(SignedDuration::from_secs(1))
         .unwrap_or(Timestamp::MAX)
 }
 

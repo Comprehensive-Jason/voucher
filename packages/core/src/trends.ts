@@ -27,6 +27,14 @@ export function quantile(values: number[], q: number): number {
  *  the Days either side of it stand next to each other. */
 export const withoutSick = <D extends Pick<DayTotal, "sick">>(days: D[]): D[] => days.filter((d) => !d.sick);
 
+/** The average of the last `n` Days that aren't sick at each Day, so a sick
+ *  Day has the same one as the Day before it. */
+export function rollingDays(days: DayTotal[], of: (d: DayTotal) => number, n: number): number[] {
+  const averages = rolling(withoutSick(days).map(of), n);
+  let counted = 0;
+  return days.map((d) => { if (!d.sick) counted++; return averages[Math.max(0, counted - 1)] ?? 0; });
+}
+
 /** Runs of goal Days in a row: their lengths and last Days, oldest first.
  *  Today counts only once its goal is met. */
 export function goalRuns(all: DayTotal[]): { length: number; end: string }[] {

@@ -139,7 +139,7 @@ export interface Marker { at: string; text: string; rule: boolean }
 export type Verdict = "yes" | "mostly" | "no";
 
 /** A Day marked sick, and when undoing it is allowed (the end of the Day it was marked in). */
-export interface SickDay { marked_at: string; undo_from: string }
+export interface SickDay { marked_at: string; marked_on: string; undo_from: string }
 
 /** One Day in the Ledger's `GET /history`. */
 export interface DayTotal {

@@ -7,7 +7,7 @@ import { experimentFindings, judge } from "$core/insights/experiments";
 import { lapseFindings } from "$core/insights/lapses";
 import { goalFitFindings, lateFindings } from "$core/insights/patterns";
 import { shiftFindings } from "$core/insights/shifts";
-import { goalRuns } from "$core/trends";
+import { goalRuns, rollingDays } from "$core/trends";
 import type { Experiment } from "$core/insights/types";
 import type { DayTotal } from "$core/types";
 
@@ -97,6 +97,19 @@ test("an Experiment measured on nothing but sick Days still ends, with no verdic
   expect(judge(e, ctx("s".repeat(13)))).toBeNull(); // Its Days aren't in yet.
   expect(judge(e, ctx("s".repeat(14)))).toMatchObject({ title: "A goal of 12: no verdict", outcome: "unclear", back: "Go back to a goal of 16" });
   expect(experimentFindings(ctx("s".repeat(14)))).toMatchObject([{ experiment: 7, pill: { text: "No verdict" } }]);
+  // The same for a measure that needs answers nobody gave while sick.
+  const answers = { ...e, measure: "went_well" } as Experiment;
+  const some = ctx("s".repeat(14));
+  const well = { ...some, days: some.days.map((d) => (d.sick ? d : { ...d, verdict: "yes" as const })), experiments: [answers] };
+  expect(judge(answers, well)).toMatchObject({ outcome: "unclear", compared: null });
+  expect(experimentFindings(well)).toMatchObject([{ pill: { text: "No verdict" } }]);
+  // Without sick Days, one with no answers yet keeps waiting for them.
+  expect(judge(answers, ctx("m".repeat(14)))).toBeNull();
   // One other Day is enough to compare.
   expect(judge(e, ctx("s".repeat(13) + "m"))?.compared).toMatchObject({ b: 16 });
+});
+
+test("a rolling average runs level across sick Days", () => {
+  expect(rollingDays(history("mmsmx"), (d) => d.earned, 2)).toEqual([16, 16, 16, 16, 9.5]);
+  expect(rollingDays(history("ss"), (d) => d.earned, 7)).toEqual([0, 0]);
 });

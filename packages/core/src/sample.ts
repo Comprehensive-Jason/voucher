@@ -80,7 +80,7 @@ const days: Record<string, DaySummary> = {
 /** Sick Days: three in the history, one of them with another Marker, and
  *  today with `?state=sick`. Marking one in the preview adds to them. */
 const SICK_MOST = 6;
-const sickOn = (day: string): SickDay => ({ marked_at: `${day}T09:10:00-07:00`, undo_from: `${shiftDay(day, 1)}T06:00:00-07:00` });
+const sickOn = (day: string): SickDay => ({ marked_at: `${day}T09:10:00-07:00`, marked_on: day, undo_from: `${shiftDay(day, 1)}T06:00:00-07:00` });
 let sickDays: Record<string, SickDay> = Object.fromEntries(
   ["2026-08-12", "2026-09-17", "2026-09-18", ...(openedWith.get("state") === "sick" ? [TODAY] : [])].map((d) => [d, sickOn(d)]));
 /** `?state=sickover`: too many torn today to mark it. */

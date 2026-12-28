@@ -258,6 +258,44 @@ fn a_curfew_end_moved_past_now_brings_the_undo_no_closer() {
     assert_eq!(ledger.undo_sick(day, at("2026-10-08T08:00-07:00")), Ok(()));
 }
 
+/// A Ledger from `start`, with Curfew from 22:00 to `end` and work done at `work`.
+fn with_curfew_until(end: jiff::civil::Time, start: &str, work: &str) -> Ledger {
+    let settings = voucher_ledger::Settings { curfew_end: end, ..common::settings(24, 3) };
+    let mut ledger = Ledger::new(settings, key(), at(start));
+    earn(&mut ledger, "work", 14, work);
+    ledger
+}
+
+#[test]
+fn a_curfew_end_moved_across_midnight_brings_the_undo_no_closer() {
+    let mut ledger = with_curfew_until(jiff::civil::time(23, 30, 0, 0), "2026-10-01T00:00-07:00", "2026-10-06T10:00-07:00");
+    // With Curfew ending at 23:30, 20:00 on the 7th belongs to the 6th.
+    let day = date(2026, 10, 6);
+    ledger.mark_sick(day, at("2026-10-07T20:00-07:00")).unwrap();
+    ledger.request(curfew_until(jiff::civil::time(0, 30, 0, 0)), at("2026-10-07T20:01-07:00"));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-07T20:02-07:00")), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-07T23:30-07:00")), Ok(()));
+}
+
+#[test]
+fn the_clocks_changing_neither_shortens_nor_stretches_the_wait() {
+    // Forward: 02:30 doesn't happen on 2026-03-08, so 03:30 stands in for it.
+    let half_past = jiff::civil::time(2, 30, 0, 0);
+    let mut ledger = with_curfew_until(half_past, "2026-03-01T00:00-08:00", "2026-03-07T10:00-08:00");
+    let day = date(2026, 3, 8);
+    ledger.mark_sick(day, at("2026-03-08T03:05-07:00")).unwrap();
+    assert_eq!(ledger.undo_sick(day, at("2026-03-08T03:30-07:00")), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.undo_sick(day, at("2026-03-09T02:30-07:00")), Ok(()));
+
+    // Back: 01:30 comes twice on 2026-11-01, and 01:05 after the first one
+    // belongs to the Day before again.
+    let mut ledger = with_curfew_until(jiff::civil::time(1, 30, 0, 0), "2026-10-25T00:00-07:00", "2026-10-31T10:00-07:00");
+    let day = date(2026, 10, 31);
+    ledger.mark_sick(day, at("2026-11-01T01:05-08:00")).unwrap();
+    assert_eq!(ledger.undo_sick(day, at("2026-11-01T01:06-08:00")), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.undo_sick(day, at("2026-11-01T01:30-08:00")), Ok(()));
+}
+
 #[test]
 fn a_later_curfew_end_puts_the_undo_off_too() {
     let mut ledger = on_a_streak();

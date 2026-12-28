@@ -4,7 +4,7 @@
 // the verdict on the measure it was started for, the same way the card
 // does for any Marker. Recent Markers get a verdict finding too, once their
 // 14 Days after are in.
-import { better, compareAt, confidenceOfShare, measureOf, MEASURES, same, SETTLE, SPAN, show, sides, type Compared, type Measure } from "../beforeAfter";
+import { better, compareAt, confidenceOfShare, measureOf, MEASURES, read, same, SETTLE, SPAN, show, sides, type Compared, type Measure } from "../beforeAfter";
 import { dayOfMoment } from "../notes.svelte";
 import { shiftDay, shortDate } from "../time";
 import { clamp, measureContext, signed, type Context } from "./context";
@@ -56,13 +56,14 @@ function around(ctx: Context, day: string, m: Measure): Compared | null {
   return compareAt(ctx.days, at, m, measureContext(ctx));
 }
 
-/** Whether an Experiment's Days are in, but with the sick ones left out too
- *  few are left to compare. It still ends, without a verdict either way. */
+/** Whether an Experiment's Days are in, but a side with sick Days in it has
+ *  nothing left to measure without them. It still ends, without a verdict
+ *  either way. */
 function tooSick(ctx: Context, day: string, m: Measure): boolean {
   const at = ctx.days.findIndex((d) => d.day === day);
-  if (at < 0 || at + SETTLE + SPAN > ctx.days.length || around(ctx, day, m)) return false;
+  if (at < 0 || at + SETTLE + SPAN > ctx.days.length) return false;
   const { before, after } = sides(ctx.days, at), mc = measureContext(ctx);
-  return m.of(before, mc) !== null && m.of(after, mc) !== null;
+  return [before, after].some((side) => side.some((d) => d.sick) && read(m, side, mc) === null);
 }
 
 /** An Experiment's verdict once it's due: the words for the Ledger (and so

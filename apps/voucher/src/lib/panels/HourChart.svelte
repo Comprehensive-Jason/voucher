@@ -637,6 +637,8 @@
     return list.reduce((sum, d) => { const o = opensOf(d); return { opens: sum.opens + o.opens, walked: sum.walked + o.walked }; }, { opens: 0, walked: 0 });
   }
   const pageCols = $derived(pages[page] ? colsOf(pages[page]) : []);
+  /** The page's Days the goal counts: those so far, sick ones left out. */
+  const goalCols = $derived(pageCols.filter((c) => !c.future && !(c.day === today.day ? today : totals[c.day])?.sick));
   const periodBreakdown = $derived.by(() => {
     const all = new Map<string, Part>();
     for (const c of pageCols) for (const q of c.parts) { const sum = all.get(q.name) ?? { ...q, n: 0 }; sum.n += q.n; all.set(q.name, sum); }
@@ -645,8 +647,8 @@
     if (minutes) rows.sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
     return { label: picked ? dayLabel(picked.day, today.day) : labelOf(page), total: rows.reduce((n, r) => n + r.n, 0), rows,
       redeemed: picked ? picked.redeemed : pageCols.reduce((n, c) => n + c.redeemed, 0),
-      goal: picked ? (picked.goal ? "met" : "–") : `${pageCols.filter((c) => c.goal).length} of ${pageCols.filter((c) => !c.future).length} Days`,
-      goalMet: picked ? picked.goal : pageCols.some((c) => c.goal),
+      goal: picked ? (picked.goal ? "met" : "–") : `${goalCols.filter((c) => c.goal).length} of ${goalCols.length} Days`,
+      goalMet: picked ? picked.goal : goalCols.some((c) => c.goal),
       unlocked: picked ? picked.unlocked : pageCols.reduce((n, c) => n + c.unlocked, 0),
       opens: minutes ? opensOver(picked ? [picked.day] : pageCols.filter((c) => !c.future).map((c) => c.day)) : { opens: 0, walked: 0 } };
   });

@@ -37,7 +37,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "Each bar is split by source, {sources:one color each}, with its total on top (in Month, only on the busiest and picked Days).",
       "A {gold:gold star} under a bar marks when the Daily goal was met: the hour in Day, each Day in Week and Month. A {marker:flag} over a bar marks a Marker.",
       "In Day, a {sleep:faint band with a solid top edge} shows time asleep from Health Connect (with none shown, Connect lets this phone read it), and a {calendar:thin lane} under the bars shows busy calendar time.",
-      "The list below totals each source. Tap a bar to list just that hour or Day; tap it again to go back.",
+      "The list below totals each source. Tap a bar to list just that hour or Day; tap it again to go back. In Week and Month, the Daily goal's count leaves out sick Days.",
     ],
   },
   heat: {
@@ -103,7 +103,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "{green:Green} is Vouchers earned a Day, {salmon:salmon} is Vouchers torn on Unlocks, and the {ink:dotted white line} is the net, earned minus torn. Each is a 7-day average. Below zero, you spent Vouchers saved in the Bank.",
       "The bold numbers at the right are the latest averages for earned and torn. Faint numbers at the left, where they fit, show where they started.",
       "The {gold:dashed gold line} is today's Daily goal, with its number at the left. {marker:Thin lines} with flags mark Markers, so a bend can be matched to what changed.",
-      "The switch picks 12 weeks or 6 months. Today joins once it's over.",
+      "The switch picks 12 weeks or 6 months. Today joins once it's over. Sick Days are left out, so the lines run level across them.",
     ],
   },
   when: {
@@ -170,7 +170,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "The amounts are averages, not totals, so a week can be compared with a year. For example, \"Vouchers a Day\" is how many you earned on an average Day, not how many you earned all week.",
       "\"Busiest hour\" is the clock hour that earned the most Vouchers. \"Days went well\" is the share of your Curfew answers that were Yes or Mostly.",
       "The Log keeps its entries for about half a year, so in Year, the top source, the busiest hour, and Distraction may cover only part of the year.",
-      "A Day with no sleep, calendar, Distraction, or Curfew answer on record is left out of that box, not counted as zero. Today is left out until it's over, unless it's the only Day so far.",
+      "A Day with no sleep, calendar, Distraction, or Curfew answer on record is left out of that box, not counted as zero. Today is left out until it's over, unless it's the only Day so far. Sick Days are left out of every box.",
     ],
   },
   focus: {

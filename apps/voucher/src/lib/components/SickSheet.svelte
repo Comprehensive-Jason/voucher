@@ -26,8 +26,9 @@
     tone?: "default" | "night";
   } = $props();
 
-  // The Days as they were when it opened: a new Day starting meanwhile
-  // doesn't change which one is being marked.
+  // The time and the Days as they were when it opened: a new Day starting
+  // meanwhile doesn't change which one is being marked.
+  const opened = Date.now();
   const today = untrack(() => live.data!.day), yesterday = shiftDay(today, -1), before = shiftDay(today, -2);
   const most = untrack(() => live.data!.sickMost!);
   const curfewEnd = untrack(() => live.data!.curfewEnd);
@@ -63,7 +64,7 @@
     if (of === today) return;
     if (keep && of === yesterday && !sickMarkers(yesterday).length) {
       // The same time yesterday; an hour either way on a night the clocks change.
-      const at = [24, 23, 25].map((h) => new Date(Date.now() - h * 3_600_000).toISOString()).find((t) => dayOfMoment(t) === yesterday);
+      const at = [24, 23, 25].map((h) => new Date(opened - h * 3_600_000).toISOString()).find((t) => dayOfMoment(t) === yesterday);
       if (at) await notes.add(SICK, at);
     }
     if (marker) await notes.remove(marker);
@@ -105,7 +106,7 @@
       {#if !refused}<div class="r"><span class="l">Streak</span><StreakPill days={streak} kept /></div>{/if}
       <div class="r">
         <span class="l">Vouchers</span><SickSlots {most} torn={summary.redeemed} />
-        <span class="mono n">{refused || day !== today ? `${summary.redeemed} torn` : `${most - summary.redeemed} left`}</span>
+        <span class="mono n">{refused || day !== today ? `${summary.redeemed} torn` : `${Math.max(0, most - summary.redeemed)} left`}</span>
       </div>
       {#if refused}
         <div class="r"><span class="l">Most on a sick Day</span><span class="mono n">{most}</span></div>

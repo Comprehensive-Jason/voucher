@@ -6,9 +6,9 @@ An excuse that costs nothing would also cover lazy Days, so this one has a price
 
 - **The Ledger enforces it.** Every tear on every device, the watch included, asks the Ledger, so the limit lives there and not in the apps. A tear for more than is left gives what is left. At none left, it is refused.
 - **Today or yesterday can be marked,** since illness is often clear only the Day after. A Day with more than 6 Vouchers already torn can't be, or the price could be skipped by marking it late.
-- **It can't be undone until Curfew's end,** when the Day is over. Otherwise the limit would last only until it got in the way.
+- **It can't be undone until Curfew's end,** when the Day it was marked in is over. Otherwise the limit would last only until it got in the way. The Ledger remembers that Day, not just a time, so moving Curfew's end can't bring the undo closer.
 - **It is always visible.** Activity draws a plus in place of the square's color and counts the last 3 months. There is no monthly limit and no written reason: a count you see is enough, and real illness doesn't keep to a quota.
-- **It is left out of the statistics.** Habit strength, the Daily goal's hit rate, lapses, and Insights skip sick Days, which say nothing about your habits.
+- **It is left out of the statistics.** Habit strength, the Daily goal's hit rate, averages over Days, lapses, and Insights skip sick Days, which say nothing about your habits.
 - **The coach code can't mark one,** since doing so changes what can be torn.
 
 "Sick" was already a Marker, and that stays the way in: picking it asks whether to make it a sick Day. A sick Day is its own record in the Ledger, not a kind of Marker, because Markers never change a rule. Other Markers can sit on the same Day.

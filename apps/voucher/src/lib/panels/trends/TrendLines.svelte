@@ -12,7 +12,7 @@
   import Legend from "$core/components/Legend.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
   import { finishedDays } from "$core/insights";
-  import { monthOf, rolling } from "$core/trends";
+  import { monthOf, rollingDays } from "$core/trends";
   import { zoomFade } from "$core/motion";
   import type { DayTotal } from "$core/types";
   import { dayOfMoment, markerKeys, notes } from "$core/notes.svelte";
@@ -24,13 +24,12 @@
 
   // Today is still going, so the lines end yesterday. Each point averages a
   // full week where history allows, so the first one (and its label) isn't
-  // a part-week average.
+  // a part-week average. Sick Days are left out, so the lines run level across them.
   const finished = $derived(finishedDays(history, firstDay));
   const days = $derived(finished.slice(-Number(span)));
-  const lead = $derived(finished.slice(-(Number(span) + 6)));
-  const week = (vals: number[]) => rolling(vals, 7).slice(lead.length - days.length);
-  const earned = $derived(week(lead.map((d) => d.earned)));
-  const torn = $derived(week(lead.map((d) => d.redeemed)));
+  const week = (of: (d: DayTotal) => number) => rollingDays(finished, of, 7).slice(finished.length - days.length);
+  const earned = $derived(week((d) => d.earned));
+  const torn = $derived(week((d) => d.redeemed));
   const net = $derived(earned.map((e, i) => e - torn[i]));
 
   const W = 600, FLAG_Y = 3;
