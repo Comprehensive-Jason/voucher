@@ -23,7 +23,10 @@
   async function undo() {
     if (busy) return;
     busy = true;
-    const marks = (day.markers ?? []).filter(saysSick);
+    // The Ledger removes every hand-written Marker of a moment, so a "Sick" that
+    // shares its moment with another stays.
+    const written = (day.markers ?? []).filter((m) => !m.rule);
+    const marks = written.filter((m) => saysSick(m) && written.every((o) => o.at !== m.at || saysSick(o)));
     try {
       await markSick(day.day, false);
     } catch (e) {

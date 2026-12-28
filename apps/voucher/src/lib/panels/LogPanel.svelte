@@ -91,7 +91,8 @@
   });
 
   let now = $state(Date.now());
-  let undoing = $state.raw<DaySummary | null>(null);
+  /** The sick Day whose undo is being asked about. */
+  let undoing = $state<string | null>(null);
   /** Whether the sick Day shown can be undone: the Ledger's own two conditions. */
   const undoable = $derived(!!shown?.sick && Date.parse(shown.sick.undo_from) <= now && dayOfMoment(new Date(now).toISOString()) > shown.sick.marked_on);
 
@@ -107,12 +108,14 @@
       // The first Day bounds the arrows before this Day is asked for, so a
       // step taken before it was known lands on it rather than before it.
       oldest = !status.first_day ? OLDEST : Math.min(OLDEST, Math.max(0, Math.round((Date.parse(`${status.today.day}T12:00:00Z`) - Date.parse(`${status.first_day}T12:00:00Z`)) / 86_400_000)));
+      // A past Day stays the one shown when a new Day starts, a step further back.
+      if (today && back > 0) back = Math.max(0, back + Math.round((Date.parse(`${status.today.day}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / 86_400_000));
+      today = status.today.day;
       back = Math.min(back, oldest);
       const d = shiftDay(status.today.day, -back);
       const answer = await ledger<DaySummary>("GET", `/day?date=${d}`);
       if (n < drawn) return;
       drawn = n;
-      today = status.today.day;
       timeZone = status.settings.time_zone;
       shown = answer;
       if (d === today) Object.assign(kept, { today, timeZone, shown });
@@ -157,10 +160,11 @@
     await notes.remove(at);
   }
 
-  // Today's Log keeps itself current; a past Day doesn't change.
+  // The Log keeps itself current, a past Day too: another device can undo a
+  // sick one, and what it's called changes when a new Day starts.
   onMount(() => {
     load();
-    const again = () => { now = Date.now(); if (back === 0) load(); };
+    const again = () => { now = Date.now(); load(); };
     const timer = setInterval(again, POLL_MS);
     window.addEventListener(LEDGER_CHANGED, again);
     return () => { clearInterval(timer); window.removeEventListener(LEDGER_CHANGED, again); };
@@ -179,7 +183,7 @@
     {#if shown.sick}
       <div class="sickday">
         <Marker kind="sick" /><b>Sick Day</b>
-        {#if undoable}<button class="btn small" onclick={() => (undoing = shown)}>Undo</button>
+        {#if undoable}<button class="btn small" disabled={shown.day !== day} onclick={() => (undoing = shown!.day)}>Undo</button>
         {:else}<span class="mono time">Undo after {clock(shown.sick.undo_from, timeZone)}</span>{/if}
       </div>
     {/if}
@@ -209,7 +213,8 @@
   {/if}
 </TrendCard>
 
-{#if undoing}<UndoSickSheet day={undoing} name={dayLabel(undoing.day, today ?? undoing.day)} onundone={load} onclose={() => (undoing = null)} />{/if}
+<!-- Follows the Day as it's loaded again, so the Streak it promises is current; undone on another device, it goes. -->
+{#if undoing && shown?.sick && shown.day === undoing}<UndoSickSheet day={shown} name={dayLabel(undoing, today ?? undoing)} onundone={load} onclose={() => (undoing = null)} />{/if}
 
 <style>
   /* About the whole Day, so above its entries rather than among them. */
