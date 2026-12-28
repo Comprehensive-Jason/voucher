@@ -98,6 +98,8 @@ export interface DaySummary {
   streak: number;
   /** Set on a sick Day; absent from older Ledgers. */
   sick?: SickDay | null;
+  /** The most Vouchers this Day can tear as a sick Day; absent from older Ledgers. */
+  sick_most?: number;
   by_source: Record<string, number>;
   /** Newest first. */
   log: Entry[];
@@ -359,6 +361,8 @@ export interface Settings {
   daily_goal: number;
   /** Whether work done during Curfew earns; absent (on) from older Ledgers. */
   earn_in_curfew?: boolean;
+  /** The most Vouchers a sick Day tears; absent from Ledgers that fix it at 6. */
+  sick_day_vouchers?: number;
   sources: Record<string, Source>;
   blocklists: Record<string, Blocklist>;
   released_devices: string[];
@@ -394,7 +398,7 @@ export interface Status {
   first_day?: string;
   /** The oldest Day whose hour-by-hour log is kept. */
   log_first_day?: string;
-  /** The most Vouchers a sick Day tears; absent from Ledgers without sick Days. */
+  /** The most Vouchers today could tear as a sick Day; absent from Ledgers without sick Days. */
   sick_day_vouchers?: number;
   /** How many of those today still has; null unless today is a sick Day. */
   sick_left?: number | null;

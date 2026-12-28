@@ -103,7 +103,7 @@ The run of consecutive Days on which the Daily goal was met. Today joins it the 
 _Avoid_: chain, combo
 
 **Sick Day**:
-A Day marked as sick, today or yesterday. The Streak skips it, at most 6 Vouchers can be Redeemed on it, and statistics leave it out. It can't be undone until the Day is over (ADR 0025). It is kept apart from Markers, though the "Sick" Marker is how it is offered.
+A Day marked as sick, today or yesterday. The Streak skips it, only so many Vouchers can be Redeemed on it (6, unless Rules says otherwise), and statistics leave it out. It can't be undone until the Day is over (ADR 0025). It is kept apart from Markers, though the "Sick" Marker is how it is offered.
 _Avoid_: rest day, day off, freeze, skip
 
 ### Spending
@@ -152,7 +152,7 @@ _Avoid_: whitelist entry, exception
 A rule change that reduces access. It takes effect immediately.
 
 **Loosening**:
-A rule change that increases access, including pausing, moving the Curfew, raising an Earning rate, the Bank limit, or the Unlock length, and removing an Enforcer's protections. It never takes effect immediately.
+A rule change that increases access, including pausing, moving the Curfew, raising an Earning rate, the Bank limit, the sick Day limit, or the Unlock length, and removing an Enforcer's protections. It never takes effect immediately.
 _Avoid_: unlock, edit
 
 **Release**:

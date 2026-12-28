@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Rules, Limits: the four numbers that set how strict Voucher is, and
+  // Rules, Limits: the numbers that set how strict Voucher is, and
   // whether work in Curfew earns. A bar moved is applied only once confirmed,
   // whichever way it went. Every Loosening shows as a pending banner,
   // with a ghost knob, until 06:00.
@@ -60,7 +60,7 @@
   // A bar let go changes nothing by itself: its knob stays there, greyed in the
   // label, until Apply. A bar is easy to brush while scrolling, and a
   // Tightening applies at once but takes until the morning to undo.
-  let chosen = $state<{ UnlockMinutes: number | null; BankLimit: number | null; DailyGoal: number | null }>({ UnlockMinutes: null, BankLimit: null, DailyGoal: null });
+  let chosen = $state<{ UnlockMinutes: number | null; BankLimit: number | null; DailyGoal: number | null; SickDayVouchers: number | null }>({ UnlockMinutes: null, BankLimit: null, DailyGoal: null, SickDayVouchers: null });
   let curfewChosen = $state<{ start: number | null; end: number | null }>({ start: null, end: null });
   /** Whether a Curfew change, which can take two requests, is being sent. */
   let sendingCurfew = $state(false);
@@ -77,7 +77,7 @@
   $effect(() => {
     if (!status) return;
     const s = status.settings;
-    const limits = [["UnlockMinutes", s.unlock_minutes], ["BankLimit", s.bank_limit], ["DailyGoal", s.daily_goal]] as const;
+    const limits = [["UnlockMinutes", s.unlock_minutes], ["BankLimit", s.bank_limit], ["DailyGoal", s.daily_goal], ["SickDayVouchers", s.sick_day_vouchers]] as const;
     for (const [kind, value] of limits) if (chosen[kind] === (pendingValue(status.pending, kind) ?? value)) chosen[kind] = null;
     if (curfewChosen.start === (curfewPending?.start ?? minutesOf(s.curfew_start))) curfewChosen.start = null;
     if (curfewChosen.end === (curfewPending?.end ?? minutesOf(s.curfew_end))) curfewChosen.end = null;
@@ -147,6 +147,7 @@
   let unlockPreview = $state<number | null>(null);
   let bankPreview = $state<number | null>(null);
   let goalPreview = $state<number | null>(null);
+  let sickPreview = $state<number | null>(null);
   let curfewPreview = $state<{ start: number; end: number } | null>(null);
   const clockOf = (m: number) => hhmm(timeOf(m));
 </script>
@@ -186,6 +187,20 @@
         <ApplyRow label={status.grace_until ? "Apply now" : "Apply tomorrow"} onapply={() => applyLimit("DailyGoal")} oncancel={() => (chosen.DailyGoal = null)} />
       {/if}
     </RulesCard>
+
+    <!-- Older Ledgers fix it at 6. -->
+    {#if s.sick_day_vouchers !== undefined}
+      {@const most = s.sick_day_vouchers}
+      <RulesCard>
+        <div class="top"><span class="name">Sick Day limit</span><span class="mono val" class:preview={(sickPreview ?? chosen.SickDayVouchers ?? most) !== most}>{sickPreview ?? chosen.SickDayVouchers ?? most}</span></div>
+        <RuleSlider label="Most Vouchers torn on a sick Day" min={1} max={12} value={most} onpreview={(v) => (sickPreview = v)} pending={pendingValue(status.pending, "SickDayVouchers")}
+          chosen={chosen.SickDayVouchers} onchoose={(v) => (chosen.SickDayVouchers = v)} />
+        <div class="ends"><span>Lower: now</span><span>Higher: tomorrow</span></div>
+        {#if chosen.SickDayVouchers !== null}
+          <ApplyRow label={chosen.SickDayVouchers > most && !status.grace_until ? "Apply tomorrow" : "Apply now"} onapply={() => applyLimit("SickDayVouchers")} oncancel={() => (chosen.SickDayVouchers = null)} />
+        {/if}
+      </RulesCard>
+    {/if}
 
     <RulesCard>
       {@const curfewNow = `${hhmm(s.curfew_start)} to ${hhmm(s.curfew_end)}`}

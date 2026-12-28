@@ -29,7 +29,6 @@
   // meanwhile doesn't change which one is being marked.
   const opened = Date.now();
   const today = untrack(() => live.data!.day), yesterday = shiftDay(today, -1);
-  const most = untrack(() => live.data!.sickMost!);
   const curfewEnd = untrack(() => live.data!.curfewEnd);
 
   let days = $state.raw<Record<string, DaySummary> | null>(null);
@@ -45,6 +44,8 @@
   }
 
   const summary = $derived(days?.[day]);
+  /** Yesterday keeps the limit it had, whatever today's is. */
+  const most = $derived(summary?.sick_most ?? live.data!.sickMost!);
   const sick = $derived(summary?.sick ?? null);
   /** Too many torn already, so it can't become one. */
   const refused = $derived(!sick && !!summary && summary.redeemed > most);
