@@ -10,6 +10,7 @@
   import { heat } from "$core/heat.svelte";
   import type { DayTotal } from "$core/types";
   import { untrack } from "svelte";
+  import { devicePixelRatio } from "svelte/reactivity/window";
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
@@ -53,7 +54,24 @@
   $effect(() => { if (width) { heat.cell = cell; heat.gap = gap; } });
   /** Weeks that fit across at once. */
   const fit = $derived(Math.max(1, Math.floor((width - 2 * PAD + gap) / pitch)));
-  const yearCell = $derived(Math.max(1, (width - 2 * PAD - (YEAR_WEEKS - 1) * YGAP) / YEAR_WEEKS));
+  // A Year column and the gap beside it are whole device pixels, or some columns
+  // would be drawn a pixel wider than others, which shows on a laptop, where they
+  // are only 4 or 5 wide. The pixels left over go on the left.
+  const dpr = $derived(devicePixelRatio.current ?? 1);
+  const yearGapPx = $derived(Math.max(1, Math.floor(YGAP * dpr)));
+  const yearCellPx = $derived(Math.max(1, Math.floor(((width - 2 * PAD) * dpr + yearGapPx) / YEAR_WEEKS) - yearGapPx));
+  const yearGap = $derived(yearGapPx / dpr);
+  const yearCell = $derived(yearCellPx / dpr);
+
+  /** A Marker's corner tick and its gap on a square this size, no bigger than
+   *  `size` and `gap`, and always clear of a goal Day's center dot: together
+   *  they reach (across plus down from the corner) short of the dot's edge. */
+  const DOT = 0.38, CLEAR = 0.06; // shares of the square's narrow side: --goal-mark's dot, and the gold left beside it
+  function tick(w: number, h: number, size: number, gap: number) {
+    const reach = Math.max(2, (w + h) / 2 - ((Math.SQRT2 * DOT) / 2 + CLEAR) * Math.min(w, h));
+    const g = Math.min(gap, Math.max(reach / 4, reach - size));
+    return `--tick: ${Math.min(size, reach - g)}px; --tick-gap: ${g}px`;
+  }
 
   /** The plus in a Year column, in whole device pixels so it isn't lopsided:
    *  a crossbar as wide as the column, and an upright whose width leaves the
@@ -61,9 +79,8 @@
    *  which is shallower there, and the crossbar thinner, to leave it room. */
   const CAP = 4, SICK_CAP = 1, CAP_GAP = 2.2;
   const yearPlus = $derived.by(() => {
-    const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
     const snap = (v: number) => Math.max(1, Math.round(v * dpr));
-    const wide = snap(yearCell), tall = snap(cell), bar = Math.min(snap(2.8), tall), thin = Math.min(snap(2.2), tall);
+    const wide = yearCellPx, tall = snap(cell), bar = Math.min(snap(2.8), tall), thin = Math.min(snap(2.2), tall);
     let up = Math.max(1, Math.round(wide * 0.3));
     if ((wide - up) % 2) up = up + 1 < wide ? up + 1 : Math.max(1, up - 1);
     const px = (n: number) => `${n / dpr}px`;
@@ -73,9 +90,9 @@
     const plain = place(Math.min(middle, snap(4.1)), middle, bar);
     // Under a cap, the crossbar starts below the gap's deepest side, and the
     // upright below where the gap crosses the column's middle.
-    const under = Math.min(Math.ceil((yearCell + SICK_CAP + CAP_GAP) * dpr), tall - thin);
-    const capped = place(Math.max(0, Math.min(tall - thin - under, Math.floor((yearCell / 2) * dpr))), under, thin);
-    return `--cap: ${CAP}px; --sick-cap: ${SICK_CAP}px; --cap-gap: ${CAP_GAP}px; --plus-bar-w: 100%; --plus-bar-h: ${px(bar)}; --bar-cap: ${px(thin)}; --plus-up-w: ${px(up)}; --up: ${plain.h}; --up-y: ${plain.y}; --bar-y: ${plain.bar}; --up-cap: ${capped.h}; --up-cap-y: ${capped.y}; --bar-cap-y: ${capped.bar}`;
+    const under = Math.min(wide + Math.ceil((SICK_CAP + CAP_GAP) * dpr), tall - thin);
+    const capped = place(Math.max(0, Math.min(tall - thin - under, Math.floor(wide / 2))), under, thin);
+    return `${tick(yearCell, cell, yearCell + CAP, CAP_GAP)}; --sick-cap: ${SICK_CAP}px; --cap-gap: ${CAP_GAP}px; --plus-bar-w: 100%; --plus-bar-h: ${px(bar)}; --bar-cap: ${px(thin)}; --plus-up-w: ${px(up)}; --up: ${plain.h}; --up-y: ${plain.y}; --bar-y: ${plain.bar}; --up-cap: ${capped.h}; --up-cap-y: ${capped.y}; --bar-cap-y: ${capped.bar}`;
   });
 
   /** Weeks from Monday, oldest first, ending with this week; `count` weeks at least. */
@@ -121,7 +138,7 @@
   /** Squeezes sideways toward the right edge, where this week is: the weeks
    *  to the year's column width, or the year out from it. The rows never move. */
   function squish(node: Element, { year: isYear }: { year: boolean }) {
-    const ratio = pitch / (yearCell + YGAP); // how much wider a week is than a year's column
+    const ratio = pitch / (yearCell + yearGap); // how much wider a week is than a year's column
     const from = isYear ? ratio : 1 / ratio;
     return { duration: ms("move"), easing: easeOut,
       tick: (t: number) => (node as HTMLElement).style.setProperty("--zoom-t", String(t)),
@@ -157,7 +174,7 @@
   {#snippet tools()}
     <ZoomSwitch options={[{ id: "weeks", label: `${fit} weeks` }, { id: "year", label: "Year" }]} value={zoom} onchange={(z) => setZoom(z as "weeks" | "year")} />
   {/snippet}
-  <div class="graph" style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px" bind:clientHeight={graphHeight}>
+  <div class="graph" style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px; --ygap: {yearGap}px" bind:clientHeight={graphHeight}>
     <!-- Shared by both views and outside the scroller, so they never move or bounce. -->
     <div class="labels" aria-hidden="true">
       <span></span>
@@ -179,7 +196,7 @@
         </div>
       {:else}
         <div class="scroller noscrollbar" bind:this={scroller} use:wheelScroll onscroll={onScroll} transition:squish={{ year: false }}>
-          <div class="heat">
+          <div class="heat" style={tick(cell, cell, 7, 3)}>
             {#each weeks as week (week.days[0].day)}
               <span class="month">{week.month}</span>
               {#each week.days as c (c.day)}
@@ -214,8 +231,8 @@
   /* Past the newest weeks, a further swipe moves the tablet's strip of cards. */
   .scroller { min-width: 0; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-left: 3px; }
   /* Whole weeks rarely fill the width exactly. The spare room goes on the
-     left, so this week ends at the same right edge as the year's, which
-     fills the width; once the weeks overflow, the margin comes to nothing.
+     left, so this week ends at the same right edge as the year's; once
+     the weeks overflow, the margin comes to nothing.
      Clipped, so a month name over this week, wider than a small square,
      can't make the weeks scroll a few pixels (the scroller cuts it there anyway). */
   .scroller > .heat { margin-left: auto; overflow: clip; }
@@ -226,17 +243,17 @@
     padding: 3px;
   }
   /* Year: 53 narrow columns in the same rows. */
-  .yheat { grid-auto-columns: var(--ycell); column-gap: 2px; width: auto; }
-  /* Here the corner tick is wider than its column, so it reads as a cap
-     cut along a slant, 4 px deep at its shallow side. */
-  .yheat .h { --corner-size: calc(var(--ycell) + var(--cap)); --corner-gap: var(--cap-gap); aspect-ratio: auto; height: 100%; border-radius: 2px; }
+  .yheat { grid-auto-columns: var(--ycell); column-gap: var(--ygap); justify-content: end; width: auto; }
+  /* Here the corner tick can be wider than its column, so it reads as a cap
+     cut along a slant, at most 4 px deep at its shallow side. */
+  .yheat .h { aspect-ratio: auto; height: 100%; border-radius: 2px; }
   .yheat .h.sick-plus { --plus-up-h: var(--up); --plus-up-y: var(--up-y); --plus-bar-y: var(--bar-y); }
-  .yheat .h.sick-plus.marker-corner { --corner-size: calc(var(--ycell) + var(--sick-cap)); --plus-bar-h: var(--bar-cap); --plus-up-h: var(--up-cap); --plus-up-y: var(--up-cap-y); --plus-bar-y: var(--bar-cap-y); }
+  .yheat .h.sick-plus.marker-corner { --corner-size: calc(var(--ycell) + var(--sick-cap)); --corner-gap: var(--cap-gap); --plus-bar-h: var(--bar-cap); --plus-up-h: var(--up-cap); --plus-up-y: var(--up-cap-y); --plus-bar-y: var(--bar-cap-y); }
   .yheat .h.day-picked { outline-width: 1.5px; }
   /* Month names fade out early while zooming (--zoom-t runs 0 to 1), so they never show stretched. */
   .month { scroll-snap-align: start; align-items: flex-end; overflow: visible; opacity: clamp(0, (var(--zoom-t, 1) - .75) * 4, 1); }
-  /* A Marker's corner tick, no wider than the cell. */
-  .h { --corner-size: min(7px, var(--cell)); --corner-gap: 3px; aspect-ratio: 1; border-radius: 4px; background: var(--well); padding: 0; border: 0; display: block; width: 100%; }
+  /* A Marker's corner tick, sized in the script. */
+  .h { --corner-size: var(--tick); --corner-gap: var(--tick-gap); aspect-ratio: 1; border-radius: 4px; background: var(--well); padding: 0; border: 0; display: block; width: 100%; }
   /* Clear of the corner tick: a smaller plus centered at 40% across and 60%
      down. The two bars differ in size, so the same center takes different
      percentages for each. */
