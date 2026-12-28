@@ -336,6 +336,10 @@ export interface Protection {
   battery: boolean;
   /** Android: notifications allowed, for the Bank's notification and its Unlock button, Moments, questions, and Verdicts. Optional. */
   notifications?: boolean;
+  /** Android: what keeps a running Unlock out of the status bar and the Now
+   *  Bar: Voucher's own Live Updates switch, or Samsung's developer option.
+   *  Missing when nothing does. */
+  live?: "app" | "samsung";
   /** Windows: the guard runs but has no Ledger yet, and an administrator can connect it from here. */
   unconnected?: boolean;
   /** Windows: the browsers whose site blocklist the guard couldn't change. Null or missing from an older guard. */

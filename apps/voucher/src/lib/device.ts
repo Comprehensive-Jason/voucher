@@ -182,9 +182,11 @@ export const protectionNow = protectionLook.now;
 export const protection = protectionLook.ask;
 async function checkProtection(): Promise<Protection | null> {
   if (!inTauri) {
-    const p = new URLSearchParams(location.search).get("protection");
+    const q = new URLSearchParams(location.search);
+    const p = q.get("protection");
     return { blocking: p !== "off" && p !== "unconnected", admin: p !== "off", usageAccess: p !== "off", battery: p !== "off" && p !== "partial",
-      notifications: p !== "off", unconnected: p === "unconnected", unwritten: p === "unwritten" ? ["Chrome", "Brave", "Edge", "Firefox"] : [] };
+      notifications: p !== "off", unconnected: p === "unconnected", unwritten: p === "unwritten" ? ["Chrome", "Brave", "Edge", "Firefox"] : [],
+      live: (q.get("live") ?? undefined) as Protection["live"] };
   }
   try {
     return await device<Protection>("protection");
@@ -201,6 +203,11 @@ export async function fixProtection(part: keyof Protection): Promise<void> {
 /** Opens Voucher's App info, where Android hides "Allow restricted settings". */
 export async function openAppInfo(): Promise<void> {
   if (inTauri) await device("openSettings", { part: "appInfo" });
+}
+
+/** Opens About phone, where tapping Build number shows Developer options. */
+export async function openAboutPhone(): Promise<void> {
+  if (inTauri) await device("openSettings", { part: "aboutPhone" });
 }
 
 /** Apps on this phone that could count as Focused time. */
@@ -365,6 +372,13 @@ export function protectionParts(): { part: keyof Protection; name: string; what:
     { part: "notifications", name: "Notifications", what: "Shows your Bank with an Unlock button, and the questions and Moments Voucher sends. Blocking works without them, and you can hide just Bank and Unlock in Android's settings", optional: true },
   ];
 }
+
+/** How to get a running Unlock into the status bar, for each thing that can
+ *  keep it out. Only a nicety, so it never counts as missing protection. */
+export const LIVE_STEPS: Record<NonNullable<Protection["live"]>, string> = {
+  app: "Turn on Live Updates for Voucher.",
+  samsung: "In Developer options, turn on Live notifications for all apps (under More settings on some phones). It covers every app, and some banking apps object to Developer options. No Developer options yet? Under Software information, tap Build number seven times.",
+};
 
 /** Which protection part is missing, most serious first, with what to say and do about it. */
 export function missingProtection(guard: Protection | null) {

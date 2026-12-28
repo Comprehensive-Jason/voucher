@@ -48,7 +48,7 @@ Voucher needs Android 13 or later and a Ledger reachable over Tailscale. It bloc
    - Health Connect is optional, for workouts, steps, and sleep. When connecting it, allow background and past data access too.
 4. Pick sources, blocklists, and starting limits. Until two days after "Start Voucher", every change applies at once; then anything that loosens a rule waits for 06:00. From "Start Voucher" on, Voucher's App info, its Accessibility switch, its device admin page, and Uninstall send you home.
 
-Besides the app there is a homescreen widget, a tile, a wallpaper, and a notification that shows a running Unlock as a Live Update. Setting the phone's clock back doesn't stretch an Unlock.
+Besides the app there is a homescreen widget, a tile, a wallpaper, and a notification that shows a running Unlock as a Live Update. Samsung phones keep other apps' Live Updates out of the status bar and the Now Bar until **Live notifications for all apps** is on in Developer options; Rules, Protection says so when it's needed. Setting the phone's clock back doesn't stretch an Unlock.
 
 Switching the Accessibility service off (in safe mode, say) stops blocking; it can't be prevented, but the Ledger shows it as a Gap. Safe mode is also the way out if Voucher ever misbehaves: it turns off every downloaded app.
 
