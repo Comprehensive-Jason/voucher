@@ -55,6 +55,16 @@
   const fit = $derived(Math.max(1, Math.floor((width - 2 * PAD + gap) / pitch)));
   const yearCell = $derived(Math.max(1, (width - 2 * PAD - (YEAR_WEEKS - 1) * YGAP) / YEAR_WEEKS));
 
+  /** A Marker's corner tick and its gap on a square this size, no bigger than
+   *  `size` and `gap`, and always clear of a goal Day's center dot: together
+   *  they reach (across plus down from the corner) short of the dot's edge. */
+  const DOT = 0.38, CLEAR = 0.06; // shares of the square's narrow side: --goal-mark's dot, and the gold left beside it
+  function tick(w: number, h: number, size: number, gap: number) {
+    const reach = Math.max(2, (w + h) / 2 - ((Math.SQRT2 * DOT) / 2 + CLEAR) * Math.min(w, h));
+    const g = Math.min(gap, reach / 4);
+    return `--tick: ${Math.min(size, reach - g)}px; --tick-gap: ${g}px`;
+  }
+
   /** The plus in a Year column, in whole device pixels so it isn't lopsided:
    *  a crossbar as wide as the column, and an upright whose width leaves the
    *  same room either side. Centered, or lower and shorter under a Marker's cap,
@@ -75,7 +85,7 @@
     // upright below where the gap crosses the column's middle.
     const under = Math.min(Math.ceil((yearCell + SICK_CAP + CAP_GAP) * dpr), tall - thin);
     const capped = place(Math.max(0, Math.min(tall - thin - under, Math.floor((yearCell / 2) * dpr))), under, thin);
-    return `--cap: ${CAP}px; --sick-cap: ${SICK_CAP}px; --cap-gap: ${CAP_GAP}px; --plus-bar-w: 100%; --plus-bar-h: ${px(bar)}; --bar-cap: ${px(thin)}; --plus-up-w: ${px(up)}; --up: ${plain.h}; --up-y: ${plain.y}; --bar-y: ${plain.bar}; --up-cap: ${capped.h}; --up-cap-y: ${capped.y}; --bar-cap-y: ${capped.bar}`;
+    return `${tick(yearCell, cell, yearCell + CAP, CAP_GAP)}; --sick-cap: ${SICK_CAP}px; --cap-gap: ${CAP_GAP}px; --plus-bar-w: 100%; --plus-bar-h: ${px(bar)}; --bar-cap: ${px(thin)}; --plus-up-w: ${px(up)}; --up: ${plain.h}; --up-y: ${plain.y}; --bar-y: ${plain.bar}; --up-cap: ${capped.h}; --up-cap-y: ${capped.y}; --bar-cap-y: ${capped.bar}`;
   });
 
   /** Weeks from Monday, oldest first, ending with this week; `count` weeks at least. */
@@ -179,7 +189,7 @@
         </div>
       {:else}
         <div class="scroller noscrollbar" bind:this={scroller} use:wheelScroll onscroll={onScroll} transition:squish={{ year: false }}>
-          <div class="heat">
+          <div class="heat" style={tick(cell, cell, 7, 3)}>
             {#each weeks as week (week.days[0].day)}
               <span class="month">{week.month}</span>
               {#each week.days as c (c.day)}
@@ -227,16 +237,16 @@
   }
   /* Year: 53 narrow columns in the same rows. */
   .yheat { grid-auto-columns: var(--ycell); column-gap: 2px; width: auto; }
-  /* Here the corner tick is wider than its column, so it reads as a cap
-     cut along a slant, 4 px deep at its shallow side. */
-  .yheat .h { --corner-size: calc(var(--ycell) + var(--cap)); --corner-gap: var(--cap-gap); aspect-ratio: auto; height: 100%; border-radius: 2px; }
+  /* Here the corner tick can be wider than its column, so it reads as a cap
+     cut along a slant, at most 4 px deep at its shallow side. */
+  .yheat .h { aspect-ratio: auto; height: 100%; border-radius: 2px; }
   .yheat .h.sick-plus { --plus-up-h: var(--up); --plus-up-y: var(--up-y); --plus-bar-y: var(--bar-y); }
-  .yheat .h.sick-plus.marker-corner { --corner-size: calc(var(--ycell) + var(--sick-cap)); --plus-bar-h: var(--bar-cap); --plus-up-h: var(--up-cap); --plus-up-y: var(--up-cap-y); --plus-bar-y: var(--bar-cap-y); }
+  .yheat .h.sick-plus.marker-corner { --corner-size: calc(var(--ycell) + var(--sick-cap)); --corner-gap: var(--cap-gap); --plus-bar-h: var(--bar-cap); --plus-up-h: var(--up-cap); --plus-up-y: var(--up-cap-y); --plus-bar-y: var(--bar-cap-y); }
   .yheat .h.day-picked { outline-width: 1.5px; }
   /* Month names fade out early while zooming (--zoom-t runs 0 to 1), so they never show stretched. */
   .month { scroll-snap-align: start; align-items: flex-end; overflow: visible; opacity: clamp(0, (var(--zoom-t, 1) - .75) * 4, 1); }
-  /* A Marker's corner tick, no wider than the cell. */
-  .h { --corner-size: min(7px, var(--cell)); --corner-gap: 3px; aspect-ratio: 1; border-radius: 4px; background: var(--well); padding: 0; border: 0; display: block; width: 100%; }
+  /* A Marker's corner tick, sized in the script. */
+  .h { --corner-size: var(--tick); --corner-gap: var(--tick-gap); aspect-ratio: 1; border-radius: 4px; background: var(--well); padding: 0; border: 0; display: block; width: 100%; }
   /* Clear of the corner tick: a smaller plus centered at 40% across and 60%
      down. The two bars differ in size, so the same center takes different
      percentages for each. */
