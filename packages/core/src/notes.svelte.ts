@@ -23,9 +23,12 @@ class Notes {
   /** Asks again, once a card has asked at all. */
   refresh() { return this.#kept.refresh(); }
 
-  async add(text: string, at?: string) {
-    await this.#kept.change(() => ledger("POST", "/marker", at ? { text, at } : { text }));
+  /** Adds a Marker, and gives back when the Ledger filed it, which names it. */
+  async add(text: string, at?: string): Promise<string> {
+    let made!: Marker;
+    await this.#kept.change(async () => { made = await ledger<Marker>("POST", "/marker", at ? { text, at } : { text }); });
     await this.#kept.load(true);
+    return made.at;
   }
 
   async remove(at: string) {

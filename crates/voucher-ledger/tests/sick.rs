@@ -1,7 +1,7 @@
 // Sick Days: the Streak steps over them, only a few Vouchers can be torn on
 // one, and none can be undone before its Day is over (ADR 0025).
 use jiff::civil::date;
-use voucher_ledger::{Completion, Ledger, Refusal, SICK_DAY_VOUCHERS, SickRefusal};
+use voucher_ledger::{Change, Completion, Ledger, Refusal, SICK_DAY_VOUCHERS, SickRefusal};
 
 mod common;
 use common::{at, key};
@@ -223,4 +223,60 @@ fn over_http_a_sick_day_is_marked_once_and_not_undone_the_same_day() {
     assert_eq!(call("POST", "/sick", &undo), (409, "TooSoon".into()));
     assert_eq!(call("POST", "/sick", r#"{"day":"2020-01-01","sick":true}"#), (409, "OtherDay".into()));
     assert_eq!(call("POST", "/sick", "{}").0, 400);
+}
+
+/// Curfew from 22:00 to `end`.
+fn curfew_until(end: jiff::civil::Time) -> Change {
+    Change::Curfew { start: jiff::civil::time(22, 0, 0, 0), end }
+}
+
+#[test]
+fn a_morning_given_back_to_yesterday_counts_against_it() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    ledger.redeem_many(SICK_DAY_VOUCHERS, at("2026-10-07T12:00-07:00")).unwrap();
+    ledger.redeem_many(3, at("2026-10-08T06:10-07:00")).unwrap();
+    // With Curfew ending at 08:00, 06:10 belongs to the Day before.
+    ledger.request(curfew_until(jiff::civil::time(8, 0, 0, 0)), at("2026-10-08T07:00-07:00"));
+    assert_eq!(ledger.mark_sick(day, at("2026-10-08T09:00-07:00")), Err(SickRefusal::TooManyTorn));
+}
+
+#[test]
+fn a_later_curfew_end_puts_the_undo_off_too() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    ledger.mark_sick(day, at("2026-10-07T09:00-07:00")).unwrap();
+    ledger.request(curfew_until(jiff::civil::time(8, 0, 0, 0)), at("2026-10-07T10:00-07:00"));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-08T06:01-07:00")), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-08T08:00-07:00")), Ok(()));
+}
+
+#[test]
+fn an_earlier_curfew_end_only_counts_once_it_applies() {
+    let mut ledger = on_a_streak();
+    let day = date(2026, 10, 7);
+    let marked = ledger.mark_sick(day, at("2026-10-07T09:00-07:00")).unwrap();
+    // A Loosening: it waits for the Day to end.
+    ledger.request(curfew_until(jiff::civil::time(4, 0, 0, 0)), at("2026-10-07T10:00-07:00"));
+    assert_eq!(ledger.undo_sick(day, at("2026-10-08T04:01-07:00")), Err(SickRefusal::TooSoon));
+    assert_eq!(ledger.undo_sick(day, marked.undo_from), Ok(()));
+}
+
+#[test]
+fn the_bank_need_only_cover_what_a_sick_day_tears() {
+    let mut ledger = on_a_streak();
+    ledger.redeem_many(5, at("2026-10-07T08:00-07:00")).unwrap();
+    ledger.mark_sick(date(2026, 10, 7), at("2026-10-07T09:00-07:00")).unwrap();
+    assert_eq!(ledger.bank(), 9);
+    assert_eq!(ledger.redeem_many(10, at("2026-10-07T10:00-07:00")).unwrap().vouchers, 1);
+    // Any other Day still tears all of them or none.
+    assert_eq!(ledger.redeem_many(9, at("2026-10-08T10:00-07:00")), Err(Refusal::EmptyBank));
+}
+
+#[test]
+fn a_new_ledger_exports_the_day_before_it_if_that_was_sick() {
+    let mut ledger = fresh();
+    let now = at("2026-10-01T09:00-07:00");
+    ledger.mark_sick(date(2026, 9, 30), now).unwrap();
+    assert_eq!(ledger.first_day(now), date(2026, 9, 30));
 }

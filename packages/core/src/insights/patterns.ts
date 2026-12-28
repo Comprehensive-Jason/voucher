@@ -50,7 +50,7 @@ export function goalFitFindings(ctx: Context): Finding[] {
 export function lateFindings(ctx: Context): Finding[] {
   const mc = measureContext(ctx);
   const recent = ctx.days.slice(-RECENT);
-  const late = recent.map((d) => lateMinutes(d, mc.lateFrom!, ctx.timeZone, ctx.dayStart / 60));
+  const late = recent.map((d) => d.sick ? null : lateMinutes(d, mc.lateFrom!, ctx.timeZone, ctx.dayStart / 60));
   const week = late.slice(-7).filter((m): m is number => m !== null);
   const days = week.filter((m) => m >= 15).length;
   if (week.length < 5 || days < 4) return [];

@@ -3,7 +3,8 @@
   // Streak is kept, only so many Vouchers can be torn, and it can't be undone
   // before Curfew ends (ADR 0025). Opened from the "Sick" Marker, for today or
   // yesterday. It also shows a Day that is already one, and undoes it once
-  // that's allowed.
+  // that's allowed: the Day before yesterday too, since one marked yesterday
+  // for the Day before can't be undone any sooner.
   import { untrack } from "svelte";
   import { ledger } from "$core/api";
   import Sheet from "$core/components/Sheet.svelte";
@@ -17,27 +18,32 @@
   import SickSlots from "./SickSlots.svelte";
   import StreakPill from "./StreakPill.svelte";
 
-  let { live, onclose, tone = "default" }: { live: Live; onclose: () => void; tone?: "default" | "night" } = $props();
+  let { live, marker, onclose, tone = "default" }: {
+    live: Live;
+    /** The "Sick" Marker the tap that opened this added to today, if it added one. */
+    marker?: string;
+    onclose: () => void;
+    tone?: "default" | "night";
+  } = $props();
 
   // The Days as they were when it opened: a new Day starting meanwhile
   // doesn't change which one is being marked.
-  const today = untrack(() => live.data!.day), yesterday = shiftDay(today, -1);
+  const today = untrack(() => live.data!.day), yesterday = shiftDay(today, -1), before = shiftDay(today, -2);
   const most = untrack(() => live.data!.sickMost!);
   const curfewEnd = untrack(() => live.data!.curfewEnd);
 
   let days = $state.raw<Record<string, DaySummary> | null>(null);
-  let chosen = $state<"today" | "yesterday">("today");
+  let day = $state(untrack(() => today));
   let busy = $state(false);
   $effect(() => { untrack(load); });
   async function load() {
-    const names = [today, yesterday, shiftDay(today, -2)];
+    const names = [today, yesterday, before, shiftDay(today, -3)];
     try {
       const got = await Promise.all(names.map((d) => ledger<DaySummary>("GET", `/day?date=${d}`)));
       days = Object.fromEntries(names.map((d, i) => [d, got[i]]));
     } catch (e) { actionFailed(e, "Couldn't check your Day. Tap Sick again."); onclose(); }
   }
 
-  const day = $derived(chosen === "today" ? today : yesterday);
   const summary = $derived(days?.[day]);
   const sick = $derived(summary?.sick ?? null);
   /** Too many torn already, so it can't become one. */
@@ -45,37 +51,46 @@
   /** The Streak it leaves alone: the one the Day before ended with. */
   const streak = $derived(days?.[shiftDay(day, -1)]?.streak ?? 0);
   const undoable = $derived(!!sick && Date.parse(sick.undo_from) <= live.now * 1000);
-  const name = $derived(chosen === "today" ? "Today" : "Yesterday");
-  const title = $derived(sick ? (chosen === "today" ? "Today is a sick Day" : "Yesterday was a sick Day")
+  const nameOf = (d: string) => (d === today ? "Today" : d === yesterday ? "Yesterday" : new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }));
+  const name = $derived(nameOf(day));
+  const choices = $derived([...(days?.[before]?.sick ? [before] : []), yesterday, today].map((id) => ({ id, label: nameOf(id) })));
+  const title = $derived(sick ? (day === today ? "Today is a sick Day" : `${name} was a sick Day`)
     : refused ? `${name} can't be a sick Day` : `Make ${name.toLowerCase()} a sick Day?`);
 
-  /** The Marker was added to today; for yesterday it moves there. */
-  async function moveMarker() {
-    if (!sickMarkers(yesterday).length) {
+  /** The tap put the Marker on today. When it was about another Day, it goes
+   *  there, or just goes if that Day has one already or is being undone. */
+  async function moveMarker(of: string, keep: boolean) {
+    if (!marker || of === today) return;
+    if (keep && of === yesterday && !sickMarkers(yesterday).length) {
       // The same time yesterday; an hour either way on a night the clocks change.
       const at = [24, 23, 25].map((h) => new Date(Date.now() - h * 3_600_000).toISOString()).find((t) => dayOfMoment(t) === yesterday);
       if (at) await notes.add(SICK, at);
     }
-    await dropToday();
+    await notes.remove(marker);
   }
-  async function dropToday() {
-    if (days?.[today]?.sick) return;
-    for (const m of sickMarkers(today)) await notes.remove(m.at);
+
+  /** Closes it with the Day left as it is. */
+  async function leave() {
+    if (busy) return;
+    busy = true;
+    try { await moveMarker(day, true); } catch (e) { actionFailed(e, "The Marker is still on today."); }
+    onclose();
   }
 
   async function change(to: boolean) {
     if (busy) return;
     busy = true;
+    const of = day, called = name;
     try {
-      await markSick(day, to);
+      await markSick(of, to);
     } catch (e) {
-      actionFailed(e, to ? `${name} couldn't be made a sick Day.` : "It's still a sick Day.");
+      actionFailed(e, to ? `${called} couldn't be made a sick Day.` : "It's still a sick Day.");
+      await load();
       busy = false;
-      load();
       return;
     }
     // The Day itself is marked: a Marker that doesn't follow can be fixed in the Log.
-    if (chosen === "yesterday") await (to ? moveMarker() : dropToday()).catch(() => {});
+    await moveMarker(of, to).catch(() => {});
     applyNow();
     live.refresh();
     onclose();
@@ -86,11 +101,11 @@
   <Sheet {onclose} {tone} label="sick-q">
     <h2 id="sick-q">{title}</h2>
     <div class="rows" class:night={tone === "night"}>
-      <div class="r"><span class="l">Day</span><ZoomSwitch label="Which Day" options={[{ id: "yesterday", label: "Yesterday" }, { id: "today", label: "Today" }]} value={chosen} onchange={(id) => (chosen = id as typeof chosen)} /></div>
+      <div class="r"><span class="l">Day</span><ZoomSwitch label="Which Day" options={choices} value={day} onchange={(id) => { if (!busy) day = id; }} /></div>
       {#if !refused}<div class="r"><span class="l">Streak</span><StreakPill days={streak} kept /></div>{/if}
       <div class="r">
         <span class="l">Vouchers</span><SickSlots {most} torn={summary.redeemed} />
-        <span class="mono n">{refused || chosen === "yesterday" ? `${summary.redeemed} torn` : `${most - summary.redeemed} left`}</span>
+        <span class="mono n">{refused || day !== today ? `${summary.redeemed} torn` : `${most - summary.redeemed} left`}</span>
       </div>
       {#if refused}
         <div class="r"><span class="l">Most on a sick Day</span><span class="mono n">{most}</span></div>
@@ -100,15 +115,15 @@
     </div>
     <div class="actions" class:one={refused || (sick && !undoable)}>
       {#if refused}
-        <button class="btn" onclick={onclose}>Keep the Marker</button>
+        <button class="btn" disabled={busy} onclick={leave}>Keep the Marker</button>
       {:else if !sick}
-        <button class="btn ghost" onclick={onclose}>Only the Marker</button>
+        <button class="btn ghost" disabled={busy} onclick={leave}>Only the Marker</button>
         <button class="btn sick" disabled={busy} onclick={() => change(true)}>Make it a sick Day</button>
       {:else if undoable}
-        <button class="btn ghost" onclick={onclose}>Keep it</button>
+        <button class="btn ghost" disabled={busy} onclick={leave}>Keep it</button>
         <button class="btn" disabled={busy} onclick={() => change(false)}>Undo the sick Day</button>
       {:else}
-        <button class="btn" onclick={onclose}>Done</button>
+        <button class="btn" disabled={busy} onclick={leave}>Done</button>
       {/if}
     </div>
   </Sheet>

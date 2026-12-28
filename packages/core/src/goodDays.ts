@@ -52,8 +52,9 @@ export type DayDriver = { id: string; name: string; did: number[] };
 
 export const SLEEP = "~asleep", DISTRACTED = "~distracted", WENT_WELL = "~wentwell", GOOD_NIGHT = "~goodnight", BUSY = "~busy", LATE = "~late";
 
-/** Finished Days the log still holds hours for: what the comparison reads. */
-export const comparedDays = (history: DayTotal[]) => history.slice(0, -1).filter((d) => d.hours && d.hours.length);
+/** Finished Days the log still holds hours for: what the comparison reads.
+ *  A sick Day says nothing about habits, so it is missing, as its neighbors' "Day after" too. */
+export const comparedDays = (history: DayTotal[]) => history.slice(0, -1).filter((d) => d.hours && d.hours.length && !d.sick);
 /** The fields of a Day the comparison reads, as text, to tell when a new history changes nothing. */
 export const readOf = (d: DayTotal) => JSON.stringify([d.day, d.by_source, d.opens, d.walked, d.stretches, d.used, d.reported, d.sleep?.asleep, d.calendar?.busy_minutes, d.distraction_spans, d.timed_stretches, d.unlocks, d.verdict]);
 

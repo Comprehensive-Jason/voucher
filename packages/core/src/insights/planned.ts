@@ -11,6 +11,7 @@
 // so an unlucky stretch of the Day doesn't look like a pattern. It needs 8
 // blocks and half an hour lost, and the two hours must hold 40% of it.
 import { confidenceOf, random, seedOf } from "../correlate";
+import { withoutSick } from "../trends";
 import type { DayTotal, PlannedBlock } from "../types";
 import { clamp, into, type Context } from "./context";
 import { hhmm, intoPlanned, planned as say, when } from "./text";
@@ -52,7 +53,7 @@ function worst(lost: number[]): [number, number] {
 
 export function plannedFindings(ctx: Context): Finding[] {
   const out: Finding[] = [];
-  const recent = ctx.days.slice(-SPAN);
+  const recent = withoutSick(ctx.days).slice(-SPAN);
   // Blocks whose Distraction is known (every reporting device sent spans).
   const blocks: Placed[] = recent.flatMap((d) => (d.distraction_spans == null ? [] : (d.planned ?? []).map((b) => ({ start: Math.max(0, into(ctx, b.start, d.day)), minutes: b.minutes, lost: b.split.distraction }))))
     .filter((b) => b.start < 1440 && b.minutes > 0);
@@ -117,7 +118,7 @@ function runsInto(d: DayTotal, b: PlannedBlock): boolean {
 /** Unlocks running into planned blocks, 3 or more times in two weeks. How
  *  steadily it happens (how many of those Days) stands in for how sure. */
 function unlocksIntoBlocks(ctx: Context): Finding | null {
-  const recent = ctx.days.slice(-RECENT);
+  const recent = withoutSick(ctx.days).slice(-RECENT);
   const hits = recent.flatMap((d) => (d.planned ?? []).filter((b) => runsInto(d, b)).map((b) => ({ d, b })));
   if (hits.length < MIN_INTO) return null;
   const counts = new Array<number>(24).fill(0);

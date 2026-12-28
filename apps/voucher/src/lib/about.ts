@@ -27,7 +27,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "Tap a row for the evidence: a bigger picture with labels, and the numbers behind it. The × hides a finding until it changes a lot, and ranks that kind lower for a while.",
       "\"Try …\" opens the rule change, when it starts, and when its verdict comes. Starting it begins an Experiment and sets a {marker:Marker}. A stricter rule starts at once; a looser one, or a new Daily goal, waits until 06:00.",
       "A running Experiment is a dashed row, such as \"Trying …, Day 5 of 14\". Its first 3 Days settle and the next 14 are measured; then Before and after gives the verdict, with one notification on the phone, and the row asks \"Keep it or go back\". One runs at a time.",
-      "With under two weeks of history, it counts down the Days to the first findings, with a bar for how far along each kind is.",
+      "With under two weeks of history, it counts down the Days to the first findings, with a bar for how far along each kind is. Sick Days are left out of every finding.",
     ],
   },
   earned: {
@@ -200,7 +200,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "\"=\" means the change was small: under 2 points for rows shown in %, under 20 minutes for sleep, or under 15% for the rest.",
       "With enough history, the line under the table shows how often Vouchers a Day swung at least this much elsewhere in your history. At 10% or less it says \"Likely real\"; otherwise it says \"Could be chance\".",
       "A Marker near the start of your history has fewer Days before it, and a recent one fewer after.",
-      "Rows from devices or calendars leave out Days with no record. Vouchers, goal Days, and Unlocked minutes count every Day.",
+      "Rows from devices or calendars leave out Days with no record. Vouchers, goal Days, and Unlocked minutes count every Day but sick Days, which no row counts.",
     ],
   },
   reasons: {

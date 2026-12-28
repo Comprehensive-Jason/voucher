@@ -22,14 +22,16 @@
     choices?: string[];
     /** Whether today is a sick Day. */
     sick?: boolean;
-    /** Opens the sick Day's question, or a sick Day itself. */
-    onsick?: () => void;
+    /** Opens the sick Day's question, with the Marker the tap added, or a sick Day itself. */
+    onsick?: (marker?: string) => void;
   } = $props();
 
   const key = (text: string) => text.trim().toLowerCase();
   /** Taps still on their way to the Ledger, shown as added meanwhile: key to words. */
   const sending = new SvelteMap<string, string>();
   let failed = false;
+  /** The Marker added last, by its moment. */
+  let last: string | undefined;
   /** The "Other…" field, for a message by it. */
   let field = $state<HTMLInputElement>();
   let writing = $state(false);
@@ -52,7 +54,7 @@
     failed = false;
     let error: unknown = null;
     sending.set(key(text), text);
-    try { await notes.add(text); } catch (e) { failed = true; error = e; }
+    try { last = await notes.add(text); } catch (e) { failed = true; error = e; }
     sending.delete(key(text));
     return error;
   }
@@ -71,7 +73,7 @@
     if (added(text)) return undo(text);
     const error = await add(text);
     if (error) actionFailed(error, "That Marker didn't save. Tap it again.");
-    else if (text === SICK) onsick?.();
+    else if (text === SICK) onsick?.(last);
   }
 
   /** Saves "Other…"; if the Ledger can't be reached, the words come back to try again. */

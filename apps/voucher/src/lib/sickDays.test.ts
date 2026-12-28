@@ -1,7 +1,11 @@
 import { expect, test } from "vitest";
+import { MEASURES, read } from "$core/beforeAfter";
 import { evaluate, measureInfo, type Goal } from "$core/goals";
+import { comparedDays } from "$core/goodDays";
 import type { Context } from "$core/insights/context";
 import { lapseFindings } from "$core/insights/lapses";
+import { lateFindings } from "$core/insights/patterns";
+import { shiftFindings } from "$core/insights/shifts";
 import { goalRuns } from "$core/trends";
 import type { DayTotal } from "$core/types";
 
@@ -31,4 +35,47 @@ test("a lapse doesn't count its sick Days", () => {
   const run = (days: string) => lapseFindings(ctx(days)).map((f) => f.visual.kind === "squares" ? f.visual.run : 0);
   expect(run("mmxmmxmmxmmxxsxx")).toEqual(run("mmxmmxmmxmmxxxx"));
   expect(run("mmxmmxmmxmmxxxx").length).toBe(1);
+});
+
+test("a sick Day is unknown to every other goal, by the Day and by the week", () => {
+  // 2026-01-05 is a Monday; its week has two sick Days, and the next week four.
+  const days = history("mmmm" + "mmSmmsm" + "SSSSmmm" + "m");
+  const goal: Goal = { id: "g", measure: "vouchers", direction: "at_most", target: 3, period: "day", daily: false, created_at: "2026-01-01T06:00:00Z" };
+  const info = measureInfo("vouchers", {})!;
+  const cells = (g: Goal) => evaluate(g, days, info, { timeZone: "UTC" }).periods;
+  expect(cells(goal).slice(4, 11).map((p) => p.cell)).toEqual(["missed", "missed", "none", "missed", "missed", "none", "missed"]);
+  const weeks = cells({ ...goal, direction: "at_least", target: 80, period: "week" });
+  expect(weeks[1]).toMatchObject({ value: 80, cell: "met" });
+  // Too few Days left to say.
+  expect(weeks[2]).toMatchObject({ value: null, cell: "none" });
+});
+
+test("Before and after leaves sick Days out of every measure", () => {
+  expect(read(MEASURES.find((m) => m.id === "earned")!, history("mSsm"))).toBe(16);
+  expect(read(MEASURES.find((m) => m.id === "earned")!, history("ss"))).toBeNull();
+});
+
+test("Insights take nothing from a sick Day", () => {
+  const compared = history("mxsmx").map((d) => ({ ...d, hours: [1] }));
+  expect(comparedDays(compared).map((d) => d.day)).toEqual(["2026-01-01", "2026-01-02", "2026-01-04"]);
+
+  // Four late evenings in the last week, one of them sick.
+  const evenings = (days: string) => history(days).map((d, i) => ({
+    ...d, distraction_spans: (i >= 3 && i <= 6 ? [[`${d.day}T21:00:00Z`, `${d.day}T21:30:00Z`]] : []) as [string, string][],
+  }));
+  const late = (days: string) => lateFindings({ days: evenings(days), timeZone: "UTC", dayStart: 360, curfewStart: 1320 } as unknown as Context).length;
+  expect(late("mmmmmmm")).toBe(1);
+  expect(late("mmmmsmm")).toBe(0);
+});
+
+test("a week of sick Days is no drop in Vouchers", () => {
+  // Ordinary weeks that vary, then a last one.
+  const ctx = (last: string) => ({
+    days: history("mmmmxmmmmmxmmmmmmmxmmmmmxmmmmmmxmmmmxmmmmmmmmmxmm" + last).map((d) => ({ ...d, by_source: {} })),
+    timeZone: "UTC", dayStart: 360, curfewStart: 1320, blocklists: {},
+  }) as unknown as Context;
+  const earned = (last: string) => shiftFindings(ctx(last)).some((f) => f.id === "shift:earned");
+  expect(earned("xxxxxxx")).toBe(true);
+  expect(earned("sssssss")).toBe(false);
+  expect(earned("msmsmsm")).toBe(false);
 });

@@ -144,14 +144,15 @@ function drivers(m: ShiftMeasure, week: DayTotal[], usual: DayTotal[], change: n
 export function shiftFindings(ctx: Context): Finding[] {
   const { days } = ctx;
   if (days.length < WEEK + MIN_USUAL) return [];
+  // A sick Day keeps its place in the week, with nothing known about it.
   const week = days.slice(-WEEK);
   const before = days.slice(Math.max(0, days.length - WEEK - BACK), days.length - WEEK);
   const usual = before.slice(-USUAL);
   const out: Finding[] = [];
   for (const measure of measures(ctx)) {
     // Each Day's value worked out once: late Distraction reads the clock, which is slow.
-    const values = new Map([...before, ...week].map((d) => [d.day, measure.value(d)]));
-    const m = { ...measure, value: (d: DayTotal) => values.get(d.day)! };
+    const values = new Map([...before, ...week].map((d) => [d.day, d.sick ? null : measure.value(d)]));
+    const m = { ...measure, value: (d: DayTotal) => values.get(d.day)!, hours: measure.hours && ((d: DayTotal) => (d.sick ? null : measure.hours!(d))) };
     const w = known(week.map(m.value)), u = known(usual.map(m.value));
     if (w.length < MIN_WEEK || u.length < MIN_USUAL) continue;
     const typical = mean(u), change = mean(w) - typical;

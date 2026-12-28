@@ -32,8 +32,8 @@
   let { live }: { live: Live } = $props();
   const curfewActive = $derived(live.data?.curfewActive ?? false);
   /** The sick Day's sheet, over this one. */
-  let asSick = $state(false);
-  const onsick = $derived(live.data?.sickMost != null ? () => (asSick = true) : undefined);
+  let asSick = $state<{ marker?: string } | null>(null);
+  const onsick = $derived(live.data?.sickMost != null ? (marker?: string) => (asSick = { marker }) : undefined);
   const { remember, remembered } = storage("voucher");
 
   type Ask = "verdict" | "marker";
@@ -108,7 +108,7 @@
     {/if}
   </Sheet>
 {/if}
-{#if asSick}<SickSheet {live} tone="night" onclose={() => (asSick = false)} />{/if}
+{#if asSick}<SickSheet {live} marker={asSick.marker} tone="night" onclose={() => (asSick = null)} />{/if}
 
 <style>
   .why { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--night-ink); opacity: .8; }

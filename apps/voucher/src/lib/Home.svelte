@@ -37,8 +37,8 @@
   /** The Marker button beside the status card opens the Marker choices. */
   let addingMarker = $state(false);
   /** The sick Day's sheet, over the Marker choices; not offered by a Ledger that has none. */
-  let asSick = $state(false);
-  const onsick = $derived(live.data?.sickMost != null ? () => (asSick = true) : undefined);
+  let asSick = $state<{ marker?: string } | null>(null);
+  const onsick = $derived(live.data?.sickMost != null ? (marker?: string) => (asSick = { marker }) : undefined);
   /** Each answer this screen last showed, to compare the next one with. */
   const shown: { status?: Status; history?: DayTotal[]; usage?: DeviceUsage | null } = {};
   /** True when `value` differs from what `key` last showed (and remembers it). */
@@ -143,7 +143,7 @@
 {/if}
 <VerdictSheet {live} />
 {#if addingMarker}<MarkerSheet onclose={() => (addingMarker = false)} sick={live.data?.sickLeft != null} {onsick} />{/if}
-{#if asSick}<SickSheet {live} onclose={() => (asSick = false)} />{/if}
+{#if asSick}<SickSheet {live} marker={asSick.marker} onclose={() => (asSick = null)} />{/if}
 
 <style>
   main { height: 100%; padding: calc(24px + env(safe-area-inset-top)) 20px 12px; display: flex; flex-direction: column; gap: 18px; }

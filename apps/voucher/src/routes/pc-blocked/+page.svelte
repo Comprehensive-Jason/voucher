@@ -35,10 +35,10 @@
     {@const d = live.data}
     <p>{live.mode === "curfew"
       ? `It's Curfew. ${label} and everything else open again at ${d.curfewEnd}.`
-      : d.bank === 0
-        ? `The Bank is empty. Earn a Voucher to open it, or ${away}.`
-        : d.sickLeft === 0
-          ? "This sick Day has no more to tear. The Bank keeps the rest."
+      : d.sickLeft === 0
+        ? "This sick Day has no more to tear. The Bank keeps the rest."
+        : d.bank === 0
+          ? `The Bank is empty. Earn a Voucher to open it, or ${away}.`
         : tearMinutes(d) === 0
           ? `Curfew is about to start. ${label} and everything else open again at ${d.curfewEnd}.`
           : `Tear a Voucher to open every Distraction for ${tearLength(d)}, or ${away}.`}</p>

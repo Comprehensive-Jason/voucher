@@ -121,10 +121,10 @@
         {:else}<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6v12M15 6v12" /></svg>{/if}
       </div>
       <h1>{label} is paused</h1>
-      <p>{data && data.bank === 0
-        ? "The Bank is empty. Earn a Voucher to open it, or close it and keep going."
-        : data?.sickLeft === 0
-          ? "This sick Day has no more to tear. The Bank keeps the rest."
+      <p>{data?.sickLeft === 0
+        ? "This sick Day has no more to tear. The Bank keeps the rest."
+        : data && data.bank === 0
+          ? "The Bank is empty. Earn a Voucher to open it, or close it and keep going."
         : data && tearMinutes(data) === 0
           ? `Curfew is about to start. Everything opens again at ${data.curfewEnd}.`
           : `Tear a Voucher to open every Distraction for ${data ? tearLength(data) : "10 minutes"}, or close it and keep going.`}</p>

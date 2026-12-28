@@ -2207,12 +2207,14 @@ impl Ledger {
         if self.in_curfew(now) {
             return Err(Refusal::Curfew);
         }
+        // First, so the Bank only has to cover what a sick Day lets anyone tear.
+        let count = match self.sick_left(now) {
+            Some(0) => return Err(Refusal::SickDay),
+            Some(left) => count.min(left),
+            None => count,
+        };
         if self.state.bank < count {
             return Err(Refusal::EmptyBank);
-        }
-        let sick_left = self.sick_left(now);
-        if sick_left == Some(0) {
-            return Err(Refusal::SickDay);
         }
         let running = self.current_unlock(now).cloned();
         let starts_from = running.as_ref().map_or(now, |unlock| unlock.ends_at);
@@ -2224,7 +2226,7 @@ impl Ledger {
         let length = i64::from(self.state.settings.unlock_minutes) * 60;
         // Vouchers needed to reach Curfew, rounding up: the last may be cut short.
         let fit = u32::try_from((room + length - 1) / length).unwrap_or(u32::MAX);
-        let vouchers = count.min(fit).min(sick_left.unwrap_or(u32::MAX));
+        let vouchers = count.min(fit);
         let ends_at = starts_from
             .checked_add(SignedDuration::from_secs(length * i64::from(vouchers)))
             .expect("an Unlock never ends past the year 9999")
@@ -2543,9 +2545,16 @@ impl Ledger {
         Some(SICK_DAY_VOUCHERS.saturating_sub(self.torn_on(today)))
     }
 
-    /// Vouchers torn on `day`.
+    /// Vouchers torn on `day`: its score's count, or the log's if that is
+    /// more. A Curfew end moved later gives a morning's tears back to the Day
+    /// before, in the log but not in the scores.
     fn torn_on(&self, day: Date) -> u32 {
-        self.state.days.get(&day).map_or(0, |score| score.redeemed)
+        let logged = self.state.log.iter().map(|entry| match entry {
+            Entry::Redeemed { at, vouchers, .. } if day_of(&self.state.settings, *at) == day => *vouchers,
+            _ => 0,
+        });
+        let scored = self.state.days.get(&day).map_or(0, |score| score.redeemed);
+        scored.max(logged.sum())
     }
 
     /// Marks today or yesterday as a sick Day. One already marked stays as
@@ -2576,6 +2585,7 @@ impl Ledger {
     /// Makes a sick Day an ordinary one again, once its `undo_from` has come.
     /// Any past one can be undone; a Day that isn't sick stays as it is.
     pub fn undo_sick(&mut self, day: Date, now: Timestamp) -> Result<(), SickRefusal> {
+        self.settle(now);
         if let Some(sick) = self.state.sick_days.get(&day) {
             if now < sick.undo_from {
                 return Err(SickRefusal::TooSoon);
@@ -2586,14 +2596,16 @@ impl Ledger {
     }
 
     /// The first Day this Ledger knows: the earlier of the Day it started
-    /// and its oldest scored Day (a migrated Ledger can hold Days from before
+    /// and its oldest scored or sick Day (a migrated Ledger can hold Days from before
     /// its start; one too old to have recorded its start has only those).
     pub fn first_day(&self, now: Timestamp) -> Date {
         let settings = &self.state.settings;
         let started = (self.state.started_at != Timestamp::UNIX_EPOCH)
             .then(|| day_of(settings, self.state.started_at));
         let oldest = self.state.days.keys().next().copied();
-        [started, oldest]
+        // Yesterday can be marked sick on the Day a Ledger starts.
+        let sick = self.state.sick_days.keys().next().copied();
+        [started, oldest, sick]
             .into_iter()
             .flatten()
             .min()
@@ -2891,7 +2903,15 @@ impl Ledger {
     fn apply(&mut self, change: Change, at: Timestamp) {
         let experiment = self.experiment_marker(&change);
         let text = describe(&self.state.settings, &change);
+        let curfew_end = self.state.settings.curfew_end;
         apply_to(&mut self.state.settings, change);
+        if self.state.settings.curfew_end != curfew_end {
+            // The Day a sick Day was marked in now ends at another time.
+            let ends = self.next_local(at, self.state.settings.curfew_end);
+            for sick in self.state.sick_days.values_mut().filter(|sick| sick.undo_from > at) {
+                sick.undo_from = ends;
+            }
+        }
         let text = match experiment {
             Some((_, ref words)) => Some(words.clone()),
             None => text.filter(|_| self.state.setup_complete),

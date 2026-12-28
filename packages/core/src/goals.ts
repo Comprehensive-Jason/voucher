@@ -125,6 +125,8 @@ const fromNoon = (m: number) => (m - 720 + 1440) % 1440;
 /** One Day's value for a measure, or null when it isn't known. A bedtime is
  *  minutes after noon (see `fromNoon`), so it compares across midnight. */
 export function dayValue(measure: string, d: DayTotal, r: Reading): number | null {
+  // A sick Day neither meets a goal nor misses it, as with the Streak.
+  if (d.sick) return null;
   const logged = !r.logFirstDay || d.day >= r.logFirstDay;
   switch (measure) {
     case "vouchers": return d.earned;

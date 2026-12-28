@@ -5,7 +5,7 @@
   import MarkerChips from "./MarkerChips.svelte";
 
   // Voucher's own sheet also offers to make the Day a sick Day (see MarkerChips).
-  let { onclose, sick, onsick }: { onclose: () => void; sick?: boolean; onsick?: () => void } = $props();
+  let { onclose, sick, onsick }: { onclose: () => void; sick?: boolean; onsick?: (marker?: string) => void } = $props();
 </script>
 
 <Sheet {onclose} label="marker-q">

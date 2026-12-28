@@ -63,7 +63,7 @@ export function lateMinutes(d: DayTotal, from: number, timeZone: string, startHo
 
 export const MEASURES: Measure[] = [
   { id: "earned", name: "Vouchers a Day", of: (w) => mean(w.map((d) => d.earned)), unit: "", better: "up", digits: 1, table: true },
-  { id: "goal", name: "Goal Days", of: (all) => { const w = withoutSick(all); return w.length ? (w.filter((d) => d.goal_met).length / w.length) * 100 : null; }, unit: "%", better: "up", table: true },
+  { id: "goal", name: "Goal Days", of: (w) => (w.length ? (w.filter((d) => d.goal_met).length / w.length) * 100 : null), unit: "%", better: "up", table: true },
   { id: "distraction", name: "Distracted per Day", of: (w) => mean(w.filter(measured).map(distractionOf)), unit: " min", better: "down", table: true },
   { id: "unlocked", name: "Unlocked per Day", of: (w) => mean(w.map((d) => d.unlocked_minutes ?? 0)), unit: " min", better: "down", table: true },
   { id: "walked", name: "Walked away", of: (w) => { const o = w.reduce((a, d) => a + (d.opens ?? 0), 0); return o ? (w.reduce((a, d) => a + (d.walked ?? 0), 0) / o) * 100 : null; }, unit: "%", better: "up", table: true },
@@ -78,6 +78,9 @@ export const MEASURES: Measure[] = [
   { id: "per_unlock", name: "Distraction per Unlock", of: (w) => { const m = w.filter((d) => measured(d) && (d.tears ?? 0) > 0); const t = m.reduce((a, d) => a + (d.tears ?? 0), 0); return t ? m.reduce((a, d) => a + distractionOf(d), 0) / t : null; }, unit: " min", better: "down", table: false },
 ];
 export const measureOf = (id: string) => MEASURES.find((m) => m.id === id);
+
+/** A measure over some Days, sick ones left out. */
+export const read = (m: Measure, days: DayTotal[], ctx: Context = {}): number | null => m.of(withoutSick(days), ctx);
 
 /** The Days before a Marker on Day `at` (an index into `days`), and the Days after it once it has settled. */
 export function sides(days: DayTotal[], at: number): { before: DayTotal[]; after: DayTotal[] } {
@@ -108,13 +111,13 @@ export function show(v: number, m: Measure): string {
 export function luck(days: DayTotal[], at: number, m: Measure, ctx: Context = {}): { share: number; total: number } | null {
   const { before, after } = sides(days, at);
   if (after.length < MIN_AFTER) return null;
-  const a = m.of(before, ctx), b = m.of(after, ctx);
+  const a = read(m, before, ctx), b = read(m, after, ctx);
   if (a === null || b === null) return null;
   const n = after.length, observed = Math.abs(b - a);
   let total = 0, asBig = 0;
   for (let p = SPAN; p + SETTLE + n <= days.length; p++) {
     if (Math.abs(p - at) < SPAN) continue;
-    const x = m.of(days.slice(p - SPAN, p), ctx), y = m.of(days.slice(p + SETTLE, p + SETTLE + n), ctx);
+    const x = read(m, days.slice(p - SPAN, p), ctx), y = read(m, days.slice(p + SETTLE, p + SETTLE + n), ctx);
     if (x === null || y === null) continue;
     total++;
     if (Math.abs(y - x) >= observed - 1e-9) asBig++;
@@ -130,6 +133,6 @@ export type Compared = { measure: Measure; a: number; b: number; luck: { share: 
 export function compareAt(days: DayTotal[], at: number, m: Measure, ctx: Context = {}): Compared | null {
   const { before, after } = sides(days, at);
   if (after.length < MIN_AFTER) return null;
-  const a = m.of(before, ctx), b = m.of(after, ctx);
+  const a = read(m, before, ctx), b = read(m, after, ctx);
   return a === null || b === null ? null : { measure: m, a, b, luck: luck(days, at, m, ctx) };
 }
