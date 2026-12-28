@@ -10,6 +10,7 @@
   import { heat } from "$core/heat.svelte";
   import type { DayTotal } from "$core/types";
   import { untrack } from "svelte";
+  import { devicePixelRatio } from "svelte/reactivity/window";
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
   import ZoomSwitch from "$core/components/ZoomSwitch.svelte";
@@ -53,7 +54,13 @@
   $effect(() => { if (width) { heat.cell = cell; heat.gap = gap; } });
   /** Weeks that fit across at once. */
   const fit = $derived(Math.max(1, Math.floor((width - 2 * PAD + gap) / pitch)));
-  const yearCell = $derived(Math.max(1, (width - 2 * PAD - (YEAR_WEEKS - 1) * YGAP) / YEAR_WEEKS));
+  // A Year column and the gap beside it are whole device pixels, or some columns
+  // would be drawn a pixel wider than others, which shows on a laptop, where they
+  // are only 4 or 5 wide. The pixels left over go on the left.
+  const dpr = $derived(devicePixelRatio.current ?? 1);
+  const yearGap = $derived(Math.max(1, Math.floor(YGAP * dpr)) / dpr);
+  const yearPitch = $derived(Math.floor(((width - 2 * PAD + yearGap) * dpr) / YEAR_WEEKS) / dpr);
+  const yearCell = $derived(Math.max(1 / dpr, yearPitch - yearGap));
 
   /** A Marker's corner tick and its gap on a square this size, no bigger than
    *  `size` and `gap`, and always clear of a goal Day's center dot: together
@@ -71,7 +78,6 @@
    *  which is shallower there, and the crossbar thinner, to leave it room. */
   const CAP = 4, SICK_CAP = 1, CAP_GAP = 2.2;
   const yearPlus = $derived.by(() => {
-    const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
     const snap = (v: number) => Math.max(1, Math.round(v * dpr));
     const wide = snap(yearCell), tall = snap(cell), bar = Math.min(snap(2.8), tall), thin = Math.min(snap(2.2), tall);
     let up = Math.max(1, Math.round(wide * 0.3));
@@ -131,7 +137,7 @@
   /** Squeezes sideways toward the right edge, where this week is: the weeks
    *  to the year's column width, or the year out from it. The rows never move. */
   function squish(node: Element, { year: isYear }: { year: boolean }) {
-    const ratio = pitch / (yearCell + YGAP); // how much wider a week is than a year's column
+    const ratio = pitch / (yearCell + yearGap); // how much wider a week is than a year's column
     const from = isYear ? ratio : 1 / ratio;
     return { duration: ms("move"), easing: easeOut,
       tick: (t: number) => (node as HTMLElement).style.setProperty("--zoom-t", String(t)),
@@ -167,7 +173,7 @@
   {#snippet tools()}
     <ZoomSwitch options={[{ id: "weeks", label: `${fit} weeks` }, { id: "year", label: "Year" }]} value={zoom} onchange={(z) => setZoom(z as "weeks" | "year")} />
   {/snippet}
-  <div class="graph" style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px" bind:clientHeight={graphHeight}>
+  <div class="graph" style="--cell: {cell}px; --gap: {gap}px; --ycell: {yearCell}px; --ygap: {yearGap}px" bind:clientHeight={graphHeight}>
     <!-- Shared by both views and outside the scroller, so they never move or bounce. -->
     <div class="labels" aria-hidden="true">
       <span></span>
@@ -236,7 +242,7 @@
     padding: 3px;
   }
   /* Year: 53 narrow columns in the same rows. */
-  .yheat { grid-auto-columns: var(--ycell); column-gap: 2px; width: auto; }
+  .yheat { grid-auto-columns: var(--ycell); column-gap: var(--ygap); justify-content: end; width: auto; }
   /* Here the corner tick can be wider than its column, so it reads as a cap
      cut along a slant, at most 4 px deep at its shallow side. */
   .yheat .h { aspect-ratio: auto; height: 100%; border-radius: 2px; }
