@@ -161,31 +161,32 @@ mod viewer {
     /// presses Unpin first, and the next pass closes it. In a sidebar, where
     /// tabs have neither, it opens the tab beside it instead.
     fn close_tab(walker: &IUIAutomationTreeWalker, content: IUIAutomationElement) -> Option<()> {
-        let mut tab = content;
-        let mut group = parent(walker, &tab)?;
-        // The tab's own element is between them.
+        // Up through the tab's own element, and stacked tabs' container.
+        let mut group = content.clone();
         for _ in 0..4 {
+            // Stacked tabs are all open at once, each just after its own header.
+            if let Some(header) = previous(walker, &group).filter(|e| is(e, TAB_HEADER)) {
+                return press(&button_in(walker, &header)?);
+            }
+            group = parent(walker, &group)?;
             if is(&group, TAB_GROUP) {
                 break;
             }
-            tab = group;
-            group = parent(walker, &tab)?;
-        }
-        if !is(&group, TAB_GROUP) {
-            return None;
-        }
-        // Stacked tabs are all open at once, each just after its own header.
-        if let Some(header) = unsafe { walker.GetPreviousSiblingElement(&tab) }.ok().filter(|e| is(e, TAB_HEADER)) {
-            return press_in(walker, &header);
         }
         let headers = children(walker, &children(walker, &group).into_iter().find(|e| is(e, TAB_HEADERS))?);
         let open = headers.iter().find(|e| is(e, OPEN_TAB))?;
-        press_in(walker, open).or_else(|| press(headers.iter().find(|e| is(e, TAB_HEADER) && !is(e, OPEN_TAB))?))
+        let button = match button_in(walker, open) {
+            Some(button) => button,
+            None => headers.iter().find(|e| is(e, TAB_HEADER) && !is(e, OPEN_TAB))?.clone(),
+        };
+        // Switched to another tab meanwhile, this page has left the window,
+        // and the open tab may be a note.
+        is(&content, TAB_CONTENT).then(|| press(&button))?
     }
 
-    fn press_in(walker: &IUIAutomationTreeWalker, header: &IUIAutomationElement) -> Option<()> {
+    fn button_in(walker: &IUIAutomationTreeWalker, header: &IUIAutomationElement) -> Option<IUIAutomationElement> {
         let buttons = children(walker, header);
-        press([CLOSE, UNPIN].iter().find_map(|name| buttons.iter().find(|e| class(e) == *name))?)
+        [CLOSE, UNPIN].iter().find_map(|name| buttons.iter().find(|e| class(e) == *name)).cloned()
     }
 
     fn press(button: &IUIAutomationElement) -> Option<()> {
@@ -202,6 +203,10 @@ mod viewer {
 
     fn parent(walker: &IUIAutomationTreeWalker, element: &IUIAutomationElement) -> Option<IUIAutomationElement> {
         unsafe { walker.GetParentElement(element) }.ok()
+    }
+
+    fn previous(walker: &IUIAutomationTreeWalker, element: &IUIAutomationElement) -> Option<IUIAutomationElement> {
+        unsafe { walker.GetPreviousSiblingElement(element) }.ok()
     }
 
     fn children(walker: &IUIAutomationTreeWalker, element: &IUIAutomationElement) -> Vec<IUIAutomationElement> {

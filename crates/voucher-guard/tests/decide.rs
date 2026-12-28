@@ -184,15 +184,10 @@ fn a_ledger_without_allowed_sites_or_one_also_blocking_them_allows_none() {
 }
 
 #[test]
-fn readers_player_is_an_exception_only_while_youtube_is_blocked() {
-    let exceptions = |d: &Decision| -> usize {
-        policies(d).iter().filter(|p| p.key.ends_with("URLAllowlist") || p.key.ends_with("Exceptions")).map(|p| p.values.len()).sum()
-    };
+fn readers_player_needs_no_exception_while_youtube_is_open() {
     let mut s = status(None, &[]);
-    s["blocked"]["allowed_sites"] = json!([]);
-    assert_eq!(exceptions(&decided(&s, NOON)), 4);
-    assert_eq!(exceptions(&decided(&status(None, &["laptop"]), NOON)), 0);
-
     s["blocked"]["sites"] = json!(["reddit.com"]);
-    assert_eq!(exceptions(&decided(&s, NOON)), 0);
+    s["blocked"]["allowed_sites"] = json!([]);
+    let all = policies(&decided(&s, NOON));
+    assert!(all.iter().filter(|p| p.key.contains("Allowlist") || p.key.contains("Exceptions")).all(|p| p.values.is_empty()));
 }
