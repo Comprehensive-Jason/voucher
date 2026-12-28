@@ -18,7 +18,7 @@
   import { shortDate } from "$core/time";
   import { wheelScroll } from "$core/wheel";
   import { edgeFade } from "$core/edgefade";
-  import { MEASURES, SETTLE, measureOf, luck, same as alike, show, sides } from "$core/beforeAfter";
+  import { MEASURES, SETTLE, measureOf, luck, read, same as alike, show, sides } from "$core/beforeAfter";
 
   let { history, firstDay }: { history: DayTotal[]; firstDay: string | undefined } = $props();
   let table = $state<HTMLDivElement>();
@@ -41,7 +41,7 @@
   const around = $derived(at === null ? { before: [], after: [] } : sides(days, at));
   const before = $derived(around.before);
   const after = $derived(around.after);
-  const rows = $derived(MEASURES.filter((m) => m.table).map((m) => ({ ...m, a: m.of(before, {}), b: m.of(after, {}) })).filter((r) => r.a !== null && r.b !== null));
+  const rows = $derived(MEASURES.filter((m) => m.table).map((m) => ({ ...m, a: read(m, before), b: read(m, after) })).filter((r) => r.a !== null && r.b !== null));
 
   /** How often other same-length stretches differ in Vouchers a Day by as much. */
   const luckNow = $derived(at === null ? null : luck(days, at, measureOf("earned")!));

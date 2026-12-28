@@ -33,6 +33,8 @@ data class StatusCard(
         val unlockMinutes: Int,
         /** What tearing one now would add: less than [unlockMinutes] close to Curfew, 0 once nothing fits. */
         val tearMinutes: Int,
+        /** How many more a sick Day can tear; null when today isn't one. */
+        val sickLeft: Int?,
         /** Paused-app attempts this Day. */
         val tried: Int,
         val unlockEndsAt: Long?,
@@ -49,8 +51,9 @@ data class StatusCard(
             if (!i.connected) return StatusCard("Connecting to your Ledger", null, null, null, null, null)
             val vouchers = "${i.bank} ${if (i.bank == 1) "voucher" else "vouchers"}"
             // The goal bar is unlabelled in the compact row, so the header names it.
-            val goalLabel = if (i.goal > 0) "${i.earned} of ${i.goal} today" else null
-            val goalBar = if (i.goal > 0) i.goal to i.earned.coerceIn(0, i.goal) else null
+            // A sick Day has no goal to meet, so what it can still tear takes its place.
+            val goalLabel = if (i.sickLeft != null) "Sick Day · ${i.sickLeft} left" else if (i.goal > 0) "${i.earned} of ${i.goal} today" else null
+            val goalBar = if (i.goal > 0 && i.sickLeft == null) i.goal to i.earned.coerceIn(0, i.goal) else null
             val attempts = if (i.tried > 0) "Paused apps tried ${i.tried} ${if (i.tried == 1) "time" else "times"}" else null
             val canTear = i.bank > 0 && !i.curfew && !i.released && i.tearMinutes > 0
             // One word per state: the title says it, so the header and body don't again.

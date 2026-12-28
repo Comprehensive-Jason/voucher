@@ -100,7 +100,7 @@ class BankTileService : TileService() {
 
     internal companion object {
         /** Goes up when TileArt draws differently, so watches don't keep the old picture. */
-        private const val DRAWING = 3
+        private const val DRAWING = 4
 
         /** How often the ring moves in Curfew, in seconds. */
         private const val STEP = 15 * 60L
@@ -123,6 +123,7 @@ class BankTileService : TileService() {
         /** Which picture shows at [at] (seconds since 1970). */
         fun time(g: Glance, at: Long): TileArt.Time = when {
             g.curfewAt(at) -> TileArt.Time.NIGHT
+            g.sickSpent(at) -> TileArt.Time.SICK
             g.tearMinutes(at) < g.unlockMinutes -> TileArt.Time.LATE
             else -> TileArt.Time.DAY
         }
@@ -131,13 +132,14 @@ class BankTileService : TileService() {
          *  seconds it's valid for (null: the default, drawn whenever no
          *  other entry is valid). The time before Curfew that's shorter than
          *  a Voucher is one entry, or all of it if the running Unlock ends in
-         *  that time. Curfew is cut into STEPs, each drawn as of
+         *  that time; on a sick Day that has torn its most, so is all of the
+         *  time until Curfew. Curfew is cut into STEPs, each drawn as of
          *  its first second, leaving out the ones already over. */
         fun entries(g: Glance?, now: Long): List<Pair<Long, LongRange?>> {
             val window = g?.let { curfewWindow(it, now) } ?: return listOf(now to null)
             val steps = (window step STEP).map { it..minOf(it + STEP - 1, window.last) }.filter { it.last >= now }
             val full = window.first - g.unlockMinutes * 60L
-            val late = maxOf(now, if ((g.unlockEndsAt ?: 0) > full) now else full + 1) until window.first
+            val late = maxOf(now, if ((g.unlockEndsAt ?: 0) > full || g.sickSpent(now)) now else full + 1) until window.first
             return listOf<Pair<Long, LongRange?>>(window.last + 1 to null) + listOfNotNull(late.takeIf { !it.isEmpty() }?.let { it.first to it }) + steps.map { it.first to it }
         }
 

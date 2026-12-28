@@ -24,7 +24,8 @@
   });
 
   async function find(day: string) {
-    if (data.goalDone >= data.goalTarget && remembered(`goal-${day}`) !== "seen") {
+    // A sick Day doesn't count toward the Streak, so meeting its goal is no moment.
+    if (data.sickLeft === null && data.goalDone >= data.goalTarget && remembered(`goal-${day}`) !== "seen") {
       moment = { kind: "goal", day, title: `${data.streakDays} Day streak`,
         body: `You met today's Daily goal: ${data.goalDone} of ${data.goalTarget}. Everything you earn from here still goes in the Bank.`,
         action: "Keep going" };
@@ -32,12 +33,13 @@
     }
     if (remembered(`lost-${day}`) === "seen") return;
     try {
-      // A Streak ended if yesterday missed its goal while the day before met it.
+      // A Streak ended if yesterday missed its goal while the day before met
+      // it, or carried it as a sick Day. A sick yesterday ends nothing.
       const [yesterday, before] = await Promise.all([
         ledger<DaySummary>("GET", `/day?date=${shiftDay(day, -1)}`),
         ledger<DaySummary>("GET", `/day?date=${shiftDay(day, -2)}`),
       ]);
-      if (!yesterday.goal_met && before.goal_met && before.streak > 0) {
+      if (!yesterday.sick && !yesterday.goal_met && (before.goal_met || before.sick) && before.streak > 0) {
         moment = { kind: "lost", day, title: `Streak ended at ${before.streak} ${before.streak === 1 ? "Day" : "Days"}`,
           body: `Yesterday you earned ${yesterday.earned} of ${yesterday.goal}. Your Bank is untouched, and today's Daily goal starts a new streak.`,
           action: "Start again" };

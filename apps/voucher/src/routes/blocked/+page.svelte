@@ -121,8 +121,10 @@
         {:else}<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 6v12M15 6v12" /></svg>{/if}
       </div>
       <h1>{label} is paused</h1>
-      <p>{data && data.bank === 0
-        ? "The Bank is empty. Earn a Voucher to open it, or close it and keep going."
+      <p>{data?.sickLeft === 0
+        ? "This sick Day has no more to tear. The Bank keeps the rest."
+        : data && data.bank === 0
+          ? "The Bank is empty. Earn a Voucher to open it, or close it and keep going."
         : data && tearMinutes(data) === 0
           ? `Curfew is about to start. Everything opens again at ${data.curfewEnd}.`
           : `Tear a Voucher to open every Distraction for ${data ? tearLength(data) : "10 minutes"}, or close it and keep going.`}</p>
@@ -144,7 +146,7 @@
     {#if data}
       <div class="stack">
         <div class="bankline"><span>{data.bank} of {data.bankLimit} in the Bank</span><span>Curfew at {data.curfewStart}</span></div>
-        {#if data.bank === 0}
+        {#if data.bank === 0 && data.sickLeft !== 0}
           <div class="card">
             <div class="cap">Fastest ways to earn one</div>
             {#each fastest as f (f.name)}
@@ -155,8 +157,8 @@
               </div>
             {/each}
           </div>
-        {:else}
-          <VoucherStack {mode} bank={data.bank} unlockMinutes={data.unlockMinutes} room={data.curfewRoomMinutes} curfewStart={data.curfewStart} curfewEnd={data.curfewEnd} ontear={onTear} />
+        {:else if data.bank > 0}
+          <VoucherStack {mode} bank={data.bank} unlockMinutes={data.unlockMinutes} room={data.curfewRoomMinutes} sickLeft={data.sickLeft} curfewStart={data.curfewStart} curfewEnd={data.curfewEnd} ontear={onTear} />
         {/if}
       </div>
     {/if}
@@ -164,7 +166,7 @@
 
     <div class="foot">
       <button class="btn wide" onclick={() => close(true)}>{named ? `Close ${label}` : "Close"}</button>
-      {#if !data || data.bank === 0 || tearMinutes(data) > 0}
+      {#if !data || (data.bank === 0 && data.sickLeft !== 0) || tearMinutes(data) > 0}
         <div class="hint">{data?.bank === 0 ? "Come back when there is a Voucher to tear." : `${named ? label : "It"} opens the moment the Voucher tears.`}</div>
       {/if}
       <!-- Into Voucher itself, as Digital Wellbeing's pause offers its Settings.

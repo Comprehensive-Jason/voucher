@@ -83,18 +83,19 @@ fun Home(
             !inReach -> Away(grid, g, lastSeen)
             g.released -> Released(grid, g, onToday)
             curfew -> Curfew(grid, g, now)
-            running -> Running(grid, g, g.unlockEndsAt!! - now, g.tearMinutes(now), tearing, onTear)
+            running -> Running(grid, g, g.unlockEndsAt!! - now, g.tearMinutes(now), g.sickSpent(now), tearing, onTear)
             g.bank == 0 -> Empty(grid, g)
-            else -> Ready(grid, g, g.tearMinutes(now), tearing, onTear, onToday)
+            else -> Ready(grid, g, g.tearMinutes(now), g.sickSpent(now), tearing, onTear, onToday)
         }
     }
 }
 
-/** Said when nothing more fits before Curfew, as the app does. */
+/** Said when nothing more fits before Curfew, or in a sick Day, as the app does. */
 private const val KEPT = "Your Vouchers stay in the Bank"
+private const val KEPT_REST = "The Bank keeps the rest"
 
 @Composable
-private fun Ready(grid: Grid, g: Glance, adds: Int, tearing: Boolean, onTear: () -> Unit, onToday: () -> Unit) {
+private fun Ready(grid: Grid, g: Glance, adds: Int, sickSpent: Boolean, tearing: Boolean, onTear: () -> Unit, onToday: () -> Unit) {
     // A full Bank turns gold, as on the widget.
     val full = g.bank >= g.limit
     val fill = if (full) Ink.goal else Ink.voucher
@@ -106,6 +107,8 @@ private fun Ready(grid: Grid, g: Glance, adds: Int, tearing: Boolean, onTear: ()
             Text(if (tearing) "Tearing…" else "Drag right to tear", color = Ink.muted, fontSize = grid.t(26), fontWeight = FontWeight.Medium)
             if (!tearing) Chevrons(grid, Ink.muted)
         }
+    } else if (sickSpent) {
+        Dashed(grid, 128, "Sick Day, 0 left", KEPT_REST)
     } else {
         // The last minute before Curfew, when the Ledger refuses a tear.
         Dashed(grid, 128, "Almost Curfew", KEPT)
@@ -114,7 +117,7 @@ private fun Ready(grid: Grid, g: Glance, adds: Int, tearing: Boolean, onTear: ()
 }
 
 @Composable
-private fun Running(grid: Grid, g: Glance, left: Long, adds: Int, tearing: Boolean, onTear: () -> Unit) {
+private fun Running(grid: Grid, g: Glance, left: Long, adds: Int, sickSpent: Boolean, tearing: Boolean, onTear: () -> Unit) {
     val length = g.unlockMinutes * 60L
     EdgeRing(Ink.spendLine, Ink.spend, left.toFloat() / maxOf(length, left))
     Line(grid, 62) {
@@ -122,7 +125,7 @@ private fun Running(grid: Grid, g: Glance, left: Long, adds: Int, tearing: Boole
         Text(timeLeft(left), color = Ink.spend, fontSize = grid.t(if (left > 59 * 60) 30 else 40), fontWeight = FontWeight.Bold, fontFamily = Face.mono)
     }
     if (g.bank > 0 && adds == 0) {
-        Dashed(grid, 152, "Runs to Curfew", KEPT)
+        Dashed(grid, 152, if (sickSpent) "Sick Day, 0 left" else "Runs to Curfew", if (sickSpent) KEPT_REST else KEPT)
     } else if (g.bank > 0) {
         Slip(grid, top = 152, bank = g.bank, limit = g.limit, cap = "EXTEND", big = "+$adds min",
             fill = Ink.voucher, ink = Ink.voucherOn, stack = Ink.voucherStack, tearable = true, tearing = tearing, onTear = onTear)

@@ -10,16 +10,18 @@
   // "No" answers take the --worse colour, in the table and the strip. With
   // enough answers, one line under it says what the mismatch suggests. A Day
   // in the strip with a Marker carries Activity's corner tick (the Marker
-  // colour), the texts in its tooltip.
+  // colour), the texts in its tooltip. A sick Day is a plus there, as on
+  // Activity, and in neither row of the table: it had no goal to meet.
   import TrendCard from "$core/components/TrendCard.svelte";
   import Legend from "$core/components/Legend.svelte";
   import type { DayTotal, Verdict } from "$core/types";
-  import { markerKeys, notes } from "$core/notes.svelte";
+  import { markerKeys, markersBeside, notes } from "$core/notes.svelte";
   import { shortDate } from "$core/time";
+  import { withoutSick } from "$core/trends";
 
   let { history }: { history: DayTotal[] } = $props();
   const recent = $derived(history.slice(-56));
-  const answered = $derived(recent.filter((d) => d.verdict));
+  const answered = $derived(withoutSick(recent).filter((d) => d.verdict));
   const count = (met: boolean, v: Verdict) => answered.filter((d) => d.goal_met === met && d.verdict === v).length;
   const goodShare = (met: boolean) => {
     const all = answered.filter((d) => d.goal_met === met);
@@ -41,7 +43,7 @@
   const today = $derived(history.at(-1)?.day ?? "");
   // Markers on the strip's Days, for the key.
   $effect(() => { notes.load(); });
-  const marks = $derived(strip.flatMap((d) => notes.on(d.day)));
+  const marks = $derived(strip.flatMap((d) => markersBeside(d.day, d.sick)));
   const LABEL: Record<Verdict, string> = { yes: "Yes", mostly: "Mostly", no: "No" };
 </script>
 
@@ -59,7 +61,7 @@
     </div>
     <div class="days">
       <div class="strip" aria-label="Each Day's answer, last four weeks">
-        {#each strip as d (d.day)}<i class={d.verdict ?? "none"} class:day-met={d.goal_met} class:marker-corner={notes.on(d.day).length > 0} title="{shortDate(d.day, today)}: {d.verdict ? LABEL[d.verdict] : 'no answer'}{d.goal_met ? ', goal met' : ''}{notes.lines(d.day)}"></i>{/each}
+        {#each strip as d (d.day)}<i class={d.verdict ?? "none"} class:day-met={d.goal_met && !d.sick} class:sick-plus={d.sick} class:marker-corner={markersBeside(d.day, d.sick).length > 0} title="{shortDate(d.day, today)}: {d.verdict ? LABEL[d.verdict] : 'no answer'}{d.sick ? ', sick Day' : d.goal_met ? ', goal met' : ''}{notes.lines(d.day)}"></i>{/each}
       </div>
       <div class="ends"><span>{strip[0] ? shortDate(strip[0].day, today) : ""}</span><span>Today</span></div>
     </div>
@@ -68,6 +70,7 @@
       { kind: "box", color: "var(--well)", label: "No answer" },
       { kind: "frame", color: "var(--goal)", label: "Goal met" },
       ...markerKeys(marks, "corner"),
+      ...(strip.some((d) => d.sick) ? [{ kind: "plus" as const, label: "Sick" }] : []),
     ]} />
   {/if}
 </TrendCard>

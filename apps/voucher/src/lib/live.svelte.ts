@@ -98,7 +98,7 @@ export class Live {
   };
   #tearing: Promise<unknown> = Promise.resolve();
   #tearOne = async (count: number): Promise<boolean> => {
-    const before = this.data?.bank;
+    const before = this.data?.bank, left = this.data?.sickLeft;
     try {
       const data = await tear(count);
       // Torn: the phone stops blocking now, not at its next pass.
@@ -113,7 +113,14 @@ export class Live {
       this.unconfirmed = !data;
       if (data) { this.data = lastData = data; this.error = null; }
       else {
-        if (this.data) this.data = lastData = { ...this.data, bank: Math.max(0, Math.min(this.data.bank, (before ?? this.data.bank) - count)) };
+        if (this.data) {
+          // A sick Day tears no more than it has left, whatever was asked for.
+          const torn = Math.min(count, left ?? count);
+          this.data = lastData = {
+            ...this.data, bank: Math.max(0, Math.min(this.data.bank, (before ?? this.data.bank) - torn)),
+            sickLeft: left == null || this.data.sickLeft === null ? this.data.sickLeft : Math.min(this.data.sickLeft, left - torn),
+          };
+        }
         this.refresh();
       }
       this.tornAt = Date.now();

@@ -64,7 +64,7 @@
   {:else if mode === "full"}
     <div class="row"><span class="cap" style="color: var(--goal)">Bank full</span>
       <span class="mono small ellip">{#if lastLost}{lost.length} lost <span class="opt">at {lastLost}</span>{:else}{@render curfewAt()}{/if}</span></div>
-    <div class="line">What you earn now is lost. <span class="opt">Take a break: tear</span><span class="brief">Tear</span> one off.</div>
+    <div class="line">What you earn now is lost. {#if data.sickLeft === 0}<span class="opt">This sick Day has no more to tear.</span>{:else}<span class="opt">Take a break: tear</span><span class="brief">Tear</span> one off.{/if}</div>
     <div class="bar"><i style="width: 100%; background: var(--goal)"></i></div>
   {:else if mode === "empty"}
     <div class="row"><span class="cap" style="color: var(--ink)">Bank empty</span><span class="mono small ellip">{@render curfewAt()}</span></div>
@@ -77,7 +77,7 @@
     {/if}
   {:else}
     <div class="row"><span class="cap">Locked</span><span class="mono small ellip">{@render curfewAt()}</span></div>
-    <div class="line">{tearMinutes(data) > 0 ? `Unlock Distractions for ${tearLength(data)}.` : "Curfew is about to start."}</div>
+    <div class="line">{tearMinutes(data) > 0 ? `Unlock Distractions for ${tearLength(data)}.` : data.sickLeft === 0 ? "This sick Day has no more to tear." : "Curfew is about to start."}</div>
     <div class="bar"><i style="width: 0%"></i></div>
   {/if}
 </div>

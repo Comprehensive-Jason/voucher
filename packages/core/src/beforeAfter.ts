@@ -10,6 +10,7 @@
 // so it can be checked outside the app.
 import { measured } from "./notes.svelte";
 import { hoursAndMinutes, minutesIntoDay } from "./time";
+import { withoutSick } from "./trends";
 import type { DayTotal } from "./types";
 
 /** Days compared on each side, and Days left out after the Marker. */
@@ -78,6 +79,9 @@ export const MEASURES: Measure[] = [
 ];
 export const measureOf = (id: string) => MEASURES.find((m) => m.id === id);
 
+/** A measure over some Days, sick ones left out. */
+export const read = (m: Measure, days: DayTotal[], ctx: Context = {}): number | null => m.of(withoutSick(days), ctx);
+
 /** The Days before a Marker on Day `at` (an index into `days`), and the Days after it once it has settled. */
 export function sides(days: DayTotal[], at: number): { before: DayTotal[]; after: DayTotal[] } {
   return { before: days.slice(Math.max(0, at - SPAN), at), after: days.slice(at + SETTLE, at + SETTLE + SPAN) };
@@ -107,13 +111,13 @@ export function show(v: number, m: Measure): string {
 export function luck(days: DayTotal[], at: number, m: Measure, ctx: Context = {}): { share: number; total: number } | null {
   const { before, after } = sides(days, at);
   if (after.length < MIN_AFTER) return null;
-  const a = m.of(before, ctx), b = m.of(after, ctx);
+  const a = read(m, before, ctx), b = read(m, after, ctx);
   if (a === null || b === null) return null;
   const n = after.length, observed = Math.abs(b - a);
   let total = 0, asBig = 0;
   for (let p = SPAN; p + SETTLE + n <= days.length; p++) {
     if (Math.abs(p - at) < SPAN) continue;
-    const x = m.of(days.slice(p - SPAN, p), ctx), y = m.of(days.slice(p + SETTLE, p + SETTLE + n), ctx);
+    const x = read(m, days.slice(p - SPAN, p), ctx), y = read(m, days.slice(p + SETTLE, p + SETTLE + n), ctx);
     if (x === null || y === null) continue;
     total++;
     if (Math.abs(y - x) >= observed - 1e-9) asBig++;
@@ -129,6 +133,6 @@ export type Compared = { measure: Measure; a: number; b: number; luck: { share: 
 export function compareAt(days: DayTotal[], at: number, m: Measure, ctx: Context = {}): Compared | null {
   const { before, after } = sides(days, at);
   if (after.length < MIN_AFTER) return null;
-  const a = m.of(before, ctx), b = m.of(after, ctx);
+  const a = read(m, before, ctx), b = read(m, after, ctx);
   return a === null || b === null ? null : { measure: m, a, b, luck: luck(days, at, m, ctx) };
 }

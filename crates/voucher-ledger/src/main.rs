@@ -617,6 +617,22 @@ fn handle(mut request: Request, ledger: &Mutex<Ledger>, state_path: &Path, confi
             }
             _ => say(400, "needs a day from the last week and yes, mostly, no, or null"),
         },
+        // Marks today or yesterday as a sick Day, or undoes one:
+        // {"day": "2026-10-09", "sick": true | false}.
+        (Method::Post, "/sick") => match read_json::<NewSickDay>(&body) {
+            Some(s) => {
+                let answer = if s.sick {
+                    ledger.mark_sick(s.day, now).map(Some)
+                } else {
+                    ledger.undo_sick(s.day, now).map(|()| None)
+                };
+                match answer {
+                    Ok(sick) => (200, json(&sick)),
+                    Err(refusal) => (409, json(&refusal)),
+                }
+            }
+            None => say(400, "needs a day and whether it was a sick Day"),
+        },
         // "How was your energy today?": {"day": "2026-10-09", "energy": 1 to 5 | null}.
         // Deprecated 2026-10-11: the app no longer asks, but older apps may
         // still send answers, so it keeps taking them.
@@ -1029,6 +1045,12 @@ struct NewVerdict {
 }
 
 #[derive(serde::Deserialize)]
+struct NewSickDay {
+    day: jiff::civil::Date,
+    sick: bool,
+}
+
+#[derive(serde::Deserialize)]
 struct NewReason {
     reason: String,
 }
@@ -1120,6 +1142,10 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         log_first_day: jiff::civil::Date,
         /// Minutes a tear now could still add before Curfew starts.
         room_before_curfew: u32,
+        /// The most Vouchers a sick Day tears.
+        sick_day_vouchers: u32,
+        /// How many of those today still has; None unless today is a sick Day.
+        sick_left: Option<u32>,
         /// While the grace period after setup runs, when it ends.
         grace_until: Option<Timestamp>,
         /// Which calendars count, and the device that reports them.
@@ -1141,6 +1167,7 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
     let first_day = ledger.first_day(now);
     let log_first_day = ledger.log_first_day(now);
     let room_before_curfew = ledger.room_before_curfew(now);
+    let sick_left = ledger.sick_left(now);
     let grace_until = ledger.grace_until(now);
     let calendars = ledger.calendars().clone();
     let experiments = ledger.open_experiments();
@@ -1168,6 +1195,8 @@ fn status_json(ledger: &mut Ledger, now: Timestamp) -> String {
         first_day,
         log_first_day,
         room_before_curfew,
+        sick_day_vouchers: voucher_ledger::SICK_DAY_VOUCHERS,
+        sick_left,
         grace_until,
         calendars,
         experiments,

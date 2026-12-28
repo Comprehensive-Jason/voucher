@@ -30,12 +30,14 @@ object Moments {
     fun check(ctx: Context, d: Decision) {
         // Not while notifications are off, so a moment isn't spent unseen.
         if (d.status == null || !Permissions.notifications(ctx)) return
-        if (d.goal > 0 && d.earned >= d.goal && Store.once(ctx, "goal-${d.day}")) {
+        // A sick Day doesn't count toward the Streak, so meeting its goal is no moment.
+        if (d.sickLeft == null && d.goal > 0 && d.earned >= d.goal && Store.once(ctx, "goal-${d.day}")) {
             post(ctx, "Daily goal met", "${d.earned} of ${d.goal} today. Your streak is now ${d.streak} ${if (d.streak == 1) "day" else "days"}.")
         } else if (full(d) && Store.once(ctx, "full-${d.day}")) {
             post(ctx, "Bank full", "Anything you earn now is lost. A good moment for a break.", full = true, tearMinutes = d.tearMinutes(System.currentTimeMillis() / 1000))
         }
-        // A Streak ended if yesterday missed its goal while the day before met it.
+        // A Streak ended if yesterday missed its goal while the day before met it,
+        // or carried it as a sick Day. A sick yesterday ends nothing.
         // Spent once both Days are read: no connection, or no answer, looks again next time.
         val key = "lost-check-${d.day}"
         val c = Store.connection(ctx)
@@ -47,7 +49,7 @@ object Moments {
                     val before = LedgerClient.get(c, "/day?date=${day.minusDays(2)}")
                     Store.checked(ctx, key)
                     val ended = before.optInt("streak")
-                    if (!yesterday.optBoolean("goal_met") && before.optBoolean("goal_met") && ended > 0) {
+                    if (yesterday.isNull("sick") && !yesterday.optBoolean("goal_met") && (before.optBoolean("goal_met") || !before.isNull("sick")) && ended > 0) {
                         post(ctx, "Streak ended at $ended ${if (ended == 1) "day" else "days"}",
                             "Yesterday: ${yesterday.optInt("earned")} of ${yesterday.optInt("goal")}. Today starts a new one.")
                     }

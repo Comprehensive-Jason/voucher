@@ -125,6 +125,8 @@ const fromNoon = (m: number) => (m - 720 + 1440) % 1440;
 /** One Day's value for a measure, or null when it isn't known. A bedtime is
  *  minutes after noon (see `fromNoon`), so it compares across midnight. */
 export function dayValue(measure: string, d: DayTotal, r: Reading): number | null {
+  // A sick Day neither meets a goal nor misses it, as with the Streak.
+  if (d.sick) return null;
   const logged = !r.logFirstDay || d.day >= r.logFirstDay;
   switch (measure) {
     case "vouchers": return d.earned;
@@ -206,8 +208,9 @@ export function evaluate(goal: Goal, history: DayTotal[], info: MeasureInfo, r: 
     periods = history.map((d) => {
       const current = d.day === today;
       if (goal.daily) {
-        // The Daily goal: each Day against its own goal, as the Streak counts.
-        return { key: d.day, value: d.earned, current, cell: d.goal_met ? "met" : current ? "open" : "missed" };
+        // The Daily goal: each Day against its own goal, as the Streak counts,
+        // which steps over a sick Day.
+        return { key: d.day, value: d.earned, current, cell: d.sick ? "none" : d.goal_met ? "met" : current ? "open" : "missed" };
       }
       const value = dayValue(goal.measure, d, r);
       const cell: Cell = value === null ? (current ? "open" : "none") : current ? early(value) : meets(goal, value, target) ? "met" : "missed";

@@ -3,7 +3,7 @@
   // marked New.
   import TrendCard from "$core/components/TrendCard.svelte";
   import { clock, shortDate } from "$core/time";
-  import { goalRuns, mondayOf } from "$core/trends";
+  import { goalRuns, mondayOf, withoutSick } from "$core/trends";
   import { styleOf } from "$core/sources";
   import ScrollCue from "$core/components/ScrollCue.svelte";
   let list = $state<HTMLDivElement>();
@@ -22,7 +22,7 @@
     if (run) out.push({ name: "Longest streak", value: `${run.length} ${run.length === 1 ? "Day" : "Days"}`, when: `to ${date(run.end)}`, day: run.end });
     // A week's goal Days: its last one is the Day that set its count, as a streak's last is.
     const weeks = new Map<string, string[]>();
-    for (const d of history) if (d.goal_met) weeks.set(mondayOf(d.day), [...(weeks.get(mondayOf(d.day)) ?? []), d.day]);
+    for (const d of withoutSick(history)) if (d.goal_met) weeks.set(mondayOf(d.day), [...(weeks.get(mondayOf(d.day)) ?? []), d.day]);
     const week = best([...weeks.entries()], ([, days]) => days.length);
     if (week) out.push({ name: "Most goal Days in a week", value: `${week[1].length} of 7`, when: `Week of ${date(week[0])}`, day: week[1].at(-1) });
     const late = best(history.filter((d) => d.first_tear), (d) => { const [h, m] = clock(d.first_tear!, timeZone).split(":").map(Number); return (h < 6 ? h + 24 : h) * 60 + m; });

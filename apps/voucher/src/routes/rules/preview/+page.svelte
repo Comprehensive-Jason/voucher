@@ -84,6 +84,7 @@
     const d = data;
     if (d?.curfewActive) return { fill: "var(--night-voucher)", ink: "var(--night-bright)", stack: ["var(--night-stack-1)", "var(--night-stack-2)"], edge: "var(--night)", track: "var(--night-raised)" };
     if (!d?.bank) return { fill: "var(--raised)", ink: "var(--muted)", stack: [], edge: "var(--voucher)", track: "var(--voucher-line)" };
+    if (d.sickLeft === 0) return { fill: "var(--raised)", ink: "var(--sick)", stack: [], edge: "var(--voucher)", track: "var(--voucher-line)" };
     if (d.bank >= d.bankLimit) return { fill: "var(--goal)", ink: "var(--voucher-on)", edge: "var(--goal)", track: "var(--voucher-line)",
       stack: ["color-mix(in oklab, var(--goal) 70%, var(--ground))", "color-mix(in oklab, var(--goal) 42%, var(--ground))"] };
     return { fill: "var(--voucher)", ink: "var(--voucher-on)", stack: ["var(--voucher-deep)", "var(--voucher-deeper)"], edge: "var(--voucher)", track: "var(--voucher-line)" };
@@ -163,6 +164,8 @@
                   <text x="276.5" y="177" class="word" font-size="24">Next in</text>
                   <text x="276.5" y="223" class="num" font-size={Math.min(38, 195 / (0.57 * closest[0].left.length))} fill="var(--ink)">{closest[0].left}</text>
                 {:else}<text x="276.5" y="205" class="word" font-size="38">None yet</text>{/if}
+              {:else if data.sickLeft === 0}
+                <text x="276.5" y="205" class="word" font-size="38">Sick Day</text>
               {:else}
                 <text x={gives.more ? 260.5 : 276.5} y="207" class="num" font-size={gives.size}>{gives.words}</text>
                 {#if gives.more}<path d="M2.2,1.2l8.6,4.8 -8.6,4.8z" transform="translate({268.5 + 0.285 * gives.size * gives.words.length} 180) scale(2)" />{/if}

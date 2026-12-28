@@ -6,12 +6,14 @@
   import { fly } from "svelte/transition";
   import type { Mode } from "$core/types";
 
-  let { mode, bank, unlockMinutes, room, curfewStart, curfewEnd, ontear }: {
+  let { mode, bank, unlockMinutes, room, sickLeft, curfewStart, curfewEnd, ontear }: {
     mode: Mode;
     bank: number;
     unlockMinutes: number;
     /** Minutes a tear could still add before Curfew (null: no limit known). */
     room: number | null;
+    /** How many a sick Day can still tear (null: today isn't one). */
+    sickLeft: number | null;
     curfewStart: string;
     /** When Curfew ends, which the Voucher shows during it: nothing opens before then. */
     curfewEnd: string;
@@ -73,7 +75,10 @@
   // An Unlock never runs into Curfew: tears stop at what fits before it, and
   // once the running Unlock reaches it the Voucher says so instead of
   // pretending to tear. The last Voucher that fits may buy fewer minutes.
-  const fits = $derived(room == null ? Infinity : Math.ceil(room / unlockMinutes));
+  // A sick Day stops them sooner, at the most it can tear.
+  const fits = $derived(Math.min(room == null ? Infinity : Math.ceil(room / unlockMinutes), sickLeft ?? Infinity));
+  /** A sick Day that has torn its most: the Voucher says that, not Curfew. */
+  const spent = $derived(sickLeft === 0);
   const capped = $derived(mode !== "curfew" && !empty && fits === 0);
   const minutes = $derived(room == null ? count * unlockMinutes : Math.min(count * unlockMinutes, room));
 
@@ -244,16 +249,16 @@
       onkeydown={key}
       data-voucher
       role="slider"
-      aria-label={mode === "curfew" ? `Curfew: nothing opens until ${curfewEnd}` : capped ? `Curfew at ${curfewStart}: your Vouchers stay in the Bank` : "Drag right to tear, or press Enter"}
+      aria-label={mode === "curfew" ? `Curfew: nothing opens until ${curfewEnd}` : capped ? `${spent ? "Sick Day" : `Curfew at ${curfewStart}`}: your Vouchers stay in the Bank` : "Drag right to tear, or press Enter"}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.round(dx)}
       tabindex="0"
     >
       {#if capped}
-        <div class="cap bodycap">{running ? "This Unlock runs to Curfew" : "Almost Curfew"}</div>
-        <div class="mono minutes">{curfewStart}</div>
-        <div class="hint"><span>Your Vouchers stay in the Bank</span></div>
+        <div class="cap bodycap">{spent ? "Sick Day" : running ? "This Unlock runs to Curfew" : "Almost Curfew"}</div>
+        <div class="mono minutes">{spent ? "0 left" : curfewStart}</div>
+        <div class="hint"><span>{spent ? "The Bank keeps the rest" : "Your Vouchers stay in the Bank"}</span></div>
       {:else}
       {#if mode === "curfew"}
         <div class="cap bodycap">Opens at</div>

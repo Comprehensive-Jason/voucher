@@ -25,9 +25,15 @@
   import { answerVerdict, dayNow } from "$core/notes.svelte";
   import { storage } from "$core/storage";
   import { applyNow } from "$lib/device";
+  import type { Live } from "$lib/live.svelte";
   import type { DayTotal, Verdict } from "$core/types";
+  import SickSheet from "./SickSheet.svelte";
 
-  let { curfewActive }: { curfewActive: boolean } = $props();
+  let { live }: { live: Live } = $props();
+  const curfewActive = $derived(live.data?.curfewActive ?? false);
+  /** The sick Day's sheet, over this one. */
+  let asSick = $state<{ marker?: string } | null>(null);
+  const onsick = $derived(live.data?.sickMost != null ? (marker?: string) => (asSick = { marker }) : undefined);
   const { remember, remembered } = storage("voucher");
 
   type Ask = "verdict" | "marker";
@@ -96,12 +102,13 @@
         {#if kept}<p class="cap kept">Kept: {LABEL[kept]}</p>{/if}
         <h2 id="verdict-q">Anything new today?</h2>
         <p class="why">A tap adds a Marker for today. Before and after, in Trends, compares the two weeks either side of it.</p>
-        <MarkerChips />
+        <MarkerChips sick={live.data?.sickLeft != null} {onsick} />
         <button class="btn small done" onclick={close}>Done</button>
       </div>
     {/if}
   </Sheet>
 {/if}
+{#if asSick}<SickSheet {live} marker={asSick.marker} tone="night" onclose={() => (asSick = null)} />{/if}
 
 <style>
   .why { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--night-ink); opacity: .8; }

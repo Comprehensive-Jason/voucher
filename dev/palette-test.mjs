@@ -7,7 +7,7 @@
 //     gold, salmon, crimson, danger, browser dark gray, and the Activity steps),
 //     which share shapes with sources;
 //   - every swatch is at least 12 from the soft set (Marker, sleep, Curfew,
-//     calendar, Mostly), which draw as flags, bands, or thin lines, and at
+//     calendar, Mostly, sick Days), which draw as flags, bands, or thin lines, and at
 //     least 15 except the pairs listed in SOFT_EXCEPTIONS;
 //   - every -text token reads at 4.5:1 on --raised and on its own wash;
 //   - LEGACY maps old colors onto current swatches, and its mirrors (the
@@ -84,16 +84,17 @@ const HARD = {
   "Browser dark gray": need("browser"),
   "Activity step 1": mixOklab(voucher, well, 0.32), "Activity step 2": mixOklab(voucher, well, 0.64),
 };
-const SOFT = { Marker: need("marker"), Sleep: need("sleep"), Curfew: need("night"), Calendar: need("calendar"), Mostly: mixSrgb(voucher, surface, 0.5) };
+const SOFT = { Marker: need("marker"), Sleep: need("sleep"), Curfew: need("night"), Calendar: need("calendar"), Mostly: mixSrgb(voucher, surface, 0.5), Sick: need("sick") };
 /** Swatches that aim for 15 from a soft color and settle for 12, with why. */
 const SOFT_EXCEPTIONS = {
   "Light purple/Marker": "Anki's default; closer to 15 turns it gray",
   "Pale rose/Marker": "a light pink; closer to 15 turns it gray",
   "Light blue/Marker": "stepped off the Marker's hue, from 11.2 to 14.8",
+  "Light teal/Sick": "a sick Day always draws as a plus, never a bar",
   "Deep blue/Curfew": "Curfew always draws as a band, never a bar",
 };
 const BANDS = [["light", 0.86, 0.06], ["medium", 0.68, 0.03], ["deep", 0.57, 0.03]];
-const TEXT = ["voucher", "goal", "spend", "worse", "danger", "browser", "marker", "sleep", "calendar", "night"];
+const TEXT = ["voucher", "goal", "spend", "worse", "danger", "browser", "marker", "sleep", "calendar", "night", "sick"];
 
 let failures = 0, checks = 0;
 const ok = (cond, msg) => { checks++; if (!cond) { failures++; console.log("FAIL " + msg); } };

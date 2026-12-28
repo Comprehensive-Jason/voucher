@@ -13,7 +13,8 @@
   // tick lane where it ran, and for one longer than usual a faint red band
   // behind the line, so the long ones stand out. A legend under the chart
   // keys each mark (only those in view), and the foot line says what the
-  // score is, since that can't be drawn.
+  // score is, since that can't be drawn. A sick Day leaves the score as it
+  // was, and a lapse goes on past one without counting it.
   import TrendCard from "$core/components/TrendCard.svelte";
   import ChartAxis from "$core/components/ChartAxis.svelte";
   import Legend from "$core/components/Legend.svelte";
@@ -31,7 +32,7 @@
   const days = $derived(finishedDays(history, firstDay));
   const scores = $derived.by(() => {
     let s = 0;
-    return days.map((d) => (s += ((d.goal_met ? 1 : 0) - s) * STEP));
+    return days.map((d) => (d.sick ? s : (s += ((d.goal_met ? 1 : 0) - s) * STEP)));
   });
   const now = $derived(scores.at(-1) ?? 0);
   $effect(() => { notes.load(); });
@@ -43,18 +44,20 @@
 
   // ---- Lapses ----
   /** Settled Days: today only once its goal is met, since it can still be. */
-  const settled = $derived(history.at(-1)?.goal_met ? [...days, history.at(-1)!] : days);
+  const settled = $derived(history.at(-1)?.goal_met && !history.at(-1)!.sick ? [...days, history.at(-1)!] : days);
   /** The finished lapses in a list of Days, as first and last Day: missed Days in a row, after a goal Day and ended by one. */
   function lapsesIn(list: DayTotal[]) {
-    const out: { from: number; to: number }[] = [];
-    let start = -1, seenGoal = false;
+    const out: { from: number; to: number; days: number }[] = [];
+    let start = -1, end = -1, missed = 0, seenGoal = false;
     list.forEach((d, i) => {
-      if (d.goal_met) { if (start >= 0 && seenGoal) out.push({ from: start, to: i - 1 }); start = -1; seenGoal = true; }
-      else if (start < 0) start = i;
+      if (d.sick) return;
+      if (d.goal_met) { if (missed && seenGoal) out.push({ from: start, to: end, days: missed }); missed = 0; seenGoal = true; }
+      else { if (!missed) start = i; end = i; missed++; }
     });
     return out;
   }
-  const daysOf = (r: { from: number; to: number }) => r.to - r.from + 1;
+  type Lapse = ReturnType<typeof lapsesIn>[number];
+  const daysOf = (r: Lapse) => r.days;
   const lapses = $derived(lapsesIn(settled).map(daysOf));
   /** The middle length (the upper one of an even count), so it's always a whole number of Days. */
   const middle = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
@@ -63,7 +66,7 @@
   const runs = $derived(lapsesIn(days));
   const usualRun = $derived(lapses.length ? middle(lapses) : Infinity);
   /** Whether a lapse on the chart ran longer than the usual one (it gets a band). */
-  const isLong = (r: { from: number; to: number }) => daysOf(r) > usualRun;
+  const isLong = (r: Lapse) => daysOf(r) > usualRun;
   const lapse = $derived.by(() => {
     if (lapses.length < 3) return null;
     if (lapses.length >= 9) {
@@ -87,7 +90,7 @@
   // crowd them together.
   const x0 = $derived(Math.round(16 + k * (7 + 6.6 * 4)));
   /** The goal Days' ticks, as one path rather than an element a Day: each a box 1.8 wide and 6 high. */
-  const ticks = $derived(days.map((d, i) => (d.goal_met ? `M${(xAt(i) - 0.9).toFixed(3)},${y0 + 4}h1.8v6h-1.8z` : "")).join(""));
+  const ticks = $derived(days.map((d, i) => (d.goal_met && !d.sick ? `M${(xAt(i) - 0.9).toFixed(3)},${y0 + 4}h1.8v6h-1.8z` : "")).join(""));
   const pct = (v: number) => `${Math.round(v * 100)}%`;
   // And at the right for today's value (bold 9px figures, about 5.6px each).
   const x1 = $derived(W - Math.max(8, Math.round(k * (7 + 5.6 * pct(now).length))));
@@ -115,7 +118,7 @@
       {@const long = isLong(r)}
       <!-- Every lapse as a red bar in the tick lane; a longer one than usual also as a faint band behind the line. -->
       {#if long}<rect x={xAt(r.from) - half} y={y1} width={xAt(r.to) - xAt(r.from) + 2 * half} height={y0 - y1} fill="var(--worse)" opacity=".16" />{/if}
-      <rect x={xAt(r.from) - half + 0.6} y={y0 + 5} width={Math.max(1.2, xAt(r.to) - xAt(r.from) + 2 * half - 1.2)} height="4" rx="1" fill="var(--worse)" opacity={long ? 1 : 0.7}><title>A lapse of {nDays(r.to - r.from + 1)}</title></rect>
+      <rect x={xAt(r.from) - half + 0.6} y={y0 + 5} width={Math.max(1.2, xAt(r.to) - xAt(r.from) + 2 * half - 1.2)} height="4" rx="1" fill="var(--worse)" opacity={long ? 1 : 0.7}><title>A lapse of {nDays(r.days)}</title></rect>
     {/each}
     <MarkerLines marks={marks.map((m) => ({ x: xAt(m.i), text: m.text }))} {y0} y1={flagY} />
     <path d={ticks} fill="var(--voucher)" />
@@ -128,7 +131,7 @@
   <!-- A key for each mark in view; it wraps to a second row in a narrow slot, and the plot gives up the height. -->
   <Legend items={[
     { kind: "line", color: "var(--goal)", label: "Habit strength" },
-    ...(days.some((d) => d.goal_met) ? [{ kind: "tick" as const, color: "var(--voucher)", label: "Goal Day" }] : []),
+    ...(days.some((d) => d.goal_met && !d.sick) ? [{ kind: "tick" as const, color: "var(--voucher)", label: "Goal Day" }] : []),
     ...(runs.length ? [{ kind: "line" as const, color: "var(--worse)", label: "Lapse" }] : []),
     ...(runs.some(isLong) ? [{ kind: "box" as const, color: "color-mix(in srgb, var(--worse) 16%, transparent)", label: "Long lapse" }] : []),
     ...markerKeys(marks, "markerline"),

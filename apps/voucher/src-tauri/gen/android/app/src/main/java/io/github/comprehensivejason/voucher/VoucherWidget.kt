@@ -374,6 +374,8 @@ class VoucherWidget : AppWidgetProvider() {
                     Look(VoucherColors.VOUCHER_WASH, VoucherColors.VOUCHER, emptyList(),
                         "locks ${hm(d.unlockEndsAt)}", "", time = DateUtils.formatElapsedTime(left), endsAt = d.unlockEndsAt)
                 }
+                // A sick Day that has torn its most: the Bank's count stays on the stub, and nothing tears.
+                d.sickSpent && d.bank > 0 -> Look(VoucherColors.RAISED, VoucherColors.SICK, emptyList(), "Sick Day, 0 left", "Sick Day", tiny = "Sick")
                 full -> Look(VoucherColors.GOAL, VoucherColors.VOUCHER_ON, GOLD_DEEP, "Bank full", "Full", arrow = true, tear = true)
                 d.bank == 0 -> {
                     val next = closest(d)

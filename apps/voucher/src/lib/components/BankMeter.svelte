@@ -4,12 +4,15 @@
   import { untrack } from "svelte";
   import { MOTION } from "$core/motion";
   import StreakPill from "./StreakPill.svelte";
+  import SickSlots from "./SickSlots.svelte";
   import Brand from "./Brand.svelte";
   // The Bank, then today's progress toward the Daily goal with the Streak it
   // feeds. The Voucher mark sits at the right of the Bank's line, so it takes
-  // no row of its own.
-  let { mode, bank, limit, goalDone, goalTarget, streakDays }: {
+  // no row of its own. On a sick Day the goal's line gives way to what the
+  // Day has left to tear.
+  let { mode, bank, limit, goalDone, goalTarget, streakDays, sickMost, sickLeft }: {
     mode: Mode; bank: number; limit: number; goalDone: number; goalTarget: number; streakDays: number;
+    sickMost: number | null; sickLeft: number | null;
   } = $props();
   // Vouchers just earned are counted when their row says "+1 Voucher".
   const shown = $derived(Math.max(0, bank - wins.held));
@@ -46,7 +49,9 @@
     {/each}
   </div>
   <div class="goal">
-    {#if toGo === 0}
+    {#if sickLeft !== null}
+      <span class="what sick">Sick Day</span><SickSlots most={sickMost ?? sickLeft} torn={(sickMost ?? sickLeft) - sickLeft} /><span class="mono left">{sickLeft} left</span>
+    {:else if toGo === 0}
       <span class="what">Daily goal met: {goalDone} of {goalTarget}</span>
     {:else}
       <span class="what">Daily goal: {goalDone} of {goalTarget}</span><span class="mono">{toGo} to go</span>
@@ -81,5 +86,7 @@
   .cells b.full { background: var(--goal); }
   .cells b.night { background: var(--night); }
   .goal { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--goal); }
+  .what.sick { color: var(--sick); font-weight: 700; }
+  .goal .left { color: var(--ink); }
   .what { flex: 1; min-width: 0; }
 </style>

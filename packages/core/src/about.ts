@@ -22,6 +22,7 @@ export const HUES = {
   red: "var(--danger)",
   browser: "var(--browser)",
   marker: "var(--marker)",
+  sick: "var(--sick)",
   sleep: "var(--sleep)",
   calendar: "var(--calendar)",
   night: "var(--night)",

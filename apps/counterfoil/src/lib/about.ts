@@ -24,7 +24,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "A row per goal, the Daily goal first, with what it asks under its name. Weeks run Monday to Sunday.",
       "The strip is the last 4 weeks of Days and today, or the last 12 weeks and this week for a weekly goal: {gold:gold} met, hollow missed, {gray:hatched} too little recorded (for a week, under 4 Days), and dashed still going.",
       "An \"at least\" goal is met as soon as you reach it, and an \"at most\" goal is missed as soon as you go over it. A nightly sleep goal settles once the night is recorded, and a weekly average waits for the week to end.",
-      "Streak is how many Days or weeks in a row you've met it, up to now. A hatched Day or week neither adds to it nor breaks it.",
+      "Streak is how many Days or weeks in a row you've met it, up to now. A hatched Day or week neither adds to it nor breaks it, and neither does a sick Day.",
       "4 wk and 12 wk are how often you met it, as {gold:gold bars}, leaving out hatched ones and today or this week. The past is judged against today's target, except the Daily goal, which uses each Day's own.",
       "Tap a row to change its goal, or + to add one. Before you save, it shows how often you'd have met the new target over the last 12 weeks. Any goal but the Daily goal can be removed.",
       "Changing the Daily goal is a rule change: it starts with the next Day and sets a {marker:Marker}. Other goals save at once, and never change what's blocked or earned.",
@@ -56,7 +56,7 @@ export const ABOUT = defineAbout<PanelId>()({
   gooddays: {
     for: "What goes with my better and worse Days, nights, and focus stretches.",
     read: [
-      "There are two kinds of findings. Most compare Days with something to Days without it, such as \"Anki Days\", \"Day after Workout\", or \"Night after Anki\". \"Focus stretch length\" compares single stretches instead. Findings are grouped by what changed.",
+      "There are two kinds of findings. Most compare Days with something to Days without it, such as \"Anki Days\", \"Day after Workout\", or \"Night after Anki\". \"Focus stretch length\" compares single stretches instead. Findings are grouped by what changed. Sick Days are left out.",
       "What you did or had: Vouchers from a source, a {night:good night} (asleep at least as long as on half your nights), a busy Day (among your busiest third for calendar time), or late Distraction (15 minutes or more after 22:00).",
       "What changed: Vouchers from each source, \"Gave in\" (how often opening a blocked app or site ended in an Unlock), the Day's longest focus stretch, {gray:Distraction} minutes, {green:Days that went well} (how often your Curfew answer was Yes or Mostly), and {sleep:time asleep}.",
       "\"Focus stretch length\" compares stretches with at least 10 minutes of {salmon:Unlock time} in the hour before to stretches with less. It does the same for Distraction.",

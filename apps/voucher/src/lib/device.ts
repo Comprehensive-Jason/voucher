@@ -64,11 +64,11 @@ export function tear(count: number): Promise<Today | null> {
   if (inTauri) return watched(() => invoke<Today | null>("tear", { count }));
   return watched(async () => {
     if (noRead) { silent = true; return null; }
-    const t = sampleToday();
+    const t = await sampleToday();
     const now = Math.floor(Date.now() / 1000);
     const from = t.unlockEndsAt && t.unlockEndsAt > now ? t.unlockEndsAt : now;
     return { ...t, bank: t.bank - count, unlockEndsAt: from + count * t.unlockMinutes * 60,
-      unlockStartedAt: t.unlockStartedAt ?? now, unlockVouchers: t.unlockVouchers + count, keptReason: t.unlockEndsAt ? "bored" : null };
+      unlockStartedAt: t.unlockStartedAt ?? now, unlockVouchers: t.unlockVouchers + count, sickLeft: t.sickLeft === null ? null : Math.max(0, t.sickLeft - count), keptReason: t.unlockEndsAt ? "bored" : null };
   }, "POST", "tear");
 }
 
@@ -82,7 +82,8 @@ function sampleSources(): SourceProgress[] {
   ];
 }
 
-function sampleToday(): Today {
+async function sampleToday(): Promise<Today> {
+  const { sampleSickLeft } = await import("$core/sample");
   const state = new URLSearchParams(location.search).get("state") ?? "locked";
   const now = Math.floor(Date.now() / 1000);
   const base: Today = {
@@ -93,7 +94,7 @@ function sampleToday(): Today {
     log: [
       { kind: "earned", at: new Date(Date.now() - 3 * 3600_000).toISOString(), task: "todoist:1", title: "Weekly review", kept: false },
     ],
-    unlockStartedAt: null, unlockVouchers: 0, keptReason: null, curfewRoomMinutes: null,
+    unlockStartedAt: null, unlockVouchers: 0, keptReason: null, curfewRoomMinutes: null, sickMost: 6, sickLeft: sampleSickLeft(),
     blocklists: ["Instagram", "YouTube", "Reddit", "Games"],
   };
   switch (state) {
@@ -102,6 +103,7 @@ function sampleToday(): Today {
     case "full": return { ...base, bank: 24 };
     case "goalmet": return { ...base, goalDone: 16, streakDays: 5 };
     case "streaklost": return { ...base, goalDone: 0, streakDays: 0 };
+    case "sickspent": return { ...base, sickLeft: 0 };
     case "empty": return { ...base, bank: 0 };
     default: return base;
   }

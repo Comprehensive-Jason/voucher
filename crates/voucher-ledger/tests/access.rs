@@ -76,6 +76,8 @@ mod coach {
             "/calendar",
             "/calendars",
             "/verdict",
+            // A sick Day keeps the Streak, so only a device that enforces marks one.
+            "/sick",
             "/reason",
             "/cancel",
             "/setup",

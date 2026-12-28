@@ -27,7 +27,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "Tap a row for the evidence: a bigger picture with labels, and the numbers behind it. The × hides a finding until it changes a lot, and ranks that kind lower for a while.",
       "\"Try …\" opens the rule change, when it starts, and when its verdict comes. Starting it begins an Experiment and sets a {marker:Marker}. A stricter rule starts at once; a looser one, or a new Daily goal, waits until 06:00.",
       "A running Experiment is a dashed row, such as \"Trying …, Day 5 of 14\". Its first 3 Days settle and the next 14 are measured; then Before and after gives the verdict, with one notification on the phone, and the row asks \"Keep it or go back\". One runs at a time.",
-      "With under two weeks of history, it counts down the Days to the first findings, with a bar for how far along each kind is.",
+      "With under two weeks of history, it counts down the Days to the first findings, with a bar for how far along each kind is. Sick Days are left out of every finding.",
     ],
   },
   earned: {
@@ -37,14 +37,14 @@ export const ABOUT = defineAbout<PanelId>()({
       "Each bar is split by source, {sources:one color each}, with its total on top (in Month, only on the busiest and picked Days).",
       "A {gold:gold star} under a bar marks when the Daily goal was met: the hour in Day, each Day in Week and Month. A {marker:flag} over a bar marks a Marker.",
       "In Day, a {sleep:faint band with a solid top edge} shows time asleep from Health Connect (with none shown, Connect lets this phone read it), and a {calendar:thin lane} under the bars shows busy calendar time.",
-      "The list below totals each source. Tap a bar to list just that hour or Day; tap it again to go back.",
+      "The list below totals each source. Tap a bar to list just that hour or Day; tap it again to go back. In Week and Month, the Daily goal's count leaves out sick Days.",
     ],
   },
   heat: {
     for: "How each Day went, at a glance.",
     read: [
       "One square per Day, a column per week starting Monday. {green:Greener} means more Vouchers, measured against the Daily goal. A {gold:gold square} with a dot is a Day that met the goal.",
-      "A {marker:corner tick} marks a Day with a Marker.",
+      "A {marker:corner tick} marks a Day with a Marker. A {sick:plus} is a sick Day, and the legend counts those of the last 3 months.",
       "Swipe back for earlier weeks. Year fits the last 53 weeks into the same width.",
       "Tap a square to show that Day on the other cards. The outlined square is the picked Day; Today brings you back.",
     ],
@@ -79,7 +79,7 @@ export const ABOUT = defineAbout<PanelId>()({
     for: "Exactly what happened on one Day, entry by entry.",
     read: [
       "All Vouchers earned, {salmon:Unlocks}, and Markers, newest to oldest. Earned Vouchers name the source and what you did.",
-      "The {gold:gold row} is when the Daily goal was met, with the Streak at that point.",
+      "The {gold:gold row} is when the Daily goal was met, with the Streak at that point. On a sick Day it leaves the Streak out.",
       "\"+0\" with \"(Bank full, lost)\" and a hollow square is a Voucher earned while the Bank was full. A {red:dashed red ring} marks a Gap: time a device had Voucher off.",
       "A {sleep:moon} row is the night before, from Health Connect, at its wake-up time with hours asleep.",
       "The arrows step back about half a year; older Days keep only their totals. A Day picked on another card opens here too.",
@@ -103,7 +103,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "{green:Green} is Vouchers earned a Day, {salmon:salmon} is Vouchers torn on Unlocks, and the {ink:dotted white line} is the net, earned minus torn. Each is a 7-day average. Below zero, you spent Vouchers saved in the Bank.",
       "The bold numbers at the right are the latest averages for earned and torn. Faint numbers at the left, where they fit, show where they started.",
       "The {gold:dashed gold line} is today's Daily goal, with its number at the left. {marker:Thin lines} with flags mark Markers, so a bend can be matched to what changed.",
-      "The switch picks 12 weeks or 6 months. Today joins once it's over.",
+      "The switch picks 12 weeks or 6 months. Today joins once it's over. Sick Days are left out, so the lines run level across them.",
     ],
   },
   when: {
@@ -134,7 +134,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "{green:Green ticks} along the bottom are goal Days. A {crimson:red bar} is a lapse: missed Days in a row between two goal Days. A {crimson:faint red band} marks a lapse longer than usual.",
       "The number at the right is the latest score.",
       "Once you've had 3 lapses, the top right says how long they usually last, such as \"Lapses: usually 2 Days\". From 9 lapses on, it covers the last 6 and adds how the earlier ones differed, for example \"down from 3\".",
-      "{marker:Thin lines} with flags mark Markers. Today joins once it's over.",
+      "{marker:Thin lines} with flags mark Markers. Today joins once it's over. Sick Days are left out.",
     ],
   },
   streaks: {
@@ -170,7 +170,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "The amounts are averages, not totals, so a week can be compared with a year. For example, \"Vouchers a Day\" is how many you earned on an average Day, not how many you earned all week.",
       "\"Busiest hour\" is the clock hour that earned the most Vouchers. \"Days went well\" is the share of your Curfew answers that were Yes or Mostly.",
       "The Log keeps its entries for about half a year, so in Year, the top source, the busiest hour, and Distraction may cover only part of the year.",
-      "A Day with no sleep, calendar, Distraction, or Curfew answer on record is left out of that box, not counted as zero. Today is left out until it's over, unless it's the only Day so far.",
+      "A Day with no sleep, calendar, Distraction, or Curfew answer on record is left out of that box, not counted as zero. Today is left out until it's over, unless it's the only Day so far. Sick Days are left out of every box.",
     ],
   },
   focus: {
@@ -188,7 +188,7 @@ export const ABOUT = defineAbout<PanelId>()({
     read: [
       "The table counts your answers to the Curfew question, \"Did today go the way you wanted?\", over the last 8 weeks, split by goal met or missed.",
       "Look for mismatches. Many No answers on goal Days can mean the goal counts the wrong work. Many Yes or Mostly answers on missed Days can mean it asks too much.",
-      "The strip is the last 4 weeks, a square a Day: {green:bright green} Yes, {mostly:half-filled green} Mostly, {crimson:red} No, and {gray:gray} no answer. A {gold:gold frame} means the goal was met; a {marker:corner tick} marks a Marker.",
+      "The strip is the last 4 weeks, a square a Day: {green:bright green} Yes, {mostly:half-filled green} Mostly, {crimson:red} No, and {gray:gray} no answer. A {gold:gold frame} means the goal was met; a {marker:corner tick} marks a Marker, and a {sick:plus} a sick Day.",
       "From 10 answers on, the line underneath says whether either mismatch is common. It skips a row with fewer than 4 answers.",
     ],
   },
@@ -200,7 +200,7 @@ export const ABOUT = defineAbout<PanelId>()({
       "\"=\" means the change was small: under 2 points for rows shown in %, under 20 minutes for sleep, or under 15% for the rest.",
       "With enough history, the line under the table shows how often Vouchers a Day swung at least this much elsewhere in your history. At 10% or less it says \"Likely real\"; otherwise it says \"Could be chance\".",
       "A Marker near the start of your history has fewer Days before it, and a recent one fewer after.",
-      "Rows from devices or calendars leave out Days with no record. Vouchers, goal Days, and Unlocked minutes count every Day.",
+      "Rows from devices or calendars leave out Days with no record. Vouchers, goal Days, and Unlocked minutes count every Day but sick Days, which no row counts.",
     ],
   },
   reasons: {

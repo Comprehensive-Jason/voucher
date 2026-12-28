@@ -88,7 +88,9 @@
   const status = $derived.by(() => {
     if (!d) return { label: "", right: "", tone: "" };
     if (mode === "curfew") return { label: "Curfew", right: `${d.curfewStart} to ${d.curfewEnd}`, tone: "night" };
+    // An Unlock still running matters more than the sick Day it runs in.
     if (mode === "running") return { label: `Unlocked · ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} left`, right: `locks ${hm(d.unlockEndsAt!)}`, tone: "spend" };
+    if (d.sickLeft !== null) return { label: "Sick Day", right: `${d.sickLeft} left to tear`, tone: "sick" };
     if (mode === "full") {
       const lost = d.log.filter((e) => e.kind === "earned" && !e.kept);
       return { label: "Bank full", right: lost.length ? `${lost.length} lost at ${new Date(lost[0].at).toTimeString().slice(0, 5)}` : `Curfew at ${d.curfewStart}`, tone: "amber" };
@@ -129,7 +131,7 @@
       </div>
 
       <!-- The same stack as the phone and tablet: drag to tear, or Enter. -->
-      <VoucherStack {mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} curfewStart={d.curfewStart} curfewEnd={d.curfewEnd} ontear={live.tear} />
+      <VoucherStack {mode} bank={d.bank} unlockMinutes={d.unlockMinutes} room={d.curfewRoomMinutes} sickLeft={d.sickLeft} curfewStart={d.curfewStart} curfewEnd={d.curfewEnd} ontear={live.tear} />
 
       <div class="status"><span class="cap {status.tone}">{status.label}</span><span class="mono right">{status.right}</span></div>
 
@@ -180,7 +182,7 @@
   .cells i.on { background: var(--voucher); } .cells i.amber { background: var(--goal); } .cells i.night { background: var(--night); }
   .cells i.use { background: transparent; box-shadow: inset 0 0 0 2px var(--spend); }
   .status { display: flex; justify-content: space-between; align-items: center; }
-  .status .cap.spend { color: var(--spend); } .status .cap.amber { color: var(--goal); } .status .cap.night { color: var(--night-ink); }
+  .status .cap.spend { color: var(--spend); } .status .cap.amber { color: var(--goal); } .status .cap.night { color: var(--night-ink); } .status .cap.sick { color: var(--sick); }
   .right { font-size: 12px; color: var(--muted); }
   .near { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; row-gap: 10px; }
   .src { display: flex; flex-direction: column; gap: 5px; min-width: 0; }

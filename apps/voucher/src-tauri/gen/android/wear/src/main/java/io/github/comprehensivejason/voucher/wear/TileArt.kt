@@ -28,16 +28,17 @@ class TileArt(context: Context) {
     private val number: Typeface = context.resources.getFont(R.font.jetbrains_mono_bold)
     private val small: Typeface = context.resources.getFont(R.font.jetbrains_mono_medium)
 
-    /** The pictures a Tile changes between by the clock: [LATE] is so close to Curfew that a Voucher no longer lasts its full length. */
-    enum class Time { DAY, LATE, NIGHT }
+    /** The pictures a Tile changes between by the clock: [LATE] is so close to Curfew that a Voucher no longer lasts its full length, and [SICK] a sick Day that has torn its most. */
+    enum class Time { DAY, LATE, SICK, NIGHT }
 
     /** What a Voucher looks like in each state: its colors, and the edge ring's. */
     private class Look(val fill: Int, val ink: Int, val stack: List<Int>, val edge: Int, val track: Int)
 
-    private fun look(g: Glance, night: Boolean): Look = when {
+    private fun look(g: Glance, time: Time): Look = when {
         g.released -> Look(VoucherColors.RAISED, VoucherColors.MUTED, emptyList(), VoucherColors.LINE_STRONG, VoucherColors.RAISED)
-        night -> Look(VoucherColors.NIGHT_VOUCHER, VoucherColors.NIGHT_BRIGHT, Ink.nightStack.map { it.toArgb() }, VoucherColors.NIGHT, VoucherColors.NIGHT_RAISED)
+        time == Time.NIGHT -> Look(VoucherColors.NIGHT_VOUCHER, VoucherColors.NIGHT_BRIGHT, Ink.nightStack.map { it.toArgb() }, VoucherColors.NIGHT, VoucherColors.NIGHT_RAISED)
         g.bank == 0 -> Look(VoucherColors.RAISED, VoucherColors.MUTED, emptyList(), VoucherColors.VOUCHER, Ink.voucherLine.toArgb())
+        time == Time.SICK -> Look(VoucherColors.RAISED, VoucherColors.SICK, emptyList(), VoucherColors.VOUCHER, Ink.voucherLine.toArgb())
         g.bank >= g.limit -> Look(VoucherColors.GOAL, VoucherColors.VOUCHER_ON, Ink.goalStack.map { it.toArgb() }, VoucherColors.GOAL, Ink.voucherLine.toArgb())
         else -> Look(VoucherColors.VOUCHER, VoucherColors.VOUCHER_ON, Ink.voucherStack.map { it.toArgb() }, VoucherColors.VOUCHER, Ink.voucherLine.toArgb())
     }
@@ -49,7 +50,7 @@ class TileArt(context: Context) {
         val c = Canvas(bitmap)
         c.drawColor(0xFF000000.toInt())
         c.scale(px / Grid.DRAWN, px / Grid.DRAWN)
-        val look = look(g, night)
+        val look = look(g, time)
         val share = if (night && !g.released) 0f else g.bank.toFloat() / g.limit
         ring(c, MIDDLE, MIDDLE, EDGE, EDGE_BAND, look.track, look.edge, share, Paint.Cap.ROUND)
         voucher(c, g, time, look)
@@ -82,6 +83,7 @@ class TileArt(context: Context) {
                     text(c, next.left, middle, 83f, 38f, room - 36, number, VoucherColors.INK)
                 }
             }
+            time == Time.SICK -> text(c, "Sick Day", middle, high, 38f, room - 36, word, look.ink)
             else -> {
                 // What tearing one gives, with the widget's play mark after it.
                 // Close to Curfew, when it ends: the minutes left would soon be wrong.
@@ -173,6 +175,7 @@ class TileArt(context: Context) {
                 g.released -> "Released"
                 time == Time.NIGHT -> "Curfew until ${g.curfewEnd}"
                 g.bank == 0 -> g.rings.firstOrNull()?.let { "Next in ${it.left}" }
+                time == Time.SICK -> "Sick Day. None left to tear"
                 time == Time.LATE && runsToCurfew(g) -> "Unlocked until Curfew at ${curfewStart(g)}"
                 time == Time.LATE -> "One unlocks until Curfew at ${curfewStart(g)}"
                 else -> "One unlocks ${g.unlockMinutes} minutes"

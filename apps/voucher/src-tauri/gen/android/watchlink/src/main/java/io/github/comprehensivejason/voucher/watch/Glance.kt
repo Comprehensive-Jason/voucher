@@ -45,6 +45,8 @@ data class Glance(
     val curfewEndsAt: Long? = null,
     /** The reason the running Unlock's last tear kept from the one before, until one is given. */
     val keptReason: String? = null,
+    /** How many more a sick Day can tear; null when today isn't one, or from an older phone or Ledger. */
+    val sickLeft: Int? = null,
 ) {
     /** Whether it's Curfew at [now] (seconds since 1970), by the watch's own clock when it can. */
     fun curfewAt(now: Long): Boolean =
@@ -61,7 +63,10 @@ data class Glance(
      * run any longer. Past the Curfew it knows, the next one isn't known yet:
      * that's a whole Day away, so a full length.
      */
-    fun tearMinutes(now: Long): Int = tearMinutes(unlockMinutes, unlockEndsAt, curfewStartsAt.takeUnless { curfewEndsAt != null && now >= curfewEndsAt }, now)
+    fun tearMinutes(now: Long): Int = if (sickSpent(now)) 0 else tearMinutes(unlockMinutes, unlockEndsAt, curfewStartsAt.takeUnless { curfewEndsAt != null && now >= curfewEndsAt }, now)
+
+    /** Whether today is a sick Day that has torn its most. It ends with the Curfew it knows, as the Day does. */
+    fun sickSpent(now: Long): Boolean = sickLeft == 0 && (curfewEndsAt == null || now < curfewEndsAt)
 
     /** One source and how far along it is to its next Voucher. */
     data class Source(
@@ -107,6 +112,7 @@ data class Glance(
         }))
         .apply { if (curfewStartsAt != null && curfewEndsAt != null) put("curfewStartsAt", curfewStartsAt).put("curfewEndsAt", curfewEndsAt) }
         .apply { if (keptReason != null) put("keptReason", keptReason) }
+        .apply { if (sickLeft != null) put("sickLeft", sickLeft) }
 
     companion object {
         /** Where the phone puts the Glance in the Wear OS data layer. */
@@ -142,6 +148,10 @@ data class Glance(
         /** The kept reason in the Ledger's `/status` answer; null for none, or from an older Ledger. */
         fun keptReason(status: JSONObject?): String? =
             status?.optJSONObject("unlock")?.optString("kept_reason")?.ifEmpty { null }
+
+        /** What a sick Day can still tear, in the Ledger's `/status` answer; null when today isn't one, or from an older Ledger. */
+        fun sickLeft(status: JSONObject?): Int? =
+            status?.takeIf { it.has("sick_left") && !it.isNull("sick_left") }?.optInt("sick_left")
 
         /** The Bank's size when the Ledger doesn't say (the app's own fallback). */
         private const val DEFAULT_LIMIT = 24
@@ -218,6 +228,7 @@ data class Glance(
                 curfewStartsAt = window?.first,
                 curfewEndsAt = window?.second,
                 keptReason = if (unlockEndsAt != null) keptReason(status) else null,
+                sickLeft = sickLeft(status),
             )
         }
 
@@ -241,6 +252,7 @@ data class Glance(
                 curfewStartsAt = if (j.has("curfewStartsAt")) j.optLong("curfewStartsAt") else null,
                 curfewEndsAt = if (j.has("curfewEndsAt")) j.optLong("curfewEndsAt") else null,
                 keptReason = j.optString("keptReason").ifEmpty { null },
+                sickLeft = if (j.has("sickLeft")) j.optInt("sickLeft") else null,
             )
         }
     }
