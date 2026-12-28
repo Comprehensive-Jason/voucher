@@ -51,7 +51,8 @@
   const refused = $derived(!sick && !!summary && summary.redeemed > most);
   /** The Streak it leaves alone: the one the Day before ended with. */
   const streak = $derived(days?.[shiftDay(day, -1)]?.streak ?? 0);
-  const undoable = $derived(!!sick && Date.parse(sick.undo_from) <= live.now * 1000);
+  // The Ledger's own two conditions.
+  const undoable = $derived(!!sick && Date.parse(sick.undo_from) <= live.now * 1000 && live.data!.day > sick.marked_on);
   const nameOf = (d: string) => (d === today ? "Today" : d === yesterday ? "Yesterday" : new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" }));
   const name = $derived(nameOf(day));
   const choices = $derived([...(days?.[before]?.sick ? [before] : []), yesterday, today].map((id) => ({ id, label: nameOf(id) })));
@@ -61,7 +62,8 @@
   /** The tap put the Marker on today. When it was about another Day, it goes
    *  there, or just goes if that Day has one already or is being undone. */
   async function moveMarker(of: string, keep: boolean) {
-    if (of === today) return;
+    // Curfew's end moving meanwhile can put it on that Day by itself.
+    if (of === today || (marker && dayOfMoment(marker) === of)) return;
     if (keep && of === yesterday && !sickMarkers(yesterday).length) {
       // The same time yesterday; an hour either way on a night the clocks change.
       const at = [24, 23, 25].map((h) => new Date(opened - h * 3_600_000).toISOString()).find((t) => dayOfMoment(t) === yesterday);

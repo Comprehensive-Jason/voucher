@@ -360,7 +360,7 @@ export function sampleLedger(method: string, path: string, body: unknown): unkno
     const b = body as { day: string; sick: boolean };
     if (!b.sick) sickDays = Object.fromEntries(Object.entries(sickDays).filter(([d]) => d !== b.day));
     else if ((days[b.day]?.redeemed ?? 0) > SICK_MOST) throw new Error("The Ledger refused this (409)");
-    else sickDays = { ...sickDays, [b.day]: sickDays[b.day] ?? { ...sickOn(b.day), undo_from: nextMorning() } };
+    else sickDays = { ...sickDays, [b.day]: sickDays[b.day] ?? { ...sickOn(b.day), marked_on: TODAY, undo_from: nextMorning() } };
     return sickDays[b.day] ?? null;
   }
   if (route === "/verdict" || route === "/reason") return { message: "kept" };

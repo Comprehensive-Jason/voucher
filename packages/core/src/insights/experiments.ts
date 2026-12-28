@@ -100,8 +100,8 @@ function verdictFinding(id: string, what: string, c: Compared, extra: Partial<Fi
   };
 }
 
-/** The finding of an Experiment too sick to judge, still waiting for Keep it
- *  or Go back: its measured Days as squares, the sick ones empty. */
+/** The finding of an Experiment that ended without a verdict, still waiting for
+ *  Keep it or Go back: its measured Days as squares, the sick ones empty. */
 function sickFinding(ctx: Context, e: Experiment, what: string, m: Measure): Finding {
   const { after } = sides(ctx.days, ctx.days.findIndex((d) => d.day === e.start_day));
   return {
@@ -120,7 +120,8 @@ export function experimentFindings(ctx: Context): Finding[] {
     const c = m ? around(ctx, e.start_day, m) : null;
     const what = e.text.replace(/^./, (x) => x.toUpperCase());
     if (c) return [verdictFinding(`experiment:${e.id}`, what, c, { experiment: e.id })];
-    return m && tooSick(ctx, e.start_day, m) ? [sickFinding(ctx, e, what, m)] : [];
+    // Judged already, so it needs its row even if a sick Day has been undone since.
+    return m && ctx.days.some((d) => d.day === e.start_day) ? [sickFinding(ctx, e, what, m)] : [];
   });
 }
 

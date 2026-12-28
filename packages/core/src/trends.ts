@@ -28,7 +28,8 @@ export function quantile(values: number[], q: number): number {
 export const withoutSick = <D extends Pick<DayTotal, "sick">>(days: D[]): D[] => days.filter((d) => !d.sick);
 
 /** The average of the last `n` Days that aren't sick at each Day, so a sick
- *  Day has the same one as the Day before it. */
+ *  Day has the same one as the Day before it. Any before the first ordinary
+ *  Day share that Day's: level, not a climb from zero. */
 export function rollingDays(days: DayTotal[], of: (d: DayTotal) => number, n: number): number[] {
   const averages = rolling(withoutSick(days).map(of), n);
   let counted = 0;

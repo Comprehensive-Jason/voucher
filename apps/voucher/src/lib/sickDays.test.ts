@@ -103,6 +103,9 @@ test("an Experiment measured on nothing but sick Days still ends, with no verdic
   const well = { ...some, days: some.days.map((d) => (d.sick ? d : { ...d, verdict: "yes" as const })), experiments: [answers] };
   expect(judge(answers, well)).toMatchObject({ outcome: "unclear", compared: null });
   expect(experimentFindings(well)).toMatchObject([{ pill: { text: "No verdict" } }]);
+  // Its sick Days undone after that, it still has its row, with Keep it and Go back.
+  const undone = { ...well, days: well.days.map((d) => ({ ...d, sick: false })) };
+  expect(experimentFindings(undone)).toMatchObject([{ experiment: 7, pill: { text: "No verdict" } }]);
   // Without sick Days, one with no answers yet keeps waiting for them.
   expect(judge(answers, ctx("m".repeat(14)))).toBeNull();
   // One other Day is enough to compare.
