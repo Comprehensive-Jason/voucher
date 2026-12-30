@@ -286,7 +286,7 @@ const USER_FOLDERS: &[&str] = &[
 ];
 
 /// The app's note on the programs it muted (`covers.rs`), below a profile.
-const MUTED_NOTE: &str = "AppData\\Roaming\\io.github.comprehensivejason.voucher\\muted.json";
+const MUTED_NOTE: &str = "AppData\\Local\\Voucher\\muted.json";
 
 /// Removes everything Voucher kept: the guard's folder (the Ledger
 /// connection, the last status, downloaded updates), 0.1.0's copy of it in

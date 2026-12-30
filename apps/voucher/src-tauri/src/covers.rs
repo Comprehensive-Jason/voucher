@@ -82,7 +82,11 @@ struct Sound {
     /// The program and the output it plays on: what Windows remembers a mute by.
     id: String,
     covered: bool,
-    muted: bool,
+    /// None when Windows couldn't say.
+    muted: Option<bool>,
+    /// Every sound on its output was listed. If not, one muted by hand could
+    /// be missing, and later be taken for one that began with Voucher's mute.
+    all_listed: bool,
 }
 
 /// The sounds Voucher muted, until it has unmuted them. Windows remembers a
@@ -94,7 +98,7 @@ struct Sound {
 struct Notes {
     /// Each sound's instance, with its id.
     ours: BTreeMap<String, String>,
-    /// Sounds found muted already.
+    /// Sounds found muted already, or that couldn't be read.
     by_hand: BTreeSet<String>,
 }
 
@@ -111,7 +115,7 @@ impl Muted {
 
     /// Written whole or not at all: a half-written note would lose the rest.
     fn save(&self) -> io::Result<()> {
-        let Some(file) = &self.file else { return Ok(()) };
+        let Some(file) = &self.file else { return Err(io::ErrorKind::NotFound.into()) };
         if self.notes.ours.is_empty() {
             return match fs::remove_file(file) {
                 Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
@@ -138,31 +142,36 @@ impl Muted {
         let Notes { ours, by_hand } = &mut self.notes;
         let noted: BTreeSet<String> = ours.values().cloned().collect();
         for sound in sounds {
-            if !sound.muted {
+            if sound.muted == Some(false) {
                 by_hand.remove(&sound.instance);
             }
             if ours.contains_key(&sound.instance) || by_hand.contains(&sound.instance) {
                 continue;
             }
-            if noted.contains(&sound.id) {
+            if sound.muted.is_none() {
+                by_hand.insert(sound.instance.clone());
+            } else if noted.contains(&sound.id) {
+                if !sound.all_listed {
+                    continue;
+                }
                 // New since Voucher muted this program: it began with that mute.
                 ours.insert(sound.instance.clone(), sound.id.clone());
-            } else if sound.muted {
+            } else if sound.muted == Some(true) {
                 by_hand.insert(sound.instance.clone());
             }
         }
         // A note on a sound that is gone has passed to the one that took over.
         let here: BTreeSet<&str> = sounds.iter().map(|s| s.instance.as_str()).collect();
-        let passed: BTreeSet<&str> = sounds.iter().filter(|s| ours.contains_key(&s.instance)).map(|s| s.id.as_str()).collect();
+        let passed: BTreeSet<&str> = sounds.iter().filter(|s| s.all_listed && ours.contains_key(&s.instance)).map(|s| s.id.as_str()).collect();
         ours.retain(|instance, id| here.contains(instance.as_str()) || !passed.contains(id.as_str()));
         sounds
             .iter()
             .map(|sound| match (sound.covered, sound.muted) {
-                (true, false) => {
+                (true, Some(false)) if sound.all_listed || ours.contains_key(&sound.instance) => {
                     ours.insert(sound.instance.clone(), sound.id.clone());
                     Some(true)
                 }
-                (false, _) if ours.contains_key(&sound.instance) => Some(false),
+                (false, Some(_)) if ours.contains_key(&sound.instance) => Some(false),
                 _ => None,
             })
             .collect()
@@ -204,7 +213,7 @@ mod panels {
                 },
             },
             Media::Audio::{
-                DEVICE_STATE_ACTIVE, IAudioSessionControl2, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume,
+                DEVICE_STATE_ACTIVE, IAudioSessionControl2, IAudioSessionEnumerator, IAudioSessionManager2, IMMDeviceEnumerator, ISimpleAudioVolume,
                 MMDeviceEnumerator, eRender,
             },
             System::{
@@ -213,8 +222,8 @@ mod panels {
             },
             UI::{
                 Accessibility::{
-                    IUIAutomation, IUIAutomationElement, IUIAutomationValuePattern, TreeScope_Descendants, UIA_ControlTypePropertyId,
-                    UIA_DocumentControlTypeId, UIA_ValuePatternId,
+                    IUIAutomation, IUIAutomationElement, TreeScope_Descendants, UIA_ControlTypePropertyId,
+                    UIA_DocumentControlTypeId, UIA_ValueValuePropertyId,
                 },
                 HiDpi::GetDpiForWindow,
                 WindowsAndMessaging::{
@@ -228,7 +237,7 @@ mod panels {
                 },
             },
         },
-        core::{HSTRING, Interface, PCWSTR, PWSTR, Result, w},
+        core::{BSTR, HSTRING, Interface, PCWSTR, PWSTR, Result, w},
     };
 
     use super::*;
@@ -296,9 +305,10 @@ mod panels {
         .join();
     }
 
-    /// Where a page on a blocked site is.
+    /// Where a page on a blocked site is, in a window of `program`.
     #[derive(Clone, PartialEq)]
     struct Spot {
+        program: String,
         /// An HWND, as a number so that it can go between threads.
         window: isize,
         site: String,
@@ -313,10 +323,9 @@ mod panels {
         }
     }
 
-    /// A page on a blocked site, in a window of `program`.
+    /// A page on a blocked site.
     #[derive(Clone)]
     struct Page {
-        program: String,
         element: IUIAutomationElement,
         spot: Spot,
         /// Looks in a row that couldn't read its window.
@@ -335,9 +344,29 @@ mod panels {
         }
     }
 
-    /// Reads pages and mutes programs, apart from the panels: a program that
+    /// Mutes the programs of covered pages, each second and when they change.
+    fn hush() {
+        let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+        loop {
+            let on = RULES.lock().unwrap().on;
+            let programs = if on { SPOTS.lock().unwrap().iter().map(|s| s.program.clone()).collect() } else { BTreeSet::new() };
+            {
+                let mut sounds = SOUNDS.lock().unwrap();
+                if sounds.as_ref().is_some_and(Muted::recalled) {
+                    if let Some(mut muted) = sounds.take() {
+                        keep_quiet(&mut muted, &BTreeSet::new());
+                    }
+                } else if let Some(muted) = sounds.as_mut() {
+                    keep_quiet(muted, &programs);
+                }
+            }
+            thread::park_timeout(LOOK_EVERY);
+        }
+    }
+
+    /// Reads pages, apart from the panels and the sound: a program that
     /// doesn't answer holds this up for seconds.
-    fn read(panels: u32) {
+    fn read(panels: u32, sound: thread::Thread) {
         // UI Automation is COM; this thread is its own apartment.
         let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         let mut finder = Finder { automation: Retried::default(), processes: System::new() };
@@ -371,17 +400,9 @@ mod panels {
             };
             if changed {
                 let _ = unsafe { PostThreadMessageW(panels, WM_NULL, WPARAM(0), LPARAM(0)) };
+                sound.unpark();
             }
             if look {
-                let programs = pages.iter().map(|p| p.program.clone()).collect();
-                let mut sounds = SOUNDS.lock().unwrap();
-                if sounds.as_ref().is_some_and(Muted::recalled) {
-                    if let Some(mut muted) = sounds.take() {
-                        keep_quiet(&mut muted, &BTreeSet::new());
-                    }
-                } else if let Some(muted) = sounds.as_mut() {
-                    keep_quiet(muted, &programs);
-                }
                 looked = Some(Instant::now());
             }
             thread::sleep(if pages.is_empty() { LOOK_EVERY } else { ASK_EVERY });
@@ -400,7 +421,8 @@ mod panels {
         };
         unsafe { RegisterClassW(&class) };
         let me = unsafe { GetCurrentThreadId() };
-        thread::spawn(move || read(me));
+        let sound = thread::spawn(hush).thread().clone();
+        thread::spawn(move || read(me, sound));
         let mut covers: Vec<Cover> = Vec::new();
         loop {
             let wait = if covers.is_empty() { LOOK_EVERY } else { FOLLOW_EVERY };
@@ -474,12 +496,12 @@ mod panels {
             let pages = automation.ElementFromHandle(window)?.FindAll(TreeScope_Descendants, &document)?;
             for i in 0..pages.Length()? {
                 let element = pages.GetElement(i)?;
-                let Ok(value) = element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) else { continue };
-                let Ok(address) = value.CurrentValue() else {
+                // Empty for one without an address; an error is one that's gone.
+                let Ok(address) = element.GetCurrentPropertyValue(UIA_ValueValuePropertyId) else {
                     whole = false;
                     continue;
                 };
-                let address = address.to_string();
+                let address = BSTR::try_from(&address).unwrap_or_default().to_string();
                 let Some(site) = sites::host_of(&address).and_then(|host| blocking(&host)) else { continue };
                 if is_player(&address, &site) {
                     continue;
@@ -490,8 +512,8 @@ mod panels {
                 };
                 // A page out of sight takes no room.
                 if area.left < area.right && area.top < area.bottom {
-                    let spot = Spot { window: window.0 as isize, site, area, window_was };
-                    found.push(Page { program: program.into(), element, spot, missed: 0 });
+                    let spot = Spot { program: program.into(), window: window.0 as isize, site, area, window_was };
+                    found.push(Page { element, spot, missed: 0 });
                 }
             }
         }
@@ -773,10 +795,10 @@ mod panels {
         }
     }
 
-    /// Every sound on every output, passing over those that can't be read: an
-    /// output can be unplugged meanwhile. A program's sound can come from any
-    /// of its processes (Chromium has one for sound alone), so they are
-    /// matched to the covered programs by file name.
+    /// Every sound on every output that can be read: one can be unplugged
+    /// meanwhile. A program's sound can come from any of its processes
+    /// (Chromium has one for sound alone), so they are matched to the covered
+    /// programs by file name.
     fn sounds(covered: &BTreeSet<String>) -> Result<Vec<(Sound, ISimpleAudioVolume)>> {
         let mut found = Vec::new();
         unsafe {
@@ -788,24 +810,30 @@ mod panels {
                     .and_then(|output| output.Activate::<IAudioSessionManager2>(CLSCTX_ALL, None))
                     .and_then(|manager| manager.GetSessionEnumerator());
                 let Ok(sessions) = sessions else { continue };
-                for j in 0..sessions.GetCount().unwrap_or(0) {
-                    let Ok(session) = sessions.GetSession(j).and_then(|s| s.cast::<IAudioSessionControl2>()) else { continue };
-                    let Some(program) = session.GetProcessId().ok().and_then(sites::program_of_process) else { continue };
-                    let read = || -> Result<_> {
-                        let volume: ISimpleAudioVolume = session.cast()?;
-                        let sound = Sound {
-                            instance: taken(session.GetSessionInstanceIdentifier()?),
-                            id: taken(session.GetSessionIdentifier()?),
-                            covered: covered.contains(&program),
-                            muted: volume.GetMute()?.as_bool(),
-                        };
-                        Ok((sound, volume))
-                    };
-                    found.extend(read().ok());
-                }
+                let Ok(count) = sessions.GetCount() else { continue };
+                let read: Vec<_> = (0..count).map(|j| sound(&sessions, j, covered)).collect();
+                let all_listed = read.iter().all(|r| r.is_ok());
+                found.extend(read.into_iter().flatten().map(|(sound, volume)| (Sound { all_listed, ..sound }, volume)));
             }
         }
         Ok(found)
+    }
+
+    unsafe fn sound(sessions: &IAudioSessionEnumerator, i: i32, covered: &BTreeSet<String>) -> Result<(Sound, ISimpleAudioVolume)> {
+        unsafe {
+            let session: IAudioSessionControl2 = sessions.GetSession(i)?.cast()?;
+            let volume: ISimpleAudioVolume = session.cast()?;
+            let program = session.GetProcessId().ok().and_then(sites::program_of_process);
+            let sound = Sound {
+                instance: taken(session.GetSessionInstanceIdentifier()?),
+                id: taken(session.GetSessionIdentifier()?),
+                covered: program.as_ref().is_some_and(|p| covered.contains(p)),
+                // Whose it is matters as much as whether it is muted.
+                muted: program.and_then(|_| volume.GetMute().ok()).map(|m| m.as_bool()),
+                all_listed: true,
+            };
+            Ok((sound, volume))
+        }
     }
 
     /// A text Windows made for us, and its memory given back.
@@ -857,7 +885,7 @@ mod tests {
     }
 
     fn sound(instance: &str, covered: bool, muted: bool) -> Sound {
-        Sound { instance: instance.into(), id: "t3".into(), covered, muted }
+        Sound { instance: instance.into(), id: "t3".into(), covered, muted: Some(muted), all_listed: true }
     }
 
     fn nothing() -> Muted {
@@ -895,6 +923,33 @@ mod tests {
     }
 
     #[test]
+    fn a_sound_that_cant_be_read_is_not_taken_for_vouchers() {
+        let unread = |instance: &str, covered| Sound { muted: None, ..sound(instance, covered, true) };
+        // A, muted by hand, can't be read while B is muted.
+        let mut muted = nothing();
+        assert_eq!(muted.plan(&[unread("a", true), sound("b", true, false)]), [None, Some(true)]);
+        assert_eq!(muted.plan(&[sound("a", true, true), sound("b", true, true)]), [None, None]);
+        assert_eq!(muted.plan(&[sound("a", false, true), sound("b", false, true)]), [None, Some(false)]);
+        // Both are Voucher's, and B can't be read while A is unmuted.
+        let mut muted = nothing();
+        muted.plan(&[sound("a", true, false), sound("b", true, false)]);
+        assert_eq!(muted.plan(&[sound("a", false, true), unread("b", false)]), [Some(false), None]);
+        muted.notes.ours.remove("a");
+        assert_eq!(muted.plan(&[sound("a", false, false), sound("b", false, true)])[1], Some(false));
+    }
+
+    #[test]
+    fn nothing_new_is_muted_while_a_sound_is_missing_from_the_list() {
+        let partial = |instance: &str, covered, muted| Sound { all_listed: false, ..sound(instance, covered, muted) };
+        let mut muted = nothing();
+        assert_eq!(muted.plan(&[partial("b", true, false)]), [None]);
+        muted.plan(&[sound("b", true, false), sound("c", true, false)]);
+        // C is missing: B is unmuted, and C's note stays.
+        assert_eq!(muted.plan(&[partial("b", false, true)]), [Some(false)]);
+        assert!(muted.notes.ours.contains_key("c"));
+    }
+
+    #[test]
     fn muted_programs_are_remembered_until_unmuted() {
         let file = std::env::temp_dir().join(format!("voucher-muted-{}.json", std::process::id()));
         let mut muted = Muted::load(Some(file.clone()));
@@ -921,5 +976,7 @@ mod tests {
         muted.plan(&[sound("a", true, false)]);
         assert!(muted.save().is_err());
         fs::remove_file(&file).unwrap();
+        muted.file = None;
+        assert!(muted.save().is_err());
     }
 }
