@@ -57,6 +57,10 @@ windows = { version = "0.62.2", features = [
     "Win32_System_Registry",
     # Program icons for app lists.
     "Win32_Graphics_Gdi",
+    # Panels over blocked pages in other programs, and muting those programs.
+    "Win32_Graphics_Dwm",
+    "Win32_Media_Audio",
+    "Win32_UI_HiDpi",
     # Installed web apps and adding programs: reading shortcuts, a window's
     # taskbar app id, and the open-file dialog.
     "Win32_Storage_FileSystem",

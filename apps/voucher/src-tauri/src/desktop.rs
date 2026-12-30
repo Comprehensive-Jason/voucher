@@ -25,7 +25,7 @@ use tauri::{
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
-use crate::{apps, obsidian, relock::{Open, Relock}, screens, shell, sites, stretches, webapps};
+use crate::{apps, covers, obsidian, relock::{Open, Relock}, screens, shell, sites, stretches, webapps};
 
 const GUARD: &str = "http://127.0.0.1:8790";
 
@@ -306,6 +306,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         })
         .build(app)?;
     thread::spawn(watch_blocks);
+    covers::start(app.path().app_data_dir().ok().map(|dir| dir.join("muted.json")));
     // The saved tally first, so the first report doesn't send an empty Day.
     sites::start(app.path().app_data_dir().ok().map(|dir| dir.join("sites.json")));
     let handle = app.clone();
@@ -320,7 +321,8 @@ static LAST_BLOCK: Mutex<Option<Value>> = Mutex::new(None);
 /// Watches for blocks to explain: programs the guard closed, and browser
 /// windows showing a blocked site's "blocked by your organization" page.
 /// Also reloads tabs still on a blocked site when an Unlock ends (`relock`),
-/// and closes Obsidian web viewers on one (`obsidian`).
+/// closes Obsidian web viewers on one (`obsidian`), and says which to cover
+/// in other programs (`covers`).
 fn watch_blocks() {
     let mut seen_close: i64 = 0;
     let mut seen_site: Option<String> = None;
@@ -341,6 +343,7 @@ fn watch_blocks() {
             (blocked, allowed) = (domains("sites"), domains("allowed_sites"));
         }
         let decision = &state["decision"];
+        covers::set(decision["allowed"].as_bool() == Some(false), &blocked, &allowed);
         if let Some(closed) = state["last_closed"].as_object() {
             let at = closed.get("at").and_then(Value::as_i64).unwrap_or(0);
             if at > seen_close {
@@ -372,8 +375,7 @@ fn watch_blocks() {
             // Closing one can take a few passes: explain it once.
             let viewer = viewers.close(|host| sites::blocking(host, &blocked, &allowed));
             if let Some(site) = viewer.as_ref().filter(|_| viewer != seen_viewer) {
-                *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": site, "path": "" }));
-                screens::show_blocked(format!("label={}", encode(site)));
+                explain_site(site);
             }
             seen_viewer = viewer;
             // Voucher's own window in front (the blocked window itself) says
@@ -407,6 +409,12 @@ fn watch_blocks() {
             relock.allowed();
         }
     }
+}
+
+/// Shows the blocked window about a site that no browser tab waits on.
+pub fn explain_site(site: &str) {
+    *LAST_BLOCK.lock().unwrap() = Some(json!({ "label": site, "path": "" }));
+    screens::show_blocked(format!("label={}", encode(site)));
 }
 
 /// The blocked site a browser's window title shows, if any. On a blocked

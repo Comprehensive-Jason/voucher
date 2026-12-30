@@ -285,6 +285,9 @@ const USER_FOLDERS: &[&str] = &[
     "AppData\\Roaming\\io.github.comprehensivejason.voucher",
 ];
 
+/// The app's note on the programs it muted (`covers.rs`), below a profile.
+const MUTED_NOTE: &str = "AppData\\Local\\Voucher\\muted.json";
+
 /// Removes everything Voucher kept: the guard's folder (the Ledger
 /// connection, the last status, downloaded updates), 0.1.0's copy of it in
 /// ProgramData, and every user's Voucher folder. Run on a real uninstall,
@@ -294,6 +297,15 @@ fn purge() {
     // first, including other accounts' copies, which an administrator can
     // only open with the debug privilege switched on.
     enable_debug_privilege();
+    // Windows remembers a mute, so first have the app unmute the programs it
+    // muted: it does within about a second once its note on them is gone.
+    let mut recalled = false;
+    for profile in profiles() {
+        recalled |= remove_user_file(&profile, MUTED_NOTE);
+    }
+    if recalled {
+        std::thread::sleep(Duration::from_secs(3));
+    }
     if !close_app().is_empty() {
         std::thread::sleep(Duration::from_secs(3));
     }
@@ -329,16 +341,16 @@ fn profiles() -> Vec<PathBuf> {
         .collect()
 }
 
-/// Deletes one user's folder without following links. A user can replace
-/// any folder in their profile with a link to somewhere else, and this runs
-/// as an administrator, so deleting through one could delete anything. The
-/// profile and each folder down to the one holding Voucher's must be real
+const REPARSE_POINT: u32 = 0x400;
+
+/// Finds something in a user's profile without following links, to delete it.
+/// A user can replace any folder in their profile with a link to somewhere
+/// else, and this runs as an administrator, so deleting through one could
+/// delete anything. The profile and each folder down to the last must be real
 /// folders, and they are held open, unshared for deleting, so none can be
-/// renamed or swapped for a link until the delete is done. If Voucher's
-/// folder is itself a link, only the link is removed.
-fn remove_user_folder(profile: &Path, relative: &str) {
+/// renamed or swapped for a link until the returned handles are dropped.
+fn hold_parents(profile: &Path, relative: &str) -> Option<(Vec<std::fs::File>, PathBuf)> {
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-    const REPARSE_POINT: u32 = 0x400;
     // Listing, not just attributes: Windows only enforces a handle's
     // sharing rules when it was opened for data access.
     const LIST_AND_READ_ATTRIBUTES: u32 = 0x1 | 0x80;
@@ -357,17 +369,30 @@ fn remove_user_folder(profile: &Path, relative: &str) {
             .access_mode(LIST_AND_READ_ATTRIBUTES)
             .share_mode(SHARE_READ_AND_WRITE)
             .custom_flags(BACKUP_SEMANTICS | OPEN_REPARSE_POINT)
-            .open(&path);
-        let Ok(meta) = folder.as_ref().map(|f| f.metadata()) else {
-            return;
-        };
-        match meta {
-            Ok(meta) if meta.is_dir() && meta.file_attributes() & REPARSE_POINT == 0 => {}
-            _ => return,
+            .open(&path)
+            .ok()?;
+        let meta = folder.metadata().ok()?;
+        if !meta.is_dir() || meta.file_attributes() & REPARSE_POINT != 0 {
+            return None;
         }
         held.push(folder);
     }
     path.push(leaf);
+    Some((held, path))
+}
+
+/// Deletes one file in a user's profile (or the link in its place), and says
+/// whether it was there.
+fn remove_user_file(profile: &Path, relative: &str) -> bool {
+    hold_parents(profile, relative).is_some_and(|(_held, path)| std::fs::remove_file(path).is_ok())
+}
+
+/// Deletes one user's folder. If it is itself a link, only the link goes.
+fn remove_user_folder(profile: &Path, relative: &str) {
+    use std::os::windows::fs::MetadataExt;
+    let Some((held, path)) = hold_parents(profile, relative) else {
+        return;
+    };
     let Ok(meta) = std::fs::symlink_metadata(&path) else {
         return;
     };
