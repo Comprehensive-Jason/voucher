@@ -4,8 +4,8 @@ Many Windows programs are built on Chromium and can show any website: T3 Code ha
 
 Now, while Distractions are blocked, the Windows tray app looks through the windows of every program built on Chromium each second, through UI Automation, which gives each page's address and its place on the screen. Over a page on a blocked site (the most specific entry wins, so Allowed sites stay open) it lays a panel saying "youtube.com is paused"; a click on it opens the blocked window. The panel follows the window and stays just above it, so other windows still cover both, and the rest of the program stays usable. It never takes the keyboard, and nothing pops up by itself, since the panel already explains.
 
-- **Sound:** the program is muted while a page of it is covered, or a video would play on as a podcast. Windows remembers a program's mute after it closes, so Voucher notes each one in `muted.json` before muting it, and unmutes it when the page is gone, when Voucher closes, or when it next starts. A program muted by hand is left alone.
-- **Players:** a video player made to be embedded (`youtube.com/embed`) stays, as in ADR 0026.
+- **Sound:** the program is muted while a page of it is covered, or a video would play on as a podcast. Windows remembers a program's mute after it closes, so Voucher notes each one in `muted.json` before muting it, and unmutes it when the page is gone, when Voucher closes, or when it next starts. It mutes nothing it can't note. The uninstaller removes the note and waits before it closes Voucher, which takes that as the sign to unmute. Each of a program's sounds is noted on its own, so one muted by hand is left alone.
+- **Players:** a video player made to be embedded stays, as in ADR 0026: YouTube's, Twitch's, and Vimeo's, each known by its address. Others are covered.
 - **Left out:** Brave, Chrome, Edge, and Firefox, which have their policy, and Obsidian, whose tabs are closed.
 
 Being read makes Chromium do extra work on every change, so a program is read only while it has more than one page process: its own interface takes one, and a website gets another. In T3 Code with 3,000 lines on screen, typing took a median of 15.6 ms a key with and without it, and the slowest key went from about 17 to 33 ms.
@@ -20,7 +20,7 @@ Tried in a Windows 11 VM with T3 Code 0.1.18 (2026-12-30).
 
 ## Consequences
 
-- A new page can show for a second or so before it is covered, and for up to half a second the panel can lag behind a window being resized.
+- A new page can show for a second or so before it is covered, and the panel lags behind a window being resized: up to half a second, or a few on a busy PC, while the program lays itself out again.
 - The page keeps running underneath, and an agent using it is not stopped.
 - The program's own sounds are muted too while a page is covered.
 - A menu the program opens over the page is under the panel.
