@@ -82,11 +82,7 @@ struct Sound {
     /// The program and the output it plays on: what Windows remembers a mute by.
     id: String,
     covered: bool,
-    /// None when Windows couldn't say.
-    muted: Option<bool>,
-    /// Every sound on its output was listed. If not, one muted by hand could
-    /// be missing, and later be taken for one that began with Voucher's mute.
-    all_listed: bool,
+    muted: bool,
 }
 
 /// The sounds Voucher muted, until it has unmuted them. Windows remembers a
@@ -98,19 +94,21 @@ struct Sound {
 struct Notes {
     /// Each sound's instance, with its id.
     ours: BTreeMap<String, String>,
-    /// Sounds found muted already, or that couldn't be read.
+    /// Sounds found muted already.
     by_hand: BTreeSet<String>,
 }
 
 struct Muted {
     notes: Notes,
     file: Option<PathBuf>,
+    /// Voucher is being uninstalled: only unmute from now on.
+    leaving: bool,
 }
 
 impl Muted {
     fn load(file: Option<PathBuf>) -> Self {
         let notes = file.as_deref().and_then(|f| fs::read_to_string(f).ok()).and_then(|t| serde_json::from_str(&t).ok());
-        Muted { notes: notes.unwrap_or_default(), file }
+        Muted { notes: notes.unwrap_or_default(), file, leaving: false }
     }
 
     /// Written whole or not at all: a half-written note would lose the rest.
@@ -130,48 +128,48 @@ impl Muted {
         fs::rename(new, file)
     }
 
-    /// Someone removed the file: Voucher is being uninstalled, and the guard
-    /// asks for the sound back this way before it closes the app.
-    fn recalled(&self) -> bool {
-        !self.notes.ours.is_empty() && self.file.as_ref().is_some_and(|f| matches!(f.try_exists(), Ok(false)))
+    /// Whether someone removed the file, now or before: Voucher is being
+    /// uninstalled, and the guard asks for the sound back this way before it
+    /// closes the app.
+    fn recalled(&mut self) -> bool {
+        if !self.notes.ours.is_empty() && self.file.as_ref().is_some_and(|f| matches!(f.try_exists(), Ok(false))) {
+            (self.file, self.leaving) = (None, true);
+        }
+        self.leaving
     }
 
     /// What to set each sound's mute to, if anything, noting those Voucher
-    /// mutes. `sounds` is every sound there is now.
+    /// mutes. `sounds` holds every sound of each output in it, or one muted by
+    /// hand could turn up later and be taken for Voucher's.
     fn plan(&mut self, sounds: &[Sound]) -> Vec<Option<bool>> {
         let Notes { ours, by_hand } = &mut self.notes;
         let noted: BTreeSet<String> = ours.values().cloned().collect();
         for sound in sounds {
-            if sound.muted == Some(false) {
+            if !sound.muted {
                 by_hand.remove(&sound.instance);
             }
             if ours.contains_key(&sound.instance) || by_hand.contains(&sound.instance) {
                 continue;
             }
-            if sound.muted.is_none() {
-                by_hand.insert(sound.instance.clone());
-            } else if noted.contains(&sound.id) {
-                if !sound.all_listed {
-                    continue;
-                }
+            if noted.contains(&sound.id) {
                 // New since Voucher muted this program: it began with that mute.
                 ours.insert(sound.instance.clone(), sound.id.clone());
-            } else if sound.muted == Some(true) {
+            } else if sound.muted {
                 by_hand.insert(sound.instance.clone());
             }
         }
         // A note on a sound that is gone has passed to the one that took over.
         let here: BTreeSet<&str> = sounds.iter().map(|s| s.instance.as_str()).collect();
-        let passed: BTreeSet<&str> = sounds.iter().filter(|s| s.all_listed && ours.contains_key(&s.instance)).map(|s| s.id.as_str()).collect();
+        let passed: BTreeSet<&str> = sounds.iter().filter(|s| ours.contains_key(&s.instance)).map(|s| s.id.as_str()).collect();
         ours.retain(|instance, id| here.contains(instance.as_str()) || !passed.contains(id.as_str()));
         sounds
             .iter()
             .map(|sound| match (sound.covered, sound.muted) {
-                (true, Some(false)) if sound.all_listed || ours.contains_key(&sound.instance) => {
+                (true, false) => {
                     ours.insert(sound.instance.clone(), sound.id.clone());
                     Some(true)
                 }
-                (false, Some(_)) if ours.contains_key(&sound.instance) => Some(false),
+                (false, _) if ours.contains_key(&sound.instance) => Some(false),
                 _ => None,
             })
             .collect()
@@ -350,15 +348,9 @@ mod panels {
         loop {
             let on = RULES.lock().unwrap().on;
             let programs = if on { SPOTS.lock().unwrap().iter().map(|s| s.program.clone()).collect() } else { BTreeSet::new() };
-            {
-                let mut sounds = SOUNDS.lock().unwrap();
-                if sounds.as_ref().is_some_and(Muted::recalled) {
-                    if let Some(mut muted) = sounds.take() {
-                        keep_quiet(&mut muted, &BTreeSet::new());
-                    }
-                } else if let Some(muted) = sounds.as_mut() {
-                    keep_quiet(muted, &programs);
-                }
+            if let Some(muted) = SOUNDS.lock().unwrap().as_mut() {
+                let programs = if muted.recalled() { BTreeSet::new() } else { programs };
+                keep_quiet(muted, &programs);
             }
             thread::park_timeout(LOOK_EVERY);
         }
@@ -795,10 +787,10 @@ mod panels {
         }
     }
 
-    /// Every sound on every output that can be read: one can be unplugged
-    /// meanwhile. A program's sound can come from any of its processes
-    /// (Chromium has one for sound alone), so they are matched to the covered
-    /// programs by file name.
+    /// Every sound on every output, passing over an output unless all of its
+    /// sounds can be read (`plan`): it can be unplugged meanwhile. A program's
+    /// sound can come from any of its processes (Chromium has one for sound
+    /// alone), so they are matched to the covered programs by file name.
     fn sounds(covered: &BTreeSet<String>) -> Result<Vec<(Sound, ISimpleAudioVolume)>> {
         let mut found = Vec::new();
         unsafe {
@@ -811,9 +803,8 @@ mod panels {
                     .and_then(|manager| manager.GetSessionEnumerator());
                 let Ok(sessions) = sessions else { continue };
                 let Ok(count) = sessions.GetCount() else { continue };
-                let read: Vec<_> = (0..count).map(|j| sound(&sessions, j, covered)).collect();
-                let all_listed = read.iter().all(|r| r.is_ok());
-                found.extend(read.into_iter().flatten().map(|(sound, volume)| (Sound { all_listed, ..sound }, volume)));
+                let read: Result<Vec<_>> = (0..count).map(|j| sound(&sessions, j, covered)).collect();
+                found.extend(read.into_iter().flatten());
             }
         }
         Ok(found)
@@ -827,10 +818,8 @@ mod panels {
             let sound = Sound {
                 instance: taken(session.GetSessionInstanceIdentifier()?),
                 id: taken(session.GetSessionIdentifier()?),
-                covered: program.as_ref().is_some_and(|p| covered.contains(p)),
-                // Whose it is matters as much as whether it is muted.
-                muted: program.and_then(|_| volume.GetMute().ok()).map(|m| m.as_bool()),
-                all_listed: true,
+                covered: program.is_some_and(|p| covered.contains(&p)),
+                muted: volume.GetMute()?.as_bool(),
             };
             Ok((sound, volume))
         }
@@ -885,11 +874,11 @@ mod tests {
     }
 
     fn sound(instance: &str, covered: bool, muted: bool) -> Sound {
-        Sound { instance: instance.into(), id: "t3".into(), covered, muted: Some(muted), all_listed: true }
+        Sound { instance: instance.into(), id: "t3".into(), covered, muted }
     }
 
     fn nothing() -> Muted {
-        Muted { notes: Notes::default(), file: None }
+        Muted { notes: Notes::default(), file: None, leaving: false }
     }
 
     #[test]
@@ -923,33 +912,6 @@ mod tests {
     }
 
     #[test]
-    fn a_sound_that_cant_be_read_is_not_taken_for_vouchers() {
-        let unread = |instance: &str, covered| Sound { muted: None, ..sound(instance, covered, true) };
-        // A, muted by hand, can't be read while B is muted.
-        let mut muted = nothing();
-        assert_eq!(muted.plan(&[unread("a", true), sound("b", true, false)]), [None, Some(true)]);
-        assert_eq!(muted.plan(&[sound("a", true, true), sound("b", true, true)]), [None, None]);
-        assert_eq!(muted.plan(&[sound("a", false, true), sound("b", false, true)]), [None, Some(false)]);
-        // Both are Voucher's, and B can't be read while A is unmuted.
-        let mut muted = nothing();
-        muted.plan(&[sound("a", true, false), sound("b", true, false)]);
-        assert_eq!(muted.plan(&[sound("a", false, true), unread("b", false)]), [Some(false), None]);
-        muted.notes.ours.remove("a");
-        assert_eq!(muted.plan(&[sound("a", false, false), sound("b", false, true)])[1], Some(false));
-    }
-
-    #[test]
-    fn nothing_new_is_muted_while_a_sound_is_missing_from_the_list() {
-        let partial = |instance: &str, covered, muted| Sound { all_listed: false, ..sound(instance, covered, muted) };
-        let mut muted = nothing();
-        assert_eq!(muted.plan(&[partial("b", true, false)]), [None]);
-        muted.plan(&[sound("b", true, false), sound("c", true, false)]);
-        // C is missing: B is unmuted, and C's note stays.
-        assert_eq!(muted.plan(&[partial("b", false, true)]), [Some(false)]);
-        assert!(muted.notes.ours.contains_key("c"));
-    }
-
-    #[test]
     fn muted_programs_are_remembered_until_unmuted() {
         let file = std::env::temp_dir().join(format!("voucher-muted-{}.json", std::process::id()));
         let mut muted = Muted::load(Some(file.clone()));
@@ -962,10 +924,15 @@ mod tests {
         // The guard removes it to ask for the sound back.
         fs::remove_file(&file).unwrap();
         assert!(again.recalled());
-        again.save().unwrap();
+        assert_eq!(again.plan(&[sound("a", false, true)]), [Some(false)]);
+        // Still leaving once all is unmuted, and the file isn't made again.
         again.notes.ours.clear();
-        again.save().unwrap();
-        assert!(!file.exists() && !again.recalled());
+        let _ = again.save();
+        assert!(!file.exists() && again.recalled());
+        muted.save().unwrap();
+        muted.notes.ours.clear();
+        muted.save().unwrap();
+        assert!(!file.exists() && !muted.recalled());
     }
 
     #[test]
