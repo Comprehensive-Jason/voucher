@@ -10,6 +10,8 @@
 mod apps;
 mod connection;
 #[cfg(desktop)]
+mod covers;
+#[cfg(desktop)]
 mod desktop;
 #[cfg(desktop)]
 mod hotkey;
@@ -277,8 +279,11 @@ pub fn run() {
         .run(|_app, _event| {
             // In the tray Voucher has no windows, and keeps running.
             #[cfg(desktop)]
-            if let tauri::RunEvent::ExitRequested { code: None, api, .. } = _event {
-                api.prevent_exit();
+            match _event {
+                tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
+                // Closing for good: give covered programs their sound back.
+                tauri::RunEvent::Exit => covers::stop(),
+                _ => {}
             }
         });
 }

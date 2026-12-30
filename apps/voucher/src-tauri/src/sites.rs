@@ -674,7 +674,7 @@ pub fn program_of_window(_window: isize) -> Option<String> {
 }
 
 #[cfg(windows)]
-pub(crate) use sampler::{automation, chromium_windows, visible_programs};
+pub(crate) use sampler::{automation, chromium_windows, name_of as program_of_process, visible_programs};
 
 #[cfg(not(windows))]
 pub(crate) fn visible_programs() -> Vec<String> {
@@ -956,7 +956,7 @@ mod sampler {
 
     /// A process's lowercased file name. A process too protected to open
     /// is named from Windows' process list instead.
-    fn name_of(pid: u32) -> Option<String> {
+    pub(crate) fn name_of(pid: u32) -> Option<String> {
         let opened = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok().and_then(|process| {
             let mut buffer = [0u16; 1024];
             let mut len = buffer.len() as u32;
