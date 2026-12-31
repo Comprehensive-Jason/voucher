@@ -109,7 +109,7 @@
           <button class="row pressdim" role="checkbox" aria-checked={on} onclick={() => toggle(c)}>
             <span class="color" style="background: {c.color ?? 'var(--muted)'}"></span>
             <span class="name ellip">{c.name}</span>
-            <span class="box" class:on>
+            <span class="tick" class:on>
               {#if on}<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>{/if}
             </span>
           </button>
@@ -149,8 +149,8 @@
   .row:focus-visible { outline-offset: -2px; }
   .color { width: 14px; height: 14px; border-radius: 4px; flex: none; }
   .name { flex: 1; min-width: 0; }
-  .box { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; color: var(--voucher-on); transition: background-color var(--t-quick), border-color var(--t-quick); }
-  .box.on { background: var(--voucher); border-color: var(--voucher); }
+  .tick { flex: none; width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line); display: inline-flex; align-items: center; justify-content: center; color: var(--voucher-on); transition: background-color var(--t-quick), border-color var(--t-quick); }
+  .tick.on { background: var(--voucher); border-color: var(--voucher); }
   .reporter { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--raised); }
   .reporter .label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
   .who { font-size: 13px; }
