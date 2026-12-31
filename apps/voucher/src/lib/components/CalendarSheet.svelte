@@ -72,7 +72,7 @@
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 </script>
 
-<Sheet {onclose} label="calendars-h">
+<Sheet {onclose} from="top" label="calendars-h">
   <h2 id="calendars-h">Calendars for busy time</h2>
   <p class="lead">Each Day's events and busy time, for Trends. They don't earn Vouchers. Only when events start and end is sent: no titles, people, or places. All-day, declined, and free events don't count.</p>
 
