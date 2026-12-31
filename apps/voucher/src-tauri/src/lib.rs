@@ -19,8 +19,6 @@ mod hotkey;
 mod icons;
 mod ledger;
 #[cfg(desktop)]
-mod obsidian;
-#[cfg(desktop)]
 mod relock;
 #[cfg(desktop)]
 mod screens;

@@ -1,5 +1,7 @@
 # Obsidian's web viewer tabs on blocked sites are closed by Voucher
 
+Superseded by ADR 0027 (2026-12-30): a web viewer's page is covered, as in any other program, and its tab stays open.
+
 Obsidian's Web viewer opens any website in a tab. Obsidian is built on Chromium but reads no browser policy, so the blocklist of [ADR 0004](0004-websites-blocked-by-browser-policy.md) never reached it: youtube.com played there while every browser blocked it.
 
 Now, while Distractions are blocked, the Windows tray app reads Obsidian's windows through UI Automation every second. A web viewer's page gives its own address; when its site is on a blocklist (the most specific entry wins, so Allowed sites stay open), Voucher presses the Close button in that tab's header and shows the paused window. This needs neither the keyboard nor Obsidian in front, and covers split panes, stacked tabs, and windows of their own.
