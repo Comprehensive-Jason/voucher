@@ -81,20 +81,22 @@ impl<T> Retried<T> {
 /// Browsers whose address bar is read, by lowercased file name.
 pub const BROWSERS: &[&str] = &["brave.exe", "chrome.exe", "msedge.exe", "firefox.exe"];
 
-/// Chromium and the browsers that keep its file name (ungoogled-chromium,
-/// Helium), all called `chrome.exe` as Google Chrome is.
-pub const CHROMIUM: &str = "chromium";
-
-/// A program's lowercased file name from its path, with Chromium told apart
-/// from Google Chrome by the folder Chrome always installs in. Without a
-/// folder it is taken for Chrome.
+/// A program's lowercased file name from its path. Chromium and the browsers
+/// that keep its file name (ungoogled-chromium, Helium) are `chrome.exe` as
+/// Google Chrome is, so each keeps its whole path instead. Chrome is known by
+/// its folder: `Google\Chrome`, or one such as `Google\Chrome Beta`.
 fn exact_name(path: &str) -> String {
     let path = path.to_lowercase();
     match path.rsplit_once('\\') {
-        Some((folder, "chrome.exe")) if !folder.contains("\\google\\chrome") => CHROMIUM.into(),
+        Some((folder, "chrome.exe")) if !["\\google\\chrome\\", "\\google\\chrome "].iter().any(|c| folder.contains(c)) => path,
         Some((_, name)) => name.into(),
         None => path,
     }
+}
+
+/// Whether this is Chromium, by its exact name.
+pub fn is_chromium_itself(program: &str) -> bool {
+    program.ends_with("\\chrome.exe")
 }
 
 /// Whether the guard writes this program's blocklist, by its exact name.
@@ -694,7 +696,7 @@ pub fn program_of_window(_window: isize) -> Option<String> {
     None
 }
 
-/// The same with Chromium told apart (`CHROMIUM`), for what the browser
+/// The same with Chromium told apart (`exact_name`), for what the browser
 /// policy decides. Its time still counts as `chrome.exe`.
 #[cfg(windows)]
 pub fn exact_program_of_window(window: isize) -> Option<String> {
@@ -1317,10 +1319,12 @@ mod tests {
         assert_eq!(exact_name(r"C:\Program Files\Google\Chrome\Application\chrome.exe"), "chrome.exe");
         assert_eq!(exact_name(r"C:\Users\a\AppData\Local\Google\Chrome SxS\Application\chrome.exe"), "chrome.exe");
         assert_eq!(exact_name("chrome.exe"), "chrome.exe");
-        for path in [r"C:\Users\a\AppData\Local\Chromium\Application\chrome.exe", r"D:\ungoogled\Chrome.exe"] {
-            assert_eq!(exact_name(path), CHROMIUM);
-            assert!(!has_policy(&exact_name(path)));
+        for path in [r"C:\Users\a\AppData\Local\Chromium\Application\chrome.exe", r"D:\Google\ChromeFork\Chrome.exe"] {
+            let name = exact_name(path);
+            assert_eq!(name, path.to_lowercase());
+            assert!(is_chromium_itself(&name) && !has_policy(&name));
         }
+        assert!(!is_chromium_itself("chrome.exe"));
         assert_eq!(exact_name(r"C:\Users\a\AppData\Local\Vivaldi\Application\Vivaldi.exe"), "vivaldi.exe");
     }
 

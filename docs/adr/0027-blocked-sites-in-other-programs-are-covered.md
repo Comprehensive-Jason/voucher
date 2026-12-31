@@ -29,5 +29,5 @@ Tried in a Windows 11 VM with T3 Code 0.1.18, VS Code 1.151 (its own browser), a
 - The program's own sounds are muted too while a page is covered.
 - A menu the program opens over the page is under the panel.
 - Quitting Voucher's tray app stops it, as with web apps ([ADR 0021](0021-windows-web-apps-are-their-own-programs.md)).
-- Programs that show pages in another way (WebView2, Firefox's engine) are missed, and so is one whose only window is the site itself; that program can be added to a blocklist.
-- Time on the page still counts as the program's, not the site's.
+- Programs that show pages in another way (WebView2, Firefox's engine) are missed, and so is one whose only window is the site itself, unless it is Chromium; that program can be added to a blocklist.
+- Time on the page still counts as the program's, not the site's, except in Chromium, whose address bar is read as Chrome's is.

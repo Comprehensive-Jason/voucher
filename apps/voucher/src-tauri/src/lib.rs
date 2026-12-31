@@ -19,7 +19,6 @@ mod hotkey;
 mod icons;
 mod ledger;
 #[cfg(desktop)]
-#[cfg(desktop)]
 mod relock;
 #[cfg(desktop)]
 mod screens;

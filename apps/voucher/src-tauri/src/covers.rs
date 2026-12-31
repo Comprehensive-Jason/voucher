@@ -469,7 +469,7 @@ mod panels {
             );
             let mut found = Vec::new();
             for (window, program) in windows {
-                if program != sites::CHROMIUM && counts.get(&program).is_none_or(|&n| n < 2) {
+                if !sites::is_chromium_itself(&program) && counts.get(&program).is_none_or(|&n| n < 2) {
                     continue;
                 }
                 let kept = || before.iter().filter(|p| p.spot.window() == window && p.missed < MISSES);
