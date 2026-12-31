@@ -2,8 +2,8 @@
   // The two "Add" sheets for a blocklist or source group: pick installed apps,
   // or type a site. Source groups (`counting`) leave out "Every game", and
   // show apps and sites another group already counts as not pickable.
-  // The app sheet drops from the top, so the keyboard never covers the
-  // search or the list, and keeps one height while the search narrows. Taps
+  // Both drop from the top, so the keyboard never covers what you type or the
+  // list. The app sheet keeps one height while the search narrows. Taps
   // only mark apps; nothing is added until the Add button, so a stray tap
   // while scrolling adds nothing. The app list reloads on Refresh and whenever
   // Voucher's window is focused again, keeping what's already marked. A
@@ -132,7 +132,7 @@
   </Sheet>
 {:else if mode === "site" || mode === "allow"}
   {@const allowing = mode === "allow"}
-  <Sheet {onclose} label="add-site-title">
+  <Sheet {onclose} from="top" label="add-site-title">
     <h2 id="add-site-title">{allowing ? "Allow a site" : "Add a site"}</h2>
     <p class="body">{allowing ? "Keeps the site and all its subdomains open inside the sites this list blocks." : counting ? "Counts time on the site and all its subdomains in your browser." : "Blocks the site and all its subdomains in your browsers."}</p>
     <input class="mono" placeholder={allowing ? "music.example.com" : "example.com"} autocapitalize="off" autocomplete="off" bind:value={site} onkeydown={(e) => { if (e.key === "Enter") addSite(); }} />
