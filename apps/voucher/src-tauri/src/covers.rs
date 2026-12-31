@@ -417,6 +417,7 @@ mod panels {
         let sound = thread::spawn(hush).thread().clone();
         thread::spawn(move || read(me, sound));
         let mut covers: Vec<Cover> = Vec::new();
+        let mut drawn = Instant::now();
         loop {
             let wait = if covers.is_empty() { LOOK_EVERY } else { FOLLOW_EVERY };
             unsafe { MsgWaitForMultipleObjects(None, false, wait.as_millis() as u32, QS_ALLINPUT) };
@@ -428,6 +429,14 @@ mod panels {
             cover(&mut covers, if on { SPOTS.lock().unwrap().clone() } else { Vec::new() });
             for cover in &covers {
                 cover.follow();
+            }
+            // Again each second: Windows asks only once, and had that one
+            // failed, the page would show through for good.
+            if drawn.elapsed() >= LOOK_EVERY {
+                drawn = Instant::now();
+                for cover in &covers {
+                    let _ = unsafe { InvalidateRect(Some(cover.panel), None, false) };
+                }
             }
         }
     }
