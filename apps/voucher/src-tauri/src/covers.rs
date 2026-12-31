@@ -204,10 +204,11 @@ mod panels {
             Graphics::{
                 Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
                 Gdi::{
-                    BeginPaint, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateFontW, CreatePen, CreateSolidBrush, DEFAULT_CHARSET,
-                    DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_NOPREFIX, DT_WORDBREAK, DeleteObject, DrawTextW, EndPaint,
+                    BeginPaint, BitBlt, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW,
+                    CreatePen, CreateSolidBrush, DEFAULT_CHARSET, DRAW_TEXT_FORMAT, DT_CALCRECT, DT_CENTER, DT_NOPREFIX, DT_WORDBREAK,
+                    DeleteDC, DeleteObject, DrawTextW, EndPaint,
                     FW_NORMAL, FW_SEMIBOLD, FillRect, HDC, InvalidateRect, OUT_DEFAULT_PRECIS, PAINTSTRUCT, PS_SOLID, Polyline,
-                    RoundRect, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
+                    RoundRect, SRCCOPY, SelectObject, SetBkMode, SetTextColor, TRANSPARENT,
                 },
             },
             Media::Audio::{
@@ -416,6 +417,7 @@ mod panels {
         let sound = thread::spawn(hush).thread().clone();
         thread::spawn(move || read(me, sound));
         let mut covers: Vec<Cover> = Vec::new();
+        let mut drawn = Instant::now();
         loop {
             let wait = if covers.is_empty() { LOOK_EVERY } else { FOLLOW_EVERY };
             unsafe { MsgWaitForMultipleObjects(None, false, wait.as_millis() as u32, QS_ALLINPUT) };
@@ -427,6 +429,14 @@ mod panels {
             cover(&mut covers, if on { SPOTS.lock().unwrap().clone() } else { Vec::new() });
             for cover in &covers {
                 cover.follow();
+            }
+            // Again each second: Windows asks only once, and had that one
+            // failed, the page would show through for good.
+            if drawn.elapsed() >= LOOK_EVERY {
+                drawn = Instant::now();
+                for cover in &covers {
+                    let _ = unsafe { InvalidateRect(Some(cover.panel), None, false) };
+                }
             }
         }
     }
@@ -677,13 +687,30 @@ mod panels {
         String::from_utf16_lossy(&buffer[..len])
     }
 
-    /// The Voucher, "youtube.com is paused", and what a click does, in the middle.
+    /// Draws the panel out of sight, then puts it on the screen in one step:
+    /// drawn there piece by piece while its program was starting, it could show
+    /// without its background, and the page through it.
     fn paint(panel: HWND) {
         unsafe {
             let mut painting = PAINTSTRUCT::default();
-            let dc = BeginPaint(panel, &mut painting);
+            let screen = BeginPaint(panel, &mut painting);
             let mut all = RECT::default();
             let _ = GetClientRect(panel, &mut all);
+            let dc = CreateCompatibleDC(Some(screen));
+            let picture = CreateCompatibleBitmap(screen, all.right, all.bottom);
+            let before = SelectObject(dc, picture.into());
+            draw_panel(dc, panel, all);
+            let _ = BitBlt(screen, 0, 0, all.right, all.bottom, Some(dc), 0, 0, SRCCOPY);
+            SelectObject(dc, before);
+            let _ = DeleteObject(picture.into());
+            let _ = DeleteDC(dc);
+            let _ = EndPaint(panel, &painting);
+        }
+    }
+
+    /// The Voucher, "youtube.com is paused", and what a click does, in the middle.
+    unsafe fn draw_panel(dc: HDC, panel: HWND, all: RECT) {
+        unsafe {
             let ground = CreateSolidBrush(GROUND);
             FillRect(dc, &all, ground);
             let _ = DeleteObject(ground.into());
@@ -713,7 +740,6 @@ mod panels {
                 draw(dc, text, *size, *weight as i32, *color, &mut place, DRAW_TEXT_FORMAT(0));
                 y += tall + px(6);
             }
-            let _ = EndPaint(panel, &painting);
         }
     }
 

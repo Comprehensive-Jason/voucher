@@ -10,7 +10,7 @@ Now, while Distractions are blocked, the Windows tray app looks through the wind
 
 Being read makes Chromium do extra work on every change, so a program is read only while it has more than one page process: its own interface takes one, and a website gets another. In T3 Code with 3,000 lines on screen, typing took a median of 15.6 ms a key with and without it, and the slowest key went from about 17 to 33 ms.
 
-Tried in a Windows 11 VM with T3 Code 0.1.18 (2026-12-30).
+Tried in a Windows 11 VM with T3 Code 0.1.18, VS Code 1.151 (its own browser), and Vivaldi 8.3, a whole browser that is otherwise closed as one of the Other browsers (2026-12-30).
 
 ## Considered Options
 
