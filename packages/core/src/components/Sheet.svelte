@@ -23,8 +23,10 @@
   // By keyboard it acts as a dialog: opening moves focus into the sheet
   // (onto the sheet itself, unless something in it took focus first, so a
   // phone's keyboard doesn't pop up), Tab and Shift+Tab stay inside it,
-  // Escape closes it, and closing puts focus back where it was.
+  // Escape closes it, and closing puts focus back where it was. Android's
+  // Back closes it too, instead of leaving the page under it.
   import { fade, fly } from "svelte/transition";
+  import { closeOnBack } from "../back";
   import { easeIn, easeOut, ms } from "../motion";
   let { onclose, tone = "default", from = "bottom", label, children }: {
     onclose: () => void;
@@ -41,6 +43,9 @@
     document.body.appendChild(node);
     return () => node.remove();
   }
+
+  /** A sheet sliding away is inert, so it no longer takes Back. */
+  const takeBack = (sheet: HTMLElement) => closeOnBack({ open: () => !sheet.inert, close: () => onclose() });
 
   const FOCUSABLE = "a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex='-1'])";
   /** Reachable by Tab: a control with `tabindex="-1"` (a hidden scroll cue) isn't. */
@@ -151,7 +156,7 @@
 
 <div class="layer" {@attach toBody}>
 <div class="scrim" role="presentation" onclick={onclose} transition:fade|global={{ duration: ms("base") }}></div>
-<div class="sheet {tone} {from}" role="dialog" aria-modal="true" aria-labelledby={label} tabindex="-1" {onkeydown} {@attach holdFocus}
+<div class="sheet {tone} {from}" role="dialog" aria-modal="true" aria-labelledby={label} tabindex="-1" {onkeydown} {@attach holdFocus} {@attach takeBack}
   in:fly|global={{ y: from === "top" ? "-100%" : "100%", opacity: 1, duration: ms("move"), easing: easeOut }}
   out:fly|global={{ y: from === "top" ? "-100%" : "100%", opacity: 1, duration: ms("move"), easing: easeIn }}>{@render children()}</div>
 </div>
