@@ -75,7 +75,7 @@
   }
 </script>
 
-<Sheet {onclose} label="plans-cal-h">
+<Sheet {onclose} from="top" label="plans-cal-h">
   <h2 id="plans-cal-h">Calendars for Showing up</h2>
   <p class="lead">Timed events with a place on these calendars earn once they end, from when your phone checked in there. A new calendar counts from {morning}.</p>
 
