@@ -11,8 +11,9 @@
   // however the sheet is opened or closed.) On a wide screen it stays 640 px
   // wide, centred. `tone` tints it: "goal" gold for the Daily goal's moments,
   // "night" Curfew indigo for the Curfew question. `from="top"` drops it from
-  // the top instead, for the sheets that add to a list: apps, whose search the
-  // on-screen keyboard would cover at the bottom, and calendars, to match.
+  // the top instead, for the sheets that add to a list: apps and sites, whose
+  // text field the on-screen keyboard would cover at the bottom, and
+  // calendars, to match.
   //
   // The scrim and sheet move to the end of <body>, so they cover the whole
   // screen wherever the sheet is opened from. Left in place, a sheet opened on
