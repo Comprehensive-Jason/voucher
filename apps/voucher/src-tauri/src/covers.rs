@@ -5,8 +5,7 @@
 //! UI Automation gives each page's address and place on the screen. Voucher
 //! lays a panel of its own over a page on a blocked site, moves it along with
 //! the window, and mutes the program meanwhile. The rest of the program
-//! stays usable. Browsers have their policy, and Obsidian's web viewers are
-//! closed instead (`obsidian`).
+//! stays usable. Browsers the guard writes policy for are left out.
 
 // Only Windows has pages to cover.
 #![cfg_attr(not(windows), allow(dead_code))]
@@ -253,7 +252,6 @@ mod panels {
     const MAKE_AGAIN: Duration = Duration::from_secs(5);
     /// How many looks in a row a window may fail to be read before its panels go.
     const MISSES: u8 = 5;
-    const OBSIDIAN: &str = "obsidian.exe";
     const CLASS: PCWSTR = w!("VoucherCover");
     const PAUSED: &str = " is paused";
 
@@ -454,15 +452,16 @@ mod panels {
         fn pages(&mut self, before: Vec<Page>, blocking: impl Fn(&str) -> Option<String>) -> Vec<Page> {
             let windows: Vec<(HWND, String)> = sites::chromium_windows()
                 .into_iter()
-                .filter_map(|w| Some((w, sites::program_of_window(w.0 as isize)?)))
-                .filter(|(_, p)| p != OBSIDIAN && !sites::BROWSERS.contains(&p.as_str()))
+                .filter_map(|w| Some((w, sites::exact_program_of_window(w.0 as isize)?)))
+                .filter(|(_, p)| !sites::has_policy(p))
                 .collect();
             if windows.is_empty() {
                 return Vec::new();
             }
             // Being read makes Chromium do extra work on every change, so a
             // program is read only while it has more than one page process: its
-            // own interface takes one, and a website gets another.
+            // own interface takes one, and a website gets another. Chromium's
+            // interface takes none, so one can be a website already.
             let arguments = ProcessRefreshKind::nothing().with_cmd(UpdateKind::OnlyIfNotSet);
             self.processes.refresh_processes_specifics(ProcessesToUpdate::All, true, arguments);
             let counts = page_processes(
@@ -470,7 +469,7 @@ mod panels {
             );
             let mut found = Vec::new();
             for (window, program) in windows {
-                if counts.get(&program).is_none_or(|&n| n < 2) {
+                if program != sites::CHROMIUM && counts.get(&program).is_none_or(|&n| n < 2) {
                     continue;
                 }
                 let kept = || before.iter().filter(|p| p.spot.window() == window && p.missed < MISSES);
@@ -816,7 +815,7 @@ mod panels {
     /// Every sound on every output, passing over an output unless all of its
     /// sounds can be read (`plan`): it can be unplugged meanwhile. A program's
     /// sound can come from any of its processes (Chromium has one for sound
-    /// alone), so they are matched to the covered programs by file name.
+    /// alone), so they are matched to the covered programs by name.
     fn sounds(covered: &BTreeSet<String>) -> Result<Vec<(Sound, ISimpleAudioVolume)>> {
         let mut found = Vec::new();
         unsafe {
@@ -840,7 +839,7 @@ mod panels {
         unsafe {
             let session: IAudioSessionControl2 = sessions.GetSession(i)?.cast()?;
             let volume: ISimpleAudioVolume = session.cast()?;
-            let program = session.GetProcessId().ok().and_then(sites::program_of_process);
+            let program = session.GetProcessId().ok().and_then(sites::exact_program_of_process);
             let sound = Sound {
                 instance: taken(session.GetSessionInstanceIdentifier()?),
                 id: taken(session.GetSessionIdentifier()?),

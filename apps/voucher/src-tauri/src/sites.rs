@@ -81,6 +81,27 @@ impl<T> Retried<T> {
 /// Browsers whose address bar is read, by lowercased file name.
 pub const BROWSERS: &[&str] = &["brave.exe", "chrome.exe", "msedge.exe", "firefox.exe"];
 
+/// Chromium and the browsers that keep its file name (ungoogled-chromium,
+/// Helium), all called `chrome.exe` as Google Chrome is.
+pub const CHROMIUM: &str = "chromium";
+
+/// A program's lowercased file name from its path, with Chromium told apart
+/// from Google Chrome by the folder Chrome always installs in. Without a
+/// folder it is taken for Chrome.
+fn exact_name(path: &str) -> String {
+    let path = path.to_lowercase();
+    match path.rsplit_once('\\') {
+        Some((folder, "chrome.exe")) if !folder.contains("\\google\\chrome") => CHROMIUM.into(),
+        Some((_, name)) => name.into(),
+        None => path,
+    }
+}
+
+/// Whether the guard writes this program's blocklist, by its exact name.
+pub fn has_policy(program: &str) -> bool {
+    BROWSERS.contains(&program)
+}
+
 /// Seconds in each program and on each host this Day, by clock hour.
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Tally {
@@ -673,8 +694,20 @@ pub fn program_of_window(_window: isize) -> Option<String> {
     None
 }
 
+/// The same with Chromium told apart (`CHROMIUM`), for what the browser
+/// policy decides. Its time still counts as `chrome.exe`.
 #[cfg(windows)]
-pub(crate) use sampler::{automation, chromium_windows, name_of as program_of_process, visible_programs};
+pub fn exact_program_of_window(window: isize) -> Option<String> {
+    sampler::exact_program_of_window(window)
+}
+
+#[cfg(not(windows))]
+pub fn exact_program_of_window(_window: isize) -> Option<String> {
+    None
+}
+
+#[cfg(windows)]
+pub(crate) use sampler::{automation, chromium_windows, exact_program_of_process, visible_programs};
 
 #[cfg(not(windows))]
 pub(crate) fn visible_programs() -> Vec<String> {
@@ -750,7 +783,7 @@ mod sampler {
         core::{BOOL, BSTR, Interface, PWSTR},
     };
 
-    use super::{AWAY_AFTER_MS, BROWSERS, Presence, Retried, Sample, Shown, TALLY, host_of, record, save};
+    use super::{AWAY_AFTER_MS, BROWSERS, Presence, Retried, Sample, Shown, TALLY, exact_name, has_policy, host_of, record, save};
 
     const SAMPLE_EVERY: Duration = Duration::from_secs(5);
     const AWAY_AFTER: Duration = Duration::from_millis(AWAY_AFTER_MS as u64);
@@ -762,6 +795,14 @@ mod sampler {
 
     pub fn program_of_window(window: isize) -> Option<String> {
         name_of(pid_of(HWND(window as _))?)
+    }
+
+    pub fn exact_program_of_window(window: isize) -> Option<String> {
+        exact_program_of_process(pid_of(HWND(window as _))?)
+    }
+
+    pub(crate) fn exact_program_of_process(pid: u32) -> Option<String> {
+        Some(exact_name(&path_of(pid)?))
     }
 
     /// Each visible window's program, named just as it would be in front.
@@ -956,7 +997,12 @@ mod sampler {
 
     /// A process's lowercased file name. A process too protected to open
     /// is named from Windows' process list instead.
-    pub(crate) fn name_of(pid: u32) -> Option<String> {
+    fn name_of(pid: u32) -> Option<String> {
+        Some(path_of(pid)?.rsplit('\\').next()?.to_lowercase())
+    }
+
+    /// A program's path, or its file name alone when Windows won't say.
+    fn path_of(pid: u32) -> Option<String> {
         let opened = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok().and_then(|process| {
             let mut buffer = [0u16; 1024];
             let mut len = buffer.len() as u32;
@@ -964,14 +1010,13 @@ mod sampler {
                 unsafe { QueryFullProcessImageNameW(process, PROCESS_NAME_WIN32, PWSTR(buffer.as_mut_ptr()), &mut len) };
             let _ = unsafe { CloseHandle(process) };
             named.ok()?;
-            let path = String::from_utf16_lossy(&buffer[..len as usize]);
-            Some(path.rsplit('\\').next()?.to_lowercase())
+            Some(String::from_utf16_lossy(&buffer[..len as usize]))
         });
         opened.or_else(|| {
             let pid = sysinfo::Pid::from_u32(pid);
             let mut system = sysinfo::System::new();
             system.refresh_processes(sysinfo::ProcessesToUpdate::Some(&[pid]), true);
-            Some(system.process(pid)?.name().to_string_lossy().to_lowercase())
+            Some(system.process(pid)?.name().to_string_lossy().into_owned())
         })
     }
 
@@ -1085,7 +1130,7 @@ mod sampler {
 
         /// Each browser window and what its address bar shows. Firefox is
         /// left out: it reads its policy only as it starts, so reloading its
-        /// tabs blocks nothing.
+        /// tabs blocks nothing. So is Chromium, which has no policy.
         pub fn showing(&mut self) -> Vec<(isize, Shown)> {
             self.barless.retain(|_, found| found.elapsed() < LOOK_AGAIN);
             let Some(bars) = self.bars.get(Instant::now(), MAKE_AGAIN, || AddressBars::new().ok()) else {
@@ -1097,7 +1142,7 @@ mod sampler {
                 if self.barless.contains_key(&key) {
                     continue;
                 }
-                let browser = program_of_window(key).is_some_and(|p| p != "firefox.exe" && BROWSERS.contains(&p.as_str()));
+                let browser = exact_program_of_window(key).is_some_and(|p| p != "firefox.exe" && has_policy(&p));
                 if !browser || crate::webapps::of_window(key).is_some() {
                     continue;
                 }
@@ -1265,6 +1310,18 @@ mod tests {
     /// Time on a site, where only the totals matter.
     fn visit(tally: &mut Tally, day: Date, hour: usize, host: &str, browser: &str, seconds: f64) {
         tally.record(day, hour, 0, browser, Some(host), seconds);
+    }
+
+    #[test]
+    fn chromium_is_told_apart_from_google_chrome() {
+        assert_eq!(exact_name(r"C:\Program Files\Google\Chrome\Application\chrome.exe"), "chrome.exe");
+        assert_eq!(exact_name(r"C:\Users\a\AppData\Local\Google\Chrome SxS\Application\chrome.exe"), "chrome.exe");
+        assert_eq!(exact_name("chrome.exe"), "chrome.exe");
+        for path in [r"C:\Users\a\AppData\Local\Chromium\Application\chrome.exe", r"D:\ungoogled\Chrome.exe"] {
+            assert_eq!(exact_name(path), CHROMIUM);
+            assert!(!has_policy(&exact_name(path)));
+        }
+        assert_eq!(exact_name(r"C:\Users\a\AppData\Local\Vivaldi\Application\Vivaldi.exe"), "vivaldi.exe");
     }
 
     #[test]
